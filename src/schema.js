@@ -159,7 +159,8 @@ const TABLES = {
     phase_id     INTEGER REFERENCES project_phases(id) ON DELETE SET NULL,
     meeting_id   INTEGER REFERENCES meetings(id) ON DELETE SET NULL,
     created_by   INTEGER,  -- 🔒 the account that made it (who sees it: visibility.js); none: from before accounts
-    notebook_id  INTEGER REFERENCES notebook(id) ON DELETE SET NULL  -- 📓 made from this Notebook note`,
+    notebook_id  INTEGER REFERENCES notebook(id) ON DELETE SET NULL,  -- 📓 made from this Notebook note
+    progress     INTEGER CHECK (progress IS NULL OR progress BETWEEN 0 AND 100)  -- % done, set by hand; none: no bar`,
 
   // Gantt dependencies: task_id can't start until depends_on_id is finished.
   task_links: `
