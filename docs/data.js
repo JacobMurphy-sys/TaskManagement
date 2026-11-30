@@ -43,6 +43,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'server-manual', date: '2026-11-30', area: 'platform', title: 'A self-contained server, updated by hand',
+    text: 'The office server no longer downloads or updates anything by itself. Its folder holds everything it needs, and a new version is the branch\'s zip from GitHub copied over it, then a restart from Settings.',
+    points: ['The packages come in the zip: nothing to install or fetch on the server', 'Its own Node.js, settings and data are never touched by an update', 'Settings › Server › Restart shows the date of the files it will start with', 'The Gitea links, portable Git and nightly update are gone'] },
   { id: 'portable-git', date: '2026-11-30', area: 'platform', title: 'The server brings its own Git',
     text: 'The offline server\'s bundle now includes a portable Git, so the server can be a Git copy of its Gitea repository and update with a plain fetch, still with nothing installed on it.',
     points: ['A one-time link to Gitea, its files left as they are', 'Updates keep the server\'s own packages, settings and data', 'A version that changes the packages is refused, and says so', 'Old helper scripts no longer used were removed'] },
@@ -347,6 +350,7 @@ window.TIMELINE = {
 
   // 🎬 The blooper reel: the hidden easter egg (click the logo five times, type "oops", or find the 🐞)
   BLOOPERS: [
+    { date: '2026-11-30', title: 'Three ways to update, then none', text: 'The server learned to update itself from a bundle, then from an archive, then with its own portable Git, and each one met a new rule from the server\'s security setup. In the end the simplest way won: copy the new files in and press Restart.', lesson: 'On a locked-down server, the fewest moving parts wins.' },
     { date: '2026-11-30', title: 'Two of everything', text: 'Signing in worked, then didn\'t, then did again; the update button updated, then hadn\'t. Two copies of SITHUB were taking turns answering at the same address, each sure it was the only one.', lesson: 'Ask who answered, not just what they said.' },
   { date: '2026-11-25', title: 'Nearly deleted the PDF fonts', text: 'The first draft of the offline updater kept "data" folders by name, which would also have skipped every data folder inside the libraries, including the one the PDF maker keeps its fonts in.', lesson: 'Name the folders to keep by their full path.' },
   { date: '2026-11-25', title: 'The metal was in the wrong drawer', text: 'Adding two new columns to the matching customers table showed that the metal figures had always sat under the hand-match heading, and the hand figures under metal.', lesson: 'Put the cells in the same order as the headings.' },
@@ -428,5 +432,5 @@ window.TIMELINE = {
   ],
 
   // commits per day — scripts/timeline-activity.js rewrites the line below
-  ACTIVITY: /*activity*/{"2026-09-29":5,"2026-09-30":16,"2026-10-01":6,"2026-10-02":16,"2026-10-05":15,"2026-10-06":13,"2026-10-07":2,"2026-10-08":17,"2026-10-09":5,"2026-10-12":17,"2026-10-13":3,"2026-10-14":3,"2026-10-19":7,"2026-10-20":13,"2026-10-21":13,"2026-10-22":8,"2026-10-26":9,"2026-10-27":12,"2026-10-28":20,"2026-10-29":8,"2026-10-30":3,"2026-11-02":18}/*end*/,
+  ACTIVITY: /*activity*/{"2026-09-29":5,"2026-09-30":16,"2026-10-01":6,"2026-10-02":16,"2026-10-05":15,"2026-10-06":13,"2026-10-07":2,"2026-10-08":17,"2026-10-09":5,"2026-10-12":17,"2026-10-13":3,"2026-10-14":3,"2026-10-19":7,"2026-10-20":13,"2026-10-21":13,"2026-10-22":8,"2026-10-26":9,"2026-10-27":12,"2026-10-28":20,"2026-10-29":8,"2026-10-30":3,"2026-11-02":20,"2026-11-03":10,"2026-11-04":11,"2026-11-05":8,"2026-11-10":10,"2026-11-11":19,"2026-11-12":10,"2026-11-13":12,"2026-11-16":11,"2026-11-17":14,"2026-11-18":7,"2026-11-19":3,"2026-11-20":6,"2026-11-23":22,"2026-11-24":24,"2026-11-25":16,"2026-11-26":6,"2026-11-27":1,"2026-11-30":4}/*end*/,
 };

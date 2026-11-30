@@ -34,7 +34,7 @@ expense, nothing company-internal.
 
 ## Branches: dev and live
 
-- **`main` is live**: the shared server installs from it and pulls it every night, and the timeline publishes from
+- **`main` is live**: the office server runs it (through the `server` branch), and the timeline publishes from
   it. Never push to `main` unless the user asks for a release; never commit work in progress there.
 - **`dev` is where work happens: commit and push to `dev` by default** (`git push -u origin dev`), whatever branch a
   session was started on. Features are finished and tested there, then merged into `main` only when the user
@@ -42,11 +42,16 @@ expense, nothing company-internal.
 
 ### The `server` branch (the office server)
 
-- **`server`** is what the office server runs: **live (`main`) plus what hosting it needs** — the Gitea sync
-  the offline bundle (`scripts/bundle.js`: its own Node.js and portable Git, no internet), the Git updates from Gitea (`server-git-setup.bat`, `update-server.bat`), the timeline served
-  by SITHUB. Work on that goes to `server`, not `dev`, so local installs (`dev`, `main`) stay as they are.
-- **After each release to `main`, merge `main` into `server`** (a merge, never a rebase) and push it: the sync
-  server's bundle is built from `server`, and its files are pushed to Gitea's `main` for the server to take.
+- **`server`** is what the office server runs: **live (`main`) plus what hosting it needs** — `node_modules`
+  committed (so GitHub's zip of the branch is the whole app; the server keeps its own `runtime\node.exe`), no
+  self-updating (`server-run.bat` only keeps it running; an update is the branch's zip copied in by hand, then
+  Settings › Server › Restart), the timeline served by SITHUB. Work on that goes to `server`, not `dev`, so local
+  installs (`dev`, `main`) stay as they are.
+- **After each release to `main`, merge `main` into `server`** (a merge, never a rebase), then on `server`:
+  - if `package.json` or `package-lock.json` changed: `rm -rf node_modules && npm ci --omit=dev --omit=optional`
+    and commit `node_modules` (production packages only; the optional ones are native, for other platforms);
+  - refresh the timeline's commits per day (`node scripts/timeline-activity.js`, in a full clone) and commit it;
+  - `npm test`, push. The user then downloads the branch's zip and copies it onto the server.
 - Releasing to `main` never takes anything from `server`, unless the user asks for a piece of it.
 
 ## House rules
@@ -58,4 +63,5 @@ expense, nothing company-internal.
 - When telling the user about a change you pushed, end with how it takes effect:
   **🔄 Refresh fix** — only browser files changed (`public/`): once the code is pulled, Ctrl+F5 shows it, no restart;
   **🔁 Full update fix** — server code, the database, settings or packages changed (`src/`, `package.json`, …):
-  the server must take the update and restart (`update.bat`, or the shared server's nightly update).
+  the server must take the update and restart (`update.bat` on a PC's own copy; on the office server, the `server`
+  branch's zip copied in, then Settings › Server › Restart).

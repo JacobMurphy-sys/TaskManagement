@@ -3866,8 +3866,10 @@ async function waitForServer() {
       const lg = await sam('GET', '/server/log');
       assert.ok(lg.status === 200 && lg.data.lines.length, 'the server right: the log');
       assert.equal((await sam('POST', '/server/restart', {})).status, 400, 'restart only under server-run.bat');
+      { const v = (await sam('GET', '/server/version')).data; assert.ok(v.files_at && v.newest_file && /^v\d+/.test(v.node) && v.runner === false, 'what is installed: the files\' date and the Node.js'); }
       assert.equal((await as('mgr')('POST', '/auth/login', { username: 'mgr', password: 'mgr-pass-1' })).status, 200);
       assert.equal((await as('mgr')('GET', '/server/log')).status, 403, 'no rights, no log');
+      assert.equal((await as('mgr')('GET', '/server/version')).status, 403, 'nor what is installed');
       // 🔑 the server PC's password: a ✉ reminder every few weeks to everyone with the Server right
       {
         let pw = await sam('GET', '/server/password');

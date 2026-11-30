@@ -612,17 +612,17 @@ Instead of a copy on each PC, one computer runs SITHUB and everyone opens it in 
    It then sets `HOST=0.0.0.0`, `PORT` and `DATA_DIR` in `.env`, opens the port in Windows Firewall (domain and private networks only) and makes a scheduled task, **SITHUB server**. That task runs `server-run.bat` at start-up, whether anyone is logged on or not, and starts it straight away.
 3. Copy the two files from the app's **`for-the-share`** folder (`cimanager-server.json` and `cimanager.ico`) next to `CIManager-Setup.bat` on the share.
 
-On the server PC, the **SITHUB** shortcut starts the server the same way (through `server-run.bat`) if it isn't running, so it can always restart and update itself; ⋯ › *Stop server* stops it. Everything else is the same: `server-run.bat` keeps it running and updates it each night, backups every 2 hours for 30 days, and the `for-the-share` files go next to `CIManager-Setup.bat`. Moving to the administrator version later: run `server-install.bat` as administrator and delete the *SITHUB server* shortcut from your Startup folder (`shell:startup`).
+On the server PC, the **SITHUB** shortcut starts the server the same way (through `server-run.bat`) if it isn't running, so it can always be restarted; ⋯ › *Stop server* stops it. Everything else is the same: `server-run.bat` keeps it running, backups every 2 hours for 30 days, and the `for-the-share` files go next to `CIManager-Setup.bat`. Moving to the administrator version later: run `server-install.bat` as administrator and delete the *SITHUB server* shortcut from your Startup folder (`shell:startup`).
 
 **Everyone else:** they double-click `CIManager-Setup.bat` on the share as before. With `cimanager-server.json` there, it installs nothing. It puts a **SITHUB** shortcut on the desktop that opens the server, in its own window in Edge. It also stops their own copy from starting at log-in. That copy's data stays in `%LOCALAPPDATA%\CIManager`, and they can stop it from its ⋯ menu.
 
-**Live and dev branches:** the server installs and updates from **`main`**, the live branch (the repository's default). Work in progress goes on **`dev`**: develop and test there (on your own PC: `git checkout dev`), and when a feature is ready, merge `dev` into `main` (a pull request from `dev` to `main` on GitHub, or `git checkout main`, `git merge dev`, `git push`). The server picks it up at its next nightly update (or Settings › Server › Restart (and update) straight away). Nothing on `dev` reaches the server until it's merged.
+**Live and dev branches:** work in progress goes on **`dev`**: develop and test there (on your own PC: `git checkout dev`), and when a feature is ready, merge `dev` into `main`, the live branch (a pull request from `dev` to `main` on GitHub, or `git checkout main`, `git merge dev`, `git push`). The office server runs the **`server`** branch (live plus what hosting needs), updated by hand — see *Updating the server* below. Nothing on `dev` reaches the server until it's released.
 
 **Behind a reverse proxy:** SITHUB can be published under a sub-path of another address, e.g. `https://server/sithub/` → the app at its own root (the proxy strips `/sithub`). Everything the pages ask for is relative to the page (`api/…`, not `/api/…`), so nothing goes to the address's root; opened without the trailing `/` (`…/sithub`), the page adds it. The forecast upload link it hands out and the project timeline (`…/sithub/timeline/`) follow the same address.
 
 **Signed out at random? Two copies answering.** Every answer from SITHUB says which copy gave it (its computer and database, hashed). If two different copies answer at the same address — typically the server's own (the *SITHUB server* task) and a personal copy started when someone logs on to that computer (its SITHUB start-up shortcut), both reached through the proxy — sign-ins, changes and updates land on one or the other, and people get sent back to the sign-in page at random. The page then shows a warning at the top, once, saying so and how to find them (`netstat -ano | findstr LISTENING | findstr :3000`): stop the one that isn't the server task, and remove that start-up shortcut on the server. A single stray *signed out* answer (a request that crossed a sign-in, a hiccup on the way) is checked again before anyone is sent to the sign-in page, and the API's answers are never kept by a cache.
 
-**Keeping it running and up to date:** `server-run.bat` starts the app again 15 s after it stops unexpectedly. It updates the app before starting it, backing up the data first. Each night at `UPDATE_HOUR` (default 3), the app checks for a newer version and, if nobody has it open, restarts to install it. `AUTO_UPDATE=0` in `.env` turns updates off. Starts, stops and updates are written to `logs\server-run.log` in the app folder; the app's own logs are in the data folder.
+**Keeping it running:** `server-run.bat` starts the app again 15 s after it stops unexpectedly, and at once when it's restarted from Settings › Server. It never updates anything itself: a new version is copied in by hand (*Updating the server* below). Starts, stops and restarts are written to `logs\server-run.log` in the app folder; the app's own logs are in the data folder.
 
 **The Windows account's password:** (not for a server run as SYSTEM, which keeps no password: set the reminder to 0) the *SITHUB server* scheduled task keeps the password of the account it runs as. If that password expires or is changed, SITHUB won't start after the next restart, and reading the network folders can stop. So every **8 weeks** (Settings › Server › *The server PC's password*: 1 to 52 weeks, or 0 for none) everyone with the Server right gets a ✉ reminder naming the account, again each week until someone clicks **✓ Checked it**, which clears the reminders for everyone. After a password change, give the task the new one: Task Scheduler › *SITHUB server* › Properties › OK (it asks for the password), or run `server-install.bat` again. Locking the screen (Win+L) changes nothing: SITHUB keeps running. Set the PC never to sleep.
 
@@ -697,7 +697,7 @@ On the server PC, the **SITHUB** shortcut starts the server the same way (throug
     - **Change the setup:** Settings, Planning setup and modifiers, applying learned speeds, KPI sources, the library, the team pack.
     - **Manage accounts:** add, turn off and remove accounts, set new passwords, choose modules. Not the host's account, admins' passwords, or anyone's rights.
     - **Backups:** make a backup and **restore one from any PC**, not only on the server.
-    - **Server:** a Server card in Settings with the **Server log** (today's, newest first, with a warnings-and-errors filter) and **Restart (and update)**. Under `server-run.bat` the restart checks for an update, installs it and starts again, and your page reloads when it's back.
+    - **Server:** a Server card in Settings with the **Server log** (today's, newest first, with a warnings-and-errors filter) and **Restart**. It first says the date of the app's files in its folder and the Node.js it runs on; under `server-run.bat` it then starts again with the files now in the folder (so a new version copied in is picked up), and your page reloads when it's back.
   - **What it's for:** your own account can fix and change things from your PC instead of remoting into the host. Rights apply when that person next opens or refreshes the page.
   - **Still only on the server itself:** stopping the server for good, and resetting a forgotten host password (`scripts/reset-password.js`).
 - **Setup is for admins** (or accounts with that right):
@@ -815,21 +815,29 @@ start.bat            launcher that keeps a console window with the log
 
 `npm test` runs an end-to-end smoke test using a temporary database, so your real data is never touched.
 
-## Hosting from the office Gitea (the `server` branch)
+## The office server (the `server` branch): self-contained, updated by hand
 
-The code is worked on as before (here → GitHub: `dev`, then `main` when released). The office server runs the **`server`** branch — live (`main`) plus what hosting needs — from the office **Gitea**, with no internet and nothing installed on it:
+The code is worked on as before (here → GitHub: `dev`, then `main` when released). The office server runs the **`server`** branch — live (`main`) plus what hosting needs. Its folder (e.g. `C:\SITHUB`) is **entirely self-contained**: nothing installed on the server, no internet, no Git, nothing it downloads or updates by itself.
 
-**GitHub `server` → your PC → Gitea `main` → office server**
+- **The branch is the whole app:** on `server`, the packages (`node_modules`, production only, plain JavaScript — no native parts, so the same on any Windows) are part of the branch. GitHub's **Code › Download ZIP** of the `server` branch is therefore everything SITHUB needs, except Node.js itself.
+- **Node.js** is the folder's own: `runtime\node.exe`. It's never in the zip, so copying a new version in never touches it. Put it there once: copy `runtime` from the existing install, or take `node.exe` from the Windows zip at nodejs.org (22.13 or newer).
+- **What stays the server's own** (none of it is in the zip, so copying over it keeps it): `.env`, `runtime\`, `logs\`, `for-the-share\`, and the data folder (`DATA_DIR`, e.g. `C:\ProgramData\CIManager`, outside the app folder).
 
-- **The server runs a bundle:** the app with its packages already installed for Windows, its own Node.js (`runtime\node.exe`) and its own portable Git (`runtime\git`, MinGit) — no Node.js, Git or internet needed on it.
-- **Building a bundle** (only for the first install, and when a version changes the packages): on a Windows PC with Node.js 22.13+ and internet, in a clone of the `server` branch: `node scripts\bundle.js build --mirror .git --out <folder>`. It installs the packages (`npm ci`, production only), copies its Node.js, downloads MinGit (from Git for Windows' releases; behind a proxy that blocks it, download a `MinGit-…-64-bit.zip` yourself and add `--git-zip <that file>`; `--no-git` leaves Git out) and zips it all as `SITHUB-<commit>.zip`.
-- **First install on the server:** unzip it (e.g. `C:\SITHUB`), add a `.env` with `UPDATE_FROM=https://<gitea>/<owner>/<repo>`, `UPDATE_TOKEN=<a token that can read it>` and `UPDATE_BRANCH=main`, run `server-install.bat` as administrator (answer **SYSTEM** for the account to run it as the computer itself), then once **`server-git-setup.bat`**: it makes the folder a Git copy of that Gitea branch (its files stay as they are).
-- **Each update:** on your PC, `git pull` in a clone of the `server` branch, copy its files into your clone of the Gitea repository (`robocopy <server clone> <gitea clone> /MIR /XD .git node_modules runtime /XF BUILD.json`) and push it to Gitea's `main` (`push-to-gitea.bat`, or `git push`). The server takes it each night, on **Settings › Server › Restart (and update)** (which first says what it found), or with **`update-server.bat`** on the server: `git fetch` the branch and switch to it in place, keeping `node_modules`, `runtime`, `.env`, data and logs.
-- **When a version changes the packages** (`package-lock.json`), the server can't fetch them: it refuses that one and keeps running the version it has (the log and `runtime\node.exe scripts\bundle.js status` say so) — build a full bundle for it and install it as the first time (or with `update-server.bat` from a bundle release).
-- **Without Git** (a bundle built with `--no-git`, or before `server-git-setup.bat`): the same updates come through Gitea's API instead — the branch's files as an archive (`UPDATE_BRANCH`), or bundles published as releases tagged `bundle-<commit>` (no `UPDATE_BRANCH`).
-- **To look:** `runtime\node.exe scripts\bundle.js status` — what's installed, where it looks, the newest there, or why it can't tell (no address or token, a token refused, a wrong address or branch, an HTTPS certificate not trusted). **📜 Server log › Updates and restarts** shows the same from any PC.
-- **Gitea's HTTPS certificate:** Node.js uses the certificates Windows trusts (`--use-system-ca`), Git uses Windows' own (`schannel`), so a company-issued certificate works.
-- **The timeline** is served by SITHUB itself at **`/timeline/`** (⋯ › *Project timeline*), its commits per day from the server's own Git history.
+**First install:**
+1. On GitHub, switch to the **`server`** branch › **Code › Download ZIP**. Copy the zip to the server and extract it; move the contents of the folder inside it (`TaskManagement-server`) to e.g. `C:\SITHUB`.
+2. Put `node.exe` in `C:\SITHUB\runtime\`.
+3. Right-click **`server-install.bat`** › *Run as administrator* (port, data folder, the account to run it as — **SYSTEM** for the computer itself — and the address people open; see 1a above).
+
+**Updating the server:**
+1. On GitHub, **`server`** branch › **Code › Download ZIP**, and copy the zip to the server.
+2. Extract it, open the `TaskManagement-server` folder inside, select everything in it and copy it into `C:\SITHUB`, choosing **Replace the files in the destination**.
+3. In SITHUB: **Settings › Server › Restart** (it first shows the date of the files it will start with), or restart the *SITHUB server* task. The data is backed up every 2 hours anyway; for a manual backup first, use Settings › Backups.
+
+A file removed in a new version stays behind in the folder (copying only adds and replaces); that's harmless. To start clean instead, delete everything in `C:\SITHUB` except `.env`, `runtime`, `logs` and `for-the-share`, then copy the new files in.
+
+**Leftovers from the Gitea updates** (earlier versions): the `.git` folder and `runtime\git` in `C:\SITHUB`, and the `UPDATE_FROM`, `UPDATE_TOKEN`, `UPDATE_BRANCH`, `UPDATE_HOUR` and `AUTO_UPDATE` lines in `.env`, are no longer used and can be deleted.
+
+**The timeline** is served by SITHUB itself at **`/timeline/`** (⋯ › *Project timeline*), with the commits per day as written into the branch at each release.
 
 ## Project timeline (GitHub Pages, and in SITHUB)
 

@@ -15,7 +15,7 @@ url = "http://localhost:" & ReadPort() & "/"
 
 If Not IsRunning() And IsServer() Then
   ' The shared server's PC (HOST in .env answers the network): start it the server's way, through
-  ' server-run.bat, which keeps it going, updates it and lets it be restarted from Settings.
+  ' server-run.bat, which keeps it going and lets it be restarted from Settings.
   If Not fso.FileExists(dir & "\runtime\node.exe") And sh.Run("cmd /c where node", 0, True) <> 0 Then
     MsgBox "Node.js was not found. Install it from https://nodejs.org and try again.", vbExclamation, "SITHUB"
     WScript.Quit 1

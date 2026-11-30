@@ -163,9 +163,9 @@ app.post('/api/shutdown', (req, res, next) => {
 const PLANNER_API = /^\/(plan|settings|presence|audit|backups|info|health)(\/|$|\?)/;
 if (config.mode === 'planner') app.use('/api', (req, res, next) => (PLANNER_API.test(req.path) ? next() : res.status(404).json({ error: 'Not part of the planner' })));
 app.use('/api', api);
-// 🗺 the project timeline (docs/), served by SITHUB itself — no GitHub Pages needed (e.g. on the office server, updated
-// from Gitea): the page as in the repository, with its commits per day worked out from this copy's git history (every
-// 10 minutes at most; not a git copy: as the file has them). Open to everyone on the network, as the page was public.
+// 🗺 the project timeline (docs/), served by SITHUB itself — no GitHub Pages needed (e.g. on the office server): the
+// page as in the repository, with its commits per day worked out from this copy's git history (every 10 minutes at
+// most; not a git copy, like the server's: as the file has them, written in at each release). Open to everyone on the network, as the page was public.
 { const DOCS = path.join(config.ROOT, 'docs'); let act = { at: 0, v: null };
   const activity = () => {
     if (Date.now() - act.at < 600000) return act.v;
@@ -241,24 +241,6 @@ server.on('error', (err) => {
 });
 
 backup.schedule();
-
-// Run by server-run.bat (the shared server): each night at UPDATE_HOUR (default 3) it checks for a
-// newer version and, when nobody has the app open, stops with code 75 for server-run.bat to update
-// it and start it again (it waits for an hour nobody is on, up to 6 in the morning, then tries
-// the next night). AUTO_UPDATE=0 in .env turns it off (check-update.js says no).
-if (process.env.CIM_SERVER === '1') {
-  const hour = Number.isInteger(Number(process.env.UPDATE_HOUR)) ? Number(process.env.UPDATE_HOUR) : 3;
-  setInterval(() => {
-    const h = new Date().getHours();
-    if (h < hour || h > Math.max(hour, 6) || collab.peopleHere()) return;
-    require('child_process').execFile(process.execPath, [path.join(config.ROOT, 'scripts', 'check-update.js')], { timeout: 60000 }, (err) => {
-      if (err?.code !== 10) return;
-      log.info('A newer version is available and nobody is on: stopping to install it');
-      server.close(() => process.exit(75));
-      setTimeout(() => process.exit(75), 5000).unref();
-    });
-  }, 20 * 60 * 1000).unref();
-}
 
 process.on('unhandledRejection', (err) => log.error('Unhandled error', err && (err.stack || err.message)));
 // Never stop without a word: an error nobody caught is written to the log. One from the computer or network (a file

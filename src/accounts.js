@@ -352,7 +352,7 @@ router.get('/server/log', h((req, res) => {
   needServer(req);
   const config = require('./config'); const fs = require('fs'); const path = require('path');
   const n = Math.min(2000, Math.max(50, Number(req.query.lines) || 400));
-  // ?which=runner: server-run.bat's own log (starts, stops, the update checks and updates), in the app folder
+  // ?which=runner: server-run.bat's own log (starts, stops and restarts), in the app folder
   if (req.query.which === 'runner') {
     const f = path.join(config.ROOT, 'logs', 'server-run.log');
     const lines = fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split(/\r?\n/).filter(Boolean) : [];
@@ -363,22 +363,18 @@ router.get('/server/log', h((req, res) => {
   const lines = file ? fs.readFileSync(path.join(config.logDir, file), 'utf8').split('\n').filter(Boolean) : [];
   res.json({ file: file || null, lines: lines.slice(-n), runner: process.env.CIM_SERVER === '1' });
 }));
-// 🔎 what Restart (and update) would find, asked before restarting: on a bundle install, scripts/bundle.js status — what's
-// installed, where it looks, the newest there, or why it can't tell (exit 10: newer, 0: up to date, 1: can't tell);
-// a git copy: check-update.js (10: behind). AUTO_UPDATE=0 in .env: said so — the restart then installs nothing
-router.get('/server/update-check', h((req, res) => {
+// 🔎 what's installed: the newest of the app's own files (a copy from GitHub's zip keeps the commit's time on each), and
+// the Node.js it runs on — shown before a restart, to see that the files copied in are the ones it will start with
+router.get('/server/version', h((req, res) => {
   needServer(req);
-  const config = require('./config'); const fs = require('fs'); const path = require('path'); const { spawnSync } = require('child_process');
-  const envTxt = (() => { try { return fs.readFileSync(path.join(config.ROOT, '.env'), 'utf8'); } catch { return ''; } })();
-  const off = /^\s*AUTO_UPDATE\s*=\s*(0|false|no|off)\s*$/im.test(envTxt);
-  const bundle = fs.existsSync(path.join(config.ROOT, 'BUILD.json'));
-  const script = bundle ? [path.join(config.ROOT, 'scripts', 'bundle.js'), 'status'] : [path.join(config.ROOT, 'scripts', 'check-update.js')];
-  const r = spawnSync(process.execPath, script, { cwd: config.ROOT, encoding: 'utf8', timeout: 45000, env: process.env });
-  const text = `${r.stdout || ''}${r.stderr || ''}`.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join('\n')
-    || (r.error ? `Couldn't run the check: ${r.error.message}` : bundle ? '' : r.status === 10 ? 'A newer version is there (git)' : 'Up to date, or the copy can\'t tell (git)');
-  const state = r.status === 10 ? 'newer' : r.status === 0 ? 'current' : 'unknown';
-  log.info(`Update check from Settings: ${state}`, text.replace(/\n/g, ' | ').slice(0, 400));
-  res.json({ state, text, auto_update_off: off, bundle, runner: process.env.CIM_SERVER === '1' });
+  const config = require('./config'); const fs = require('fs'); const path = require('path');
+  let newest = 0; let file = null;
+  for (const dir of ['src', 'public', 'scripts']) {
+    let names = []; try { names = fs.readdirSync(path.join(config.ROOT, dir)); } catch { continue; }
+    for (const n of names) { try { const st = fs.statSync(path.join(config.ROOT, dir, n)); if (st.isFile() && st.mtimeMs > newest) { newest = st.mtimeMs; file = `${dir}/${n}`; } } catch { /* gone */ } }
+  }
+  res.json({ files_at: newest ? new Date(newest).toISOString() : null, newest_file: file, started_at: new Date(Date.now() - process.uptime() * 1000).toISOString(),
+    node: process.version, own_node: path.resolve(process.execPath).toLowerCase() === path.join(config.ROOT, 'runtime', 'node.exe').toLowerCase(), runner: process.env.CIM_SERVER === '1' });
 }));
 router.post('/server/restart', h((req, res) => {
   needServer(req);

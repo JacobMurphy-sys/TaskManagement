@@ -307,8 +307,8 @@ function acctSettingsWire(rerender) {
 function serverCardHtml() {
   if (!ACCT.enabled || !acctRight('server')) return '';
   return `<div class="card"><h2>Server</h2>
-    <p class="small muted">Look after the shared SITHUB from your own PC: read its log, or restart it. Restarting checks for an update and installs it first; everyone's pages reconnect by themselves after a few seconds.</p>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><button data-srv="log">📜 Server log</button><button data-srv="restart">🔄 Restart (and update)</button></div>
+    <p class="small muted">Look after the shared SITHUB from your own PC: read its log, or restart it — e.g. after a new version's files were copied into its folder. Everyone's pages reconnect by themselves after a few seconds.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button data-srv="log">📜 Server log</button><button data-srv="restart">🔄 Restart</button></div>
     <div id="srv-pw" class="srv-pw"></div></div>`;
 }
 // 🔑 the server PC's Windows password: when it was last checked, the next ✉ reminder, how often
@@ -333,23 +333,20 @@ async function serverLog(onlyProblems = false, which = 'app') {
   let d; try { d = await api.get(`/server/log?lines=600${which === 'runner' ? '&which=runner' : ''}`); } catch (err) { toast(err.message, 'error'); return; }
   const lines = d.lines.filter((l) => !onlyProblems || /\[(WARN|ERROR)\]|fail|couldn't|refused|error/i.test(l)).reverse();
   openModal(`<div class="modal-head"><h2 style="margin:0">Server log <span class="muted small">${esc(d.file || 'none yet')}</span></h2><button class="icon" data-action="close-modal">✕</button></div>
-    <div class="row" style="gap:8px;margin:6px 0"><span class="seg" role="group" aria-label="Which log"><button type="button" data-srv-which="app" class="${which === 'app' ? 'on' : ''}" title="The app's own log, today's">SITHUB</button><button type="button" data-srv-which="runner" class="${which === 'runner' ? 'on' : ''}" title="server-run.bat's log: starts, stops, the update checks (what's installed, the newest on Gitea, or why it can't tell) and updates">Updates and restarts</button></span><label class="row small" style="gap:4px"><input type="checkbox" id="srv-problems" ${onlyProblems ? 'checked' : ''}> Warnings and errors only</label>
+    <div class="row" style="gap:8px;margin:6px 0"><span class="seg" role="group" aria-label="Which log"><button type="button" data-srv-which="app" class="${which === 'app' ? 'on' : ''}" title="The app's own log, today's">SITHUB</button><button type="button" data-srv-which="runner" class="${which === 'runner' ? 'on' : ''}" title="server-run.bat's log: each start, stop and restart">Restarts</button></span><label class="row small" style="gap:4px"><input type="checkbox" id="srv-problems" ${onlyProblems ? 'checked' : ''}> Warnings and errors only</label>
       <span class="spacer"></span><button class="small" id="srv-again">↻ Refresh</button></div>
     <pre class="srv-log">${lines.length ? lines.map((l) => `<span class="${/\[ERROR\]/.test(l) ? 'srv-err' : /\[WARN\]/.test(l) ? 'srv-warn' : ''}">${esc(l)}</span>`).join('\n') : 'Nothing logged today.'}</pre>
-    <p class="small muted">${which === 'runner' ? 'server-run.bat\'s log, newest first (the last 600 lines): each start and stop, each update check — what\'s installed, the newest where it looks, or why it can\'t tell — and each update.' : 'Today\'s log, newest first (the last 600 lines). Older days are in the logs folder on the server.'}</p>`, { wide: true });
+    <p class="small muted">${which === 'runner' ? 'server-run.bat\'s log, newest first (the last 600 lines): each start, stop and restart.' : 'Today\'s log, newest first (the last 600 lines). Older days are in the logs folder on the server.'}</p>`, { wide: true });
   $('#srv-problems').addEventListener('change', (e) => serverLog(e.target.checked, which));
   $('#srv-again').addEventListener('click', () => serverLog($('#srv-problems').checked, which));
   $$('[data-srv-which]').forEach((b) => b.addEventListener('click', () => serverLog($('#srv-problems').checked, b.dataset.srvWhich)));
 }
 async function serverRestart() {
-  // first, what the restart would find: the version installed, the newest where it looks, or why it can't tell
-  toast('Checking for an update…');
-  let c = null; try { c = await api.get('/server/update-check'); } catch (err) { c = { state: 'unknown', text: err.message }; }
-  const head = c.auto_update_off ? 'Updates are switched off (AUTO_UPDATE=0 in the server\'s .env): restarting installs nothing.'
-    : c.state === 'newer' ? 'A newer version is there: restarting installs it (the data is backed up first).'
-      : c.state === 'current' ? 'It\'s up to date: restarting just starts it again.'
-        : 'It couldn\'t tell whether there\'s a newer version (see below): restarting won\'t install anything until that\'s fixed.';
-  if (!confirm(`${head}\n\n${c.text || ''}\n\nRestart SITHUB for everyone now? Usually back within a minute; anything being typed on other PCs and not yet saved may be lost.`)) return;
+  // first, what it will start with: the files in its folder (their date) and its Node.js
+  let v = null; try { v = await api.get('/server/version'); } catch { /* an older server: just ask */ }
+  const when = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const info = v ? `The app's files in its folder are dated ${v.files_at ? when(v.files_at) : '?'}${v.newest_file ? ` (newest: ${v.newest_file})` : ''}.\nRunning since ${when(v.started_at)}, on Node.js ${v.node}${v.own_node ? ' (its own, runtime\\node.exe)' : ''}.\n\nA restart starts it with the files now in the folder — copy a new version in first to update it.` : '';
+  if (!confirm(`${info ? `${info}\n\n` : ''}Restart SITHUB for everyone now? Usually back within a minute; anything being typed on other PCs and not yet saved may be lost.`)) return;
   try { await api.post('/server/restart', {}); } catch (err) { toast(err.message, 'error'); return; }
   toast('Restarting — this page reloads when it\'s back');
   const started = Date.now();

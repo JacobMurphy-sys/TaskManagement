@@ -23,13 +23,13 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-REM a bundle (an offline server) brings its own Node.js in runtime\; else it must be installed
+REM the folder's own Node.js (runtime\node.exe), else one installed
 set "NODE_OK="
 if exist "%APP%\runtime\node.exe" set "NODE_OK=1"
 if not defined NODE_OK where node >nul 2>&1 && set "NODE_OK=1"
 if not defined NODE_OK (
-  echo Node.js was not found. Install it from https://nodejs.org first - or use the SITHUB bundle,
-  echo which brings its own ^(runtime\node.exe^).
+  echo Node.js was not found. Put node.exe in a runtime folder here ^(runtime\node.exe^): from the Windows
+  echo zip at https://nodejs.org/en/download ^(version 22.13 or newer^), or from another SITHUB server folder.
   pause
   exit /b 1
 )
@@ -144,7 +144,7 @@ if errorlevel 1 (echo       Couldn't start the task - restart the computer, or s
 
 echo.
 if defined FAILED (echo Finished with problems - read the messages above.) else (echo Done. Everyone can now open %URL%)
-echo Logs: %DATA%\logs (the app) and %APP%\logs\server-run.log (starts, stops and updates).
+echo Logs: %DATA%\logs (the app) and %APP%\logs\server-run.log (starts, stops and restarts).
 pause
 exit /b 0
 

@@ -1,8 +1,10 @@
-node_modules/
+# (node_modules is committed on the server branch: the zip from GitHub is the whole app. Production packages
+#  only, without the optional ones: npm ci --omit=dev --omit=optional; its .bin links are not needed)
+node_modules/.bin/
 .env
-data/
-logs/
-backups/
+/data/
+/logs/
+/backups/
 # written by CIManager-Setup.bat when it's run inside a clone
 READ ME - where things are.txt
 READ ME - where things are.md
@@ -11,6 +13,6 @@ cimanager-defaults.json
 # shortcuts CIManager-Setup.bat makes when run inside a clone
 *.lnk
 for-the-share/
-# a bundle's own Node.js and what it was built from (scripts/bundle.js) - never pushed
+# the server's own Node.js (runtime\node.exe) - put there once, never pushed
 runtime/
 BUILD.json
