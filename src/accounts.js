@@ -36,7 +36,7 @@ const passwordProblem = (pw) => (String(pw || '').length < 8 ? 'Passwords need a
 // Each module is one or more areas of the app (what pages and API paths check): Management, for one,
 // is Projects and Reporting.
 const MODULES = [
-  { key: 'basic', label: 'Basic pack', icon: '📋', what: 'Home, Tasks, Calendar, Library, My work, quick notes and search', always: true, areas: [] },
+  { key: 'basic', label: 'Basic pack', icon: '📋', what: 'Home, Tasks, Calendar, Notebook, Library, My work, quick notes and search', always: true, areas: [] },
   { key: 'management', label: 'Management', icon: '🗂', what: 'Projects (the board, project pages and charters, the projects list in the sidebar), People (each person\'s open work and next action) and CAPEX (planned investments)', areas: ['projects', 'team', 'capex'] },
   { key: 'ci', label: 'Continuous Improvement', icon: '💡', what: 'Ideas: the ideas, their notes and the pipeline', areas: ['ideas'] },
   { key: 'production', label: 'Prod Management', icon: '🏭', what: 'SIM (the daily briefing\'s KPIs); Production: perso, Matching, Insights (Learned, D+ due out, Timing) and search; Capacity planning (forecasts, flex, scenarios); Reporting\'s Weekly SC Report (the A3), its Database, Operations and ▶ Prepare this week', areas: ['planning', 'cpm', 'kpi', 'sim'] },

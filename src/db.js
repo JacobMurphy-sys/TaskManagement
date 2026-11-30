@@ -93,7 +93,7 @@ const viewerStore = new AsyncLocalStorage();
 const asViewer = (v, fn) => viewerStore.run(v || null, fn);
 const asSystem = (fn) => viewerStore.run(null, fn);
 const viewer = () => viewerStore.getStore() || null;
-const SHADOWED = ['tasks', 'projects', 'notes', 'reminders', 'capex', 'meetings', 'project_costs', 'project_team', 'project_kpis', 'project_phases', 'task_links', 'attachments', 'audit_log'];
+const SHADOWED = ['tasks', 'projects', 'notes', 'reminders', 'capex', 'meetings', 'notebook', 'notebook_links', 'project_costs', 'project_team', 'project_kpis', 'project_phases', 'task_links', 'attachments', 'audit_log'];
 const SHADOW_RE = new RegExp(`\\b(${SHADOWED.join('|')})\\b`, 'i');
 const touchCache = new Map();
 const touchesShadow = (sql) => { let t = touchCache.get(sql); if (t === undefined) { t = SHADOW_RE.test(sql); if (touchCache.size < 5000) touchCache.set(sql, t); } return t; };
@@ -101,7 +101,7 @@ const touchesShadow = (sql) => { let t = touchCache.get(sql); if (t === undefine
 // (anywhere in the statement: a write can start with a WITH … clause)
 const WRITE_TARGET = new RegExp(`(\\b(?:INSERT(?:\\s+OR\\s+\\w+)?\\s+INTO|REPLACE\\s+INTO|UPDATE(?:\\s+OR\\s+\\w+)?|DELETE\\s+FROM)\\s+)(${SHADOWED.join('|')})\\b`, 'gi');
 const mainWrites = (sql) => sql.replace(WRITE_TARGET, '$1main.$2');
-const STAMPED = /^\s*INSERT(?:\s+OR\s+\w+)?\s+INTO\s+(?:main\.)?(tasks|projects|notes|reminders|capex|meetings)\b/i; // made by the request's account
+const STAMPED = /^\s*INSERT(?:\s+OR\s+\w+)?\s+INTO\s+(?:main\.)?(tasks|projects|notes|reminders|capex|meetings|notebook)\b/i; // made by the request's account
 const WATCH = /\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+(?:main\.)?(tasks|projects|project_team|shares|name_list_items|capex|org_links|meetings)\b/i; // changes who sees what
 const ANY_WRITE = /\b(?:INSERT|REPLACE|UPDATE|DELETE)\b/i;
 let dataVersion = 0; // goes up with every change to what decides visibility
@@ -132,6 +132,11 @@ function ensureShadow(c) {
     ${['UPDATE', 'DELETE'].map((op) => `CREATE TEMP TRIGGER g_meetings_${op[0]} BEFORE ${op} ON main.meetings WHEN NOT ${ALL_SQL} AND OLD.id NOT ${inM} BEGIN SELECT RAISE(IGNORE); END;`).join('\n')}
     CREATE TEMP TRIGGER g_meetings_i BEFORE INSERT ON main.meetings WHEN NOT ${ALL_SQL} AND ((NEW.task_id IS NOT NULL AND NEW.task_id NOT ${inT}) OR (NEW.task_id IS NULL AND NEW.project_id IS NOT NULL AND NEW.project_id NOT ${inP})) BEGIN SELECT RAISE(ABORT, 'Not found'); END;
     CREATE TEMP VIEW reminders AS SELECT * FROM main.reminders WHERE ${ALL_SQL} OR coalesce(created_by, ${fa}) = ${acc};
+    CREATE TEMP VIEW notebook AS SELECT * FROM main.notebook WHERE ${ALL_SQL} OR coalesce(created_by, ${fa}) = ${acc};
+    ${['UPDATE', 'DELETE'].map((op) => `CREATE TEMP TRIGGER g_notebook_${op[0]} BEFORE ${op} ON main.notebook WHEN NOT ${ALL_SQL} AND coalesce(OLD.created_by, ${fa}) IS NOT ${acc} BEGIN SELECT RAISE(IGNORE); END;`).join('\n')}
+    CREATE TEMP VIEW notebook_links AS SELECT * FROM main.notebook_links WHERE ${ALL_SQL} OR note_id IN (SELECT id FROM main.notebook WHERE coalesce(created_by, ${fa}) = ${acc});
+    CREATE TEMP TRIGGER g_notebook_links_i BEFORE INSERT ON main.notebook_links WHEN NOT ${ALL_SQL} AND NEW.note_id NOT IN (SELECT id FROM main.notebook WHERE coalesce(created_by, ${fa}) = ${acc}) BEGIN SELECT RAISE(ABORT, 'Note not found'); END;
+    CREATE TEMP TRIGGER g_notebook_links_d BEFORE DELETE ON main.notebook_links WHEN NOT ${ALL_SQL} AND OLD.note_id NOT IN (SELECT id FROM main.notebook WHERE coalesce(created_by, ${fa}) = ${acc}) BEGIN SELECT RAISE(IGNORE); END;
     ${['project_costs', 'project_team', 'project_kpis', 'project_phases'].map(childOfP).join('\n')}
     CREATE TEMP VIEW task_links AS SELECT * FROM main.task_links WHERE ${ALL_SQL} OR (task_id ${inT} AND depends_on_id ${inT});
     CREATE TEMP VIEW attachments AS SELECT * FROM main.attachments WHERE ${ALL_SQL} OR (CASE WHEN task_id IS NOT NULL THEN task_id ${inT} WHEN meeting_id IS NOT NULL THEN meeting_id ${inM} WHEN project_id IS NOT NULL THEN project_id ${inP} ELSE 1 END);
