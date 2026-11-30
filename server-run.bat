@@ -30,6 +30,9 @@ REM trust the certificates Windows trusts, for the update check (Gitea's HTTPS m
 call :log "Server runner started"
 
 :loop
+REM what the check finds - installed, the newest where it looks, or why it can't tell - written to this log
+if exist "BUILD.json" call :log "Checking for an update"
+if exist "BUILD.json" "%NODE%" scripts\bundle.js status >>"%LOG%" 2>&1
 "%NODE%" scripts\check-update.js
 if errorlevel 10 call :update
 call :log "Starting SITHUB"

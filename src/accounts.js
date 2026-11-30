@@ -351,10 +351,34 @@ const needServer = (req) => { if (enabled()) needRight(req, 'server'); else if (
 router.get('/server/log', h((req, res) => {
   needServer(req);
   const config = require('./config'); const fs = require('fs'); const path = require('path');
+  const n = Math.min(2000, Math.max(50, Number(req.query.lines) || 400));
+  // ?which=runner: server-run.bat's own log (starts, stops, the update checks and updates), in the app folder
+  if (req.query.which === 'runner') {
+    const f = path.join(config.ROOT, 'logs', 'server-run.log');
+    const lines = fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split(/\r?\n/).filter(Boolean) : [];
+    return res.json({ file: fs.existsSync(f) ? 'server-run.log' : null, lines: lines.slice(-n), runner: process.env.CIM_SERVER === '1' });
+  }
   const files = fs.existsSync(config.logDir) ? fs.readdirSync(config.logDir).filter((f) => /^app-.*\.log$/.test(f)).sort() : [];
   const file = files[files.length - 1];
   const lines = file ? fs.readFileSync(path.join(config.logDir, file), 'utf8').split('\n').filter(Boolean) : [];
-  res.json({ file: file || null, lines: lines.slice(-Math.min(2000, Math.max(50, Number(req.query.lines) || 400))), runner: process.env.CIM_SERVER === '1' });
+  res.json({ file: file || null, lines: lines.slice(-n), runner: process.env.CIM_SERVER === '1' });
+}));
+// 🔎 what Restart (and update) would find, asked before restarting: on a bundle install, scripts/bundle.js status — what's
+// installed, where it looks, the newest there, or why it can't tell (exit 10: newer, 0: up to date, 1: can't tell);
+// a git copy: check-update.js (10: behind). AUTO_UPDATE=0 in .env: said so — the restart then installs nothing
+router.get('/server/update-check', h((req, res) => {
+  needServer(req);
+  const config = require('./config'); const fs = require('fs'); const path = require('path'); const { spawnSync } = require('child_process');
+  const envTxt = (() => { try { return fs.readFileSync(path.join(config.ROOT, '.env'), 'utf8'); } catch { return ''; } })();
+  const off = /^\s*AUTO_UPDATE\s*=\s*(0|false|no|off)\s*$/im.test(envTxt);
+  const bundle = fs.existsSync(path.join(config.ROOT, 'BUILD.json'));
+  const script = bundle ? [path.join(config.ROOT, 'scripts', 'bundle.js'), 'status'] : [path.join(config.ROOT, 'scripts', 'check-update.js')];
+  const r = spawnSync(process.execPath, script, { cwd: config.ROOT, encoding: 'utf8', timeout: 45000, env: process.env });
+  const text = `${r.stdout || ''}${r.stderr || ''}`.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join('\n')
+    || (r.error ? `Couldn't run the check: ${r.error.message}` : bundle ? '' : r.status === 10 ? 'A newer version is there (git)' : 'Up to date, or the copy can\'t tell (git)');
+  const state = r.status === 10 ? 'newer' : r.status === 0 ? 'current' : 'unknown';
+  log.info(`Update check from Settings: ${state}`, text.replace(/\n/g, ' | ').slice(0, 400));
+  res.json({ state, text, auto_update_off: off, bundle, runner: process.env.CIM_SERVER === '1' });
 }));
 router.post('/server/restart', h((req, res) => {
   needServer(req);

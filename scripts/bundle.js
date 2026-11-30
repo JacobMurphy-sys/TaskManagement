@@ -35,7 +35,7 @@ const short = (c) => String(c || '').slice(0, 7);
 // .env of this app (UPDATE_FROM, UPDATE_TOKEN), without loading the app's config
 function env() {
   const out = { ...process.env }; const f = path.join(ROOT, '.env');
-  if (fs.existsSync(f)) for (const line of fs.readFileSync(f, 'utf8').split(/\r?\n/)) { const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/); if (m && out[m[1]] === undefined) out[m[1]] = m[2].replace(/^"(.*)"$/, '$1'); }
+  if (fs.existsSync(f)) for (const line of fs.readFileSync(f, 'utf8').split(/\r?\n/)) { const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/); if (m && (out[m[1]] === undefined || /^(UPDATE_|AUTO_UPDATE$)/.test(m[1]))) out[m[1]] = m[2].replace(/^"(.*)"$/, '$1'); } // (the update settings: as the file says now — the app loaded it when it started, and it may have changed since)
   return out;
 }
 // a Gitea repository address → its API base (https://gitea.office/IT/SITHUB(.git) → …/api/v1/repos/IT/SITHUB)
