@@ -43,6 +43,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'topbar-hide', date: '2026-11-30', area: 'look', title: 'Hide the pages you rarely use',
+    text: 'Pages can be taken off the top bar in Settings, next to the order. They move to the ⋯ menu, so they are still a click away.',
+    points: ['Settings shows how often you opened each page in the last 30 days', 'After two weeks, the rarely used ones are marked, and one button hides them all', 'Kept with your account, like the order'] },
   { id: 'task-inline-due-owner', date: '2026-11-25', area: 'projects', title: 'Due date and owner from the task list',
     text: 'In a task list, a click on a task\'s due date or owner now changes it right there: a calendar with quick picks for the date, and the usual owner picker.' },
   { id: 'match-export-compare', date: '2026-11-25', area: 'capacity', title: 'Matching scenarios compared in Excel',

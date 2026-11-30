@@ -3953,6 +3953,11 @@ async function waitForServer() {
       assert.equal((await admin('GET', '/auth/me')).data.account.nav_order, null, 'others keep the standard order');
       assert.equal((await sam('PATCH', '/auth/prefs', { nav_order: ['<script>'] })).status, 400);
       assert.equal((await sam('PATCH', '/auth/prefs', { nav_order: null })).data.nav_order, null, 'back to the standard order');
+      // pages taken off the top bar: kept with the account, once each, Home always on it
+      assert.deepEqual((await sam('PATCH', '/auth/prefs', { nav_hidden: ['capex', 'dashboard', 'capex', 'sim'] })).data.nav_hidden, ['capex', 'sim']);
+      assert.deepEqual([(await sam('GET', '/auth/me')).data.account.nav_hidden, (await admin('GET', '/auth/me')).data.account.nav_hidden], [['capex', 'sim'], []], 'theirs only');
+      assert.equal((await sam('PATCH', '/auth/prefs', { nav_hidden: 'capex' })).status, 400);
+      assert.deepEqual((await sam('PATCH', '/auth/prefs', { nav_hidden: [] })).data.nav_hidden, [], 'all back');
       // 👉 poking needs the right (or leading the task's project); the message goes to the person it's given to
       { const pt = (await admin('POST', '/tasks', { title: 'Check the ink stock', owner: 'Robin Diaz' })).data;
         assert.equal((await sam('POST', `/tasks/${pt.id}/poke`, {})).status, 404, '🔒 someone else\'s task: not even seen');
