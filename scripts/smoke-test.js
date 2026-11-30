@@ -287,6 +287,27 @@ async function waitForServer() {
       assert.ok(hc.months[1].staff && !hc.months[1].staff.set && hc.months[1].heads === 11, 'a month not set carries on from the one before');
       assert.ok(Math.abs(jan.available - 11 * 7.5 * jan.workdays * 0.9) < 0.01);
       assert.ok(Math.abs(jan.fte_needed - jan.total / (7.5 * jan.workdays * 0.9)) < 1e-9 && Math.abs(jan.gap_fte - (11 - jan.fte_needed)) < 1e-9);
+      { // 📣 campaigns: a volume over a period at its own speeds, spread over its working days
+        await assert.rejects(call('PUT', '/cpm/headcount/config', { campaigns: [{ from: '2031-02-03', to: '2031-03-28', perso_qty: 100, perso_rate: 10 }] }), /give it a name/);
+        await assert.rejects(call('PUT', '/cpm/headcount/config', { campaigns: [{ name: 'W', from: '2031-03-28', to: '2031-02-03', perso_qty: 100, perso_rate: 10 }] }), /ends before it starts/);
+        await assert.rejects(call('PUT', '/cpm/headcount/config', { campaigns: [{ name: 'W', from: '2031-02-03', to: '2031-03-28', perso_qty: 100 }] }), /perso speed/);
+        await assert.rejects(call('PUT', '/cpm/headcount/config', { campaigns: [{ name: 'W', from: '2031-02-03', to: '2031-03-28' }] }), /perso or a matching volume/);
+        await call('PUT', '/cpm/headcount/config', { campaigns: [{ name: 'Wave', customer: 'HCT', from: '2031-02-03', to: '2031-03-28', perso_qty: 20000, perso_rate: 500, match_qty: 10000, match_rate: 1000 }] });
+        let h2 = await call('GET', '/cpm/headcount?year=2031&flex=0&regen=1');
+        const ct = h2.months.map((m) => m.campaign_total || 0);
+        assert.ok(Math.abs(ct.reduce((x, v) => x + v, 0) - 50) < 1e-6, 'its hours: 20,000 ÷ 500 + 10,000 ÷ 1,000 = 50');
+        assert.deepEqual(ct.map((v) => v > 0), [false, true, true, false, false, false, false, false, false, false, false, false], 'only in the months it runs');
+        const feb = h2.months[1]; const w = h2.campaigns[0];
+        assert.ok(Math.abs(feb.campaign_total - (50 * w.months['2031-02'].days) / w.workdays) < 1e-6, 'shared by its working days in each month');
+        assert.ok(Math.abs(feb.total - (feb.core + feb.other_total + feb.campaign_total)) < 1e-6 && Math.abs(feb.fte_needed - feb.total / feb.per_head) < 1e-9, 'in the hours needed, and the people');
+        assert.deepEqual([feb.campaigns[0].name, Math.round(feb.campaigns[0].perso + feb.campaigns[0].match) === Math.round(feb.campaign_total)], ['Wave', true]);
+        const xl = await fetch(`${BASE}/cpm/headcount/export?year=2031&flex=0`); assert.equal(xl.status, 200, 'the workbook, with its campaigns');
+        await call('PUT', '/cpm/headcount/config', { campaigns: [{ ...h2.config.campaigns[0], off: true }] });
+        h2 = await call('GET', '/cpm/headcount?year=2031&flex=0&regen=1');
+        assert.equal(h2.months.reduce((x, m) => x + (m.campaign_total || 0), 0), 0, 'switched off: not counted (kept in the list)');
+        assert.equal(h2.config.campaigns.length, 1);
+        await call('PUT', '/cpm/headcount/config', { campaigns: [] });
+      }
       // the old HC Forecast workbook: other work (hours a day, or one-off months), people per month
       const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
       const days = [20, 20, 22, 21, 20, 22, 23, 21, 22, 22, 21, 22];

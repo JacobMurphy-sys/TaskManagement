@@ -2930,7 +2930,9 @@ a.button:not(.primary) { display: inline-block; background: var(--panel); border
 .cpmdr-mark td { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .cpmdr-t .pllx-share { min-width: 160px; }
 /* Headcount: figures that open the drill-down */
-.hc-click { cursor: pointer; } td.hc-click:hover, th.hc-click:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.hc-click { cursor: pointer; }
+.cpm-hc-camp { fill: #C026D3; opacity: .85; } .cpm-hc-camp-sw { background: #C026D3; opacity: .85; }
+.cpm-hc-camps input[type=date] { width: 124px; } .cpm-hc-camps td, .cpm-hc-camps th { padding-left: 4px; padding-right: 4px; } .cpm-hc-camps tr.muted input { opacity: .6; } td.hc-click:hover, th.hc-click:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .hc-cust:hover { text-decoration: underline; }
 .hc-spark { display: inline-flex; align-items: flex-end; gap: 1px; height: 16px; } .hc-spark i { display: block; width: 5px; background: var(--accent-2, #7382E6); border-radius: 1px 1px 0 0; }
 .cpm-capt { stroke-width: 2.2; }

@@ -713,7 +713,22 @@ function buildHeadcountWorkbook(d, { scenario = null, flex = true } = {}) {
   (C.other || []).forEach((o) => { sh.set(r, 1, o.name); sh.set(r, 2, o.per_day || 0, 'inputDec'); M.forEach((m, i) => sh.f(r, mc(i), `$B${r}*${L(mc(i))}$${wd}`, 'int', (o.per_day || 0) * m.workdays)); yearSum(r); otherRows.push(r); r++; });
   const ex = r; sh.set(ex, 1, 'One-off hours (extra)'); M.forEach((m, i) => sh.set(ex, mc(i), m.extra || 0, 'input')); yearSum(ex); otherRows.push(ex); r++;
   const oth = r; sh.set(oth, 1, 'Other work', 'bold'); M.forEach((m, i) => sh.f(oth, mc(i), `SUM(${L(mc(i))}${otherRows[0]}:${L(mc(i))}${ex})`, 'intBold', m.other_total)); yearSum(oth); r += 2;
-  const tot = r; sh.set(tot, 1, 'Hours needed', 'bold'); M.forEach((m, i) => sh.f(tot, mc(i), `${L(mc(i))}${core}+${L(mc(i))}${oth}`, 'intBold', m.total)); yearSum(tot); r += 2;
+  // 📣 campaigns: each one's cards in each month (its volume spread over its working days) at its own speeds
+  const camps = (d.campaigns || []).filter((x) => !x.off && Object.keys(x.months || {}).length); let cmp = null;
+  if (camps.length) {
+    section(r, 'Campaigns — each one\'s cards in each month (its volume spread evenly over its working days) ÷ its own speed (cards an hour, for a person)'); r++; head(r, 'cards / h'); r++;
+    const campRows = [];
+    for (const x of camps) {
+      for (const [kind, what] of [['perso', 'perso'], ['match', 'matching']]) {
+        if (!(x[`${kind}_qty`] > 0)) continue; const cr = r; const hr = r + 1; const rate = x[`${kind}_rate`] || 0;
+        sh.set(cr, 1, `${x.name}${x.customer ? ` (${x.customer})` : ''} — ${what} cards`); M.forEach((m, i) => sh.set(cr, mc(i), x.months[m.month]?.[`${kind}_cards`] || 0, 'input')); yearSum(cr);
+        sh.set(hr, 1, `${x.name} — ${what} hours`, 'bold'); sh.set(hr, 2, rate, 'input');
+        M.forEach((m, i) => sh.f(hr, mc(i), `IF($B${hr}>0,${L(mc(i))}${cr}/$B${hr},0)`, 'int', x.months[m.month]?.[kind] || 0)); yearSum(hr); campRows.push(hr); r += 2;
+      }
+    }
+    cmp = r; sh.set(cmp, 1, 'Campaigns', 'bold'); M.forEach((m, i) => sh.f(cmp, mc(i), campRows.map((h) => `${L(mc(i))}${h}`).join('+') || '0', 'intBold', m.campaign_total || 0)); yearSum(cmp); r += 2;
+  }
+  const tot = r; sh.set(tot, 1, 'Hours needed', 'bold'); M.forEach((m, i) => sh.f(tot, mc(i), `${L(mc(i))}${core}+${L(mc(i))}${oth}${cmp ? `+${L(mc(i))}${cmp}` : ''}`, 'intBold', m.total)); yearSum(tot); r += 2;
   section(r, 'People — there (permanent + agency − off sick) against needed'); r++; head(r); r++;
   const stRow = (label, k) => { sh.set(r, 1, label); M.forEach((m, i) => sh.set(r, mc(i), m.staff ? m.staff[k] || 0 : 0, 'input')); return r++; };
   const pe = stRow('Permanent', 'perm'); const ag = stRow('Agency', 'agency'); const si = stRow('Off sick (on average)', 'sick');
@@ -728,7 +743,7 @@ function buildHeadcountWorkbook(d, { scenario = null, flex = true } = {}) {
   const cats = sh.full(hd, mc(0), hd, mc(11)); const rng = (row) => sh.full(row, mc(0), row, mc(11)); const COLS = { DOD: '008080', Emboss: '4B5563', Laser: '7030A0', OTTO: 'D97706', HMT: 'F59E0B' };
   const at0 = r + 2; const W = 8; const HH = 20;
   sh.charts.push({ title: 'Hours needed, by kind of work, against the hours there', cats, stacked: true, fmt: '#,##0', from: [1, at0], to: [1 + W, at0 + HH - 1],
-    series: [...hourRows.map((h, j) => ({ name: kinds[j], ref: rng(h), kind: 'bar', color: COLS[kinds[j]] || '6B7280' })), { name: 'Other work', ref: rng(oth), kind: 'bar', color: 'A5B4FC' }, { name: 'Hours there', ref: rng(av), kind: 'line', color: '111827' }] });
+    series: [...hourRows.map((h, j) => ({ name: kinds[j], ref: rng(h), kind: 'bar', color: COLS[kinds[j]] || '6B7280' })), { name: 'Other work', ref: rng(oth), kind: 'bar', color: 'A5B4FC' }, ...(cmp ? [{ name: 'Campaigns', ref: rng(cmp), kind: 'bar', color: 'C026D3' }] : []), { name: 'Hours there', ref: rng(av), kind: 'line', color: '111827' }] });
   sh.charts.push({ title: 'People needed against people there', cats, fmt: '0', from: [2 + W, at0], to: [2 + 2 * W, at0 + HH - 1],
     series: [{ name: 'People needed', ref: rng(nd), kind: 'bar', color: '7382E6' }, { name: 'People there', ref: rng(he), kind: 'line', color: '111827' }] });
   // the hours per customer (and per technology / way of matching)
@@ -750,7 +765,7 @@ function buildHeadcountWorkbook(d, { scenario = null, flex = true } = {}) {
   if (top8.length) cu.charts.push({ title: 'Hours per customer — the biggest', cats: cats2, stacked: true, fmt: '#,##0', from: [3, q + 3], to: [14, q + 24],
     series: top8.map((row, j) => ({ name: String(d.customers[j].trigram || d.customers[j].name), ref: cu.full(row, mc(0), row, mc(11)), kind: 'bar', color: PAL[j % PAL.length] })) });
   const how = howSheet('Headcount', 'The forecast turned into the working hours it takes and the people to do them, month by month, as on SITHUB\'s Headcount tab.', [
-    [sh.name, 'Month by month: the cards (forecast × split per technology and method), ÷ the rates (cards an hour) = hours; plus the other work; ÷ (hours a day × efficiency × working days) = people needed, against the people there, and the gap.'],
+    [sh.name, 'Month by month: the cards (forecast × split per technology and method), ÷ the rates (cards an hour) = hours; plus the other work and the campaigns (each one\'s cards in each month ÷ its own speed — the cards and speeds are inputs); ÷ (hours a day × efficiency × working days) = people needed, against the people there, and the gap.'],
     [cu.name, 'The hours a month per customer, for perso and matching.'],
   ]);
   return buildBook([sh, cu, how]);
