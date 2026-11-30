@@ -32,6 +32,7 @@ const TABLES = {
     modules       TEXT,
     theme         TEXT,
     nav_order     TEXT,
+    nav_hidden    TEXT,  -- pages taken off the top bar (JSON list; they're in the ⋯ menu)
     rights        TEXT,
     owner         INTEGER NOT NULL DEFAULT 0,
     training      INTEGER NOT NULL DEFAULT 0, -- 🎓 works in the training copy only (db.asTraining)

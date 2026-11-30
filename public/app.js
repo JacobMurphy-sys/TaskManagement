@@ -413,6 +413,7 @@ function renderSidebar() {
     </a></li>`;
   }).join('') || '<li class="empty small">No projects yet</li>';
   const nav = state.view === 'idea' ? 'ideas' : state.view;
+  navCountUse(nav);
   $$('#topnav a, #top-menu a').forEach((a) => a.classList.toggle('active', a.dataset.nav === nav));
   $('#menu-btn').classList.toggle('active', !!$('#top-menu a.active'));
   toggleMenu(false);
@@ -3020,12 +3021,48 @@ function navArranged(order = navSaved()) {
   });
   return out;
 }
-function applyNavOrder(order) {
+function applyNavOrder(order, hidden = navHidden()) {
   const nav = $('#topnav'); if (!nav) return;
   const links = navLinks();
   for (const k of navArranged(order)) { const a = links.find((l) => l.dataset.nav === k); if (a) nav.append(a); }
+  // pages taken off the top bar: in the ⋯ menu instead (and Search's Go to)
+  const off = new Set(hidden || []); off.delete('dashboard');
+  links.forEach((a) => a.classList.toggle('nav-off', off.has(a.dataset.nav)));
+  let box = $('#top-menu-hidden');
+  const shown = navArranged(order).map((k) => links.find((l) => l.dataset.nav === k)).filter((a) => a && !a.hidden && off.has(a.dataset.nav));
+  if (!box && shown.length) { box = document.createElement('div'); box.id = 'top-menu-hidden'; $('#top-menu')?.prepend(box); }
+  if (box) box.innerHTML = shown.length ? `<div class="small muted top-menu-label">Hidden from the top bar</div>${shown.map((a) => `<a href="${a.getAttribute('href')}" data-nav="${esc(a.dataset.nav)}">${esc(navLabel(a))}</a>`).join('')}<hr>` : '';
   refitTopbar();
 }
+const navLabel = (a) => a.textContent.replace(/\s+\d+$/, '').trim();
+// the pages taken off the top bar: the account's when signed in, else this browser's
+const navHidden = () => (ACCT.account ? ACCT.account.nav_hidden || [] : store.get('navHidden', []));
+async function saveNavHidden(list) {
+  const value = [...new Set(list)].filter((k) => k !== 'dashboard');
+  store.set('navHiddenLast', { who: ACCT.account?.username || null, hidden: value });
+  if (ACCT.account) { const a = await api.patch('/auth/prefs', { nav_hidden: value }); ACCT.account.nav_hidden = a.nav_hidden; } else store.set('navHidden', value);
+  applyNavOrder(undefined, value);
+}
+// how often each page is opened: a count per day, in this browser, for the last 60 days (Settings shows the last 30)
+const NAV_USE_DAYS = 60;
+function navCountUse(k) {
+  if (!NAV_STANDARD.includes(k)) return;
+  try {
+    const day = new Date().toISOString().slice(0, 10); const u = store.get('navUse', {});
+    if (!store.get('navUseSince', null)) store.set('navUseSince', day);
+    const d = (u[k] = u[k] || {}); d[day] = (d[day] || 0) + 1;
+    const cut = new Date(Date.now() - NAV_USE_DAYS * 86400000).toISOString().slice(0, 10);
+    for (const kk of Object.keys(u)) for (const dd of Object.keys(u[kk])) if (dd < cut) delete u[kk][dd];
+    store.set('navUse', u);
+  } catch { /* storage off: no counts */ }
+}
+function navUses(k, days = 30) {
+  const cut = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+  return Object.entries(store.get('navUse', {})[k] || {}).reduce((n, [d, c]) => n + (d >= cut ? c : 0), 0);
+}
+// days the counts have been kept (the suggestion waits for two weeks of them)
+const navUseDays = () => { const s = store.get('navUseSince', null); return s ? Math.floor((Date.now() - new Date(s).getTime()) / 86400000) : 0; };
+const NAV_RARE = 2; // opened fewer times than this in 30 days: "rarely used"
 async function saveNavOrder(order) {
   const std = navStandard();
   const value = order && order.join() !== std.join() ? order : null; // the standard order is kept as "none"
@@ -3067,13 +3104,18 @@ function wireNavDrag() {
 }
 // Settings: the order as a list, moved with ↑ ↓ (pages you can't open aren't listed)
 function navSettingsHtml() {
-  const links = navLinks();
+  const links = navLinks(); const off = new Set(navHidden()); const days = navUseDays(); const counted = days >= 14;
   const rows = navArranged().map((k) => links.find((l) => l.dataset.nav === k)).filter((a) => a && !a.hidden);
-  return `<div class="f"><span>Top bar — the order of the pages ${ACCT.account ? '<span class="muted small">— yours, kept with your account</span>' : '<span class="muted small">— in this browser</span>'}</span>
-    <ol class="nav-order" id="nav-order">${rows.map((a, i) => `<li data-k="${esc(a.dataset.nav)}"><span>${esc(a.textContent.replace(/\s+\d+$/, '').trim())}</span>
-      <button type="button" class="icon" data-nav-move="-1" ${i ? '' : 'disabled'} title="Move left">↑</button><button type="button" class="icon" data-nav-move="1" ${i < rows.length - 1 ? '' : 'disabled'} title="Move right">↓</button></li>`).join('')}</ol>
-    <div class="row small" style="gap:8px"><button type="button" class="small link" id="nav-reset" ${navSaved() ? '' : 'disabled'}>Back to the standard order</button>
-      <span class="muted">Or drag the pages along the top bar.</span></div></div>`;
+  const rare = rows.filter((a) => a.dataset.nav !== 'dashboard' && !off.has(a.dataset.nav) && navUses(a.dataset.nav) < NAV_RARE);
+  return `<div class="f"><span>Top bar — the order of the pages, and which are on it ${ACCT.account ? '<span class="muted small">— yours, kept with your account</span>' : '<span class="muted small">— in this browser</span>'}</span>
+    <ol class="nav-order" id="nav-order">${rows.map((a, i) => { const k = a.dataset.nav; const n = navUses(k); const isOff = off.has(k);
+      return `<li data-k="${esc(k)}" class="${isOff ? 'off' : ''}"><label class="nav-show" title="${k === 'dashboard' ? 'Home is always on the top bar' : isOff ? 'Hidden: in the ⋯ menu instead. Tick to put it back on the top bar' : 'On the top bar. Untick to move it to the ⋯ menu'}"><input type="checkbox" data-nav-show ${isOff ? '' : 'checked'} ${k === 'dashboard' ? 'disabled' : ''}></label>
+      <span>${esc(navLabel(a))}</span><span class="nav-use small ${counted && k !== 'dashboard' && n < NAV_RARE ? 'rare' : 'muted'}" title="Times you opened it in the last 30 days, in this browser">${n ? `${n}×` : 'not opened'}${counted && k !== 'dashboard' && n < NAV_RARE ? ' · rarely used' : ''}</span>
+      <button type="button" class="icon" data-nav-move="-1" ${i ? '' : 'disabled'} title="Move left">↑</button><button type="button" class="icon" data-nav-move="1" ${i < rows.length - 1 ? '' : 'disabled'} title="Move right">↓</button></li>`; }).join('')}</ol>
+    <div class="row small" style="gap:8px;flex-wrap:wrap"><button type="button" class="small link" id="nav-reset" ${navSaved() ? '' : 'disabled'}>Back to the standard order</button>
+      <button type="button" class="small" id="nav-hide-rare" ${counted && rare.length ? '' : 'disabled'} title="${counted ? `Untick the pages opened fewer than ${NAV_RARE} times in the last 30 days` : 'Once two weeks of use are counted'}">Hide the rarely used${counted && rare.length ? ` (${rare.length})` : ''}</button>
+      ${off.size ? '<button type="button" class="small link" id="nav-show-all">Show them all</button>' : ''}
+      <span class="muted">Untick a page to take it off the top bar: it moves to the ⋯ menu. Drag the pages along the top bar to reorder them. ${counted ? 'The counts are the last 30 days in this browser.' : `The counts are this browser's; “rarely used” shows once two weeks are counted (${days} day${days === 1 ? '' : 's'} so far).`}</span></div></div>`;
 }
 function navSettingsWire(rerender) {
   const list = $('#nav-order'); if (!list) return;
@@ -3089,6 +3131,19 @@ function navSettingsWire(rerender) {
     try { await saveNavOrder(order); rerender(); } catch (err) { toast(err.message, 'error'); }
   });
   $('#nav-reset')?.addEventListener('click', async () => { try { await saveNavOrder(null); rerender(); } catch (err) { toast(err.message, 'error'); } });
+  // on the top bar or not
+  list.addEventListener('change', async (e) => {
+    const c = e.target.closest('[data-nav-show]'); if (!c) return;
+    const k = c.closest('li').dataset.k; const off = new Set(navHidden());
+    if (c.checked) off.delete(k); else off.add(k);
+    try { await saveNavHidden([...off]); rerender(); } catch (err) { toast(err.message, 'error'); }
+  });
+  $('#nav-hide-rare')?.addEventListener('click', async () => {
+    const rare = $$('#nav-order li').map((li) => li.dataset.k).filter((k) => k !== 'dashboard' && navUses(k) < NAV_RARE);
+    if (!rare.length || !confirm(`Take ${rare.length} page${rare.length === 1 ? '' : 's'} you rarely open off the top bar? They stay in the ⋯ menu, and can be ticked back here.`)) return;
+    try { await saveNavHidden([...navHidden(), ...rare]); toast(`${rare.length} page${rare.length === 1 ? '' : 's'} moved to the ⋯ menu`); rerender(); } catch (err) { toast(err.message, 'error'); }
+  });
+  $('#nav-show-all')?.addEventListener('click', async () => { try { await saveNavHidden([]); rerender(); } catch (err) { toast(err.message, 'error'); } });
 }
 
 // ---- Task lists: inline rename and reordering ---------------------------------------
@@ -3421,7 +3476,7 @@ function tickClock() {
 window.addEventListener('hashchange', route);
 (async function init() {
   // the top bar as last arranged in this browser, until the account's order is known
-  applyNavOrder(store.get('navOrderLast', null)?.order ?? store.get('navOrder', null));
+  applyNavOrder(store.get('navOrderLast', null)?.order ?? store.get('navOrder', null), store.get('navHiddenLast', null)?.hidden ?? store.get('navHidden', []));
   wireNavDrag();
   tickClock();
   setInterval(tickClock, 15000);
