@@ -472,6 +472,7 @@ async function route() {
     else if (view === 'contacts') await renderContacts();
     else if (view === 'mine') await renderMine();
     else if (view === 'calendar') await renderCalendar();
+    else if (view === 'notebook') await renderNotebook(rest[0]);
     else if (view === 'library') await renderLibrary(rest[0], rest.slice(1).join('/'));
     else if (view === 'search') await renderSearch(decodeURIComponent(rest.join('/')));
     else { state.view = 'dashboard'; renderSidebar(); await renderDashboard(); }
@@ -2316,6 +2317,8 @@ async function taskModal(id) {
       <div class="tm-crumb small">${t.project_id ? `<a href="#/project/${t.project_id}" data-action="modal-open-project" data-id="${t.project_id}" title="Open the project">🗂 ${esc(t.project_name)}</a>` : '<span class="muted">Tasks (no project)</span>'}
         ${t.parent_id ? (t.parent_title ? `<span class="tm-sep">›</span><a href="javascript:void 0" class="tm-parent-link" data-action="open-task" data-id="${t.parent_id}" title="Open the task this is part of">↳ ${esc(t.parent_title)}</a>` : '<span class="tm-sep">›</span><span class="muted" title="Its task isn\'t shared with you: you see this subtask because it\'s yours">↳ 🔒 part of a task not shared with you</span>') : ''}
         ${t.meeting ? `<span class="tm-sep">·</span><a href="#" data-action="open-meeting" data-id="${t.meeting.id}" data-return-task="${t.id}" title="Agreed at this meeting">🗓 from ${esc(t.meeting.title)}, ${esc(fmtDate(t.meeting.held_at))}</a>` : ''}
+        ${t.notebook ? `<span class="tm-sep">·</span><a href="#/notebook/${t.notebook.id}" data-nb-open="${t.notebook.id}" title="Made from this note in your Notebook">📓 from ${esc(t.notebook.title)}</a>` : ''}
+        ${(t.notebook_links || []).filter((x) => x.id !== t.notebook?.id).map((x) => `<span class="tm-sep">·</span><a href="#/notebook/${x.id}" data-nb-open="${x.id}" title="Linked from this note in your Notebook">📓 ${esc(x.title)}</a>`).join('')}
         ${baselineText}</div>
       <div class="row"><span class="saved-flag" id="saved-flag">✓ Saved</span><button class="icon" data-action="history" data-kind="tasks" data-id="${t.id}" data-title="${esc(t.title)}" title="History: every change, with who made it">🕘</button><button class="icon" data-action="close-modal">✕</button></div>
     </div>

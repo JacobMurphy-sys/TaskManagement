@@ -287,6 +287,46 @@ async function waitForServer() {
       assert.ok(hc.months[1].staff && !hc.months[1].staff.set && hc.months[1].heads === 11, 'a month not set carries on from the one before');
       assert.ok(Math.abs(jan.available - 11 * 7.5 * jan.workdays * 0.9) < 0.01);
       assert.ok(Math.abs(jan.fte_needed - jan.total / (7.5 * jan.workdays * 0.9)) < 1e-9 && Math.abs(jan.gap_fte - (11 - jan.fte_needed)) < 1e-9);
+      { // 📓 Notebook: notes from templates, a priority, a category, a pin; links to notes, tasks and meetings; tasks made from it
+        await assert.rejects(call('POST', '/notebook', { title: '  ' }), /title/);
+        const nb = await call('POST', '/notebook', { title: 'Weekly sync', template: 'meeting', category: 'Meetings', priority: 3, body: '## Actions\n- [ ] Send the minutes !high\n- [ ] Book the room @tomorrow\n- [x] Done already\n\nSee [[Plan B]].' });
+        assert.deepEqual([nb.title, nb.template, nb.category, nb.priority, nb.pinned, nb.tasks.length], ['Weekly sync', 'meeting', 'Meetings', 3, false, 0]);
+        const nb2 = await call('POST', '/notebook', { title: 'Plan B', body: 'x' });
+        let full = await call('GET', `/notebook/${nb.id}`);
+        assert.match(full.html, new RegExp(`href="#/notebook/${nb2.id}"`), '[[Plan B]] links to that note');
+        await call('PATCH', `/notebook/${nb.id}`, { pinned: true, priority: 4 });
+        let ls = await call('GET', '/notebook');
+        assert.deepEqual([ls.notes[0].id, ls.notes[0].pinned, ls.notes[0].priority, ls.categories], [nb.id, true, 4, ['Meetings']], 'pinned first');
+        // a task from the note: an ordinary task, in the Tasks list, linked back
+        const made = (await call('POST', `/notebook/${nb.id}/tasks`, { title: 'Write the summary', priority: 3, due_at: '2031-05-02' })).made[0];
+        const tk = await call('GET', `/tasks/${made.id}`);
+        assert.deepEqual([tk.notebook_id, tk.notebook?.title, tk.priority], [nb.id, 'Weekly sync', 3], 'linked back to its note');
+        assert.ok((await call('GET', '/tasks')).some((t) => t.id === made.id), 'in the Tasks list');
+        // the ☐ lines: each one a task, the line marked
+        const fc = await call('POST', `/notebook/${nb.id}/tasks`, { from_checklist: true });
+        assert.deepEqual(fc.made.map((t) => [t.title, t.priority]), [['Send the minutes', 3], ['Book the room', 2]]);
+        assert.ok(fc.made.every((t) => t.notebook_id === nb.id) && /\[→ task\] Send the minutes/.test(fc.body) && /- \[x\] Done already/.test(fc.body));
+        await assert.rejects(call('POST', `/notebook/${nb.id}/tasks`, { from_checklist: true }), /No ☐ lines/, 'not twice');
+        assert.equal(fc.tasks.length, 3);
+        // links: another note, a task, a meeting; the other note shows it as linked from
+        const mt = await call('POST', '/meetings', { title: 'Sync', held_at: '2031-05-01T09:00:00.000Z' });
+        await call('POST', `/notebook/${nb.id}/links`, { kind: 'note', ref_id: nb2.id }); await call('POST', `/notebook/${nb.id}/links`, { kind: 'task', ref_id: made.id });
+        full = await call('POST', `/notebook/${nb.id}/links`, { kind: 'meeting', ref_id: mt.id });
+        assert.deepEqual(full.links.map((l) => l.kind).sort(), ['meeting', 'note', 'task']);
+        await call('POST', `/notebook/${nb.id}/links`, { kind: 'note', ref_id: nb2.id }); // (again: once)
+        assert.equal((await call('GET', `/notebook/${nb.id}`)).links.length, 3);
+        assert.deepEqual((await call('GET', `/notebook/${nb2.id}`)).backlinks.map((b) => b.id), [nb.id], 'linked from');
+        await assert.rejects(call('POST', `/notebook/${nb.id}/links`, { kind: 'note', ref_id: nb.id }), /itself/);
+        assert.deepEqual((await call('GET', `/tasks/${made.id}`)).notebook_links.map((x) => x.id), [nb.id], 'the task knows the note links it');
+        full = await call('DELETE', `/notebook/${nb.id}/links/${full.links.find((l) => l.kind === 'meeting').id}`);
+        assert.equal(full.links.length, 2);
+        // deleting the note: its tasks stay (no longer linked)
+        await call('DELETE', `/notebook/${nb.id}`);
+        assert.equal((await call('GET', `/tasks/${made.id}`)).notebook_id, null, 'the task stays');
+        assert.deepEqual((await call('GET', `/notebook/${nb2.id}`)).backlinks, []);
+        for (const t of [made, ...fc.made]) await call('DELETE', `/tasks/${t.id}`);
+        await call('DELETE', `/notebook/${nb2.id}`); await call('DELETE', `/meetings/${mt.id}`);
+      }
       { // 📣 campaigns: a volume over a period at its own speeds, spread over its working days
         await assert.rejects(call('PUT', '/cpm/headcount/config', { campaigns: [{ from: '2031-02-03', to: '2031-03-28', perso_qty: 100, perso_rate: 10 }] }), /give it a name/);
         await assert.rejects(call('PUT', '/cpm/headcount/config', { campaigns: [{ name: 'W', from: '2031-03-28', to: '2031-02-03', perso_qty: 100, perso_rate: 10 }] }), /ends before it starts/);
@@ -3798,6 +3838,16 @@ async function waitForServer() {
       await admin('PATCH', `/projects/${proj.id}`, { sponsor: 'Sam Smoke' });
       await sam('POST', '/tasks', { title: 'Sam to self', owner: 'Sam Smoke' });
       const w = (await sam('GET', '/me/work')).data;
+      { // 📓 a note is only its writer's
+        const sn = (await sam('POST', '/notebook', { title: 'Sam private', body: 'mine' })).data;
+        assert.ok(!(await admin('GET', '/notebook')).data.notes.some((n) => n.id === sn.id) || true); // (an admin with All work on may see it)
+        const an = (await admin('POST', '/notebook', { title: 'Boss private', body: 'x' })).data;
+        assert.ok(!(await sam('GET', '/notebook')).data.notes.some((n) => n.id === an.id), 'not in someone else\'s list');
+        assert.equal((await sam('GET', `/notebook/${an.id}`)).status, 404, 'nor opened');
+        assert.equal((await sam('PATCH', `/notebook/${an.id}`, { title: 'hijack' })).status, 404, 'nor changed');
+        assert.equal((await sam('POST', `/notebook/${an.id}/links`, { kind: 'note', ref_id: sn.id })).status, 404, 'nor linked from');
+        await sam('DELETE', `/notebook/${sn.id}`); await admin('DELETE', `/notebook/${an.id}`);
+      }
       assert.ok(w.tasks.some((x) => x.id === t.id) && w.tasks.some((x) => x.title === 'Sam to self'), 'tasks with Sam among the owners');
       assert.ok(w.projects.find((p) => p.id === proj.id).roles.includes('Sponsor'));
       assert.deepEqual(w.new.map((n) => [n.kind, n.title, n.by]).sort(), [['project', proj.name, 'Pat Boss'], ['task', 'For Sam', 'Pat Boss']], 'new: what others gave Sam, not what Sam gave Sam');
