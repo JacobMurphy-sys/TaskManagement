@@ -1,7 +1,7 @@
 ' Starts SITHUB as the shared server (server-run.bat) in the background, with no window.
-' Made for server-install-user.bat (the setup that needs no administrator): a shortcut to this in
-' the Windows Startup folder starts the server when that account logs in. If the server is already
-' running (server-run.bat is), it does nothing, so running it twice is harmless.
+' The SITHUB shortcut on the server PC uses it (start-hidden.vbs), to start the server the server's way when it
+' isn't running (e.g. after Stop server). If the server is already running (server-run.bat is), it does nothing,
+' so running it twice is harmless.
 Option Explicit
 
 Dim sh, fso, dir

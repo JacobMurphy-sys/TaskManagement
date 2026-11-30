@@ -34,6 +34,7 @@ if not exist "runtime\node.exe" goto :not_bundle
 set "NODE=%CD%\runtime\node.exe"
 REM trust the certificates Windows trusts (e.g. the company's own, which Gitea's HTTPS may use)
 "%NODE%" --use-system-ca -e "" >nul 2>&1 && set "NODE_OPTIONS=%NODE_OPTIONS% --use-system-ca"
+if exist "runtime\git\cmd\git.exe" set "PATH=%CD%\runtime\git\cmd;%PATH%"
 set "PORT=3000"
 if exist ".env" for /f "usebackq eol=# tokens=1,* delims==" %%a in (".env") do if /i "%%a"=="PORT" set "PORT=%%b"
 set "STAGE=%CD%\..\SITHUB-update"
@@ -58,6 +59,8 @@ pause
 exit /b 1
 
 :fetch
+REM a Git copy of Gitea: no download first - stopped, backed up, then switched to the branch in place
+if exist ".git\" if exist "runtime\git\cmd\git.exe" goto :git_way
 echo.
 echo [2/5] Downloading and unpacking it, while SITHUB keeps running
 "%NODE%" scripts\bundle.js fetch --to "%STAGE%"
@@ -89,7 +92,7 @@ REM  e.g. node_modules\pdfkit\js\data)
 REM a branch's files (no bundle): this server's own packages and Node.js stay
 set "KEEP="
 if not exist "%STAGE%\node_modules\" set KEEP="%CD%\node_modules" "%CD%\runtime"
-robocopy "%STAGE%" "%CD%" /MIR /R:2 /W:2 /NFL /NDL /NJH /NP /XD "%CD%\logs" "%CD%\data" "%CD%\backups" "%CD%\for-the-share" "%STAGE%\logs" "%STAGE%\data" %KEEP% /XF .env cimanager-defaults.json "READ ME - where things are.txt" "READ ME - where things are.md" *.lnk >nul
+robocopy "%STAGE%" "%CD%" /MIR /R:2 /W:2 /NFL /NDL /NJH /NP /XD "%CD%\logs" "%CD%\data" "%CD%\backups" "%CD%\for-the-share" "%CD%\.git" "%STAGE%\logs" "%STAGE%\data" %KEEP% /XF .env cimanager-defaults.json "READ ME - where things are.txt" "READ ME - where things are.md" *.lnk >nul
 if errorlevel 8 (
   echo       Copying the new version failed - check the app folder. Starting what's there.
   set "FAILED=1"
@@ -103,6 +106,31 @@ if errorlevel 1 (echo       Couldn't start the task - start "SITHUB server" in T
 echo.
 if defined FAILED (echo Finished with problems - read the messages above.) else (echo Update complete.)
 "%NODE%" -e "try{const b=require('./BUILD.json');console.log('Now on '+b.short+' ('+String(b.date).slice(0,10)+')')}catch{}"
+pause
+exit /b 0
+
+:git_way
+echo.
+echo [2/4] Stopping SITHUB
+>>"%LOG%" echo %date% %time% Update by hand ^(update-server.bat, Git^) - stopping
+schtasks /End /TN "SITHUB server" >nul 2>&1
+powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | Where-Object { $_.CommandLine -like '*cimanager-server-run*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }" >nul 2>&1
+for /f "tokens=5" %%p in ('netstat -ano ^| findstr /r /c:":%PORT% .*LISTENING"') do taskkill /PID %%p /F >nul 2>&1
+timeout /t 3 /nobreak >nul
+echo.
+echo [3/4] Backing up the data
+"%NODE%" scripts\backup.js
+if errorlevel 1 (echo       WARNING: the backup failed - continuing anyway.) else (echo       Done.)
+echo.
+echo [4/4] Switching to the newest from Gitea ^(Git^), and starting it
+set "FAILED="
+"%NODE%" scripts\bundle.js gitupdate
+if errorlevel 1 set "FAILED=1"
+>>"%LOG%" echo %date% %time% Update by hand ^(Git^) done - starting the task
+schtasks /Run /TN "SITHUB server" >nul 2>&1
+if errorlevel 1 (echo       Couldn't start the task - start "SITHUB server" in Task Scheduler, or restart the PC.) else (echo       Started - give it a minute.)
+echo.
+if defined FAILED (echo Finished with problems - read the messages above.) else (echo Update complete.)
 pause
 exit /b 0
 

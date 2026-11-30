@@ -382,7 +382,7 @@ router.get('/server/update-check', h((req, res) => {
 }));
 router.post('/server/restart', h((req, res) => {
   needServer(req);
-  if (process.env.CIM_SERVER !== '1') throw bad('This SITHUB wasn\'t started as the server (by server-run.bat), so it can\'t restart itself. On the server PC: ⋯ › Stop server, then start it again with the SITHUB shortcut (or server-start.vbs)');
+  if (process.env.CIM_SERVER !== '1') throw bad('This SITHUB wasn\'t started as the server (by server-run.bat), so it can\'t restart itself. On the server PC: ⋯ › Stop server, then start the "SITHUB server" task again (Task Scheduler, or schtasks /Run /TN "SITHUB server")');
   log.info(`Restart asked for by ${req.account?.username || req.ip}`);
   res.json({ ok: true });
   setTimeout(() => process.exit(75), 300).unref();

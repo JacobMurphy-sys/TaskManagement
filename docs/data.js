@@ -43,6 +43,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'portable-git', date: '2026-11-30', area: 'platform', title: 'The server brings its own Git',
+    text: 'The offline server\'s bundle now includes a portable Git, so the server can be a Git copy of its Gitea repository and update with a plain fetch, still with nothing installed on it.',
+    points: ['A one-time link to Gitea, its files left as they are', 'Updates keep the server\'s own packages, settings and data', 'A version that changes the packages is refused, and says so', 'Old helper scripts no longer used were removed'] },
   { id: 'random-signout', date: '2026-11-30', area: 'platform', title: 'No more random sign-outs on the server',
     text: 'A stray signed-out answer is checked again before anyone is sent to the sign-in page, and when two copies of SITHUB answer at the same address the page says so, which is what signs people out at random.' },
   { id: 'proxy-subpath', date: '2026-11-26', area: 'platform', title: 'Works behind a reverse proxy',

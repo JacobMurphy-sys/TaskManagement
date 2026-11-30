@@ -27,6 +27,8 @@ set "NODE=node"
 if exist "runtime\node.exe" set "NODE=%CD%\runtime\node.exe"
 REM trust the certificates Windows trusts, for the update check (Gitea's HTTPS may use the company's own)
 "%NODE%" --use-system-ca -e "" >nul 2>&1 && set "NODE_OPTIONS=%NODE_OPTIONS% --use-system-ca"
+REM the bundle's own Git (runtime\git), when it has one: for the updates of a Git copy, and the timeline's history
+if exist "runtime\git\cmd\git.exe" set "PATH=%CD%\runtime\git\cmd;%PATH%"
 call :log "Server runner started"
 
 :loop
@@ -66,6 +68,17 @@ exit /b 0
 
 REM ---- a bundle install: the newest bundle, unpacked next to the app, then copied over it ----------
 :update_bundle
+REM a Git copy of Gitea (git-setup made it): fetch the branch and switch to it, in place
+if not exist ".git\" goto :update_files
+if not exist "runtime\git\cmd\git.exe" goto :update_files
+"%NODE%" scripts\bundle.js gitupdate >>"%LOG%" 2>&1
+if errorlevel 1 (
+  call :log "The Git update failed - see above; keeping the current version"
+  exit /b 0
+)
+call :log "Updated (git)"
+exit /b 0
+:update_files
 set "STAGE=%CD%\..\SITHUB-update"
 "%NODE%" scripts\bundle.js fetch --to "%STAGE%" >>"%LOG%" 2>&1
 if errorlevel 1 (
@@ -77,7 +90,7 @@ REM  kept are named by their full path, as a bare name would also skip e.g. node
 REM a branch's files (no bundle): this server's own packages and Node.js stay
 set "KEEP="
 if not exist "%STAGE%\node_modules\" set KEEP="%CD%\node_modules" "%CD%\runtime"
-robocopy "%STAGE%" "%CD%" /MIR /R:2 /W:2 /NFL /NDL /NJH /NP /XD "%CD%\logs" "%CD%\data" "%CD%\backups" "%CD%\for-the-share" "%STAGE%\logs" "%STAGE%\data" %KEEP% /XF .env cimanager-defaults.json "READ ME - where things are.txt" "READ ME - where things are.md" *.lnk >>"%LOG%" 2>&1
+robocopy "%STAGE%" "%CD%" /MIR /R:2 /W:2 /NFL /NDL /NJH /NP /XD "%CD%\logs" "%CD%\data" "%CD%\backups" "%CD%\for-the-share" "%CD%\.git" "%STAGE%\logs" "%STAGE%\data" %KEEP% /XF .env cimanager-defaults.json "READ ME - where things are.txt" "READ ME - where things are.md" *.lnk >>"%LOG%" 2>&1
 if errorlevel 8 (
   call :log "Copying the new version failed - see above; check the app folder"
   exit /b 0

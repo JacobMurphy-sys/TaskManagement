@@ -2,16 +2,23 @@
 'use strict';
 // 📦 SITHUB as a ready-to-run bundle, for a server with no internet, no Node.js and no Git installed.
 //
-//   GitHub → sync machine (sync-gitea.bat: git + this "build") → Gitea release → office server ("check" / "fetch")
+//   GitHub server branch → a build PC (this "build": a bundle) → the office server; later versions: the branch's
+//   files pushed to Gitea → the server (a Git copy: "gitupdate"; else "check" / "fetch" through Gitea's API)
 //
 // build   (on the sync machine, which has internet, Git and Node.js — Windows, the server's kind of machine):
 //         node scripts/bundle.js build --mirror <bare mirror> --work <this checkout> --out <folder>
 //              [--gitea <https://gitea.office/OWNER/REPO>] [--token-file <file>] [--copy-to <folder>] [--keep 5]
-//         [--branch server]  The checkout (of the server branch, made by sync-gitea.bat) gets its dependencies (npm ci, the production ones,
+//         [--branch server]  The checkout (a clone of the server branch) gets its dependencies (npm ci, the production ones,
 //         built for this machine), the commits per day for the timeline, runtime\node.exe (this Node.js)
 //         and BUILD.json; then it's zipped as SITHUB-<commit>.zip in --out, published as a release on
 //         Gitea (when --gitea is given) and/or copied, with latest.json, to a folder (--copy-to).
 // check   (on the server, run with the bundled node.exe): exit 10 when a newer bundle is published, else 0.
+//         It also brings a portable Git (MinGit, runtime\git): downloaded from Git for Windows' releases, or
+//         --git-zip <a MinGit zip> when that's blocked; --no-git leaves it out.
+// git-setup (on the server, once): makes the app folder a Git copy of UPDATE_FROM's branch (UPDATE_BRANCH), with
+//         that Git — its files stay as they are; from then on updates are git fetch + reset to that branch
+//         (node_modules, runtime, .env, data and logs kept; refused when package-lock.json changes).
+// gitupdate: that update (server-run.bat and update-server.bat run it when the folder is a Git copy).
 // status  (on the server): what's installed, where it looks, the newest published — or why it can't tell.
 //         Exit 10: a newer one is there, 0: up to date, 1: couldn't tell (update-server.bat uses it).
 // fetch   --to <folder>: downloads the newest bundle and unpacks it there, ready to be copied over the app
@@ -90,6 +97,7 @@ async function build() {
   // Node.js itself
   fs.mkdirSync(path.join(work, 'runtime'), { recursive: true });
   fs.copyFileSync(process.execPath, path.join(work, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node'));
+  await addGit(work, anyPlatform);
   const info = { branch, commit, short: short(commit), date, subject, built: new Date().toISOString(), node: process.version, platform: process.platform, arch: process.arch };
   fs.writeFileSync(path.join(work, 'BUILD.json'), JSON.stringify(info, null, 2));
   // zipped
@@ -136,6 +144,10 @@ async function build() {
 // ---- the newest bundle published (server) --------------------------------------------------------------------
 async function newest() {
   const E = env(); const from = E.UPDATE_FROM; if (!from) return null;
+  if (gitMode(E)) { // a Git copy: the branch's newest commit, fetched
+    const c = gitFetch(E); const subject = git(E, 'log', '-1', '--format=%s', c);
+    return { kind: 'git', branch: branchOf(E), commit: c, subject, name: `branch ${branchOf(E)} (Git): ${subject.slice(0, 70)}`, get: null };
+  }
   if (!isUrl(from)) {
     const f = path.join(from, 'latest.json'); if (!fs.existsSync(f)) return null;
     const L = JSON.parse(fs.readFileSync(f, 'utf8')); return { commit: L.commit, name: L.file, get: async () => fs.readFileSync(path.join(from, L.file)) };
@@ -159,22 +171,101 @@ async function newest() {
 }
 const installed = () => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'BUILD.json'), 'utf8')); } catch { return null; } };
 
+// ---- 🌿 portable Git (MinGit) ---------------------------------------------------------------------------------
+// a known MinGit, when Git for Windows' list of releases can't be read (the newest is taken when it can)
+const MINGIT_PIN = 'https://github.com/git-for-windows/git/releases/download/v2.47.1.windows.1/MinGit-2.47.1-64-bit.zip';
+async function addGit(work, anyPlatform) {
+  if (args.includes('--no-git')) return log('Portable Git: left out (--no-git)');
+  const local = opt('git-zip');
+  if (process.platform !== 'win32' && !local) return log('Portable Git: left out (not on Windows; --git-zip <a MinGit zip> to add one)');
+  const dest = path.join(work, 'runtime', 'git'); let buf;
+  if (local) { buf = fs.readFileSync(local); log(`Portable Git: from ${local}`); }
+  else {
+    let url = MINGIT_PIN;
+    try { const r = await fetch('https://api.github.com/repos/git-for-windows/git/releases/latest', { headers: { 'User-Agent': 'sithub-bundle' }, signal: AbortSignal.timeout(20000) });
+      const a = r.ok ? ((await r.json()).assets || []).find((x) => /^MinGit-[\d.]+-64-bit\.zip$/.test(x.name)) : null; if (a) url = a.browser_download_url; } catch { /* the known one */ }
+    log(`Portable Git: downloading ${url.split('/').pop()}…`);
+    let d; try { d = await fetch(url, { signal: AbortSignal.timeout(600000) }); } catch (err) { d = { ok: false, status: err.message }; }
+    if (!d.ok) fail(`Portable Git: the download failed (${d.status}). Download a MinGit-…-64-bit.zip from https://github.com/git-for-windows/git/releases yourself and build with --git-zip <that file>, or --no-git to leave it out`);
+    buf = Buffer.from(await d.arrayBuffer());
+  }
+  fs.rmSync(dest, { recursive: true, force: true }); fs.mkdirSync(dest, { recursive: true });
+  // Windows' own tar unpacks zips (Windows 10 and later); else SITHUB's own reader
+  const tmp = path.join(path.dirname(work), `mingit-${process.pid}.zip`); fs.writeFileSync(tmp, buf);
+  try { execFileSync('tar', ['-xf', tmp, '-C', dest], { stdio: 'ignore' }); if (!fs.readdirSync(dest).length) throw new Error('empty'); } catch { fs.rmSync(dest, { recursive: true, force: true }); fs.mkdirSync(dest, { recursive: true }); unpack(buf, dest); }
+  fs.rmSync(tmp, { force: true });
+  if (!fs.existsSync(path.join(dest, 'cmd', 'git.exe'))) fail('Portable Git: no cmd\\git.exe in that zip — is it a MinGit-…-64-bit.zip?');
+  log('Portable Git: runtime\\git');
+}
+// the Git to use: the bundle's own, else one installed
+function gitExe() {
+  const own = path.join(ROOT, 'runtime', 'git', 'cmd', process.platform === 'win32' ? 'git.exe' : 'git'); if (fs.existsSync(own)) return own;
+  try { execFileSync('git', ['--version'], { stdio: 'ignore' }); return 'git'; } catch { return null; }
+}
+// a Git copy of Gitea: the app folder has .git, there's a Git, and UPDATE_FROM says where
+const gitMode = (E = env()) => fs.existsSync(path.join(ROOT, '.git')) && !!E.UPDATE_FROM && !!gitExe();
+const branchOf = (E) => String(E.UPDATE_BRANCH || 'main').trim();
+const remoteOf = (E) => { const u = String(E.UPDATE_FROM || '').trim().replace(/\/+$/, ''); return /\.git$/.test(u) ? u : `${u}.git`; };
+// every call: no prompts, no stored credentials, Windows' certificates, and the token (UPDATE_TOKEN) sent as Gitea
+// takes it (the token as the user, x-oauth-basic as the password) — read from .env each time, never stored in .git
+function git(E, ...a) {
+  const c = ['-C', ROOT, '-c', 'credential.helper=', '-c', 'core.longpaths=true', '-c', 'core.autocrlf=false'];
+  if (process.platform === 'win32') c.push('-c', 'http.sslBackend=schannel');
+  if (E.UPDATE_TOKEN) c.push('-c', `http.extraHeader=Authorization: Basic ${Buffer.from(`${E.UPDATE_TOKEN}:x-oauth-basic`).toString('base64')}`);
+  return execFileSync(gitExe(), [...c, ...a], { encoding: 'utf8', timeout: 300000, maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }).trim();
+}
+const gitErr = (err) => String(err.stderr || err.message || err).trim().split('\n').filter(Boolean).slice(-2).join(' · ');
+// the branch's newest commit on Gitea (fetched into refs/remotes/origin/<branch>)
+function gitFetch(E) { const br = branchOf(E); git(E, 'fetch', '--quiet', '--no-tags', remoteOf(E), `+refs/heads/${br}:refs/remotes/origin/${br}`); return git(E, 'rev-parse', `refs/remotes/origin/${br}`); }
+// what's installed: the Git copy's HEAD, else BUILD.json's
+function installedCommit(E) { if (gitMode(E)) { try { return git(E, 'rev-parse', 'HEAD'); } catch { return null; } } return installed()?.commit || null; }
+
+function gitSetup() {
+  const E = env(); if (!gitExe()) fail('No Git here: runtime\\git\\cmd\\git.exe (a bundle built with its portable Git) or Git installed');
+  if (!E.UPDATE_FROM || !/^(https?|file):\/\//i.test(E.UPDATE_FROM)) fail('UPDATE_FROM in .env: the Gitea repository\'s address, e.g. https://server/gitea/owner/repo');
+  const br = branchOf(E);
+  try {
+    if (!fs.existsSync(path.join(ROOT, '.git'))) git(E, 'init', '-q');
+    try { git(E, 'remote', 'remove', 'origin'); } catch { /* none yet */ }
+    git(E, 'remote', 'add', 'origin', remoteOf(E));
+    const target = gitFetch(E);
+    // the branch at Gitea's commit, the files left as they are (the next update brings them in line)
+    git(E, 'symbolic-ref', 'HEAD', `refs/heads/${br}`); git(E, 'reset', '--mixed', '-q', target);
+    const st = git(E, 'status', '--porcelain').split('\n').filter(Boolean);
+    log(`Linked: ${ROOT} is now a Git copy of ${remoteOf(E)}, branch ${br}, at ${short(target)} — ${git(E, 'log', '-1', '--format=%s', target)}`);
+    log(st.length ? `${st.length} files here differ from it or aren't in it (logs, data, .env and the like are left alone); the next update makes the app's files match Gitea's.` : 'The files here match it.');
+  } catch (err) { fail(`Couldn't link it to Gitea: ${gitErr(err)}`); }
+}
+function gitUpdate() {
+  const E = env(); if (!gitMode(E)) fail('Not a Git copy (no .git here, no Git, or no UPDATE_FROM) — run git-setup first');
+  let target; try { target = gitFetch(E); } catch (err) { fail(`Couldn't fetch ${branchOf(E)} from Gitea: ${gitErr(err)}`); }
+  const head = git(E, 'rev-parse', 'HEAD');
+  if (target === head) return log(`Up to date: ${short(head)}`);
+  // the packages: this server can't fetch them, so a version that changes them needs a full bundle
+  let pkgs = false; try { git(E, 'diff', '--quiet', head, target, '--', 'package-lock.json'); } catch { pkgs = true; }
+  if (pkgs) fail(`${short(target)} changes the packages (package-lock.json), and this server can't fetch them: install a full bundle for it — kept ${short(head)}`);
+  try { git(E, 'reset', '--hard', '-q', target); } catch (err) { fail(`Couldn't switch to ${short(target)}: ${gitErr(err)}`); }
+  log(`Updated (git): ${short(head)} → ${short(target)} — ${git(E, 'log', '-1', '--format=%s', target)}`);
+}
+
 async function check() {
   if (/^\s*(0|false|no|off)\s*$/i.test(env().AUTO_UPDATE || '')) process.exit(0);
-  try { const n = await newest(); const me = installed(); process.exit(n && me && short(n.commit) !== short(me.commit) ? 10 : 0); } catch { process.exit(0); } // offline: never in the way
+  try { const E = env(); const n = await newest(); const mine = installedCommit(E); process.exit(n && mine && short(n.commit) !== short(mine) ? 10 : 0); } catch { process.exit(0); } // offline: never in the way
 }
 
 async function status() {
-  const E = env(); const me = installed();
-  log(`      Installed:   ${me ? `${me.short} of ${String(me.date).slice(0, 10)}${me.branch ? ` (${me.branch})` : ''}` : 'unknown (no BUILD.json)'}`);
+  const E = env(); const me = installed(); const gm = gitMode(E); const mine = installedCommit(E);
+  log(`      Installed:   ${gm ? `${short(mine)} (a Git copy${E.UPDATE_FROM ? ` of ${remoteOf(E)}` : ''})` : me ? `${me.short} of ${String(me.date).slice(0, 10)}${me.branch ? ` (${me.branch})` : ''}` : 'unknown (no BUILD.json)'}`);
+  if (!gm && fs.existsSync(path.join(ROOT, '.git'))) log('      (a .git folder is here but no Git to use it: runtime\\git is missing — updating without Git)');
+  else if (!gm && gitExe() && E.UPDATE_FROM) log('      (Git is here: runtime\\node.exe scripts\\bundle.js git-setup makes this folder a Git copy of Gitea)');
   log(`      Looking in:  ${E.UPDATE_FROM || '— UPDATE_FROM isn\'t set in .env'}${E.UPDATE_BRANCH ? `, branch ${String(E.UPDATE_BRANCH).trim()} (its files as pushed, no bundle)` : ''}${E.UPDATE_FROM && isUrl(E.UPDATE_FROM) ? (E.UPDATE_TOKEN ? ' (with UPDATE_TOKEN)' : ' (no UPDATE_TOKEN: only a public repository can be read)') : ''}`);
   if (!E.UPDATE_FROM) process.exit(1);
   try {
     const n = await newest(); if (!n) { log('      Newest:      none published there yet (a release tagged bundle-<code>, with its SITHUB-<code>.zip attached)'); process.exit(1); }
     log(`      Newest:      ${short(n.commit)} (${n.name})`);
-    const newer = !me || short(n.commit) !== short(me.commit); log(newer ? '      → a newer version is there' : '      → up to date'); process.exit(newer ? 10 : 0);
+    const newer = !mine || short(n.commit) !== short(mine); log(newer ? '      → a newer version is there' : '      → up to date'); process.exit(newer ? 10 : 0);
   } catch (err) {
-    const why = `${err.cause?.code || ''} ${err.cause?.message || err.message}`.trim();
+    const why = err.stderr ? gitErr(err) : `${err.cause?.code || ''} ${err.cause?.message || err.message}`.trim();
     log(`      Couldn't read it: ${why}`);
     if (/CERT|certificate|self.signed|issuer/i.test(why)) log('      (Gitea\'s HTTPS certificate isn\'t trusted: Node.js 22.15 or later is needed to use the certificates Windows trusts —\n       or put the company\'s CA certificate, as a .pem file, in NODE_EXTRA_CA_CERTS for the task)');
     else if (/401|403/.test(why)) log(E.UPDATE_TOKEN ? '      (Gitea refused the token: check UPDATE_TOKEN — a token of an account that can read the repository)' : '      (Gitea wants a token: put UPDATE_TOKEN=<a token with repository: read> in .env)');
@@ -215,6 +306,8 @@ function fromSource(n, buf, to) {
     else if (cmd === 'check') await check();
     else if (cmd === 'fetch') await fetchTo();
     else if (cmd === 'status') await status();
-    else fail('node scripts/bundle.js build | check | status | fetch — see the top of the file');
+    else if (cmd === 'git-setup') gitSetup();
+    else if (cmd === 'gitupdate') gitUpdate();
+    else fail('node scripts/bundle.js build | check | status | fetch | git-setup | gitupdate — see the top of the file');
   } catch (err) { fail(err.message); }
 })();

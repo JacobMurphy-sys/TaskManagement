@@ -8,6 +8,7 @@ Option Explicit
 Dim sh, fso, dir, url, i, setup
 Set sh = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
+' (a bundle brings its own Node.js, runtime\node.exe: then it needn't be installed)
 dir = fso.GetParentFolderName(WScript.ScriptFullName)
 sh.CurrentDirectory = dir
 url = "http://localhost:" & ReadPort() & "/"
@@ -15,7 +16,7 @@ url = "http://localhost:" & ReadPort() & "/"
 If Not IsRunning() And IsServer() Then
   ' The shared server's PC (HOST in .env answers the network): start it the server's way, through
   ' server-run.bat, which keeps it going, updates it and lets it be restarted from Settings.
-  If sh.Run("cmd /c where node", 0, True) <> 0 Then
+  If Not fso.FileExists(dir & "\runtime\node.exe") And sh.Run("cmd /c where node", 0, True) <> 0 Then
     MsgBox "Node.js was not found. Install it from https://nodejs.org and try again.", vbExclamation, "SITHUB"
     WScript.Quit 1
   End If
@@ -36,7 +37,7 @@ If Not IsRunning() And IsServer() Then
 End If
 
 If Not IsRunning() Then
-  If sh.Run("cmd /c where node", 0, True) <> 0 Then
+  If Not fso.FileExists(dir & "\runtime\node.exe") And sh.Run("cmd /c where node", 0, True) <> 0 Then
     MsgBox "Node.js was not found. Install it from https://nodejs.org and try again.", vbExclamation, "SITHUB"
     WScript.Quit 1
   End If

@@ -43,10 +43,10 @@ expense, nothing company-internal.
 ### The `server` branch (the office server)
 
 - **`server`** is what the office server runs: **live (`main`) plus what hosting it needs** — the Gitea sync
-  (`sync-gitea.bat`), the offline bundle (`scripts/bundle.js`: its own Node.js, no internet), the timeline served
+  the offline bundle (`scripts/bundle.js`: its own Node.js and portable Git, no internet), the Git updates from Gitea (`server-git-setup.bat`, `update-server.bat`), the timeline served
   by SITHUB. Work on that goes to `server`, not `dev`, so local installs (`dev`, `main`) stay as they are.
 - **After each release to `main`, merge `main` into `server`** (a merge, never a rebase) and push it: the sync
-  machine builds the server's bundle from `server`.
+  server's bundle is built from `server`, and its files are pushed to Gitea's `main` for the server to take.
 - Releasing to `main` never takes anything from `server`, unless the user asks for a piece of it.
 
 ## House rules
