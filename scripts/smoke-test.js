@@ -313,6 +313,12 @@ async function waitForServer() {
         await call('POST', `/notebook/${nb.id}/links`, { kind: 'note', ref_id: nb2.id }); await call('POST', `/notebook/${nb.id}/links`, { kind: 'task', ref_id: made.id });
         full = await call('POST', `/notebook/${nb.id}/links`, { kind: 'meeting', ref_id: mt.id });
         assert.deepEqual(full.links.map((l) => l.kind).sort(), ['meeting', 'note', 'task']);
+        assert.deepEqual((await call('GET', `/meetings/${mt.id}`)).notebook.map((x) => x.id), [nb.id], 'the meeting lists the notes linked to it');
+        const sr = await call('GET', `/search?q=${encodeURIComponent('Volumes')}`); // (none yet)
+        assert.deepEqual(sr.notebook, []);
+        const sr2 = await call('GET', `/search?q=${encodeURIComponent('minutes')}`);
+        assert.ok(sr2.notebook.some((x) => x.id === nb.id && /minutes/i.test(x.snippet)), 'found by search, with the words around it');
+        assert.ok((await call('GET', `/search?q=${encodeURIComponent('Weekly sync')}`)).notebook.some((x) => x.id === nb.id), 'by its title');
         await call('POST', `/notebook/${nb.id}/links`, { kind: 'note', ref_id: nb2.id }); // (again: once)
         assert.equal((await call('GET', `/notebook/${nb.id}`)).links.length, 3);
         assert.deepEqual((await call('GET', `/notebook/${nb2.id}`)).backlinks.map((b) => b.id), [nb.id], 'linked from');
@@ -3912,6 +3918,8 @@ async function waitForServer() {
         const an = (await admin('POST', '/notebook', { title: 'Boss private', body: 'x' })).data;
         assert.ok(!(await sam('GET', '/notebook')).data.notes.some((n) => n.id === an.id), 'not in someone else\'s list');
         assert.equal((await sam('GET', `/notebook/${an.id}`)).status, 404, 'nor opened');
+        assert.ok(!(await sam('GET', `/search?q=${encodeURIComponent('Boss private')}`)).data.notebook.some((n) => n.id === an.id), 'nor found by their search');
+        assert.ok((await sam('GET', `/search?q=${encodeURIComponent('Sam private')}`)).data.notebook.some((n) => n.id === sn.id), 'their own: found');
         assert.equal((await sam('PATCH', `/notebook/${an.id}`, { title: 'hijack' })).status, 404, 'nor changed');
         assert.equal((await sam('POST', `/notebook/${an.id}/links`, { kind: 'note', ref_id: sn.id })).status, 404, 'nor linked from');
         await sam('DELETE', `/notebook/${sn.id}`); await admin('DELETE', `/notebook/${an.id}`);

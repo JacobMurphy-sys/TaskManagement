@@ -154,5 +154,41 @@ async function nbLinkDialog(n, kind) {
   $('#nb-lq').oninput = draw; draw(); $('#nb-lq').focus();
 }
 
+// 📓 from a task or a meeting: pick one of your notes to link it to, or start a new note already linked to it
+async function nbPickNote({ heading, kind, refId, exclude = [], newNote, back }) {
+  let notes = []; try { notes = (await api.get('/notebook')).notes; } catch (err) { toast(err.message, 'error'); return; }
+  const skip = new Set(exclude.map(Number));
+  openModal(`<div class="modal-head"><h2 style="margin:0">📓 ${esc(heading)}</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <div class="row" style="gap:6px;margin-bottom:8px"><input type="search" id="nb-pq" placeholder="Search your notes…" style="flex:1"><button type="button" class="small primary" id="nb-pnew" title="${esc(`A new note, “${newNote.title}”, linked to it`)}">＋ New note</button></div>
+    <div class="nb-pick" id="nb-pl"></div>
+    <div class="row" style="margin-top:8px"><span class="small muted">Only you see your notes.</span><span class="spacer"></span>${back ? '<button type="button" id="nb-pback">↑ Back</button>' : ''}</div>`);
+  const link = async (id) => { await api.post(`/notebook/${id}/links`, { kind, ref_id: refId }); };
+  const draw = () => { const q = $('#nb-pq').value.toLowerCase();
+    $('#nb-pl').innerHTML = notes.filter((x) => !q || `${x.title} ${x.snippet} ${x.category || ''}`.toLowerCase().includes(q)).slice(0, 80)
+      .map((x) => `<button type="button" class="nb-pick-row" data-nb-pickn="${x.id}" ${skip.has(x.id) ? 'disabled' : ''}><b>${x.pinned ? '📌 ' : ''}${esc(x.title)}</b><span class="small muted">${esc([x.category, fmtDateTime(x.updated_at)].filter(Boolean).join(' · '))}${skip.has(x.id) ? ' · linked already' : ''}</span></button>`).join('')
+      || `<div class="empty small">${notes.length ? 'No note matches.' : 'No notes yet — ＋ New note.'}</div>`;
+    $$('[data-nb-pickn]').forEach((b) => { b.onclick = async () => { try { await link(Number(b.dataset.nbPickn)); toast('Linked to the note'); if (back) back(); else closeModal(); } catch (err) { toast(err.message, 'error'); } }; }); };
+  $('#nb-pq').oninput = draw; draw(); $('#nb-pq').focus();
+  $('#nb-pnew').onclick = async () => { try { const r = await api.post('/notebook', newNote); await link(r.id); closeModal(); store.set('nbView', 'write'); location.hash = `#/notebook/${r.id}`; } catch (err) { toast(err.message, 'error'); } };
+  if (back) $('#nb-pback').onclick = back;
+}
+const nbJson = (s) => { try { return JSON.parse(s || '[]'); } catch { return []; } };
+document.addEventListener('click', (e) => {
+  // a task's 📓 (its pop-out): link it to a note, or start one about it
+  const tb = e.target.closest('[data-nb-task]');
+  if (tb) { e.preventDefault(); const id = Number(tb.dataset.nbTask); const title = tb.dataset.title || 'the task';
+    nbPickNote({ heading: 'Link this task to a note', kind: 'task', refId: id, exclude: nbJson(tb.dataset.linked), back: () => taskModal(id),
+      newNote: { title: `Notes — ${title}`.slice(0, 200), body: `About the task “${title}”.\n\n## Notes\n- \n\n## Next steps\n- [ ] \n`, template: 'blank' } }); return; }
+  // a meeting's 📓 In your Notebook: a new meeting note (the template, filled in), or link one
+  const mb = e.target.closest('[data-nb-meeting]');
+  if (mb) { e.preventDefault(); const id = Number(mb.dataset.id); const title = mb.dataset.title || 'Meeting';
+    const when = mb.dataset.when ? new Date(mb.dataset.when) : new Date(); const day = when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    const tpl = NB_TEMPLATES.find((t) => t.key === 'meeting');
+    const newNote = { title: `${title} — ${day}`.slice(0, 200), template: 'meeting', category: tpl.category,
+      body: nbFill(tpl.body).replace(/\*\*Date:\*\* .*/, `**Date:** ${day}, ${when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`).replace('**Attendees:** ', `**Attendees:** ${mb.dataset.who || ''}`) };
+    if (mb.dataset.nbMeeting === 'new') { (async () => { try { const r = await api.post('/notebook', newNote); await api.post(`/notebook/${r.id}/links`, { kind: 'meeting', ref_id: id }); closeModal(); store.set('nbView', 'write'); location.hash = `#/notebook/${r.id}`; } catch (err) { toast(err.message, 'error'); } })(); return; }
+    nbPickNote({ heading: `Link a note to “${title}”`, kind: 'meeting', refId: id, exclude: nbJson(mb.dataset.linked), back: () => meetingEditor(id), newNote }); }
+});
+
 // a note opened from somewhere else (a task's "from note" link): the pop-up closed first
 document.addEventListener('click', (e) => { const a = e.target.closest('[data-nb-open]'); if (!a) return; e.preventDefault(); try { closeModal(); } catch { /* none open */ } location.hash = `#/notebook/${a.dataset.nbOpen}`; });
