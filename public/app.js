@@ -2155,6 +2155,9 @@ async function renderSearch(q) {
         <a href="#" data-search-find="${x.kind}:${esc(x.key)}">${x.kind === 'wo' ? '📦' : '💳'} <b>${esc(x.label)}</b></a>${x.open ? ' <span class="pf-open">open</span>' : ''} <div class="small muted">${esc(x.sub || '')}</div></li>`).join('')}</ul>`) : ''}
       ${modOk('projects') ? card('Projects', r.projects, `<ul class="mini">${r.projects.map((p) => `<li><a href="#/project/${p.id}">${esc(p.name)}</a> <span class="small muted">${PSTATUS[p.status]}</span></li>`).join('')}</ul>`) : ''}
       ${card('Tasks', r.tasks, `<ul class="mini">${r.tasks.map(miniTask).join('')}</ul>`)}
+      ${card('Notebook <span class="muted small">— your own notes</span>', r.notebook || [], `<ul class="mini">${(r.notebook || []).map((n) => `<li style="display:block">
+        <a href="#/notebook/${n.id}">${n.pinned ? '📌' : '📓'} <b>${esc(n.title)}</b></a> <span class="small muted">${[n.category, fmtDateTime(n.updated_at)].filter(Boolean).map(esc).join(' · ')}</span>${n.priority !== 2 ? ` ${prioPill(n.priority)}` : ''}
+        ${n.snippet ? `<div class="small muted">${esc(n.snippet)}</div>` : ''}</li>`).join('')}</ul>`)}
       ${modOk('ideas') ? card('Ideas', r.ideas, `<ul class="mini">${r.ideas.map((i) => `<li>
         <span class="t" data-action="open-idea" data-id="${i.id}"><b>${esc(i.ref)}</b> ${esc(i.title)}</span> ${ideaStatusPill(i.status)}</li>`).join('')}</ul>`) : ''}
       ${modOk('kpi') ? card('Reporting <span class="muted small">— typed on the Weekly SC Report</span>', r.reporting, `<ul class="mini">${r.reporting.map(kpiWeek).join('')}</ul>`) : ''}
@@ -2320,7 +2323,7 @@ async function taskModal(id) {
         ${t.notebook ? `<span class="tm-sep">·</span><a href="#/notebook/${t.notebook.id}" data-nb-open="${t.notebook.id}" title="Made from this note in your Notebook">📓 from ${esc(t.notebook.title)}</a>` : ''}
         ${(t.notebook_links || []).filter((x) => x.id !== t.notebook?.id).map((x) => `<span class="tm-sep">·</span><a href="#/notebook/${x.id}" data-nb-open="${x.id}" title="Linked from this note in your Notebook">📓 ${esc(x.title)}</a>`).join('')}
         ${baselineText}</div>
-      <div class="row"><span class="saved-flag" id="saved-flag">✓ Saved</span><button class="icon" data-action="history" data-kind="tasks" data-id="${t.id}" data-title="${esc(t.title)}" title="History: every change, with who made it">🕘</button><button class="icon" data-action="close-modal">✕</button></div>
+      <div class="row"><span class="saved-flag" id="saved-flag">✓ Saved</span><button class="icon" data-nb-task="${t.id}" data-title="${esc(t.title)}" data-linked="${esc(JSON.stringify([...(t.notebook_links || []).map((x) => x.id), ...(t.notebook ? [t.notebook.id] : [])]))}" title="📓 Link this task to a note in your Notebook, or start a note about it">📓</button><button class="icon" data-action="history" data-kind="tasks" data-id="${t.id}" data-title="${esc(t.title)}" title="History: every change, with who made it">🕘</button><button class="icon" data-action="close-modal">✕</button></div>
     </div>
     <input type="text" class="tm-title" name="title" value="${esc(t.title)}" aria-label="Title" placeholder="What needs doing?">
     <div class="tm-tags">

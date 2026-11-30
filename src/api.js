@@ -1290,7 +1290,9 @@ function getMeeting(id) {
   const m = db.get(`${MEETING_SELECT} WHERE m.id = ?`, [id]);
   if (!m) throw notFound('Meeting');
   return { ...m, actions: tasks('WHERE t.meeting_id = ? ORDER BY t.created_at, t.id', [m.id]),
-    attachments: db.all('SELECT * FROM attachments WHERE meeting_id = ? ORDER BY created_at, id', [m.id]) };
+    attachments: db.all('SELECT * FROM attachments WHERE meeting_id = ? ORDER BY created_at, id', [m.id]),
+    // 📓 your Notebook notes linked to it (only yours: db.js's views)
+    notebook: db.all("SELECT n.id, n.title, n.category, n.updated_at FROM notebook_links l JOIN notebook n ON n.id = l.note_id WHERE l.kind = 'meeting' AND l.ref_id = ? ORDER BY n.updated_at DESC", [m.id]) };
 }
 
 router.get('/meetings', h((req, res) => {
@@ -5707,12 +5709,16 @@ router.delete('/library', h((req, res) => {
 
 router.get('/search', h((req, res) => {
   const term = String(req.query.q || '').trim();
-  if (!term) return res.json({ projects: [], tasks: [], notes: [], ideas: [], meetings: [], library: [], production: [], contacts: [], reporting: [] });
+  if (!term) return res.json({ projects: [], tasks: [], notes: [], notebook: [], ideas: [], meetings: [], library: [], production: [], contacts: [], reporting: [] });
   const q = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const like = (col) => `${col} LIKE ? ESCAPE '\\'`;
   res.json({
     projects: !accounts.canUse(req, 'projects') ? [] : db.all(`SELECT id, name, status FROM projects WHERE ${like('name')} OR ${like('description')} LIMIT 20`, [q, q]),
     tasks: tasks(`WHERE ${like('t.title')} OR ${like('t.description')} LIMIT 30`, [q, q]),
+    // 📓 your Notebook (only your own notes: db.js's views): the title, category and the words around the match
+    notebook: db.all(`SELECT id, title, category, priority, pinned, updated_at, body FROM notebook WHERE ${like('title')} OR ${like('body')} OR ${like('category')} ORDER BY pinned DESC, updated_at DESC LIMIT 30`, [q, q, q])
+      .map(({ body, ...n }) => { const t = String(body || '').replace(/\s+/g, ' '); const i = t.toLowerCase().indexOf(term.toLowerCase());
+        return { ...n, pinned: !!n.pinned, snippet: i < 0 ? t.slice(0, 160) : `${i > 60 ? '…' : ''}${t.slice(Math.max(0, i - 60), i + term.length + 100)}${i + term.length + 100 < t.length ? '…' : ''}` }; }),
     notes: db.all(`SELECT n.*, p.name AS project_name, t.title AS task_title FROM notes n
       LEFT JOIN projects p ON p.id = n.project_id LEFT JOIN tasks t ON t.id = n.task_id
       WHERE ${like('n.body')} OR ${like('n.title')} ORDER BY n.created_at DESC LIMIT 30`, [q, q]),
