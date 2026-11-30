@@ -7,6 +7,8 @@
 //   matching hours = cards × its share through Matching × Σ methods (OTTO, by hand): its share for it ÷ cards an hour
 //                    (the shares as Configuration › Customers, Matching picked, sets them — as CPM Monthly and Daily)
 //   other work     = Σ activities: hours a working day × working days (+ one-off hours that month)
+//   campaigns      = Σ campaigns: its perso cards ÷ its perso cards an hour + its matching cards ÷ its matching cards an
+//                    hour, spread evenly over its working days (Production's, less the holidays) from its start to its end
 //   hours there    = (permanent + agency + temporary − long-term sick) × hours a day × working days × efficiency
 //   people needed  = hours needed ÷ (hours a day × working days × efficiency)
 // Kept in settings: cpm_hc (the rates, the matching split per customer, the other work, the people per month).
@@ -19,7 +21,22 @@ const PERSO = cpm.TECHS; // DOD, Emboss, Laser
 const MATCH = ['OTTO', 'HMT']; // automatic matching, and by hand
 const MATCH_LABEL = { OTTO: 'OTTO (machine)', HMT: 'By hand' };
 const STAFF = ['perm', 'agency', 'sick']; // permanent, agency / temporary (one: in practice the same), long-term sick
-const DEFAULT = { rates: {}, day_hours: 7.5, efficiency: 0.9, match_default: { OTTO: 1, HMT: 0 }, match: {}, other: [], extra: {}, staff: {} };
+const DEFAULT = { rates: {}, day_hours: 7.5, efficiency: 0.9, match_default: { OTTO: 1, HMT: 0 }, match: {}, other: [], extra: {}, staff: {}, campaigns: [] };
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+// 📣 a campaign, checked: a name, a start and end date, and a volume with its speed for perso and / or matching
+function cleanCampaign(x, i) {
+  const name = String(x?.name || '').trim().slice(0, 80); const who = `Campaign ${name ? `“${name}”` : i + 1}`;
+  if (!name) throw err400(`Campaign ${i + 1}: give it a name`);
+  const from = String(x.from || '').trim(); const to = String(x.to || '').trim() || from;
+  if (!DAY.test(from) || !DAY.test(to)) throw err400(`${who}: a start and an end date`);
+  if (to < from) throw err400(`${who}: it ends before it starts`);
+  const vol = (k) => { const v = num(x[k]); if (v !== null && v < 0) throw err400(`${who}: volumes can't be below 0`); return v || 0; };
+  const speed = (k, q, what) => { const v = num(x[k]); if (q > 0 && !(v > 0)) throw err400(`${who}: the ${what} speed (cards an hour, for a person) is needed with a ${what} volume`); return v > 0 ? v : null; };
+  const perso = vol('perso_qty'); const match = vol('match_qty');
+  if (!(perso > 0) && !(match > 0)) throw err400(`${who}: a perso or a matching volume`);
+  return { id: String(x.id || '').trim().slice(0, 40) || `c${Date.now().toString(36)}${i}`, name, customer: String(x.customer || '').trim().slice(0, 60) || null,
+    from, to, perso_qty: perso, perso_rate: speed('perso_rate', perso, 'perso'), match_qty: match, match_rate: speed('match_rate', match, 'matching'), off: !!x.off };
+}
 const kv = (k) => db.get('SELECT value FROM settings WHERE key = ?', [k])?.value;
 const setKv = (k, v) => db.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [k, v]);
 const json = (s, d) => { try { const v = JSON.parse(s || ''); return v ?? d; } catch { return d; } };
@@ -44,6 +61,7 @@ function save(body = {}) {
     c.other = body.other.map((x) => ({ name: String(x.name || '').trim().slice(0, 80), per_day: num(x.per_day) })).filter((x) => x.name || x.per_day)
       .map((x) => { if (!x.name) throw err400('Each piece of other work needs a name'); if (!(x.per_day >= 0)) throw err400(`${x.name}: hours a working day`); return x; });
   }
+  if (body.campaigns) { if (!Array.isArray(body.campaigns)) throw err400('Campaigns are a list'); c.campaigns = body.campaigns.map(cleanCampaign); }
   if (body.extra) for (const [m, v] of Object.entries(body.extra)) { if (!/^\d{4}-\d{2}$/.test(m)) continue; const h = num(v); if (h) c.extra[m] = h; else delete c.extra[m]; }
   if (body.staff) for (const [m, v] of Object.entries(body.staff)) {
     if (!/^\d{4}-\d{2}$/.test(m)) continue;
@@ -105,6 +123,15 @@ function headcount({ year, changes = [], useFlex = true, cards = null }) {
     return { key: C.key, trigram: C.trigram, name: C.name, match: mx, match_ratio: sh.ratio, match_ratio_from: sh.ratio_from, match_hand: sh.hand, match_hand_from: sh.hand_from, match_forced: sh.forced || null, hours, cards: cardsBy, by, total: hours.reduce((a, b) => a + b, 0) };
   }).filter((x) => x.total > 0 || x.cards.some((q) => q > 0)).sort((a, b) => b.total - a.total);
   const otherPerDay = c.other.reduce((a, x) => a + (x.per_day || 0), 0);
+  // 📣 campaigns: each one's hours (perso and matching at its own speeds) spread evenly over its working days
+  const calCache = new Map(); const cal = (y) => calCache.get(y) || calCache.set(y, cpm.calendarOf(y)).get(y);
+  const camps = (c.campaigns || []).map((x) => {
+    let all = 0; const inMonth = {}; // its working days, and those in each month of this year
+    for (let y = Number(x.from.slice(0, 4)); y <= Number(x.to.slice(0, 4)); y++) for (const d of cal(y)) if (d.work && d.day >= x.from && d.day <= x.to) { all++; if (y === year) inMonth[d.month] = (inMonth[d.month] || 0) + 1; }
+    const ph = x.perso_qty && x.perso_rate ? x.perso_qty / x.perso_rate : 0; const mh = x.match_qty && x.match_rate ? x.match_qty / x.match_rate : 0;
+    if (!all && !x.off) warnings.push(`Campaign “${x.name}”: no working days between ${x.from} and ${x.to}`);
+    return { ...x, workdays: all, perso_hours: ph, match_hours: mh, months: Object.fromEntries(Object.entries(inMonth).map(([k, n]) => [k, { days: n, perso: all ? (ph * n) / all : 0, match: all ? (mh * n) / all : 0, perso_cards: all ? (x.perso_qty * n) / all : 0, match_cards: all ? (x.match_qty * n) / all : 0 }])) };
+  });
   const months = plan.periods.map((P, i) => {
     const m = i + 1; const month = P.key; const wd = P.workdays;
     const perso = Object.fromEntries(PERSO.map((t) => [t, 0])); const match = Object.fromEntries(MATCH.map((k) => [k, 0])); let cardsM = 0;
@@ -118,17 +145,19 @@ function headcount({ year, changes = [], useFlex = true, cards = null }) {
     const other = c.other.map((x) => ({ name: x.name, hours: (x.per_day || 0) * wd }));
     const extra = c.extra[month] || 0;
     const otherTotal = otherPerDay * wd + extra;
-    const total = core + otherTotal;
+    const campaigns = camps.filter((x) => !x.off && x.months[month]).map((x) => ({ id: x.id, name: x.name, customer: x.customer, ...x.months[month] }));
+    const campPerso = campaigns.reduce((a, x) => a + x.perso, 0); const campMatch = campaigns.reduce((a, x) => a + x.match, 0);
+    const total = core + otherTotal + campPerso + campMatch;
     const st = staffAt(c, month);
     const heads = st ? (st.perm || 0) + (st.agency || 0) - (st.sick || 0) : null;
     const perHead = c.day_hours * wd * c.efficiency;
     const avail = heads === null ? null : heads * perHead;
     const fte = perHead ? total / perHead : null;
-    return { month, label: P.label, workdays: wd, cards: cardsM, perso, match, core, other, extra, other_total: otherTotal, total, staff: st, heads, per_head: perHead, available: avail,
+    return { month, label: P.label, workdays: wd, cards: cardsM, perso, match, core, other, extra, other_total: otherTotal, campaigns, campaign_perso: campPerso, campaign_match: campMatch, campaign_total: campPerso + campMatch, total, staff: st, heads, per_head: perHead, available: avail,
       fte_needed: fte, gap_hours: avail === null ? null : avail - total, gap_fte: heads === null || fte === null ? null : heads - fte };
   });
   if (!Object.keys(c.staff).length) warnings.push('No people set yet — fill in People per month to see the hours there against the hours needed');
-  return { year, months, customers, config: c, rates: rate, rate_from: rateFrom, techs: PERSO, methods: MATCH, method_labels: MATCH_LABEL,
+  return { year, months, customers, campaigns: camps, config: c, rates: rate, rate_from: rateFrom, techs: PERSO, methods: MATCH, method_labels: MATCH_LABEL,
     forecast_as_of: plan.forecast_as_of, unmapped_qty: plan.unmapped_qty, flex: plan.flex ? { overall: plan.flex.overall } : null, warnings: [...new Set([...warnings, ...plan.warnings.filter((w) => /forecast|split/i.test(w))])] };
 }
 

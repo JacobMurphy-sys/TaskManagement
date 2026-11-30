@@ -1468,17 +1468,17 @@ function hcDrDraw() {
   // the parts: each perso technology, each matching method, other work, one-off hours
   const PARTS = [...d.techs.map((t) => ({ k: t, label: `${t} perso`, col: cpmTc(t), kind: 'tech' })),
     ...d.methods.map((k) => ({ k, label: `Matching: ${d.method_labels[k]}`, col: cpmTc(k === 'OTTO' ? 'OTTO' : 'Hand match'), kind: 'match' })),
-    { k: 'other', label: 'Other work', col: '#B08968', kind: 'other' }, { k: 'extra', label: 'One-off hours', col: '#FF7A1A', kind: 'other' }];
+    { k: 'other', label: 'Other work', col: '#B08968', kind: 'other' }, { k: 'extra', label: 'One-off hours', col: '#FF7A1A', kind: 'other' }, { k: 'campaigns', label: 'Campaigns', col: '#C026D3', kind: 'other' }];
   const custPart = (k) => d.techs.includes(k) || d.methods.includes(k);
   const ph = (m, X = M) => { const x = X[m]; return x.per_head || M[m].per_head; }; // a person's hours that month
-  const partH = (m, k, X = M) => { const x = X?.[m]; if (!x) return null; if (d.techs.includes(k)) return x.perso?.[k] || 0; if (d.methods.includes(k)) return x.match?.[k] || 0; if (k === 'other') return (x.other_total || 0) - (x.extra || 0); if (k === 'extra') return x.extra || 0; return x.total || 0; };
+  const partH = (m, k, X = M) => { const x = X?.[m]; if (!x) return null; if (d.techs.includes(k)) return x.perso?.[k] || 0; if (d.methods.includes(k)) return x.match?.[k] || 0; if (k === 'other') return (x.other_total || 0) - (x.extra || 0); if (k === 'extra') return x.extra || 0; if (k === 'campaigns') return x.campaign_total || 0; return x.total || 0; };
   const shown = s.part === 'all' ? PARTS : PARTS.filter((p) => p.k === s.part);
   const custH = (c, m) => (s.part === 'all' ? c.hours[m] : custPart(s.part) ? (c.by?.[s.part]?.[m] || 0) : 0);
   const baseCustH = (c, m) => { const b = BC?.[c.key]; if (!b) return BC ? 0 : null; return s.part === 'all' ? b.hours[m] : custPart(s.part) ? (b.by?.[s.part]?.[m] || 0) : 0; };
   const cardsOf = (c, m) => (s.part === 'all' ? c.cards[m] : custPart(s.part) && d.rates[s.part] ? (c.by?.[s.part]?.[m] || 0) * d.rates[s.part] : 0);
   const bar = (p, col) => `<div class="pllx-share"><div class="pll-track"><div style="height:100%;width:${Math.max(0, Math.min(100, p * 100)).toFixed(1)}%;background:${col}"></div></div><span>${cpmPct(p)}</span></div>`;
   const tile = (l, v, sub = '') => `<div class="kdb-tile"><div class="kdb-tile-l">${l}</div><div class="kdb-tile-v">${v}</div>${sub ? `<div class="kdb-tile-s">${sub}</div>` : ''}</div>`;
-  const partSeg = `<span class="seg" role="group" aria-label="What to look at"><button type="button" data-hd="part" data-v="all" class="${s.part === 'all' ? 'on' : ''}">All</button>${PARTS.filter((p) => M.some((_, m) => partH(m, p.k) > 0.05)).map((p) => `<button type="button" data-hd="part" data-v="${esc(p.k)}" class="${s.part === p.k ? 'on' : ''}" title="${esc(p.label)}">${esc(p.kind === 'match' ? d.method_labels[p.k] : p.k === 'other' ? 'Other' : p.k === 'extra' ? 'One-off' : p.k)}</button>`).join('')}</span>`;
+  const partSeg = `<span class="seg" role="group" aria-label="What to look at"><button type="button" data-hd="part" data-v="all" class="${s.part === 'all' ? 'on' : ''}">All</button>${PARTS.filter((p) => M.some((_, m) => partH(m, p.k) > 0.05)).map((p) => `<button type="button" data-hd="part" data-v="${esc(p.k)}" class="${s.part === p.k ? 'on' : ''}" title="${esc(p.label)}">${esc(p.kind === 'match' ? d.method_labels[p.k] : p.k === 'other' ? 'Other' : p.k === 'extra' ? 'One-off' : p.k === 'campaigns' ? 'Campaigns' : p.k)}</button>`).join('')}</span>`;
   // the year as stacked bars (people needed, by part), the people there as a line; each month clickable
   const chart = (series, sel, heads = true, H0 = 200) => {
     const W = 1000; const L = 46; const Bt = 22; const T0 = 12; const slot = (W - L - 6) / 12; const bw = slot * 0.62;
@@ -1542,7 +1542,7 @@ function hcDrDraw() {
       ${custPart(s.part) || s.part === 'all' ? `<h4 class="cpmdr-h">The customers behind it <span class="muted small">— ${s.part === 'all' ? 'perso and matching' : esc(PARTS.find((p) => p.k === s.part).label)}; click one for its year</span></h4>
       <div class="kdb-scroll"><table class="log small cpmdr-t"><thead><tr><th>Customer</th><th class="num">Cards</th><th class="num">Hours</th><th class="num">People</th><th>Of these hours</th>${pv ? `<th class="num">vs ${esc(pv.label)}, h</th>` : ''}${B ? '<th class="num">vs base, h</th>' : ''}</tr></thead><tbody>
       ${custs.map((x) => `<tr class="cpmdr-row ${s.mark === x.c.key ? 'cpmdr-mark' : ''}" data-hd="cust" data-v="${esc(x.c.key)}"><td>${custName(x.c)}</td><td class="num">${cpmK(cardsOf(x.c, i))}</td><td class="num"><b>${h1(x.h)}</b></td><td class="num">${p1(x.h / (ph(i) || 1))}</td><td>${bar(custT ? x.h / custT : 0, s.part === 'all' ? 'var(--accent-2, #7382E6)' : PARTS.find((p) => p.k === s.part).col)}</td>${pv ? `<td class="num">${sg(x.h - (x.h0 || 0), h1)}</td>` : ''}${B ? `<td class="num">${x.b === null ? '' : sg(x.h - x.b, h1)}</td>` : ''}</tr>`).join('') || `<tr><td colspan="7" class="muted">No customer's work in ${esc(m.label)}.</td></tr>`}
-      </tbody></table></div>` : `<p class="small muted">${s.part === 'other' ? `Other work: ${d.config.other.map((o) => `${esc(o.name)} ${p1(o.per_day)} h a working day = ${h1(o.per_day * m.workdays)} h`).join(' · ') || 'none set'} (Rates and other work).` : `One-off hours typed for ${esc(m.label)}: ${h1(m.extra)} h (Month by month).`}</p>`}`;
+      </tbody></table></div>` : `<p class="small muted">${s.part === 'campaigns' ? `Campaigns in ${esc(m.label)}: ${(m.campaigns || []).map((c) => `<b>${esc(c.name)}</b>${c.customer ? ` (${esc(c.customer)})` : ''} ${h1(c.perso + c.match)} h${c.perso && c.match ? ` — perso ${h1(c.perso)}, matching ${h1(c.match)}` : ''}, ${cpmN(c.days)} working days`).join(' · ') || 'none'} (Campaigns, on the tab).` : s.part === 'other' ? `Other work: ${d.config.other.map((o) => `${esc(o.name)} ${p1(o.per_day)} h a working day = ${h1(o.per_day * m.workdays)} h`).join(' · ') || 'none set'} (Rates and other work).` : `One-off hours typed for ${esc(m.label)}: ${h1(m.extra)} h (Month by month).`}</p>`}`;
   } else {
     // ---- the year: by part, and the customers over it
     title = `${d.year}${d.scenario ? ` <span class="muted small">${esc(d.scenario.name)}</span>` : ''}${pName}`;
@@ -1594,18 +1594,19 @@ async function cpmHeadcount(body) {
     const ticks = Array.from({ length: Math.round(max / step) + 1 }, (_, i) => i * step);
     return `<svg class="cpm-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMinYMin meet">
       ${ticks.map((v) => `<line x1="${L}" x2="${W - 4}" y1="${y(v)}" y2="${y(v)}" class="cpm-grid"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" class="cpm-ax">${v}</text>`).join('')}
-      ${M.map((m, i) => { const coreF = m.per_head ? m.core / m.per_head : 0; const othF = m.per_head ? m.other_total / m.per_head : 0; const short = m.heads !== null && m.fte_needed > m.heads + 0.05;
-        return `<g class="hc-click" data-hc-dm="${i}"><title>${esc(`${m.label}: ${p1(m.fte_needed)} people needed (${h1(m.total)} h: perso & matching ${h1(m.core)}, other ${h1(m.other_total)}) · ${m.heads === null ? 'no people set' : `${p1(m.heads)} there (${h1(m.available)} h)`} · click to see what makes it up`)}</title>
+      ${M.map((m, i) => { const coreF = m.per_head ? m.core / m.per_head : 0; const othF = m.per_head ? m.other_total / m.per_head : 0; const cmpF = m.per_head ? (m.campaign_total || 0) / m.per_head : 0; const short = m.heads !== null && m.fte_needed > m.heads + 0.05;
+        return `<g class="hc-click" data-hc-dm="${i}"><title>${esc(`${m.label}: ${p1(m.fte_needed)} people needed (${h1(m.total)} h: perso & matching ${h1(m.core)}, other ${h1(m.other_total)}${m.campaign_total ? `, campaigns ${h1(m.campaign_total)}` : ''}) · ${m.heads === null ? 'no people set' : `${p1(m.heads)} there (${h1(m.available)} h)`} · click to see what makes it up`)}</title>
           <rect x="${x(i) - slot / 2}" y="${T}" width="${slot}" height="${H - T - B}" class="cpmdr-hit"/>
           <rect x="${x(i) - bw / 2}" y="${y(coreF)}" width="${bw}" height="${Math.max(0, y(0) - y(coreF))}" class="cpm-hc-core"/>
           <rect x="${x(i) - bw / 2}" y="${y(coreF + othF)}" width="${bw}" height="${Math.max(0, y(coreF) - y(coreF + othF))}" class="cpm-hc-other"/>
-          <text x="${x(i)}" y="${y(Math.max(coreF + othF, m.heads || 0)) - 7}" text-anchor="middle" class="cpm-lbl ${short ? 'cpm-hc-short' : ''}">${p1(m.fte_needed)}${short ? ` (−${p1(m.fte_needed - m.heads)})` : ''}</text></g>`; }).join('')}
+          ${cmpF > 0 ? `<rect x="${x(i) - bw / 2}" y="${y(coreF + othF + cmpF)}" width="${bw}" height="${Math.max(0, y(coreF + othF) - y(coreF + othF + cmpF))}" class="cpm-hc-camp"/>` : ''}
+          <text x="${x(i)}" y="${y(Math.max(coreF + othF + cmpF, m.heads || 0)) - 7}" text-anchor="middle" class="cpm-lbl ${short ? 'cpm-hc-short' : ''}">${p1(m.fte_needed)}${short ? ` (−${p1(m.fte_needed - m.heads)})` : ''}</text></g>`; }).join('')}
       ${withStaff.length ? `<polyline fill="none" stroke="var(--text)" stroke-width="2.2" points="${M.map((m, i) => (m.heads === null ? null : `${x(i)},${y(m.heads)}`)).filter(Boolean).join(' ')}"/>
         ${M.map((m, i) => (m.heads === null ? '' : `<circle cx="${x(i)}" cy="${y(m.heads)}" r="3" class="cpm-cap"><title>${esc(`${m.label}: ${p1(m.heads)} people there`)}</title></circle>`)).join('')}` : ''}
       ${d.base ? `<polyline fill="none" stroke="#7a5cff" stroke-width="2" stroke-dasharray="6 4" points="${d.base.map((b, i) => `${x(i)},${y(b.fte_needed || 0)}`).join(' ')}"><title>The base plan's people needed</title></polyline>` : ''}
       ${M.map((m, i) => `<text x="${x(i)}" y="${H - 7}" text-anchor="middle" class="cpm-ax">${esc(m.label)}</text>`).join('')}
     </svg>
-    <div class="cpm-legend"><span><i class="sw cpm-hc-core-sw"></i>People needed for perso and matching</span><span><i class="sw cpm-hc-other-sw"></i>for the other work</span><span><i class="ln"></i>People there</span>${d.base ? '<span><i class="ln dash" style="border-color:#7a5cff"></i>Base plan, people needed</span>' : ''}<span class="muted">${p1(C.day_hours)} h a day × working days × ${cpmPct(C.efficiency)} efficiency a person</span></div>`;
+    <div class="cpm-legend"><span><i class="sw cpm-hc-core-sw"></i>People needed for perso and matching</span><span><i class="sw cpm-hc-other-sw"></i>for the other work</span>${M.some((m) => m.campaign_total > 0) ? '<span><i class="sw cpm-hc-camp-sw"></i>for the campaigns</span>' : ''}<span><i class="ln"></i>People there</span>${d.base ? '<span><i class="ln dash" style="border-color:#7a5cff"></i>Base plan, people needed</span>' : ''}<span class="muted">${p1(C.day_hours)} h a day × working days × ${cpmPct(C.efficiency)} efficiency a person</span></div>`;
   };
   // ---- month by month: the hours, the people (typed in), and the gap
   const totRow = (label, f, fmt = h1, o = {}) => `<tr class="${o.cls || ''}"><th title="${esc(o.tip || '')}">${o.strong ? `<b>${label}</b>` : label}</th>${M.map((m, i) => `<td class="num${o.part ? ' hc-click' : ''}"${o.part ? ` data-hc-dm="${i}" data-hc-dp="${o.part}" title="${esc(`${m.label}: click to see what's behind it`)}"` : ''}>${o.strong ? `<b>${fmt(f(m))}</b>` : fmt(f(m))}</td>`).join('')}<td class="num"><b>${o.noTotal ? '' : fmt(sum(f))}</b></td></tr>`;
@@ -1619,6 +1620,7 @@ async function cpmHeadcount(body) {
       ${d.methods.map((k) => totRow(`Matching: ${esc(d.method_labels[k])}`, (m) => m.match[k], h1, { part: k, tip: `Cards × the customer's ${d.method_labels[k]} share ÷ ${cpmN(d.rates[k])} cards an hour — click a month to see the customers` })).join('')}
       ${totRow('Other work', (m) => m.other_total - m.extra, h1, { part: 'other', tip: C.other.map((o) => `${o.name}: ${o.per_day} h a working day`).join('\n') || 'None set — add it under Rates and other work' })}
       <tr><th title="Hours for a month only (a campaign, a project): typed in">One-off hours</th>${M.map((m) => `<td class="num"><input type="number" min="0" step="1" class="cpm-hc-in" data-hc-extra="${m.month}" value="${C.extra[m.month] || ''}"></td>`).join('')}<td class="num">${h1(sum((m) => m.extra))}</td></tr>
+      ${C.campaigns?.length ? totRow('Campaigns', (m) => m.campaign_total || 0, h1, { part: 'campaigns', tip: 'Each campaign\'s perso and matching cards ÷ its own speeds, spread over its working days (Campaigns, below)' }) : ''}
       ${totRow('Hours needed', (m) => m.total, h1, { strong: true, cls: 'cpm-hc-tot', part: 'all' })}
       <tr class="cpm-hc-sec"><th colspan="14">People there <span class="muted small">— type in; a month left as it is carries on from the one before (paler)</span></th></tr>
       ${['perm', 'agency', 'sick'].map(staffIn).join('')}
@@ -1632,6 +1634,27 @@ async function cpmHeadcount(body) {
     </tbody></table></div>`;
   // ---- per customer: the hours a month, and its matching split (OTTO % typed in; the rest by hand). Summary: a row a
   // customer; Detailed: each customer's hours by technology (perso) and matching method, with its total
+  // 📣 campaigns: a row each — on, name, customer, from–to, perso cards and speed, matching cards and speed, hours, working days
+  const campInfo = new Map((d.campaigns || []).map((c) => [c.id, c]));
+  const campRow = (c) => { const i = campInfo.get(c.id); const h = (c.perso_rate ? (c.perso_qty || 0) / c.perso_rate : 0) + (c.match_rate ? (c.match_qty || 0) / c.match_rate : 0);
+    return `<tr data-hc-crow data-id="${esc(c.id || '')}" class="${c.off ? 'muted' : ''}">
+      <td><input type="checkbox" data-hc-con ${c.off ? '' : 'checked'} title="Counted — untick to leave it out without removing it"></td>
+      <td><input type="text" data-hc-cname value="${esc(c.name || '')}" placeholder="e.g. Card renewal wave" style="width:150px"></td>
+      <td><input type="text" data-hc-ccust value="${esc(c.customer || '')}" placeholder="Customer" style="width:80px"></td>
+      <td><input type="date" data-hc-cfrom value="${esc(c.from || '')}"></td><td><input type="date" data-hc-cto value="${esc(c.to || '')}"></td>
+      <td class="num"><input type="number" min="0" step="1000" data-hc-cpq value="${c.perso_qty || ''}" style="width:85px" placeholder="cards"></td>
+      <td class="num"><input type="number" min="0" step="10" data-hc-cpr value="${c.perso_rate || ''}" style="width:62px" placeholder="/h"></td>
+      <td class="num"><input type="number" min="0" step="1000" data-hc-cmq value="${c.match_qty || ''}" style="width:85px" placeholder="cards"></td>
+      <td class="num"><input type="number" min="0" step="10" data-hc-cmr value="${c.match_rate || ''}" style="width:62px" placeholder="/h"></td>
+      <td class="num" data-hc-chours>${h ? h1(h) : '—'}</td><td class="num small muted">${i ? `${cpmN(i.workdays)} d` : ''}</td>
+      <td><button type="button" class="icon" data-hc-cdel title="Remove this campaign">✕</button></td></tr>`; };
+  const rateHint = (ks) => ks.filter((k) => d.rates[k]).map((k) => `${k === 'HMT' ? 'by hand' : k} ${cpmN(d.rates[k])}`).join(' · ');
+  const campCard = `<div class="kdb-scroll"><table class="log small cpm-hc-camps"><thead><tr><th title="Counted">On</th><th>Campaign</th><th>Customer</th><th>From</th><th>To</th>
+      <th class="num" title="Cards to personalise in the campaign, in all">Perso cards</th><th class="num" title="${esc(`A person's cards an hour on this campaign's perso — the usual rates: ${rateHint(d.techs) || 'none set'}`)}">Perso /h</th>
+      <th class="num" title="Cards to match in the campaign, in all">Matching cards</th><th class="num" title="${esc(`A person's cards an hour on this campaign's matching — the usual rates: ${rateHint(d.methods) || 'none set'}`)}">Matching /h</th>
+      <th class="num" title="Perso cards ÷ perso speed + matching cards ÷ matching speed">Hours</th><th class="num" title="Its working days from start to end">Days</th><th></th></tr></thead>
+    <tbody id="hc-crows">${(C.campaigns || []).map(campRow).join('')}</tbody></table></div>
+    <div class="row" style="gap:8px;margin-top:6px;align-items:center"><button type="button" class="small" id="hc-cnew">＋ Add a campaign</button><span class="small muted">Saved with the rest, on the bar at the bottom. The speeds are a person's cards an hour on that campaign (usual rates — perso: ${esc(rateHint(d.techs) || 'none set')}; matching: ${esc(rateHint(d.methods) || 'none set')}).</span></div>`;
   const custView = store.get('cpmHcCustView', 'summary') === 'detail' ? 'detail' : 'summary';
   // its Matching, as Configuration › Customers (Matching picked) has it: the share of its cards through Matching, and of those by hand
   const MFROM = { typed: 'set there', learned: 'learned', everyone: 'everyone\'s', set: 'kept to a line there', none: 'none' };
@@ -1672,13 +1695,14 @@ async function cpmHeadcount(body) {
       <p class="small muted">The forecast turned into the working hours it takes and the people to do them: each customer's cards${flex ? ' (× flex)' : ''}${d.scenario ? ` with <b>${esc(d.scenario.name)}</b>` : ''}, split across DOD / Emboss / Laser as on <a href="#/cpm/customers">Customers</a>, ÷ a person's cards an hour, plus matching and the other work — against the people there, at ${p1(C.day_hours)} h a day and ${cpmPct(C.efficiency)} efficiency.</p>
       ${d.warnings.length ? `<div class="kpi-actions">${d.warnings.map((w) => `<div class="kpi-action notice"><span>⚠ ${esc(w)}</span></div>`).join('')}</div>` : ''}
       <div class="cpm-site-tiles">
-        ${tile(`Hours needed, ${year}`, h1(sum((m) => m.total)), `${h1(sum((m) => m.core))} perso & matching · ${h1(sum((m) => m.other_total))} other`)}
+        ${tile(`Hours needed, ${year}`, h1(sum((m) => m.total)), `${h1(sum((m) => m.core))} perso & matching · ${h1(sum((m) => m.other_total))} other${sum((m) => m.campaign_total) ? ` · ${h1(sum((m) => m.campaign_total))} campaigns` : ''}`)}
         ${tile('People needed, a month', p1(avg((m) => m.fte_needed)), `on average · most ${p1(Math.max(...M.map((m) => m.fte_needed || 0)))}`)}
         ${tile('People there, a month', withStaff.length ? p1(avg((m) => m.heads, withStaff)) : '—', withStaff.length ? `on average over ${withStaff.length} month${withStaff.length === 1 ? '' : 's'}` : 'none set yet')}
         ${worst ? tile('Tightest month', `${esc(worst.label)} ${gapTxt(worst.gap_fte, p1)}`, worst.gap_fte < 0 ? 'people short' : 'people spare', worst.gap_fte < -0.05 ? 'cpm-hc-bad' : '') : ''}
       </div></div>
     <div id="hc-root"><div class="card"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h3 style="margin:0">People needed and there, month by month</h3><button type="button" class="small primary" data-hc-drill title="Open it up: what makes up each month's hours — by technology, matching and other work — the customers behind them and what moved from month to month${d.base ? ' and from the base plan' : ''}">🔎 Drill down</button></div>${chart()}<div class="small muted">Click a month (here, or a month or figure in the table below) or a customer to see what's behind it.</div></div>
     <div class="card"><h3>Month by month</h3>${table}</div>
+    <div class="card"><h3>Campaigns <span class="small muted">— a customer's extra volume over a period, at its own speeds: its hours are spread evenly over its working days (Production's, less the holidays) and added to the months it falls in</span></h3>${campCard}</div>
     <div class="card"><h3>Per customer <span class="small muted">— hours a month for perso and matching${custView === 'detail' ? ', by technology and method' : ''}</span> ${custSeg}</h3>${custs}</div>
     <div class="card"><h3>Rates and other work</h3>${setup}</div></div>`;
   // 🔎 what's behind a figure: the drill-down (the year; a month, a part of it; a customer)
@@ -1715,9 +1739,22 @@ async function cpmHeadcount(body) {
     wireO($('#hc-onew-name').closest('tr').previousElementSibling);
     $('#hc-onew-name').value = ''; $('#hc-onew-day').value = ''; pend.other = true; touch(null);
   };
+  // 📣 campaigns: rows changed, removed or added here; the whole list is saved with the rest
+  const campsNow = () => $$('#hc-crows [data-hc-crow]').filter((r) => !r.hidden).map((r) => { const v = (k) => r.querySelector(`[data-hc-${k}]`).value.trim();
+    return { id: r.dataset.id || '', name: v('cname'), customer: v('ccust'), from: v('cfrom'), to: v('cto'), perso_qty: v('cpq'), perso_rate: v('cpr'), match_qty: v('cmq'), match_rate: v('cmr'), off: !r.querySelector('[data-hc-con]').checked }; })
+    .filter((c) => c.name || Number(c.perso_qty) || Number(c.match_qty)); // (a row left empty: not one)
+  const campHours = (r) => { const v = (k) => Number(r.querySelector(`[data-hc-${k}]`).value) || 0; const h = (v('cpr') ? v('cpq') / v('cpr') : 0) + (v('cmr') ? v('cmq') / v('cmr') : 0); r.querySelector('[data-hc-chours]').textContent = h ? h1(h) : '—'; };
+  const wireC = (r) => {
+    r.querySelectorAll('input').forEach((i) => { i.oninput = () => { pend.campaigns = true; touch(i); campHours(r); r.classList.toggle('muted', !r.querySelector('[data-hc-con]').checked); }; i.onchange = i.oninput; });
+    r.querySelector('[data-hc-cdel]').onclick = () => { r.hidden = true; pend.campaigns = true; touch(null); };
+  };
+  $$('#hc-crows [data-hc-crow]').forEach(wireC);
+  $('#hc-cnew').onclick = () => { const t = new Date(); const iso = (d) => d.toISOString().slice(0, 10); const end = new Date(t.getTime() + 27 * 86400000);
+    $('#hc-crows').insertAdjacentHTML('beforeend', campRow({ from: iso(t), to: iso(end) })); const r = $$('#hc-crows [data-hc-crow]').pop(); wireC(r); r.querySelector('[data-hc-cname]').focus(); pend.campaigns = true; touch(null); };
   $('#hc-undo').onclick = () => { dirty = false; renderCpm('headcount'); };
   $('#hc-save').onclick = async (e) => {
     const b = { ...pend }; if (pend.other) b.other = others(); else delete b.other;
+    if (pend.campaigns) b.campaigns = campsNow(); else delete b.campaigns;
     for (const k of ['staff', 'extra', 'match', 'rates']) if (!Object.keys(b[k] || {}).length) delete b[k];
     e.target.disabled = true; e.target.textContent = '⏳ Saving…';
     try { await api.put('/cpm/headcount/config', b); dirty = false; toast('Saved'); renderCpm('headcount'); }
