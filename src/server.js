@@ -58,6 +58,11 @@ const collab = require('./collab');
 // shared: one copy several people use over the network; local: this browser is on the server itself
 app.get('/api/health', (req, res) => res.json({ app: 'taskmanager', ok: true, mode: config.mode, shared: config.shared, local: collab.isLocal(req), lock: require('./instancelock').info() }));
 
+// 🪪 which SITHUB answered (its computer and database, hashed — nothing readable), and never kept by a cache: the
+// page notices when two different copies answer at the same address (e.g. the server's own and a personal copy
+// started on that computer, behind a proxy), which signs people out at random and hides updates
+const DATA_ID = require('crypto').createHash('sha256').update(`${require('os').hostname()}|${path.resolve(config.dbFile)}`).digest('hex').slice(0, 12);
+app.use('/api', (req, res, next) => { res.set({ 'Cache-Control': 'no-store', 'X-SITHUB-Data': DATA_ID }); next(); });
 app.use('/api', (req, res, next) => {
   if (req.method === 'GET') return next();
   // Changes must carry this header. Browsers won't let other websites send it to

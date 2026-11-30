@@ -50,7 +50,16 @@ const editBase = (() => {
 })();
 // (every address the browser code asks for is relative to the page — api/…, not /api/… — so SITHUB works as well
 // at the root of its own address as published under a reverse proxy's sub-path, e.g. https://server/sithub/)
-async function request(method, url, body) {
+// 🪪 the copy of SITHUB that answers (X-SITHUB-Data: its computer and database, hashed): two different ones at this
+// address mean sign-ins and changes land on one or the other — said once, plainly
+let dataIdSeen = null; let dataIdWarned = false;
+function noteDataId(res) {
+  const id = res.headers.get('X-SITHUB-Data'); if (!id) return;
+  if (!dataIdSeen) { dataIdSeen = id; return; }
+  if (id === dataIdSeen || dataIdWarned) return; dataIdWarned = true;
+  document.body.insertAdjacentHTML('afterbegin', `<div class="two-copies" role="alert">⚠ <b>Two different copies of SITHUB are answering at this address</b> (each with its own data): signing in, changes and updates land on one or the other, so you may be signed out at random. On the server, <code>netstat -ano | findstr LISTENING | findstr :${esc(location.port || '3000')}</code> (or the port SITHUB uses) shows them; stop the one that isn't the SITHUB server task — usually a personal copy started when someone logged on there. <button type="button" class="small" onclick="this.parentElement.remove()">OK</button></div>`);
+}
+async function request(method, url, body, retried = false) {
   const edit = (method === 'PATCH' || method === 'PUT') ? editBase.take(body) : null;
   const sent = edit ? { ...body, _base: { [edit.field]: edit.base } } : body;
   const res = await fetch(`api${url}`, {
@@ -58,6 +67,7 @@ async function request(method, url, body) {
     headers: { 'X-Requested-With': 'TaskManager', 'X-Client-Id': me.id, ...(me.name ? { 'X-User-Name': encodeURIComponent(me.name) } : {}), ...(sent ? { 'Content-Type': 'application/json' } : {}) },
     body: sent ? JSON.stringify(sent) : undefined,
   });
+  noteDataId(res);
   if (res.status === 204) { edit?.saved(body[edit.field]); return null; }
   const data = await res.json().catch(() => ({}));
   if (res.status === 409 && data.conflict && edit) {
@@ -67,7 +77,11 @@ async function request(method, url, body) {
     return request(method, url, { ...body, [edit.field]: chosen });
   }
   // signed out (the sign-in ended, or the account was turned off): back to the sign-in page
-  if (res.status === 401 && data.signin && typeof renderSignIn === 'function') { renderSignIn('Please sign in again.'); throw new Error(data.error); }
+  // (asked once more first: a request that crossed the sign-in, or a hiccup on the way, isn't a reason to sign you out)
+  if (res.status === 401 && data.signin && typeof renderSignIn === 'function') {
+    if (!retried) { try { const m = await fetch('api/auth/me', { cache: 'no-store', headers: { 'X-Requested-With': 'TaskManager' } }); noteDataId(m); const who = await m.json(); if (who.account || who.enabled === false) return request(method, url, body, true); } catch { /* signed out after all */ } }
+    renderSignIn('Please sign in again.'); throw new Error(data.error);
+  }
   if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
   edit?.saved(body[edit.field]);
   return data;

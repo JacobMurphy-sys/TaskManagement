@@ -2935,3 +2935,7 @@ a.button:not(.primary) { display: inline-block; background: var(--panel); border
 .savebar .spacer { flex: 1; }
 [data-sb-save], [data-sb-undo], [data-sb-dirty] { display: none !important; }
 @media (max-width: 700px) { .savebar { bottom: calc(66px + env(safe-area-inset-bottom)); gap: 6px; padding: 6px 8px; } .savebar-what { display: none; } .savebar-n { font-size: 13px; white-space: normal; } .savebar button { padding: 6px 10px; } }
+
+/* two copies of SITHUB answering at one address (app.js noteDataId) */
+.two-copies { position: sticky; top: 0; z-index: 9999; background: var(--warn-soft, #fef3c7); color: var(--text); border-bottom: 2px solid var(--warn, #b86e00); padding: 8px 14px; font-size: 13px; }
+.two-copies code { font-size: 12px; }

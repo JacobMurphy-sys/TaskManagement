@@ -43,6 +43,8 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'random-signout', date: '2026-11-30', area: 'platform', title: 'No more random sign-outs on the server',
+    text: 'A stray signed-out answer is checked again before anyone is sent to the sign-in page, and when two copies of SITHUB answer at the same address the page says so, which is what signs people out at random.' },
   { id: 'proxy-subpath', date: '2026-11-26', area: 'platform', title: 'Works behind a reverse proxy',
     text: 'SITHUB can now be published under a sub-path of another web address (as the office server is), with every page, download and upload link following it.' },
   { id: 'offline-bundle', date: '2026-11-25', area: 'platform', title: 'Runs on a server with no internet',
@@ -342,6 +344,7 @@ window.TIMELINE = {
 
   // 🎬 The blooper reel: the hidden easter egg (click the logo five times, type "oops", or find the 🐞)
   BLOOPERS: [
+    { date: '2026-11-30', title: 'Two of everything', text: 'Signing in worked, then didn\'t, then did again; the update button updated, then hadn\'t. Two copies of SITHUB were taking turns answering at the same address, each sure it was the only one.', lesson: 'Ask who answered, not just what they said.' },
   { date: '2026-11-25', title: 'Nearly deleted the PDF fonts', text: 'The first draft of the offline updater kept "data" folders by name, which would also have skipped every data folder inside the libraries, including the one the PDF maker keeps its fonts in.', lesson: 'Name the folders to keep by their full path.' },
   { date: '2026-11-25', title: 'The metal was in the wrong drawer', text: 'Adding two new columns to the matching customers table showed that the metal figures had always sat under the hand-match heading, and the hand figures under metal.', lesson: 'Put the cells in the same order as the headings.' },
   { date: '2026-11-23', title: 'Names, again', text: 'Overview became CPM Monthly, Day by hour became CPM Daily and Forecast vs actual became Flex — the names the team had been using for them all along.', lesson: 'Ask what people call a thing before naming it.' },
