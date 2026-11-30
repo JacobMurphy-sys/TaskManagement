@@ -290,17 +290,18 @@ async function waitForServer() {
       { // 📓 Notebook: notes from templates, a priority, a category, a pin; links to notes, tasks and meetings; tasks made from it
         // a template's form: its fields filled in (no formatting); a new one starts with its empty rows and today
         const blank = await call('POST', '/notebook', { template: 'meeting' });
-        assert.ok(/^Meeting notes — /.test(blank.title) && blank.answers.agenda.length === 3 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(blank.answers.when), 'the template\'s title, rows and date');
+        assert.ok(/^Meeting notes — /.test(blank.title) && blank.answers.agenda === '' && blank.answers.actions.length === 2 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(blank.answers.when), 'the template\'s title, rows and date');
         await assert.rejects(call('PATCH', `/notebook/${blank.id}`, { title: '  ' }), /title/); await call('DELETE', `/notebook/${blank.id}`);
         const nb = await call('POST', '/notebook', { title: 'Weekly sync', template: 'meeting', category: 'Meetings', priority: 3, fields: { attendees: 'Sam, Alex', notes: 'Talked about the minutes.', bogus: 'dropped',
           actions: [{ text: 'Send the minutes !high' }, { text: 'Book the room @tomorrow' }, { text: 'Done already', done: true }, { text: '  ' }] } });
         assert.deepEqual([nb.title, nb.template, nb.category, nb.priority, nb.pinned, nb.tasks.length], ['Weekly sync', 'meeting', 'Meetings', 3, false, 0]);
-        assert.ok(nb.answers.attendees === 'Sam, Alex' && !('bogus' in nb.answers) && nb.answers.actions.length === 4 && nb.answers.agenda.length === 3, 'kept to the template\'s fields');
+        assert.ok(nb.answers.attendees === 'Sam, Alex' && !('bogus' in nb.answers) && nb.answers.actions.length === 4 && nb.answers.notes === 'Talked about the minutes.', 'kept to the template\'s fields');
         assert.ok(/Attendees:\nSam, Alex/.test(nb.body) && /\[x\] Done already/.test(nb.body), 'its text, for search');
         const nb2 = await call('POST', '/notebook', { title: 'Plan B', fields: { notes: 'x' } });
         assert.equal(nb2.template, 'blank');
-        let full = await call('PATCH', `/notebook/${nb.id}`, { fields: { ...nb.answers, decisions: ['Move to Friday'] } });
-        assert.deepEqual([full.answers.decisions, full.answers.attendees], [['Move to Friday'], 'Sam, Alex'], 'a change replaces the answers');
+        let full = await call('PATCH', `/notebook/${nb.id}`, { fields: { ...nb.answers, decisions: '<b>Move</b> to Friday<script>alert(1)</script>', agenda: ['Budget', 'Staffing'] } });
+        assert.deepEqual([full.answers.decisions, full.answers.agenda, full.answers.attendees], ['<b>Move</b> to Friday', '<ul><li>Budget</li><li>Staffing</li></ul>', 'Sam, Alex'], 'a change replaces the answers (the boxes kept to safe formatting)');
+        assert.ok(/Decisions:\nMove to Friday/.test(full.body), 'the box\'s text, for search');
         await call('PATCH', `/notebook/${nb.id}`, { pinned: true, priority: 4 });
         let ls = await call('GET', '/notebook');
         assert.deepEqual([ls.notes[0].id, ls.notes[0].pinned, ls.notes[0].priority, ls.categories], [nb.id, true, 4, ['Meetings']], 'pinned first');

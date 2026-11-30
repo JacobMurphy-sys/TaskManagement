@@ -2156,7 +2156,7 @@ async function renderSearch(q) {
       ${modOk('projects') ? card('Projects', r.projects, `<ul class="mini">${r.projects.map((p) => `<li><a href="#/project/${p.id}">${esc(p.name)}</a> <span class="small muted">${PSTATUS[p.status]}</span></li>`).join('')}</ul>`) : ''}
       ${card('Tasks', r.tasks, `<ul class="mini">${r.tasks.map(miniTask).join('')}</ul>`)}
       ${card('Notebook <span class="muted small">— your own notes</span>', r.notebook || [], `<ul class="mini">${(r.notebook || []).map((n) => `<li style="display:block">
-        <a href="#/notebook/${n.id}">${n.pinned ? '📌' : '📓'} <b>${esc(n.title)}</b></a> <span class="small muted">${[n.category, fmtDateTime(n.updated_at)].filter(Boolean).map(esc).join(' · ')}</span>${n.priority !== 2 ? ` ${prioPill(n.priority)}` : ''}
+        <a href="#/notebook/${n.id}"><b>${esc(n.title)}</b></a> <span class="small muted">${[n.category, fmtDateTime(n.updated_at)].filter(Boolean).map(esc).join(' · ')}</span>${n.priority !== 2 ? ` ${prioPill(n.priority)}` : ''}
         ${n.snippet ? `<div class="small muted">${esc(n.snippet)}</div>` : ''}</li>`).join('')}</ul>`)}
       ${modOk('ideas') ? card('Ideas', r.ideas, `<ul class="mini">${r.ideas.map((i) => `<li>
         <span class="t" data-action="open-idea" data-id="${i.id}"><b>${esc(i.ref)}</b> ${esc(i.title)}</span> ${ideaStatusPill(i.status)}</li>`).join('')}</ul>`) : ''}
@@ -2320,8 +2320,8 @@ async function taskModal(id) {
       <div class="tm-crumb small">${t.project_id ? `<a href="#/project/${t.project_id}" data-action="modal-open-project" data-id="${t.project_id}" title="Open the project">🗂 ${esc(t.project_name)}</a>` : '<span class="muted">Tasks (no project)</span>'}
         ${t.parent_id ? (t.parent_title ? `<span class="tm-sep">›</span><a href="javascript:void 0" class="tm-parent-link" data-action="open-task" data-id="${t.parent_id}" title="Open the task this is part of">↳ ${esc(t.parent_title)}</a>` : '<span class="tm-sep">›</span><span class="muted" title="Its task isn\'t shared with you: you see this subtask because it\'s yours">↳ 🔒 part of a task not shared with you</span>') : ''}
         ${t.meeting ? `<span class="tm-sep">·</span><a href="#" data-action="open-meeting" data-id="${t.meeting.id}" data-return-task="${t.id}" title="Agreed at this meeting">🗓 from ${esc(t.meeting.title)}, ${esc(fmtDate(t.meeting.held_at))}</a>` : ''}
-        ${t.notebook ? `<span class="tm-sep">·</span><a href="#/notebook/${t.notebook.id}" data-nb-open="${t.notebook.id}" title="Made from this note in your Notebook">📓 from ${esc(t.notebook.title)}</a>` : ''}
-        ${(t.notebook_links || []).filter((x) => x.id !== t.notebook?.id).map((x) => `<span class="tm-sep">·</span><a href="#/notebook/${x.id}" data-nb-open="${x.id}" title="Linked from this note in your Notebook">📓 ${esc(x.title)}</a>`).join('')}
+        ${t.notebook ? `<span class="tm-sep">·</span><a href="#/notebook/${t.notebook.id}" data-nb-open="${t.notebook.id}" title="Made from this note in your Notebook">Note: ${esc(t.notebook.title)}</a>` : ''}
+        ${(t.notebook_links || []).filter((x) => x.id !== t.notebook?.id).map((x) => `<span class="tm-sep">·</span><a href="#/notebook/${x.id}" data-nb-open="${x.id}" title="Linked from this note in your Notebook">Note: ${esc(x.title)}</a>`).join('')}
         ${baselineText}</div>
       <div class="row"><span class="saved-flag" id="saved-flag">✓ Saved</span><button class="icon" data-nb-task="${t.id}" data-title="${esc(t.title)}" data-linked="${esc(JSON.stringify([...(t.notebook_links || []).map((x) => x.id), ...(t.notebook ? [t.notebook.id] : [])]))}" title="📓 Link this task to a note in your Notebook, or start a note about it">📓</button><button class="icon" data-action="history" data-kind="tasks" data-id="${t.id}" data-title="${esc(t.title)}" title="History: every change, with who made it">🕘</button><button class="icon" data-action="close-modal">✕</button></div>
     </div>
@@ -3187,7 +3187,7 @@ setSidebarHidden(store.get('sidebarHidden', false));
 // Keyboard shortcuts: N = quick note, T = add task, / = search, [ = sidebar
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || modal().open) return;
-  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) return; // (typing in a box with formatting too)
   if (e.key === 'n') { e.preventDefault(); quickNoteDialog(); }
   const addTask = $('#add-task-input') || $('#board-add');
   if (e.key === 't' && addTask) { e.preventDefault(); addTask.focus(); }
