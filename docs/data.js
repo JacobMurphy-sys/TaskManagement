@@ -55,7 +55,7 @@ window.TIMELINE = {
     text: 'SITHUB can now be published under a sub-path of another web address (as the office server is), with every page, download and upload link following it.' },
   { id: 'notebook', date: '2026-11-30', area: 'knowledge', title: 'Notebook',
     text: 'A notebook for everyone: your own notes from templates — meeting notes, a day planner, a to-do list and more — with a priority, a category and a pin, linked to other notes, tasks and meetings, and tasks made straight from them.',
-    points: ['Only you see your notes', 'Tasks made from a note land in your Tasks list, linked back to it', 'Turn the to-do lines of a note into tasks in one go', 'Link a task or a meeting to a note from the task or meeting itself, or start a meeting note from the meeting', 'Search finds your notes'] },
+    points: ['Only you see your notes', 'Tasks made from a note land in your Tasks list, linked back to it', 'Templates are forms: boxes to fill in, lists, checklists and a day schedule — no formatting to write', 'Turn a checklist item into a task, or all the open ones in one go', 'Link a task or a meeting to a note from the task or meeting itself, or start a meeting note from the meeting', 'Search finds your notes'] },
   { id: 'headcount-campaigns', date: '2026-11-30', area: 'capacity', title: 'Campaigns in Headcount',
     text: 'Headcount takes campaigns: a customer\'s extra perso and matching volume over a period, each at its own speed, spread over its working days and added to the people needed.',
     points: ['Set the volumes, speeds and dates by hand', 'Shown on the chart, month by month and in the drill-down', 'In the Excel export as inputs, worked out by formula'] },
