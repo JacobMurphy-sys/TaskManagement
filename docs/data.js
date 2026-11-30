@@ -43,6 +43,12 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'notebook-export', date: '2026-11-30', area: 'knowledge', title: 'Notes to PDF and Word',
+    text: 'Notes can be exported as a PDF or a Word document, one or several at once, in the same style as SITHUB\'s other exports.',
+    points: ['Pick the notes from a list, with search and select all', 'Each note on its own page: the title band, its facts as tiles, every part under its heading', 'Formatting, checklists, the day\'s schedule, the tasks made from it and its links all kept'] },
+  { id: 'task-pct', date: '2026-11-30', area: 'projects', title: 'A % done bar on tasks, if you want one',
+    text: 'A task can track how far it has got: switch on % done in its window and drag the slider. The bar shows in the task lists and on the board.',
+    points: ['Off unless you ask for it', 'Set by hand, in steps of 5', 'A repeating task carries it on from 0%'] },
   { id: 'topbar-hide', date: '2026-11-30', area: 'look', title: 'Hide the pages you rarely use',
     text: 'Pages can be taken off the top bar in Settings, next to the order. They move to the ⋯ menu, so they are still a click away.',
     points: ['Settings shows how often you opened each page in the last 30 days', 'After two weeks, the rarely used ones are marked, and one button hides them all', 'Kept with your account, like the order'] },

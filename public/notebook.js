@@ -27,7 +27,7 @@ async function renderNotebook(id) {
       ${n.snippet ? `<div class="nb-item-snip small">${esc(n.snippet)}</div>` : ''}</a>`;
   main().innerHTML = `<div class="nb">
     <aside class="nb-side card">
-      <div class="row" style="gap:6px;align-items:center"><h2 style="margin:0">Notebook</h2><span class="spacer"></span><button type="button" class="primary small" id="nb-new">＋ New note</button></div>
+      <div class="row" style="gap:6px;align-items:center"><h2 style="margin:0">Notebook</h2><span class="spacer"></span><button type="button" class="small" id="nb-export" title="Download notes as a PDF or a Word document">Export</button><button type="button" class="primary small" id="nb-new">＋ New note</button></div>
       <input type="search" id="nb-q" placeholder="Search your notes…" value="${esc(f.q)}" style="width:100%;margin:8px 0 6px">
       <div class="row" style="gap:6px"><select id="nb-cat" title="Category"><option value="">All categories</option>${list.categories.map((c) => `<option ${c === f.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
         <select id="nb-prio" title="Priority"><option value="">Any priority</option>${[4, 3, 2, 1].map((p) => `<option value="${p}" ${String(p) === f.prio ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select></div>
@@ -39,6 +39,7 @@ async function renderNotebook(id) {
   $('#nb-q').oninput = (e) => { clearTimeout(nbSearchTimer); const v = e.target.value; nbSearchTimer = setTimeout(() => { if ($('#nb-q')?.value === v) { store.set('nbFilter', { ...store.get('nbFilter', f), q: v }); renderNotebook(id).then(() => { const q = $('#nb-q'); q.focus(); q.setSelectionRange(v.length, v.length); }); } }, 250); };
   $('#nb-cat').onchange = (e) => setF('cat', e.target.value); $('#nb-prio').onchange = (e) => setF('prio', e.target.value);
   $('#nb-new').onclick = nbNewDialog;
+  $('#nb-export').onclick = () => nbExportDialog(list.notes, note ? [note.id] : []);
   if (note) nbWire(note);
 }
 
@@ -160,6 +161,42 @@ function nbWire(n) {
 }
 
 // ＋ New note: a template (its form), made at once and opened
+// Export: pick one or more notes, PDF or Word — in SITHUB's export style, each note on its own page (src/nbexport.js)
+function nbExportDialog(notes, ticked = []) {
+  if (!notes.length) { toast('No notes to export yet', 'error'); return; }
+  const on = new Set(ticked); let fmt = store.get('nbExportFmt', 'pdf');
+  openModal(`<div class="modal-head"><h2 style="margin:0">Export notes</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+      <span class="seg" role="group" aria-label="Format"><button type="button" data-nbx-fmt="pdf">PDF</button><button type="button" data-nbx-fmt="docx">Word</button></span>
+      <input type="search" id="nbx-q" placeholder="Find a note…" style="flex:1;min-width:160px">
+      <button type="button" class="small link" id="nbx-all">Select all shown</button><button type="button" class="small link" id="nbx-none">None</button></div>
+    <div class="nb-pick nbx-list" id="nbx-list"></div>
+    <div class="row" style="gap:8px;align-items:center;margin-top:10px"><span class="small muted" id="nbx-n"></span><span class="spacer"></span>
+      <button type="button" data-action="close-modal">Cancel</button><button type="button" class="primary" id="nbx-go">Export</button></div>
+    <p class="small muted" style="margin:6px 0 0">Each note starts on its own page, in the order of the list, with the tasks made from it and its links. Parts left empty are left out.</p>`);
+  const shown = () => { const q = $('#nbx-q').value.trim().toLowerCase(); return notes.filter((x) => !q || `${x.title} ${x.snippet} ${x.category || ''}`.toLowerCase().includes(q)); };
+  const draw = () => {
+    $$('[data-nbx-fmt]').forEach((b) => b.classList.toggle('on', b.dataset.nbxFmt === fmt));
+    $('#nbx-list').innerHTML = shown().map((x) => `<label class="nb-pick-row nbx-row"><input type="checkbox" data-nbx="${x.id}" ${on.has(x.id) ? 'checked' : ''}>
+      <span><b>${esc(x.title)}</b><span class="small muted">${esc([nbTpl(x.template)?.label, x.category, fmtDateTime(x.updated_at)].filter(Boolean).join(' · '))}</span></span></label>`).join('') || '<div class="empty small">No note matches.</div>';
+    $('#nbx-n').textContent = on.size ? `${on.size} note${on.size === 1 ? '' : 's'} picked` : 'Pick the notes to export';
+    $('#nbx-go').disabled = !on.size; $('#nbx-go').textContent = `Export ${fmt === 'docx' ? 'Word' : 'PDF'}`;
+  };
+  $('#nbx-list').addEventListener('change', (e) => { const c = e.target.closest('[data-nbx]'); if (!c) return; const id = Number(c.dataset.nbx); if (c.checked) on.add(id); else on.delete(id); draw(); });
+  $$('[data-nbx-fmt]').forEach((b) => { b.onclick = () => { fmt = b.dataset.nbxFmt; store.set('nbExportFmt', fmt); draw(); }; });
+  $('#nbx-q').oninput = draw;
+  $('#nbx-all').onclick = () => { shown().forEach((x) => on.add(x.id)); draw(); };
+  $('#nbx-none').onclick = () => { on.clear(); draw(); };
+  $('#nbx-go').onclick = async () => {
+    if (nbFlushNow && nbSaveTimer) await nbFlushNow(); // (what's being typed in the open note: saved first)
+    const ids = notes.filter((x) => on.has(x.id)).map((x) => x.id); // the list's order
+    const link = document.createElement('a'); link.href = `api/notebook/export?ids=${ids.join(',')}&format=${fmt}`; link.download = '';
+    document.body.append(link); link.click(); link.remove();
+    closeModal(); toast(`Exporting ${ids.length} note${ids.length === 1 ? '' : 's'} as ${fmt === 'docx' ? 'Word' : 'PDF'}…`);
+  };
+  draw(); $('#nbx-q').focus();
+}
+
 async function nbNewDialog() {
   const T = await nbTemplates();
   openModal(`<div class="modal-head"><h2 style="margin:0">New note</h2><button class="icon" data-action="close-modal">✕</button></div>

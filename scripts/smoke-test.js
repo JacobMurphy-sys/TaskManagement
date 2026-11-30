@@ -310,6 +310,13 @@ async function waitForServer() {
         const tk = await call('GET', `/tasks/${made.id}`);
         assert.deepEqual([tk.notebook_id, tk.notebook?.title, tk.priority], [nb.id, 'Weekly sync', 3], 'linked back to its note');
         assert.ok((await call('GET', '/tasks')).some((t) => t.id === made.id), 'in the Tasks list');
+        // ％ done, opted into and set by hand
+        assert.equal(tk.progress, null, 'no bar unless asked for');
+        assert.equal((await call('PATCH', `/tasks/${made.id}`, { progress: 42.4 })).progress, 42);
+        await assert.rejects(call('PATCH', `/tasks/${made.id}`, { progress: 120 }), /0 to 100/);
+        assert.equal((await call('GET', `/tasks/${made.id}`)).progress, 42);
+        assert.equal((await call('PATCH', `/tasks/${made.id}`, { progress: null })).progress, null, 'and taken away again');
+        { const tr = await call('POST', '/tasks', { title: 'Tracked from the start', progress: 10 }); assert.equal(tr.progress, 10); await call('DELETE', `/tasks/${tr.id}`); }
         // the checklist items: each open one a task, the item linked to it; or one at a time
         const fc = await call('POST', `/notebook/${nb.id}/tasks`, { from_checklist: true });
         assert.deepEqual(fc.made.map((t) => [t.title, t.priority]), [['Send the minutes', 3], ['Book the room', 2]]);
@@ -328,6 +335,23 @@ async function waitForServer() {
         const lg = await call('GET', `/notebook/${legacy.id}`); assert.deepEqual([lg.template, lg.answers], ['blank', { notes: 'Old **text**' }]); await call('DELETE', `/notebook/${legacy.id}`);
         assert.equal((await call('GET', '/notebook/templates')).find((t) => t.key === 'day').fields.find((f) => f.key === 'schedule').kind, 'schedule');
         assert.equal(one.tasks.length, 4);
+        // 📄 exported to PDF and Word: the notes picked, each on its own page, in SITHUB's style
+        { const get = async (q) => { const r = await fetch(`${BASE}/notebook/export?${q}`); return { r, b: Buffer.from(await r.arrayBuffer()) }; };
+          const x = await call('PATCH', `/notebook/${nb2.id}`, { fields: { notes: '<p>Plan <b>B</b>: <mark>Friday</mark></p><ul><li>one</li><li>two</li></ul>' } });
+          let { r, b } = await get(`ids=${nb.id},${x.id}&format=pdf`);
+          assert.ok(r.ok && r.headers.get('content-type') === 'application/pdf' && b.slice(0, 5).toString() === '%PDF-', 'a PDF');
+          assert.ok((b.toString('latin1').match(/\/Type \/Page[^s]/g) || []).length >= 2, 'each note on its own page');
+          assert.match(r.headers.get('content-disposition'), /Notebook - 2 notes/);
+          ({ r, b } = await get(`ids=${nb.id}&format=docx`));
+          assert.ok(r.ok && /wordprocessingml/.test(r.headers.get('content-type')) && b.slice(0, 2).toString() === 'PK', 'a Word file');
+          const { readZip } = require('../src/xlsx'); const files = readZip(b); const docXml = String(files['word/document.xml']);
+          assert.ok(files['word/styles.xml'] && files['word/footer1.xml'] && /Weekly sync/.test(docXml) && /Call the printer/.test(docXml) && /Sam, Alex/.test(docXml), 'its title, answers and checklist');
+          assert.match(r.headers.get('content-disposition'), /Weekly sync\.docx/);
+          assert.equal((await get('ids=999999&format=pdf')).r.status, 400, 'nothing to export');
+          const { htmlBlocks } = require('../src/nbexport');
+          assert.deepEqual(htmlBlocks('<p>Plan <b>B</b></p><ol><li>one</li><li>t&amp;o</li></ol>').map((k) => [k.kind, k.n, k.runs.map((q) => q.text + (q.b ? '*' : '')).join('')]),
+            [['p', 0, 'Plan B*'], ['li', 1, 'one'], ['li', 2, 't&o']], 'a box with formatting as paragraphs and list items');
+        }
         // links: another note, a task, a meeting; the other note shows it as linked from
         const mt = await call('POST', '/meetings', { title: 'Sync', held_at: '2031-05-01T09:00:00.000Z' });
         await call('POST', `/notebook/${nb.id}/links`, { kind: 'note', ref_id: nb2.id }); await call('POST', `/notebook/${nb.id}/links`, { kind: 'task', ref_id: made.id });
