@@ -42,11 +42,16 @@ expense, nothing company-internal.
 
 ### The `server` branch (the office server)
 
-- **`server`** is what the office server runs: **live (`main`) plus what hosting it needs** — the Gitea sync
-  (`sync-gitea.bat`), the offline bundle (`scripts/bundle.js`: its own Node.js, no internet), the timeline served
-  by SITHUB. Work on that goes to `server`, not `dev`, so local installs (`dev`, `main`) stay as they are.
-- **After each release to `main`, merge `main` into `server`** (a merge, never a rebase) and push it: the sync
-  machine builds the server's bundle from `server`.
+- **`server`** is what the office server runs: **live (`main`) plus what hosting it needs** — `node_modules`
+  committed (so GitHub's zip of the branch is the whole app; the server keeps its own `runtime\node.exe`), no
+  self-updating (`server-run.bat` only keeps it running; an update is the branch's zip copied in by hand, then
+  Settings › Server › Restart), the timeline served by SITHUB. Work on that goes to `server`, not `dev`, so local
+  installs (`dev`, `main`) stay as they are.
+- **After each release to `main`, merge `main` into `server`** (a merge, never a rebase), then on `server`:
+  - if `package.json` or `package-lock.json` changed: `rm -rf node_modules && npm ci --omit=dev --omit=optional`
+    and commit `node_modules` (production packages only; the optional ones are native, for other platforms);
+  - refresh the timeline's commits per day (`node scripts/timeline-activity.js`, in a full clone) and commit it;
+  - `npm test`, push. The user then downloads the branch's zip and copies it onto the server.
 - Releasing to `main` never takes anything from `server`, unless the user asks for a piece of it.
 
 ## House rules
