@@ -3022,7 +3022,7 @@ a.button:not(.primary) { display: inline-block; background: var(--panel); border
 .nb-main { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 .nb-title { font-size: 20px; font-weight: 700; flex: 1; min-width: 200px; border: 1px solid transparent; background: transparent; padding: 4px 6px; border-radius: 6px; color: var(--text); }
 .nb-title:hover, .nb-title:focus { border-color: var(--border); background: var(--panel); }
-.nb-pinbtn.on { filter: none; } .nb-pinbtn { filter: grayscale(1); opacity: .7; } .nb-pinbtn.on { opacity: 1; }
+
 .nb-tplname { background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 10px; padding: 1px 8px; font-weight: 600; }
 .nb-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 16px; }
 .nb-field { display: flex; flex-direction: column; gap: 4px; margin: 0; min-width: 0; } .nb-wide { grid-column: 1 / -1; }
@@ -3054,3 +3054,8 @@ a.button:not(.primary) { display: inline-block; background: var(--panel); border
 .nb-ed label.row select, .nb-ed label.row input { width: auto; margin: 0; }
 .nb-taskform input[type=text] { flex: 1 1 220px; width: auto; } .nb-taskform input[type=date], .nb-taskform select { width: auto; flex: 0 0 auto; }
 .nb-side select { flex: 1; min-width: 0; }
+/* the Notebook's boxes with formatting (the meeting notes' editor) and people (the contacts picker) */
+.nb-rich .rt-area { min-height: calc(var(--nb-rows, 4) * 1.55em + 16px); }
+.nb-people { min-width: 0; }
+.nb-tag { font-size: 11px; border: 1px solid var(--border); border-radius: 10px; padding: 0 7px; color: var(--muted); }
+.nb-pinbtn.on { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border-color: var(--accent); }

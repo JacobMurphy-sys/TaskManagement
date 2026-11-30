@@ -237,8 +237,8 @@ async function meetingEditor(id, opts = {}) {
       <div class="rt" id="mt-notes"></div>
     </div>
     <div class="section">
-      <h3>📓 In your Notebook <span class="muted small">— your own notes on this meeting (only you see them)</span></h3>
-      <div class="nb-linkrow">${(m.notebook || []).map((n) => `<span class="nb-chip"><a href="#/notebook/${n.id}" data-nb-open="${n.id}">📓 ${esc(n.title)}</a>${n.category ? ` <span class="muted small">${esc(n.category)}</span>` : ''}</span>`).join('') || '<span class="muted small">None yet.</span>'}</div>
+      <h3>In your Notebook <span class="muted small">— your own notes on this meeting (only you see them)</span></h3>
+      <div class="nb-linkrow">${(m.notebook || []).map((n) => `<span class="nb-chip"><a href="#/notebook/${n.id}" data-nb-open="${n.id}">${esc(n.title)}</a>${n.category ? ` <span class="muted small">${esc(n.category)}</span>` : ''}</span>`).join('') || '<span class="muted small">None yet.</span>'}</div>
       <div class="row" style="gap:6px"><button type="button" class="small" data-nb-meeting="new" data-id="${m.id}" data-title="${esc(m.title)}" data-when="${esc(m.held_at)}" data-who="${esc(m.attendees || '')}" title="A note from the Meeting notes template — title, date and attendees filled in — linked to this meeting">＋ New meeting note</button>
         <button type="button" class="small" data-nb-meeting="link" data-id="${m.id}" data-title="${esc(m.title)}" data-linked="${esc(JSON.stringify((m.notebook || []).map((n) => n.id)))}">＋ Link a note</button></div>
     </div>

@@ -55,7 +55,7 @@ window.TIMELINE = {
     text: 'SITHUB can now be published under a sub-path of another web address (as the office server is), with every page, download and upload link following it.' },
   { id: 'notebook', date: '2026-11-30', area: 'knowledge', title: 'Notebook',
     text: 'A notebook for everyone: your own notes from templates — meeting notes, a day planner, a to-do list and more — with a priority, a category and a pin, linked to other notes, tasks and meetings, and tasks made straight from them.',
-    points: ['Only you see your notes', 'Tasks made from a note land in your Tasks list, linked back to it', 'Templates are forms: boxes to fill in, lists, checklists and a day schedule — no formatting to write', 'Turn a checklist item into a task, or all the open ones in one go', 'Link a task or a meeting to a note from the task or meeting itself, or start a meeting note from the meeting', 'Search finds your notes'] },
+    points: ['Only you see your notes', 'Tasks made from a note land in your Tasks list, linked back to it', 'Templates are forms: a box with formatting for each part, people picked from the contacts, checklists and a day schedule', 'Turn a checklist item into a task, or all the open ones in one go', 'Link a task or a meeting to a note from the task or meeting itself, or start a meeting note from the meeting', 'Search finds your notes'] },
   { id: 'headcount-campaigns', date: '2026-11-30', area: 'capacity', title: 'Campaigns in Headcount',
     text: 'Headcount takes campaigns: a customer\'s extra perso and matching volume over a period, each at its own speed, spread over its working days and added to the people needed.',
     points: ['Set the volumes, speeds and dates by hand', 'Shown on the chart, month by month and in the drill-down', 'In the Excel export as inputs, worked out by formula'] },
@@ -365,6 +365,7 @@ window.TIMELINE = {
 
   // 🎬 The blooper reel: the hidden easter egg (click the logo five times, type "oops", or find the 🐞)
   BLOOPERS: [
+    { date: '2026-11-30', title: 'Every n was a new note', text: 'The Notebook got proper formatting boxes, and the first test typed "Audit prep" into one. The n in it pressed the Quick note shortcut, and a Quick note window popped up halfway through the word.', lesson: 'Shortcuts have to know when someone is typing, and a box with formatting counts as typing too.' },
     { date: '2026-11-26', title: 'Two places, one setting', text: 'The OTTO and hand-match split was adjusted again and again in Configuration while Headcount quietly kept using its own copy, typed on its own tab, and never moved.', lesson: 'One number, one home: everything else reads it from there.' },
   { date: '2026-11-25', title: 'The timeline missed its own update', text: 'A release went out, but the page that records every release was told by GitHub to "try again later", and it didn\'t. Nobody noticed until someone went looking for the new pins.', lesson: 'If at first you don\'t succeed, wait a minute and try once more, automatically.' },
   { date: '2026-11-25', title: 'The metal was in the wrong drawer', text: 'Adding two new columns to the matching customers table showed that the metal figures had always sat under the hand-match heading, and the hand figures under metal.', lesson: 'Put the cells in the same order as the headings.' },
