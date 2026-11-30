@@ -288,12 +288,19 @@ async function waitForServer() {
       assert.ok(Math.abs(jan.available - 11 * 7.5 * jan.workdays * 0.9) < 0.01);
       assert.ok(Math.abs(jan.fte_needed - jan.total / (7.5 * jan.workdays * 0.9)) < 1e-9 && Math.abs(jan.gap_fte - (11 - jan.fte_needed)) < 1e-9);
       { // 📓 Notebook: notes from templates, a priority, a category, a pin; links to notes, tasks and meetings; tasks made from it
-        await assert.rejects(call('POST', '/notebook', { title: '  ' }), /title/);
-        const nb = await call('POST', '/notebook', { title: 'Weekly sync', template: 'meeting', category: 'Meetings', priority: 3, body: '## Actions\n- [ ] Send the minutes !high\n- [ ] Book the room @tomorrow\n- [x] Done already\n\nSee [[Plan B]].' });
+        // a template's form: its fields filled in (no formatting); a new one starts with its empty rows and today
+        const blank = await call('POST', '/notebook', { template: 'meeting' });
+        assert.ok(/^Meeting notes — /.test(blank.title) && blank.answers.agenda.length === 3 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(blank.answers.when), 'the template\'s title, rows and date');
+        await assert.rejects(call('PATCH', `/notebook/${blank.id}`, { title: '  ' }), /title/); await call('DELETE', `/notebook/${blank.id}`);
+        const nb = await call('POST', '/notebook', { title: 'Weekly sync', template: 'meeting', category: 'Meetings', priority: 3, fields: { attendees: 'Sam, Alex', notes: 'Talked about the minutes.', bogus: 'dropped',
+          actions: [{ text: 'Send the minutes !high' }, { text: 'Book the room @tomorrow' }, { text: 'Done already', done: true }, { text: '  ' }] } });
         assert.deepEqual([nb.title, nb.template, nb.category, nb.priority, nb.pinned, nb.tasks.length], ['Weekly sync', 'meeting', 'Meetings', 3, false, 0]);
-        const nb2 = await call('POST', '/notebook', { title: 'Plan B', body: 'x' });
-        let full = await call('GET', `/notebook/${nb.id}`);
-        assert.match(full.html, new RegExp(`href="#/notebook/${nb2.id}"`), '[[Plan B]] links to that note');
+        assert.ok(nb.answers.attendees === 'Sam, Alex' && !('bogus' in nb.answers) && nb.answers.actions.length === 4 && nb.answers.agenda.length === 3, 'kept to the template\'s fields');
+        assert.ok(/Attendees:\nSam, Alex/.test(nb.body) && /\[x\] Done already/.test(nb.body), 'its text, for search');
+        const nb2 = await call('POST', '/notebook', { title: 'Plan B', fields: { notes: 'x' } });
+        assert.equal(nb2.template, 'blank');
+        let full = await call('PATCH', `/notebook/${nb.id}`, { fields: { ...nb.answers, decisions: ['Move to Friday'] } });
+        assert.deepEqual([full.answers.decisions, full.answers.attendees], [['Move to Friday'], 'Sam, Alex'], 'a change replaces the answers');
         await call('PATCH', `/notebook/${nb.id}`, { pinned: true, priority: 4 });
         let ls = await call('GET', '/notebook');
         assert.deepEqual([ls.notes[0].id, ls.notes[0].pinned, ls.notes[0].priority, ls.categories], [nb.id, true, 4, ['Meetings']], 'pinned first');
@@ -302,12 +309,24 @@ async function waitForServer() {
         const tk = await call('GET', `/tasks/${made.id}`);
         assert.deepEqual([tk.notebook_id, tk.notebook?.title, tk.priority], [nb.id, 'Weekly sync', 3], 'linked back to its note');
         assert.ok((await call('GET', '/tasks')).some((t) => t.id === made.id), 'in the Tasks list');
-        // the ☐ lines: each one a task, the line marked
+        // the checklist items: each open one a task, the item linked to it; or one at a time
         const fc = await call('POST', `/notebook/${nb.id}/tasks`, { from_checklist: true });
         assert.deepEqual(fc.made.map((t) => [t.title, t.priority]), [['Send the minutes', 3], ['Book the room', 2]]);
-        assert.ok(fc.made.every((t) => t.notebook_id === nb.id) && /\[→ task\] Send the minutes/.test(fc.body) && /- \[x\] Done already/.test(fc.body));
-        await assert.rejects(call('POST', `/notebook/${nb.id}/tasks`, { from_checklist: true }), /No ☐ lines/, 'not twice');
-        assert.equal(fc.tasks.length, 3);
+        assert.ok(fc.made.every((t) => t.notebook_id === nb.id) && fc.answers.actions[0].task_id === fc.made[0].id && fc.answers.actions[1].task_id === fc.made[1].id && !fc.answers.actions[2].task_id);
+        await assert.rejects(call('POST', `/notebook/${nb.id}/tasks`, { from_checklist: true }), /No open checklist items/, 'not twice');
+        // (the page sending the answers back without the task ids: they stay)
+        full = await call('PATCH', `/notebook/${nb.id}`, { fields: { ...fc.answers, actions: fc.answers.actions.map(({ text, done }) => ({ text, done })) } });
+        assert.equal(full.answers.actions[0].task_id, fc.made[0].id, 'the task stays with its item');
+        full = await call('PATCH', `/notebook/${nb.id}`, { fields: { ...full.answers, actions: [...full.answers.actions, { text: 'Call the printer' }] } });
+        await assert.rejects(call('POST', `/notebook/${nb.id}/tasks`, { item: { field: 'actions', index: 0 } }), /already a task/);
+        const one = await call('POST', `/notebook/${nb.id}/tasks`, { item: { field: 'actions', index: 4 } });
+        assert.deepEqual([one.made.length, one.made[0].title, one.answers.actions[4].task_id], [1, 'Call the printer', one.made[0].id]);
+        fc.made.push(one.made[0]);
+        // a note from before the forms (its text, no fields): shown as a Blank note, its text in the one box
+        const legacy = await call('POST', '/notebook', { title: 'Old note' }); { const { DatabaseSync } = require('node:sqlite'); const rw = new DatabaseSync(path.join(tmp, 'test.db')); rw.prepare('UPDATE notebook SET fields = NULL, template = ?, body = ? WHERE id = ?').run('meeting', 'Old **text**', legacy.id); rw.close(); }
+        const lg = await call('GET', `/notebook/${legacy.id}`); assert.deepEqual([lg.template, lg.answers], ['blank', { notes: 'Old **text**' }]); await call('DELETE', `/notebook/${legacy.id}`);
+        assert.equal((await call('GET', '/notebook/templates')).find((t) => t.key === 'day').fields.find((f) => f.key === 'schedule').kind, 'schedule');
+        assert.equal(one.tasks.length, 4);
         // links: another note, a task, a meeting; the other note shows it as linked from
         const mt = await call('POST', '/meetings', { title: 'Sync', held_at: '2031-05-01T09:00:00.000Z' });
         await call('POST', `/notebook/${nb.id}/links`, { kind: 'note', ref_id: nb2.id }); await call('POST', `/notebook/${nb.id}/links`, { kind: 'task', ref_id: made.id });
@@ -3913,9 +3932,9 @@ async function waitForServer() {
       await sam('POST', '/tasks', { title: 'Sam to self', owner: 'Sam Smoke' });
       const w = (await sam('GET', '/me/work')).data;
       { // 📓 a note is only its writer's
-        const sn = (await sam('POST', '/notebook', { title: 'Sam private', body: 'mine' })).data;
+        const sn = (await sam('POST', '/notebook', { title: 'Sam private', fields: { notes: 'mine' } })).data;
         assert.ok(!(await admin('GET', '/notebook')).data.notes.some((n) => n.id === sn.id) || true); // (an admin with All work on may see it)
-        const an = (await admin('POST', '/notebook', { title: 'Boss private', body: 'x' })).data;
+        const an = (await admin('POST', '/notebook', { title: 'Boss private', fields: { notes: 'x' } })).data;
         assert.ok(!(await sam('GET', '/notebook')).data.notes.some((n) => n.id === an.id), 'not in someone else\'s list');
         assert.equal((await sam('GET', `/notebook/${an.id}`)).status, 404, 'nor opened');
         assert.ok(!(await sam('GET', `/search?q=${encodeURIComponent('Boss private')}`)).data.notebook.some((n) => n.id === an.id), 'nor found by their search');

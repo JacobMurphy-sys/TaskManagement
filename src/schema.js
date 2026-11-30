@@ -283,14 +283,15 @@ const TABLES = {
     created_at  TEXT    NOT NULL DEFAULT (${NOW})`,
 
   // The additive "log as I go" notes on a project (optionally tied to a task).
-  // 📓 Notebook (the basic pack): a person's own notes — free, or from a template (meeting notes, a day planner, a
-  // to-do list…) — with a priority, a category and a pin; only its writer sees it. body is Markdown. Not audited: it's
+  // 📓 Notebook (the basic pack): a person's own notes — a template's form filled in (meeting notes, a day planner, a
+  // to-do list… or Blank: one box) — with a priority, a category and a pin; only its writer sees it. Not audited: it's
   // saved as it's typed (updated_at is set by the API).
   notebook: `
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     title       TEXT    NOT NULL,
     body        TEXT    NOT NULL DEFAULT '',
     template    TEXT,
+    fields      TEXT,  -- the template's answers (JSON: nbtemplates.js); body is their plain text
     category    TEXT,
     priority    INTEGER NOT NULL DEFAULT 2 CHECK (priority BETWEEN 1 AND 4),
     pinned      INTEGER NOT NULL DEFAULT 0,

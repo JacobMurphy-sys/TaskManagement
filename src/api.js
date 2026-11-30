@@ -1703,19 +1703,33 @@ function tasksFromNote(body, projectId, parentId) {
 // A person's own notes (only theirs: db.js's views, by created_by), from a template or blank, with a priority, a
 // category and a pin; linked to other notes, tasks and meetings; and tasks made from it (tasks.notebook_id), which are
 // ordinary tasks in the Tasks list, linked back to the note.
-const NB_FIELDS = ['title', 'body', 'template', 'category', 'priority', 'pinned'];
-function nbFields(body, creating) {
-  const f = pick(body || {}, NB_FIELDS);
-  if ('title' in f || creating) { f.title = String(f.title ?? '').trim().slice(0, 200); if (!f.title) throw new HttpError(400, 'Give the note a title'); }
-  if ('body' in f) f.body = String(f.body ?? '').slice(0, 500000);
-  if ('template' in f) f.template = String(f.template || '').trim().slice(0, 40) || null;
+const NBT = require('./nbtemplates');
+const NB_FIELDS = ['title', 'template', 'category', 'priority', 'pinned', 'fields'];
+// a note's answers: as kept, or (a note from before the forms: its text) in Blank's one box
+const nbAnswers = (n) => { let f = null; try { f = n.fields ? JSON.parse(n.fields) : null; } catch { f = null; } return NBT.clean(n.fields ? n.template : 'blank', f || { notes: n.body || '' }); };
+const nbTemplateKey = (n) => (n.fields ? NBT.templateOf(n.template).key : 'blank');
+function nbFields(body, creating, existing = null) {
+  const f = pick(body || {}, NB_FIELDS); const b = body || {};
+  if ('template' in f || creating) f.template = NBT.templateOf(String(f.template || '').trim()).key;
+  const tpl = f.template || (existing ? nbTemplateKey(existing) : 'blank');
+  if ('title' in f || creating) { f.title = String(f.title ?? '').trim().slice(0, 200) || (creating ? NBT.titleOf(tpl) : ''); if (!f.title) throw new HttpError(400, 'Give the note a title'); }
   if ('category' in f) f.category = String(f.category || '').trim().slice(0, 60) || null;
   if ('priority' in f) { const p = Number(f.priority); if (![1, 2, 3, 4].includes(p)) throw new HttpError(400, 'Priority is 1 to 4'); f.priority = p; }
   if ('pinned' in f) f.pinned = f.pinned ? 1 : 0;
+  // the answers: a new note starts from the template's (with any given, e.g. a meeting's date and attendees); a change
+  // replaces them; the body follows, as their plain text
+  if (creating || 'fields' in f) {
+    const given = typeof b.fields === 'string' ? (() => { try { return JSON.parse(b.fields); } catch { return {}; } })() : (b.fields || {});
+    const answers = creating ? NBT.defaultsOf(tpl, given) : NBT.clean(tpl, given);
+    // (the tasks made from its checklist items stay with them: a change from the page can't drop a task_id)
+    if (existing) { const old = nbAnswers(existing); for (const fd of NBT.templateOf(tpl).fields) if (fd.kind === 'checklist') (answers[fd.key] || []).forEach((it, k) => { const was = (old[fd.key] || []).find((o) => o.task_id && o.text === it.text) || old[fd.key]?.[k]; if (!it.task_id && was?.task_id && was.text === it.text) it.task_id = was.task_id; }); }
+    f.fields = JSON.stringify(answers); f.body = NBT.toText(tpl, answers);
+  }
   return f;
 }
-const nbSnippet = (body) => String(body || '').replace(/^#+\s*/gm, '').replace(/[*_`>#\[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 160);
+const nbSnippet = (body) => String(body || '').replace(/\s+/g, ' ').trim().slice(0, 160);
 const nbGet = (id) => { const n = db.get('SELECT * FROM notebook WHERE id = ?', [Number(id)]); if (!n) throw notFound('Note'); return n; };
+router.get('/notebook/templates', h((req, res) => res.json(NBT.TEMPLATES)));
 router.get('/notebook', h((req, res) => {
   const notes = db.all(`SELECT n.id, n.title, n.body, n.template, n.category, n.priority, n.pinned, n.created_at, n.updated_at,
       (SELECT count(*) FROM tasks t WHERE t.notebook_id = n.id) AS tasks_total, (SELECT count(*) FROM tasks t WHERE t.notebook_id = n.id AND t.status <> 'done') AS tasks_open,
@@ -1723,15 +1737,9 @@ router.get('/notebook', h((req, res) => {
     FROM notebook n ORDER BY n.pinned DESC, n.updated_at DESC, n.id DESC`).map(({ body, ...n }) => ({ ...n, pinned: !!n.pinned, snippet: nbSnippet(body) }));
   res.json({ notes, categories: [...new Set(notes.map((n) => n.category).filter(Boolean))].sort((a, b) => a.localeCompare(b)) });
 }));
-// one note: as written, as HTML ([[Another note]] links to it), its links (with the title and state of what they point
-// to — what this account can't see is left out), the tasks made from it, and the notes linking to it
+// one note: its template's answers, its links (with the title and state of what they point to — what this account can't
+// see is left out), the tasks made from it, and the notes linking to it
 function nbFull(n) {
-  const mine = db.all('SELECT id, title FROM notebook');
-  const byTitle = new Map(mine.map((x) => [x.title.toLowerCase(), x]));
-  let html = '';
-  try { html = require('./markdown').renderMarkdown(n.body || '', { resolveDoc: (t) => { const x = byTitle.get(String(t).trim().toLowerCase()); return x ? { id: x.id, title: x.title, path: '', href: `#/notebook/${x.id}` } : null; } }).html; } catch { html = ''; }
-  html = html.replace(/isn't in the library/g, 'isn\'t a note in your Notebook — make one with that title');
-  html = html.replace(/href="#\/library\/(\d+)(?:\/[^"]*)?"/g, (m0, id) => (mine.some((x) => String(x.id) === id) ? `href="#/notebook/${id}"` : m0)); // (its [[links]] are to notes here)
   const links = db.all('SELECT * FROM notebook_links WHERE note_id = ? ORDER BY kind, id', [n.id]).map((l) => {
     const r = l.kind === 'note' ? db.get('SELECT id, title, category, priority FROM notebook WHERE id = ?', [l.ref_id])
       : l.kind === 'task' ? db.get('SELECT t.id, t.title, t.status, t.due_at, t.priority, t.owner, p.name AS project_name FROM tasks t LEFT JOIN projects p ON p.id = t.project_id WHERE t.id = ?', [l.ref_id])
@@ -1740,12 +1748,13 @@ function nbFull(n) {
   }).filter(Boolean);
   const backlinks = db.all("SELECT n.id, n.title FROM notebook_links l JOIN notebook n ON n.id = l.note_id WHERE l.kind = 'note' AND l.ref_id = ? ORDER BY n.title", [n.id]);
   const made = tasks('WHERE t.notebook_id = ? ORDER BY t.status = \'done\', t.due_at IS NULL, t.due_at, t.id', [n.id]);
-  return { ...n, pinned: !!n.pinned, html, links, backlinks, tasks: made };
+  const { fields, ...rest } = n;
+  return { ...rest, template: nbTemplateKey(n), answers: nbAnswers(n), pinned: !!n.pinned, links, backlinks, tasks: made };
 }
 router.get('/notebook/:id', h((req, res) => res.json(nbFull(nbGet(req.params.id)))));
 router.post('/notebook', h((req, res) => { const n = insertRow('notebook', nbFields(req.body, true)); res.status(201).json(nbFull(n)); }));
 router.patch('/notebook/:id', h((req, res) => {
-  nbGet(req.params.id); const f = nbFields(req.body, false); if (!Object.keys(f).length) return res.json(nbFull(nbGet(req.params.id)));
+  const old = nbGet(req.params.id); const f = nbFields(req.body, false, old); if (!Object.keys(f).length) return res.json(nbFull(old));
   res.json(nbFull(updateRow('notebook', Number(req.params.id), { ...f, updated_at: nowIso() })));
 }));
 router.delete('/notebook/:id', h((req, res) => {
@@ -1772,16 +1781,20 @@ router.delete('/notebook/:id/links/:linkId', h((req, res) => {
 // [→ task] mark then); ordinary tasks, in the Tasks list, linked back to the note
 router.post('/notebook/:id/tasks', h((req, res) => {
   const n = nbGet(req.params.id); const b = req.body || {};
-  if (b.from_checklist) {
-    const made = []; const today = new Date().toLocaleDateString(undefined, { dateStyle: 'medium' });
-    const text = String(n.body || '').split(/\r?\n/).map((line) => {
-      const m = line.match(CHECKLIST_LINE); if (!m) return line;
-      const q = parseQuick(m[2]); if (!q.title) return line;
-      const t = insertRow('tasks', { title: q.title, priority: q.priority, recurrence: q.recurrence, due_at: toDueIso(q.due_at), description: `From the note “${n.title}” (📓 Notebook), ${today}.`, sort_order: nextSortOrder(null), notebook_id: n.id });
-      made.push(normTask(t)); return `${m[1]}[→ task] ${m[2]}`;
-    }).join('\n');
-    if (!made.length) throw new HttpError(400, 'No ☐ lines to make into tasks — write them as "- [ ] what to do" (add !high or a date like @tomorrow if you like)');
-    updateRow('notebook', n.id, { body: text, updated_at: nowIso() });
+  // checklist items: every open one with no task yet, or the one given ({ field, index }) — each a task, the item
+  // then linked to it (its !priority and @date kept)
+  if (b.from_checklist || b.item) {
+    const tpl = nbTemplateKey(n); const answers = nbAnswers(n); const made = [];
+    const items = NBT.checklistItems(tpl, answers).filter(({ field, index, item }) => String(item.text).trim() && !item.task_id && (b.item ? b.item.field === field && Number(b.item.index) === index : !item.done));
+    if (!items.length) throw new HttpError(400, b.item ? 'That item is empty, or already a task' : 'No open checklist items to make into tasks (fill one in, or untick it)');
+    db.tx(() => {
+      for (const { label, item } of items) {
+        const q = parseQuick(item.text.trim());
+        const t = insertRow('tasks', { title: q.title || item.text.trim(), priority: q.priority, recurrence: q.recurrence, due_at: toDueIso(q.due_at), description: `From the note “${n.title}” (📓 Notebook) — ${label}.`, sort_order: nextSortOrder(null), notebook_id: n.id });
+        item.task_id = t.id; made.push(normTask(t));
+      }
+      updateRow('notebook', n.id, { fields: JSON.stringify(answers), body: NBT.toText(tpl, answers), updated_at: nowIso() });
+    });
     return res.status(201).json({ ...nbFull(nbGet(n.id)), made });
   }
   const title = String(b.title || '').trim(); if (!title) throw new HttpError(400, 'Give the task a title');
