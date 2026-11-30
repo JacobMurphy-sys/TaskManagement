@@ -63,6 +63,7 @@ const PLACES = [
   // the basic pack
   { label: 'My work', where: 'My work', keys: 'assigned mine my tasks new for you', hash: '#/mine' },
   { label: 'Calendar and meetings', where: 'Calendar', keys: 'calendar meetings schedule', hash: '#/calendar' },
+  { label: 'Notebook', where: 'Notebook', keys: 'notebook notes notepad journal templates meeting notes day planner to-do todo list', hash: '#/notebook' },
   { label: 'Tasks', where: 'Tasks', keys: 'tasks to do standalone', hash: '#/tasks' },
   { label: 'Library', where: 'Library', keys: 'library procedures work instructions obsidian vault', hash: '#/library' },
   { label: 'Appearance: light or dark', where: 'Settings', keys: 'dark mode light theme appearance', hash: '#/settings', find: '#theme-choice' },

@@ -427,6 +427,7 @@ function renderSidebar() {
     </a></li>`;
   }).join('') || '<li class="empty small">No projects yet</li>';
   const nav = state.view === 'idea' ? 'ideas' : state.view;
+  navCountUse(nav);
   $$('#topnav a, #top-menu a').forEach((a) => a.classList.toggle('active', a.dataset.nav === nav));
   $('#menu-btn').classList.toggle('active', !!$('#top-menu a.active'));
   toggleMenu(false);
@@ -486,6 +487,7 @@ async function route() {
     else if (view === 'contacts') await renderContacts();
     else if (view === 'mine') await renderMine();
     else if (view === 'calendar') await renderCalendar();
+    else if (view === 'notebook') await renderNotebook(rest[0]);
     else if (view === 'library') await renderLibrary(rest[0], rest.slice(1).join('/'));
     else if (view === 'search') await renderSearch(decodeURIComponent(rest.join('/')));
     else { state.view = 'dashboard'; renderSidebar(); await renderDashboard(); }
@@ -830,8 +832,8 @@ function taskRow(t, p, hideDone, o = {}) {
       </div>
       <div class="tl-meta">
         ${o.project ? `<span class="tl-proj">${depth ? '' : t.project_id ? `<a href="#/project/${t.project_id}" title="${esc(t.project_name)}">${esc(t.project_name)}</a>` : '<span class="muted">Standalone</span>'}</span>` : ''}
-        <span class="tl-due">${dueChip(t)}</span>
-        <span class="tl-owner">${ownerChip(t)}</span>
+        <button type="button" class="tl-due tl-cell" data-task-due="${t.id}" data-due="${t.due_at ? toDateInput(t.due_at) : ''}" title="Due date — click to set or change">${dueChip(t) || '<span class="tl-add">+ due date</span>'}</button>
+        <button type="button" class="tl-owner tl-cell" data-task-owner="${t.id}" data-owner="${esc(t.owner || '')}" data-proj="${t.project_id || ''}" title="Owner — click to set or change">${ownerChip(t) || '<span class="tl-add">+ owner</span>'}</button>
         ${statusBtn(t, open)}
         ${prioBtn(t)}
       </div>
@@ -904,6 +906,8 @@ document.addEventListener('click', (e) => {
     fold.title = `${set.has(id) ? 'Show' : 'Fold away'} its subtasks`;
     return;
   }
+  const db = e.target.closest('[data-task-due]'); if (db) { taskDueMenu(db); return; }
+  const ob = e.target.closest('[data-task-owner]'); if (ob) { taskOwnerMenu(ob); return; }
   const sb = e.target.closest('[data-task-status]'); if (sb) { taskPickMenu(sb, 'status'); return; }
   const pb = e.target.closest('[data-task-prio]'); if (pb) { taskPickMenu(pb, 'priority'); }
 });
@@ -924,6 +928,35 @@ function taskPickMenu(btn, kind) {
     } catch (err) { toast(err.message, 'error'); }
   });
 }
+// 📅 the due date from a task list: a date, or a quick pick (today, tomorrow, Friday, next Monday, in a week), or none
+async function afterInline() { if (modal().open && $('#task-form')) { state.modalDirty = true; await taskModal($('#task-form').dataset.id); } else await refresh(); }
+function taskDueMenu(btn) {
+  const id = Number(btn.dataset.taskDue); const cur = btn.dataset.due || '';
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const at = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return ymd(d); };
+  const next = (wd) => { const d = new Date(); let k = (wd - d.getDay() + 7) % 7; if (!k) k = 7; d.setDate(d.getDate() + k); return ymd(d); };
+  const quick = [['Today', at(0)], ['Tomorrow', at(1)], ['Friday', next(5)], ['Next Monday', next(1)], ['In a week', at(7)]];
+  pickMenu(btn, `<div class="tl-due-menu"><input type="date" class="tl-due-in" value="${cur}" aria-label="Due date">
+    <div class="tl-due-quick">${quick.map(([l, v]) => `<button type="button" data-pick="${v}" class="${v === cur ? 'on' : ''}">${l} <span class="muted">${fmtDate(v)}</span></button>`).join('')}</div>
+    ${cur ? '<button type="button" data-pick="" class="tl-due-clear">✕ No due date</button>' : ''}<button type="button" data-pick="${cur}" class="tl-due-set" hidden></button></div>`, 'due', async (v) => {
+    if (v === cur) return;
+    try { await api.patch(`/tasks/${id}`, { due_at: v || null }); toast(v ? `Due ${fmtDate(v)}` : 'No due date'); await afterInline(); } catch (err) { toast(err.message, 'error'); }
+  });
+  const m = $('#tl-menu'); const inp = m?.querySelector('.tl-due-in');
+  if (inp) { inp.focus(); inp.addEventListener('change', () => { const s = m.querySelector('.tl-due-set'); s.dataset.pick = inp.value; s.click(); }); }
+}
+// 👤 the owners from a task list: the same picker as the task window (contacts, the team), saved with Save
+async function taskOwnerMenu(btn) {
+  const id = Number(btn.dataset.taskOwner); const cur = btn.dataset.owner || ''; let val = cur || null;
+  let groups = []; try { groups = await ownerOptions(btn.dataset.proj ? Number(btn.dataset.proj) : null); } catch { /* none */ }
+  pickMenu(btn, `<div class="tl-owner-menu"><div class="tl-owner-pick"></div><div class="row" style="gap:6px;margin-top:6px"><span class="spacer"></span><button type="button" data-pick="__cancel">Cancel</button><button type="button" class="primary" data-pick="__save">Save</button></div></div>`, 'owner', async (v) => {
+    if (v !== '__save' || (val || '') === cur) return;
+    try { await api.patch(`/tasks/${id}`, { owner: val }); toast(val ? `Owner: ${val}` : 'No owner'); await afterInline(); } catch (err) { toast(err.message, 'error'); }
+  });
+  const box = $('#tl-menu .tl-owner-pick'); if (!box) return;
+  ownerPicker(box, { value: cur, groups, placeholder: "Who's responsible?", onChange: (o) => { val = o; } });
+  box.querySelector('.op-input')?.focus();
+}
 // A small menu under (or above) a button: items are buttons with data-pick; onPick(value) when one is chosen.
 function pickMenu(btn, itemsHtml, kind, onPick) {
   $('#tl-menu')?.remove();
@@ -937,7 +970,7 @@ function pickMenu(btn, itemsHtml, kind, onPick) {
   const away = (e) => { if (!m.contains(e.target)) close(); };
   const keys = (e) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); btn.focus(); }
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.target.closest?.('input, .op-menu')) {
       e.preventDefault(); const all = [...m.querySelectorAll('[data-pick]')]; const at = all.indexOf(document.activeElement);
       all[(at + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length]?.focus();
     }
@@ -2137,6 +2170,9 @@ async function renderSearch(q) {
         <a href="#" data-search-find="${x.kind}:${esc(x.key)}">${x.kind === 'wo' ? '📦' : '💳'} <b>${esc(x.label)}</b></a>${x.open ? ' <span class="pf-open">open</span>' : ''} <div class="small muted">${esc(x.sub || '')}</div></li>`).join('')}</ul>`) : ''}
       ${modOk('projects') ? card('Projects', r.projects, `<ul class="mini">${r.projects.map((p) => `<li><a href="#/project/${p.id}">${esc(p.name)}</a> <span class="small muted">${PSTATUS[p.status]}</span></li>`).join('')}</ul>`) : ''}
       ${card('Tasks', r.tasks, `<ul class="mini">${r.tasks.map(miniTask).join('')}</ul>`)}
+      ${card('Notebook <span class="muted small">— your own notes</span>', r.notebook || [], `<ul class="mini">${(r.notebook || []).map((n) => `<li style="display:block">
+        <a href="#/notebook/${n.id}"><b>${esc(n.title)}</b></a> <span class="small muted">${[n.category, fmtDateTime(n.updated_at)].filter(Boolean).map(esc).join(' · ')}</span>${n.priority !== 2 ? ` ${prioPill(n.priority)}` : ''}
+        ${n.snippet ? `<div class="small muted">${esc(n.snippet)}</div>` : ''}</li>`).join('')}</ul>`)}
       ${modOk('ideas') ? card('Ideas', r.ideas, `<ul class="mini">${r.ideas.map((i) => `<li>
         <span class="t" data-action="open-idea" data-id="${i.id}"><b>${esc(i.ref)}</b> ${esc(i.title)}</span> ${ideaStatusPill(i.status)}</li>`).join('')}</ul>`) : ''}
       ${modOk('kpi') ? card('Reporting <span class="muted small">— typed on the Weekly SC Report</span>', r.reporting, `<ul class="mini">${r.reporting.map(kpiWeek).join('')}</ul>`) : ''}
@@ -2299,8 +2335,10 @@ async function taskModal(id) {
       <div class="tm-crumb small">${t.project_id ? `<a href="#/project/${t.project_id}" data-action="modal-open-project" data-id="${t.project_id}" title="Open the project">🗂 ${esc(t.project_name)}</a>` : '<span class="muted">Tasks (no project)</span>'}
         ${t.parent_id ? (t.parent_title ? `<span class="tm-sep">›</span><a href="javascript:void 0" class="tm-parent-link" data-action="open-task" data-id="${t.parent_id}" title="Open the task this is part of">↳ ${esc(t.parent_title)}</a>` : '<span class="tm-sep">›</span><span class="muted" title="Its task isn\'t shared with you: you see this subtask because it\'s yours">↳ 🔒 part of a task not shared with you</span>') : ''}
         ${t.meeting ? `<span class="tm-sep">·</span><a href="#" data-action="open-meeting" data-id="${t.meeting.id}" data-return-task="${t.id}" title="Agreed at this meeting">🗓 from ${esc(t.meeting.title)}, ${esc(fmtDate(t.meeting.held_at))}</a>` : ''}
+        ${t.notebook ? `<span class="tm-sep">·</span><a href="#/notebook/${t.notebook.id}" data-nb-open="${t.notebook.id}" title="Made from this note in your Notebook">Note: ${esc(t.notebook.title)}</a>` : ''}
+        ${(t.notebook_links || []).filter((x) => x.id !== t.notebook?.id).map((x) => `<span class="tm-sep">·</span><a href="#/notebook/${x.id}" data-nb-open="${x.id}" title="Linked from this note in your Notebook">Note: ${esc(x.title)}</a>`).join('')}
         ${baselineText}</div>
-      <div class="row"><span class="saved-flag" id="saved-flag">✓ Saved</span><button class="icon" data-action="history" data-kind="tasks" data-id="${t.id}" data-title="${esc(t.title)}" title="History: every change, with who made it">🕘</button><button class="icon" data-action="close-modal">✕</button></div>
+      <div class="row"><span class="saved-flag" id="saved-flag">✓ Saved</span><button class="icon" data-nb-task="${t.id}" data-title="${esc(t.title)}" data-linked="${esc(JSON.stringify([...(t.notebook_links || []).map((x) => x.id), ...(t.notebook ? [t.notebook.id] : [])]))}" title="📓 Link this task to a note in your Notebook, or start a note about it">📓</button><button class="icon" data-action="history" data-kind="tasks" data-id="${t.id}" data-title="${esc(t.title)}" title="History: every change, with who made it">🕘</button><button class="icon" data-action="close-modal">✕</button></div>
     </div>
     <input type="text" class="tm-title" name="title" value="${esc(t.title)}" aria-label="Title" placeholder="What needs doing?">
     <div class="tm-tags">
@@ -2956,12 +2994,48 @@ function navArranged(order = navSaved()) {
   });
   return out;
 }
-function applyNavOrder(order) {
+function applyNavOrder(order, hidden = navHidden()) {
   const nav = $('#topnav'); if (!nav) return;
   const links = navLinks();
   for (const k of navArranged(order)) { const a = links.find((l) => l.dataset.nav === k); if (a) nav.append(a); }
+  // pages taken off the top bar: in the ⋯ menu instead (and Search's Go to)
+  const off = new Set(hidden || []); off.delete('dashboard');
+  links.forEach((a) => a.classList.toggle('nav-off', off.has(a.dataset.nav)));
+  let box = $('#top-menu-hidden');
+  const shown = navArranged(order).map((k) => links.find((l) => l.dataset.nav === k)).filter((a) => a && !a.hidden && off.has(a.dataset.nav));
+  if (!box && shown.length) { box = document.createElement('div'); box.id = 'top-menu-hidden'; $('#top-menu')?.prepend(box); }
+  if (box) box.innerHTML = shown.length ? `<div class="small muted top-menu-label">Hidden from the top bar</div>${shown.map((a) => `<a href="${a.getAttribute('href')}" data-nav="${esc(a.dataset.nav)}">${esc(navLabel(a))}</a>`).join('')}<hr>` : '';
   refitTopbar();
 }
+const navLabel = (a) => a.textContent.replace(/\s+\d+$/, '').trim();
+// the pages taken off the top bar: the account's when signed in, else this browser's
+const navHidden = () => (ACCT.account ? ACCT.account.nav_hidden || [] : store.get('navHidden', []));
+async function saveNavHidden(list) {
+  const value = [...new Set(list)].filter((k) => k !== 'dashboard');
+  store.set('navHiddenLast', { who: ACCT.account?.username || null, hidden: value });
+  if (ACCT.account) { const a = await api.patch('/auth/prefs', { nav_hidden: value }); ACCT.account.nav_hidden = a.nav_hidden; } else store.set('navHidden', value);
+  applyNavOrder(undefined, value);
+}
+// how often each page is opened: a count per day, in this browser, for the last 60 days (Settings shows the last 30)
+const NAV_USE_DAYS = 60;
+function navCountUse(k) {
+  if (!NAV_STANDARD.includes(k)) return;
+  try {
+    const day = new Date().toISOString().slice(0, 10); const u = store.get('navUse', {});
+    if (!store.get('navUseSince', null)) store.set('navUseSince', day);
+    const d = (u[k] = u[k] || {}); d[day] = (d[day] || 0) + 1;
+    const cut = new Date(Date.now() - NAV_USE_DAYS * 86400000).toISOString().slice(0, 10);
+    for (const kk of Object.keys(u)) for (const dd of Object.keys(u[kk])) if (dd < cut) delete u[kk][dd];
+    store.set('navUse', u);
+  } catch { /* storage off: no counts */ }
+}
+function navUses(k, days = 30) {
+  const cut = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+  return Object.entries(store.get('navUse', {})[k] || {}).reduce((n, [d, c]) => n + (d >= cut ? c : 0), 0);
+}
+// days the counts have been kept (the suggestion waits for two weeks of them)
+const navUseDays = () => { const s = store.get('navUseSince', null); return s ? Math.floor((Date.now() - new Date(s).getTime()) / 86400000) : 0; };
+const NAV_RARE = 2; // opened fewer times than this in 30 days: "rarely used"
 async function saveNavOrder(order) {
   const std = navStandard();
   const value = order && order.join() !== std.join() ? order : null; // the standard order is kept as "none"
@@ -3003,13 +3077,18 @@ function wireNavDrag() {
 }
 // Settings: the order as a list, moved with ↑ ↓ (pages you can't open aren't listed)
 function navSettingsHtml() {
-  const links = navLinks();
+  const links = navLinks(); const off = new Set(navHidden()); const days = navUseDays(); const counted = days >= 14;
   const rows = navArranged().map((k) => links.find((l) => l.dataset.nav === k)).filter((a) => a && !a.hidden);
-  return `<div class="f"><span>Top bar — the order of the pages ${ACCT.account ? '<span class="muted small">— yours, kept with your account</span>' : '<span class="muted small">— in this browser</span>'}</span>
-    <ol class="nav-order" id="nav-order">${rows.map((a, i) => `<li data-k="${esc(a.dataset.nav)}"><span>${esc(a.textContent.replace(/\s+\d+$/, '').trim())}</span>
-      <button type="button" class="icon" data-nav-move="-1" ${i ? '' : 'disabled'} title="Move left">↑</button><button type="button" class="icon" data-nav-move="1" ${i < rows.length - 1 ? '' : 'disabled'} title="Move right">↓</button></li>`).join('')}</ol>
-    <div class="row small" style="gap:8px"><button type="button" class="small link" id="nav-reset" ${navSaved() ? '' : 'disabled'}>Back to the standard order</button>
-      <span class="muted">Or drag the pages along the top bar.</span></div></div>`;
+  const rare = rows.filter((a) => a.dataset.nav !== 'dashboard' && !off.has(a.dataset.nav) && navUses(a.dataset.nav) < NAV_RARE);
+  return `<div class="f"><span>Top bar — the order of the pages, and which are on it ${ACCT.account ? '<span class="muted small">— yours, kept with your account</span>' : '<span class="muted small">— in this browser</span>'}</span>
+    <ol class="nav-order" id="nav-order">${rows.map((a, i) => { const k = a.dataset.nav; const n = navUses(k); const isOff = off.has(k);
+      return `<li data-k="${esc(k)}" class="${isOff ? 'off' : ''}"><label class="nav-show" title="${k === 'dashboard' ? 'Home is always on the top bar' : isOff ? 'Hidden: in the ⋯ menu instead. Tick to put it back on the top bar' : 'On the top bar. Untick to move it to the ⋯ menu'}"><input type="checkbox" data-nav-show ${isOff ? '' : 'checked'} ${k === 'dashboard' ? 'disabled' : ''}></label>
+      <span>${esc(navLabel(a))}</span><span class="nav-use small ${counted && k !== 'dashboard' && n < NAV_RARE ? 'rare' : 'muted'}" title="Times you opened it in the last 30 days, in this browser">${n ? `${n}×` : 'not opened'}${counted && k !== 'dashboard' && n < NAV_RARE ? ' · rarely used' : ''}</span>
+      <button type="button" class="icon" data-nav-move="-1" ${i ? '' : 'disabled'} title="Move left">↑</button><button type="button" class="icon" data-nav-move="1" ${i < rows.length - 1 ? '' : 'disabled'} title="Move right">↓</button></li>`; }).join('')}</ol>
+    <div class="row small" style="gap:8px;flex-wrap:wrap"><button type="button" class="small link" id="nav-reset" ${navSaved() ? '' : 'disabled'}>Back to the standard order</button>
+      <button type="button" class="small" id="nav-hide-rare" ${counted && rare.length ? '' : 'disabled'} title="${counted ? `Untick the pages opened fewer than ${NAV_RARE} times in the last 30 days` : 'Once two weeks of use are counted'}">Hide the rarely used${counted && rare.length ? ` (${rare.length})` : ''}</button>
+      ${off.size ? '<button type="button" class="small link" id="nav-show-all">Show them all</button>' : ''}
+      <span class="muted">Untick a page to take it off the top bar: it moves to the ⋯ menu. Drag the pages along the top bar to reorder them. ${counted ? 'The counts are the last 30 days in this browser.' : `The counts are this browser's; “rarely used” shows once two weeks are counted (${days} day${days === 1 ? '' : 's'} so far).`}</span></div></div>`;
 }
 function navSettingsWire(rerender) {
   const list = $('#nav-order'); if (!list) return;
@@ -3025,6 +3104,19 @@ function navSettingsWire(rerender) {
     try { await saveNavOrder(order); rerender(); } catch (err) { toast(err.message, 'error'); }
   });
   $('#nav-reset')?.addEventListener('click', async () => { try { await saveNavOrder(null); rerender(); } catch (err) { toast(err.message, 'error'); } });
+  // on the top bar or not
+  list.addEventListener('change', async (e) => {
+    const c = e.target.closest('[data-nav-show]'); if (!c) return;
+    const k = c.closest('li').dataset.k; const off = new Set(navHidden());
+    if (c.checked) off.delete(k); else off.add(k);
+    try { await saveNavHidden([...off]); rerender(); } catch (err) { toast(err.message, 'error'); }
+  });
+  $('#nav-hide-rare')?.addEventListener('click', async () => {
+    const rare = $$('#nav-order li').map((li) => li.dataset.k).filter((k) => k !== 'dashboard' && navUses(k) < NAV_RARE);
+    if (!rare.length || !confirm(`Take ${rare.length} page${rare.length === 1 ? '' : 's'} you rarely open off the top bar? They stay in the ⋯ menu, and can be ticked back here.`)) return;
+    try { await saveNavHidden([...navHidden(), ...rare]); toast(`${rare.length} page${rare.length === 1 ? '' : 's'} moved to the ⋯ menu`); rerender(); } catch (err) { toast(err.message, 'error'); }
+  });
+  $('#nav-show-all')?.addEventListener('click', async () => { try { await saveNavHidden([]); rerender(); } catch (err) { toast(err.message, 'error'); } });
 }
 
 // ---- Task lists: inline rename and reordering ---------------------------------------
@@ -3164,7 +3256,7 @@ setSidebarHidden(store.get('sidebarHidden', false));
 // Keyboard shortcuts: N = quick note, T = add task, / = search, [ = sidebar
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || modal().open) return;
-  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) return; // (typing in a box with formatting too)
   if (e.key === 'n') { e.preventDefault(); quickNoteDialog(); }
   const addTask = $('#add-task-input') || $('#board-add');
   if (e.key === 't' && addTask) { e.preventDefault(); addTask.focus(); }
@@ -3357,7 +3449,7 @@ function tickClock() {
 window.addEventListener('hashchange', route);
 (async function init() {
   // the top bar as last arranged in this browser, until the account's order is known
-  applyNavOrder(store.get('navOrderLast', null)?.order ?? store.get('navOrder', null));
+  applyNavOrder(store.get('navOrderLast', null)?.order ?? store.get('navOrder', null), store.get('navHiddenLast', null)?.hidden ?? store.get('navHidden', []));
   wireNavDrag();
   tickClock();
   setInterval(tickClock, 15000);

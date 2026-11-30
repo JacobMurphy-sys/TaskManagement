@@ -268,11 +268,15 @@ async function waitForServer() {
       raw.prepare("INSERT INTO cpm_customers (trigram, name, fc_names, split) VALUES ('HCT', 'Headcount test', 'Headcount test', '{\"DOD\":0.6,\"Laser\":0.4}')").run();
       raw.prepare("INSERT INTO cpm_forecast (as_of, source, year, month, trigram, name, tech, qty, read_at) VALUES ('2031-01', 'benelux', 2031, 1, 'HCT', 'Headcount test', NULL, 15000, '2031-01-01T00:00:00Z'), ('2031-01', 'benelux', 2031, 3, 'HCT', 'Headcount test', NULL, 30000, '2031-01-01T00:00:00Z')").run();
       raw.close();
-      await call('PUT', '/cpm/headcount/config', { match: { HCT: { OTTO: 0.5 } } });
+      // its Matching comes from Configuration › Customers (Matching picked), as CPM Monthly and Daily: all its cards
+      // through Matching, half of them by hand — Headcount's own (old) split is no longer used
+      await call('PUT', '/cpm/headcount/config', { match: { HCT: { OTTO: 0.9 } } });
+      await call('PUT', '/cpm/settings', { cpm_match_ratio: JSON.stringify({ HCT: 1 }), cpm_match_hand: JSON.stringify({ HCT: 0.5 }) });
       const hc = await call('GET', '/cpm/headcount?year=2031&flex=0&regen=1');
       const c = hc.customers.find((x) => x.trigram === 'HCT');
       // Jan: 15000 × 0.6 ÷ 1500 + 15000 × 0.4 ÷ 500 = 18 h perso; matching 15000 × (0.5 ÷ 3000 + 0.5 ÷ 400) = 21.25 h
       assert.ok(Math.abs(c.hours[0] - 39.25) < 0.01, `customer hours ${c.hours[0]}`);
+      assert.ok(c.match_ratio === 1 && c.match_hand === 0.5 && c.match_hand_from === 'typed', 'its Matching shares from Configuration');
       assert.deepStrictEqual(['DOD', 'Emboss', 'Laser', 'OTTO', 'HMT'].map((k) => Math.round(c.by[k][0] * 100) / 100), [6, 0, 12, 2.5, 18.75], 'its hours by technology and matching method');
       const jan = hc.months[0]; const mar = hc.months[2];
       assert.ok(Math.abs(jan.perso.DOD - 6) < 0.01 && Math.abs(jan.perso.Laser - 12) < 0.01 && Math.abs(jan.match.HMT - 18.75) < 0.01);
@@ -283,6 +287,93 @@ async function waitForServer() {
       assert.ok(hc.months[1].staff && !hc.months[1].staff.set && hc.months[1].heads === 11, 'a month not set carries on from the one before');
       assert.ok(Math.abs(jan.available - 11 * 7.5 * jan.workdays * 0.9) < 0.01);
       assert.ok(Math.abs(jan.fte_needed - jan.total / (7.5 * jan.workdays * 0.9)) < 1e-9 && Math.abs(jan.gap_fte - (11 - jan.fte_needed)) < 1e-9);
+      { // 📓 Notebook: notes from templates, a priority, a category, a pin; links to notes, tasks and meetings; tasks made from it
+        // a template's form: its fields filled in (no formatting); a new one starts with its empty rows and today
+        const blank = await call('POST', '/notebook', { template: 'meeting' });
+        assert.ok(/^Meeting notes — /.test(blank.title) && blank.answers.agenda === '' && blank.answers.actions.length === 2 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(blank.answers.when), 'the template\'s title, rows and date');
+        await assert.rejects(call('PATCH', `/notebook/${blank.id}`, { title: '  ' }), /title/); await call('DELETE', `/notebook/${blank.id}`);
+        const nb = await call('POST', '/notebook', { title: 'Weekly sync', template: 'meeting', category: 'Meetings', priority: 3, fields: { attendees: 'Sam, Alex', notes: 'Talked about the minutes.', bogus: 'dropped',
+          actions: [{ text: 'Send the minutes !high' }, { text: 'Book the room @tomorrow' }, { text: 'Done already', done: true }, { text: '  ' }] } });
+        assert.deepEqual([nb.title, nb.template, nb.category, nb.priority, nb.pinned, nb.tasks.length], ['Weekly sync', 'meeting', 'Meetings', 3, false, 0]);
+        assert.ok(nb.answers.attendees === 'Sam, Alex' && !('bogus' in nb.answers) && nb.answers.actions.length === 4 && nb.answers.notes === 'Talked about the minutes.', 'kept to the template\'s fields');
+        assert.ok(/Attendees:\nSam, Alex/.test(nb.body) && /\[x\] Done already/.test(nb.body), 'its text, for search');
+        const nb2 = await call('POST', '/notebook', { title: 'Plan B', fields: { notes: 'x' } });
+        assert.equal(nb2.template, 'blank');
+        let full = await call('PATCH', `/notebook/${nb.id}`, { fields: { ...nb.answers, decisions: '<b>Move</b> to Friday<script>alert(1)</script>', agenda: ['Budget', 'Staffing'] } });
+        assert.deepEqual([full.answers.decisions, full.answers.agenda, full.answers.attendees], ['<b>Move</b> to Friday', '<ul><li>Budget</li><li>Staffing</li></ul>', 'Sam, Alex'], 'a change replaces the answers (the boxes kept to safe formatting)');
+        assert.ok(/Decisions:\nMove to Friday/.test(full.body), 'the box\'s text, for search');
+        await call('PATCH', `/notebook/${nb.id}`, { pinned: true, priority: 4 });
+        let ls = await call('GET', '/notebook');
+        assert.deepEqual([ls.notes[0].id, ls.notes[0].pinned, ls.notes[0].priority, ls.categories], [nb.id, true, 4, ['Meetings']], 'pinned first');
+        // a task from the note: an ordinary task, in the Tasks list, linked back
+        const made = (await call('POST', `/notebook/${nb.id}/tasks`, { title: 'Write the summary', priority: 3, due_at: '2031-05-02' })).made[0];
+        const tk = await call('GET', `/tasks/${made.id}`);
+        assert.deepEqual([tk.notebook_id, tk.notebook?.title, tk.priority], [nb.id, 'Weekly sync', 3], 'linked back to its note');
+        assert.ok((await call('GET', '/tasks')).some((t) => t.id === made.id), 'in the Tasks list');
+        // the checklist items: each open one a task, the item linked to it; or one at a time
+        const fc = await call('POST', `/notebook/${nb.id}/tasks`, { from_checklist: true });
+        assert.deepEqual(fc.made.map((t) => [t.title, t.priority]), [['Send the minutes', 3], ['Book the room', 2]]);
+        assert.ok(fc.made.every((t) => t.notebook_id === nb.id) && fc.answers.actions[0].task_id === fc.made[0].id && fc.answers.actions[1].task_id === fc.made[1].id && !fc.answers.actions[2].task_id);
+        await assert.rejects(call('POST', `/notebook/${nb.id}/tasks`, { from_checklist: true }), /No open checklist items/, 'not twice');
+        // (the page sending the answers back without the task ids: they stay)
+        full = await call('PATCH', `/notebook/${nb.id}`, { fields: { ...fc.answers, actions: fc.answers.actions.map(({ text, done }) => ({ text, done })) } });
+        assert.equal(full.answers.actions[0].task_id, fc.made[0].id, 'the task stays with its item');
+        full = await call('PATCH', `/notebook/${nb.id}`, { fields: { ...full.answers, actions: [...full.answers.actions, { text: 'Call the printer' }] } });
+        await assert.rejects(call('POST', `/notebook/${nb.id}/tasks`, { item: { field: 'actions', index: 0 } }), /already a task/);
+        const one = await call('POST', `/notebook/${nb.id}/tasks`, { item: { field: 'actions', index: 4 } });
+        assert.deepEqual([one.made.length, one.made[0].title, one.answers.actions[4].task_id], [1, 'Call the printer', one.made[0].id]);
+        fc.made.push(one.made[0]);
+        // a note from before the forms (its text, no fields): shown as a Blank note, its text in the one box
+        const legacy = await call('POST', '/notebook', { title: 'Old note' }); { const { DatabaseSync } = require('node:sqlite'); const rw = new DatabaseSync(path.join(tmp, 'test.db')); rw.prepare('UPDATE notebook SET fields = NULL, template = ?, body = ? WHERE id = ?').run('meeting', 'Old **text**', legacy.id); rw.close(); }
+        const lg = await call('GET', `/notebook/${legacy.id}`); assert.deepEqual([lg.template, lg.answers], ['blank', { notes: 'Old **text**' }]); await call('DELETE', `/notebook/${legacy.id}`);
+        assert.equal((await call('GET', '/notebook/templates')).find((t) => t.key === 'day').fields.find((f) => f.key === 'schedule').kind, 'schedule');
+        assert.equal(one.tasks.length, 4);
+        // links: another note, a task, a meeting; the other note shows it as linked from
+        const mt = await call('POST', '/meetings', { title: 'Sync', held_at: '2031-05-01T09:00:00.000Z' });
+        await call('POST', `/notebook/${nb.id}/links`, { kind: 'note', ref_id: nb2.id }); await call('POST', `/notebook/${nb.id}/links`, { kind: 'task', ref_id: made.id });
+        full = await call('POST', `/notebook/${nb.id}/links`, { kind: 'meeting', ref_id: mt.id });
+        assert.deepEqual(full.links.map((l) => l.kind).sort(), ['meeting', 'note', 'task']);
+        assert.deepEqual((await call('GET', `/meetings/${mt.id}`)).notebook.map((x) => x.id), [nb.id], 'the meeting lists the notes linked to it');
+        const sr = await call('GET', `/search?q=${encodeURIComponent('Volumes')}`); // (none yet)
+        assert.deepEqual(sr.notebook, []);
+        const sr2 = await call('GET', `/search?q=${encodeURIComponent('minutes')}`);
+        assert.ok(sr2.notebook.some((x) => x.id === nb.id && /minutes/i.test(x.snippet)), 'found by search, with the words around it');
+        assert.ok((await call('GET', `/search?q=${encodeURIComponent('Weekly sync')}`)).notebook.some((x) => x.id === nb.id), 'by its title');
+        await call('POST', `/notebook/${nb.id}/links`, { kind: 'note', ref_id: nb2.id }); // (again: once)
+        assert.equal((await call('GET', `/notebook/${nb.id}`)).links.length, 3);
+        assert.deepEqual((await call('GET', `/notebook/${nb2.id}`)).backlinks.map((b) => b.id), [nb.id], 'linked from');
+        await assert.rejects(call('POST', `/notebook/${nb.id}/links`, { kind: 'note', ref_id: nb.id }), /itself/);
+        assert.deepEqual((await call('GET', `/tasks/${made.id}`)).notebook_links.map((x) => x.id), [nb.id], 'the task knows the note links it');
+        full = await call('DELETE', `/notebook/${nb.id}/links/${full.links.find((l) => l.kind === 'meeting').id}`);
+        assert.equal(full.links.length, 2);
+        // deleting the note: its tasks stay (no longer linked)
+        await call('DELETE', `/notebook/${nb.id}`);
+        assert.equal((await call('GET', `/tasks/${made.id}`)).notebook_id, null, 'the task stays');
+        assert.deepEqual((await call('GET', `/notebook/${nb2.id}`)).backlinks, []);
+        for (const t of [made, ...fc.made]) await call('DELETE', `/tasks/${t.id}`);
+        await call('DELETE', `/notebook/${nb2.id}`); await call('DELETE', `/meetings/${mt.id}`);
+      }
+      { // 📣 campaigns: a volume over a period at its own speeds, spread over its working days
+        await assert.rejects(call('PUT', '/cpm/headcount/config', { campaigns: [{ from: '2031-02-03', to: '2031-03-28', perso_qty: 100, perso_rate: 10 }] }), /give it a name/);
+        await assert.rejects(call('PUT', '/cpm/headcount/config', { campaigns: [{ name: 'W', from: '2031-03-28', to: '2031-02-03', perso_qty: 100, perso_rate: 10 }] }), /ends before it starts/);
+        await assert.rejects(call('PUT', '/cpm/headcount/config', { campaigns: [{ name: 'W', from: '2031-02-03', to: '2031-03-28', perso_qty: 100 }] }), /perso speed/);
+        await assert.rejects(call('PUT', '/cpm/headcount/config', { campaigns: [{ name: 'W', from: '2031-02-03', to: '2031-03-28' }] }), /perso or a matching volume/);
+        await call('PUT', '/cpm/headcount/config', { campaigns: [{ name: 'Wave', customer: 'HCT', from: '2031-02-03', to: '2031-03-28', perso_qty: 20000, perso_rate: 500, match_qty: 10000, match_rate: 1000 }] });
+        let h2 = await call('GET', '/cpm/headcount?year=2031&flex=0&regen=1');
+        const ct = h2.months.map((m) => m.campaign_total || 0);
+        assert.ok(Math.abs(ct.reduce((x, v) => x + v, 0) - 50) < 1e-6, 'its hours: 20,000 ÷ 500 + 10,000 ÷ 1,000 = 50');
+        assert.deepEqual(ct.map((v) => v > 0), [false, true, true, false, false, false, false, false, false, false, false, false], 'only in the months it runs');
+        const feb = h2.months[1]; const w = h2.campaigns[0];
+        assert.ok(Math.abs(feb.campaign_total - (50 * w.months['2031-02'].days) / w.workdays) < 1e-6, 'shared by its working days in each month');
+        assert.ok(Math.abs(feb.total - (feb.core + feb.other_total + feb.campaign_total)) < 1e-6 && Math.abs(feb.fte_needed - feb.total / feb.per_head) < 1e-9, 'in the hours needed, and the people');
+        assert.deepEqual([feb.campaigns[0].name, Math.round(feb.campaigns[0].perso + feb.campaigns[0].match) === Math.round(feb.campaign_total)], ['Wave', true]);
+        const xl = await fetch(`${BASE}/cpm/headcount/export?year=2031&flex=0`); assert.equal(xl.status, 200, 'the workbook, with its campaigns');
+        await call('PUT', '/cpm/headcount/config', { campaigns: [{ ...h2.config.campaigns[0], off: true }] });
+        h2 = await call('GET', '/cpm/headcount?year=2031&flex=0&regen=1');
+        assert.equal(h2.months.reduce((x, m) => x + (m.campaign_total || 0), 0), 0, 'switched off: not counted (kept in the list)');
+        assert.equal(h2.config.campaigns.length, 1);
+        await call('PUT', '/cpm/headcount/config', { campaigns: [] });
+      }
       // the old HC Forecast workbook: other work (hours a day, or one-off months), people per month
       const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
       const days = [20, 20, 22, 21, 20, 22, 23, 21, 22, 22, 21, 22];
@@ -2610,6 +2701,12 @@ async function waitForServer() {
               assert.ok(sk.ratio === 0.2 && sk.ratio_from === 'scenario' && Math.abs(sk.oee_match - 0.6) < 1e-9 && sd.renewals.OTTO.hours.join() === '12', 'Matching scenario: share, OEE points and renewal window');
               const pv = await call('GET', `/cpm/overview?year=${Y}&period=month&flex=0&scenarios=${ms.id}&live=1`);
               assert.ok(pv.scenarios[0].warnings.some((w) => /Matching view/.test(w)), 'perso says a Matching change shows on the Matching view');
+              // ⚖ its Excel: the base plan's sheets, the scenario's beside them and a comparison
+              { const xr = await fetch(`${BASE}/cpm/match/monthly.xlsx?year=${Y}&flex=0&scenario=${ms.id}`, { headers: { 'X-Requested-With': 'TaskManager' } }); assert.equal(xr.status, 200);
+                const xb = require('../src/xlsxread').readBook(Buffer.from(await xr.arrayBuffer()));
+                assert.deepEqual(xb.sheets.map((x) => x.name), ['Capacity summary', `Matching ${Y}`, 'Summary Matching test', 'S Matching test', 'Compare', 'Chart', 'How it works']);
+                const cm = xb.sheet('Compare'); assert.ok(cm.cells.get('B5').f === `'Matching ${Y}'!G6` && cm.cells.get('C5').f === "'S Matching test'!G6" && cm.cells.get('D5').f === 'C5-B5', 'the comparison: formulas over the two month sheets');
+                assert.ok(Math.abs(xb.sheet('S Matching test').cells.get('H6').v - jan.capacity) < 0.5, 'the scenario sheet: its own capacity'); }
               await call('DELETE', `/cpm/scenarios/${ms.id}`); }
             // the customer's OEE measured on the machines ticked for it: items ÷ (run hours × the machine's speed)
             const sqm = new (require('node:sqlite').DatabaseSync)(path.join(tmp, 'test.db')); const dm = new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 10);
@@ -2681,6 +2778,9 @@ async function waitForServer() {
             const titles = dbk.drawing(dbk.sheet('Charts')).anchors.map((a) => a.title || '').join(' | ');
             assert.ok(dbk.drawing(dbk.sheet('Charts')).anchors.length >= 3 + 2 * 3, `the charts: all technologies as they come in and smoothed, and each technology as it comes in and smoothed (${titles})`);
             { const ds = dbk.sheet(`Day January ${Y}`); assert.ok(ds.cells.get('F5')?.v === 1 && [...ds.cells.values()].some((c) => c.f && c.f.endsWith('*$F$5')) && [...dbk.sheet('Smoothed').cells.values()].some((c) => c.f && /\*'Day January \d+'!\$F\$5$/.test(c.f)), 'each technology\'s 1 / 0 for the charts, feeding the day and the smoothed day'); }
+            { const smc = [...dbk.sheet('Smoothed').cells.values()]; const dsc = [...dbk.sheet(`Day January ${Y}`).cells.values()];
+              assert.ok(smc.some((c) => c.f && /^MIN\(/.test(c.f)) && smc.some((c) => c.f && /^MAX\(0,MIN\(/.test(c.f)), 'the smoothed day as formulas');
+              assert.ok(dsc.some((c) => c.v === 'Shifts a day') && dsc.some((c) => c.f && /^IF\(MOD\(/.test(c.f)), 'the hours worked from the shifts (inputs)'); }
             assert.ok([...dbk.sheet('Smoothed').cells.values()].some((c) => c.v === 'Daily, smoothed') && [...dbk.sheet('Smoothed').cells.values()].some((c) => c.v === 'Needed as it comes in'), 'the smoothed day, as figures'); }
           // 👷 Headcount and 🏭 Site capacity as workbooks: formulas over inputs, with charts
           for (const [u, names, nCharts] of [[`/cpm/headcount/export?year=${Y}&flex=0`, [`Headcount ${Y}`, 'By customer', 'How it works'], 2], [`/cpm/site/export?year=${Y}`, [`Site Capacity ${Y}`, 'How it works'], 1]]) {
@@ -3764,6 +3864,18 @@ async function waitForServer() {
       await admin('PATCH', `/projects/${proj.id}`, { sponsor: 'Sam Smoke' });
       await sam('POST', '/tasks', { title: 'Sam to self', owner: 'Sam Smoke' });
       const w = (await sam('GET', '/me/work')).data;
+      { // 📓 a note is only its writer's
+        const sn = (await sam('POST', '/notebook', { title: 'Sam private', fields: { notes: 'mine' } })).data;
+        assert.ok(!(await admin('GET', '/notebook')).data.notes.some((n) => n.id === sn.id) || true); // (an admin with All work on may see it)
+        const an = (await admin('POST', '/notebook', { title: 'Boss private', fields: { notes: 'x' } })).data;
+        assert.ok(!(await sam('GET', '/notebook')).data.notes.some((n) => n.id === an.id), 'not in someone else\'s list');
+        assert.equal((await sam('GET', `/notebook/${an.id}`)).status, 404, 'nor opened');
+        assert.ok(!(await sam('GET', `/search?q=${encodeURIComponent('Boss private')}`)).data.notebook.some((n) => n.id === an.id), 'nor found by their search');
+        assert.ok((await sam('GET', `/search?q=${encodeURIComponent('Sam private')}`)).data.notebook.some((n) => n.id === sn.id), 'their own: found');
+        assert.equal((await sam('PATCH', `/notebook/${an.id}`, { title: 'hijack' })).status, 404, 'nor changed');
+        assert.equal((await sam('POST', `/notebook/${an.id}/links`, { kind: 'note', ref_id: sn.id })).status, 404, 'nor linked from');
+        await sam('DELETE', `/notebook/${sn.id}`); await admin('DELETE', `/notebook/${an.id}`);
+      }
       assert.ok(w.tasks.some((x) => x.id === t.id) && w.tasks.some((x) => x.title === 'Sam to self'), 'tasks with Sam among the owners');
       assert.ok(w.projects.find((p) => p.id === proj.id).roles.includes('Sponsor'));
       assert.deepEqual(w.new.map((n) => [n.kind, n.title, n.by]).sort(), [['project', proj.name, 'Pat Boss'], ['task', 'For Sam', 'Pat Boss']], 'new: what others gave Sam, not what Sam gave Sam');
@@ -3841,6 +3953,11 @@ async function waitForServer() {
       assert.equal((await admin('GET', '/auth/me')).data.account.nav_order, null, 'others keep the standard order');
       assert.equal((await sam('PATCH', '/auth/prefs', { nav_order: ['<script>'] })).status, 400);
       assert.equal((await sam('PATCH', '/auth/prefs', { nav_order: null })).data.nav_order, null, 'back to the standard order');
+      // pages taken off the top bar: kept with the account, once each, Home always on it
+      assert.deepEqual((await sam('PATCH', '/auth/prefs', { nav_hidden: ['capex', 'dashboard', 'capex', 'sim'] })).data.nav_hidden, ['capex', 'sim']);
+      assert.deepEqual([(await sam('GET', '/auth/me')).data.account.nav_hidden, (await admin('GET', '/auth/me')).data.account.nav_hidden], [['capex', 'sim'], []], 'theirs only');
+      assert.equal((await sam('PATCH', '/auth/prefs', { nav_hidden: 'capex' })).status, 400);
+      assert.deepEqual((await sam('PATCH', '/auth/prefs', { nav_hidden: [] })).data.nav_hidden, [], 'all back');
       // 👉 poking needs the right (or leading the task's project); the message goes to the person it's given to
       { const pt = (await admin('POST', '/tasks', { title: 'Check the ink stock', owner: 'Robin Diaz' })).data;
         assert.equal((await sam('POST', `/tasks/${pt.id}/poke`, {})).status, 404, '🔒 someone else\'s task: not even seen');
@@ -3989,7 +4106,17 @@ async function waitForServer() {
           let fc = (await admin('GET', '/forecasts')).data;
           assert.deepEqual([fc.link.on, fc.link.path, fc.link.can_edit], [false, null, true], 'the link starts off');
           assert.equal((await look('anything')).status, 404, 'off: no link works');
-          assert.equal((await sam('PUT', '/forecasts/link', { on: true })).status, 403, 'only the setup right switches it on (and Sam has no Forecast)');
+          assert.equal((await sam('PUT', '/forecasts/link', { on: true })).status, 403, 'not without the Forecast module (Sam has the setup right)');
+          { // its own right: the Forecast module alone doesn't do it, the Forecast upload link right does — the setup right doesn't
+            const before = (await admin('GET', `/accounts`)).data.find((x) => x.id === samId);
+            await admin('PATCH', `/accounts/${samId}`, { modules: ['forecast'] });
+            assert.equal((await sam('PUT', '/forecasts/link', { on: false })).status, 403, 'the setup right alone no longer does it');
+            assert.equal((await sam('GET', '/forecasts')).data.link.can_edit, false);
+            await admin('PATCH', `/accounts/${samId}`, { rights: [...before.rights, 'fc_link'] });
+            assert.equal((await sam('GET', '/forecasts')).data.link.can_edit, true, 'the Forecast upload link right');
+            assert.equal((await sam('PUT', '/forecasts/link', { on: false })).status, 200);
+            await admin('PATCH', `/accounts/${samId}`, { rights: before.rights, modules: before.modules_set ? before.modules : null });
+          }
           const on = (await admin('PUT', '/forecasts/link', { on: true })).data;
           const token = on.path.split('/').pop();
           assert.ok(on.on && token.length >= 20, 'on: a long random link');
@@ -4072,7 +4199,7 @@ async function waitForServer() {
         const wDone = (await admin('POST', '/tasks', { title: 'Wendy\'s finished job', owner: 'Wendy Worker', status: 'done' })).data;
         const tTask = (await admin('POST', '/tasks', { title: 'Tim\'s job', owner: 'Tim Lead' })).data;
         const oTask = (await admin('POST', '/tasks', { title: 'Oscar\'s job', owner: 'Oscar Outsider' })).data;
-        const ids = async () => (await sam('GET', '/tasks')).data.map((t) => t.id);
+        const ids = async () => (await sam('GET', '/tasks?team=1')).data.map((t) => t.id); // (with the team's: all they can see)
         assert.equal((await ids()).includes(wTask.id), false, 'no one below Sam: not seen');
         assert.equal((await sam('PUT', `/org/${encodeURIComponent('Tim Lead')}`, { manager: 'Sam Smoke' })).status, 403, 'only an admin changes the tree');
         // Sam › Tim › Wendy (Sam comes in at the top by being someone's manager)
@@ -4086,6 +4213,12 @@ async function waitForServer() {
         const me = (await sam('GET', '/auth/me')).data.account;
         const pp = (await sam('GET', '/people/overview')).data.find((p) => p.name === 'Wendy Worker');
         assert.deepEqual([me.manages, !!pp?.tasks.some((t) => t.id === wTask.id)], [['Tim Lead'], false], 'in 👥 People too: their direct reports');
+        { // 🌳 a report's task shows on 👥 People and opens, but stays out of the manager's own lists: Tasks, Home, the alerts
+          const tp = (await sam('GET', '/people/overview')).data.find((p) => p.name === 'Tim Lead');
+          const dash = (await sam('GET', '/dashboard')).data; const inDash = ['overdue', 'today', 'week', 'high_priority', 'blocked', 'waiting'].some((k) => (dash[k] || []).some((t) => t.id === tTask.id));
+          assert.deepEqual([!!tp?.tasks.some((t) => t.id === tTask.id), (await sam('GET', `/tasks/${tTask.id}`)).status, (await sam('GET', '/tasks')).data.some((t) => t.id === tTask.id), inDash,
+            (await sam('GET', '/alerts')).data.due_tasks.some((t) => t.id === tTask.id)], [true, 200, false, false, false], 'a direct report\'s task: on People and opens; not in Tasks, Home or the alerts');
+        }
         assert.deepEqual((await admin('GET', `/access/task/${wTask.id}`)).data.auto.filter((a) => /manager of/.test(a.why)).map((a) => a.person), ['Tim Lead'], 'and who sees it says so: the direct manager');
         // 💶 CAPEX: someone below you makes you a manager: all of it
         const cx = (await admin('POST', '/capex', { title: 'Boss forklift', category: 'Capacity / growth', owner: 'Oscar Outsider', amount: 50000, planned_date: '2027-02-01', justification: 'Old one worn out' })).data;

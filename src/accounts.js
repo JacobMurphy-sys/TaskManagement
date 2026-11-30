@@ -36,7 +36,7 @@ const passwordProblem = (pw) => (String(pw || '').length < 8 ? 'Passwords need a
 // Each module is one or more areas of the app (what pages and API paths check): Management, for one,
 // is Projects and Reporting.
 const MODULES = [
-  { key: 'basic', label: 'Basic pack', icon: '📋', what: 'Home, Tasks, Calendar, Library, My work, quick notes and search', always: true, areas: [] },
+  { key: 'basic', label: 'Basic pack', icon: '📋', what: 'Home, Tasks, Calendar, Notebook, Library, My work, quick notes and search', always: true, areas: [] },
   { key: 'management', label: 'Management', icon: '🗂', what: 'Projects (the board, project pages and charters, the projects list in the sidebar), People (each person\'s open work and next action) and CAPEX (planned investments)', areas: ['projects', 'team', 'capex'] },
   { key: 'ci', label: 'Continuous Improvement', icon: '💡', what: 'Ideas: the ideas, their notes and the pipeline', areas: ['ideas'] },
   { key: 'production', label: 'Prod Management', icon: '🏭', what: 'Production: perso, Matching, Insights (Learned, D+ due out, Timing) and search; Capacity planning (forecasts, flex, scenarios); Reporting\'s Weekly SC Report (the A3), its Database, Operations and ▶ Prepare this week', areas: ['planning', 'cpm', 'kpi'] },
@@ -96,6 +96,7 @@ const RIGHTS = [
   { key: 'server', label: 'Server', icon: '🖥', what: 'read the server\'s log and restart it (picking up an update) from any PC' },
   { key: 'tickets', label: 'Handle tickets', icon: '🎫', what: 'set the status of bug reports and feature requests, and answer them' },
   { key: 'cards', label: 'Review new cards', icon: '🗂', what: 'told of each card added on Card database (it\'s live straight away): mark it checked, or undo it (taken out of the Access file again); and change its fixed answers' },
+  { key: 'fc_link', label: 'Forecast upload link', icon: '📈', what: 'on the Forecast tab: switch the public upload link on or off, make a new one (the old one stops working) and remove a forecast sent in — the link itself needs no account (it needs the Forecast module too)' },
   { key: 'poke', label: 'Poke people', icon: '👉', what: 'send anyone a nudge about a task given to them (project leaders and sponsors can always on their own projects)' },
 ];
 const RIGHT_KEYS = RIGHTS.map((r) => r.key);
@@ -141,7 +142,7 @@ function setupGate(req, res, next) {
 // ---- accounts and sessions ---------------------------------------------------------------------
 const enabled = () => !!db.get('SELECT 1 FROM accounts WHERE active = 1 LIMIT 1');
 const publicAccount = (a) => (a ? { id: a.id, username: a.username, person: a.person, role: a.role, must_change: !!a.must_change, active: !!a.active, last_login: a.last_login, created_at: a.created_at,
-  modules: modulesOf(a), areas: areasOf(a), modules_set: a.modules !== null && a.modules !== undefined, theme: a.theme || null, nav_order: navOrderOf(a), rights: rightsOf(a), owner: !!a.owner, training: !!a.training, training_view: a.training ? a.training_view ?? null : undefined, see_all: a.role === 'admin' && !!a.see_all, manages: managesOf(a) } : null);
+  modules: modulesOf(a), areas: areasOf(a), modules_set: a.modules !== null && a.modules !== undefined, theme: a.theme || null, nav_order: navOrderOf(a), nav_hidden: navOrderOf({ nav_order: a.nav_hidden }) || [], rights: rightsOf(a), owner: !!a.owner, training: !!a.training, training_view: a.training ? a.training_view ?? null : undefined, see_all: a.role === 'admin' && !!a.see_all, manages: managesOf(a) } : null);
 // 👔 the departments this account's person manages (ticked in the contacts)
 // 🌳 the people reporting straight to this account's person in the management tree (their names, as written there)
 function managesOf(a) {
@@ -236,7 +237,8 @@ router.post('/auth/password', h((req, res) => {
 }));
 
 // your own preferences, kept with your account so they follow you to any PC:
-// { theme: auto | light | dark, nav_order: ['dashboard', 'tasks', …] | null (the standard order) }
+// { theme: auto | light | dark, nav_order: ['dashboard', 'tasks', …] | null (the standard order),
+//   nav_hidden: ['capex', …] (pages taken off the top bar) }
 router.patch('/auth/prefs', h((req, res) => {
   const a = req.account;
   if (!a) throw bad('Sign in first', 401);
@@ -248,6 +250,11 @@ router.patch('/auth/prefs', h((req, res) => {
     const o = req.body.nav_order;
     if (o !== null && (!Array.isArray(o) || o.length > 40 || o.some((k) => typeof k !== 'string' || !/^[a-z][a-z0-9_-]{0,30}$/.test(k)))) throw bad('The top bar order is a list of page names');
     db.run('UPDATE accounts SET nav_order = ? WHERE id = ?', [o ? JSON.stringify([...new Set(o)]) : null, a.id]);
+  }
+  if ('nav_hidden' in (req.body || {})) {
+    const o = req.body.nav_hidden || [];
+    if (!Array.isArray(o) || o.length > 40 || o.some((k) => typeof k !== 'string' || !/^[a-z][a-z0-9_-]{0,30}$/.test(k))) throw bad('The hidden pages are a list of page names');
+    db.run('UPDATE accounts SET nav_hidden = ? WHERE id = ?', [o.length ? JSON.stringify([...new Set(o)].filter((k) => k !== 'dashboard')) : null, a.id]);
   }
   res.json(publicAccount(db.get('SELECT * FROM accounts WHERE id = ?', [a.id])));
 }));

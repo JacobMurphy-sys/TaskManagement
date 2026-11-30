@@ -625,6 +625,9 @@ router.put('/me/see-all', h((req, res) => {
   res.json({ see_all: on });
 }));
 
+// 🌳 a manager's lists (the Tasks tab, Home, the due-task alerts) leave out the tasks it sees only as the owner's
+// manager — those are on the People tab; opening one still works (visibility.js's team set)
+const ownWork = (list) => { const v = db.visibleNow(); return v?.team?.size ? list.filter((t) => !v.team.has(t.id)) : list; };
 router.get('/tasks', h((req, res) => {
   const where = ["(p.id IS NULL OR p.status <> 'archived')"];
   const params = [];
@@ -632,8 +635,9 @@ router.get('/tasks', h((req, res) => {
   if (req.query.standalone === '1') where.push('t.project_id IS NULL');
   if (req.query.top_level === '1') where.push('t.parent_id IS NULL');
   if (req.query.open === '1') where.push("t.status <> 'done'");
-  res.json(tasks(`WHERE ${where.join(' AND ')}
-    ORDER BY t.priority DESC, t.due_at IS NULL, t.due_at, t.sort_order, t.id`, params));
+  const list = tasks(`WHERE ${where.join(' AND ')}
+    ORDER BY t.priority DESC, t.due_at IS NULL, t.due_at, t.sort_order, t.id`, params);
+  res.json(req.query.team === '1' ? list : ownWork(list)); // (?team=1: with the team's)
 }));
 
 // Keeps waiting_since in step with waiting_on, and start <= due.
@@ -1132,6 +1136,8 @@ router.get('/tasks/:id', h((req, res) => {
     notes: db.all('SELECT * FROM notes WHERE task_id = ? ORDER BY created_at DESC', [task.id]),
     attachments: db.all('SELECT * FROM attachments WHERE task_id = ? ORDER BY created_at, id', [task.id]),
     meeting: task.meeting_id ? db.get('SELECT id, title, held_at FROM meetings WHERE id = ?', [task.meeting_id]) || null : null,
+    notebook: task.notebook_id ? db.get('SELECT id, title FROM notebook WHERE id = ?', [task.notebook_id]) || null : null, // 📓 made from this note (when it's yours)
+    notebook_links: db.all("SELECT n.id, n.title FROM notebook_links l JOIN notebook n ON n.id = l.note_id WHERE l.kind = 'task' AND l.ref_id = ? ORDER BY n.title", [task.id]),
     meetings: meetingList('m.task_id = ?', [task.id]),
     reminders: db.all('SELECT * FROM reminders WHERE task_id = ? ORDER BY remind_at', [task.id]),
     history: history.map((e) => ({ at: e.changed_at, text: describeAudit(e) })).filter((e) => e.text),
@@ -1284,7 +1290,9 @@ function getMeeting(id) {
   const m = db.get(`${MEETING_SELECT} WHERE m.id = ?`, [id]);
   if (!m) throw notFound('Meeting');
   return { ...m, actions: tasks('WHERE t.meeting_id = ? ORDER BY t.created_at, t.id', [m.id]),
-    attachments: db.all('SELECT * FROM attachments WHERE meeting_id = ? ORDER BY created_at, id', [m.id]) };
+    attachments: db.all('SELECT * FROM attachments WHERE meeting_id = ? ORDER BY created_at, id', [m.id]),
+    // 📓 your Notebook notes linked to it (only yours: db.js's views)
+    notebook: db.all("SELECT n.id, n.title, n.category, n.updated_at FROM notebook_links l JOIN notebook n ON n.id = l.note_id WHERE l.kind = 'meeting' AND l.ref_id = ? ORDER BY n.updated_at DESC", [m.id]) };
 }
 
 router.get('/meetings', h((req, res) => {
@@ -1642,6 +1650,114 @@ function tasksFromNote(body, projectId, parentId) {
   return { text: lines.join('\n'), created };
 }
 
+// ------------------------------------------------------------------ 📓 Notebook
+// A person's own notes (only theirs: db.js's views, by created_by), from a template or blank, with a priority, a
+// category and a pin; linked to other notes, tasks and meetings; and tasks made from it (tasks.notebook_id), which are
+// ordinary tasks in the Tasks list, linked back to the note.
+const NBT = require('./nbtemplates');
+const NB_FIELDS = ['title', 'template', 'category', 'priority', 'pinned', 'fields'];
+// a note's answers: as kept, or (a note from before the forms: its text) in Blank's one box
+const nbAnswers = (n) => { let f = null; try { f = n.fields ? JSON.parse(n.fields) : null; } catch { f = null; } return NBT.clean(n.fields ? n.template : 'blank', f || { notes: n.body || '' }); };
+const nbTemplateKey = (n) => (n.fields ? NBT.templateOf(n.template).key : 'blank');
+function nbFields(body, creating, existing = null) {
+  const f = pick(body || {}, NB_FIELDS); const b = body || {};
+  if ('template' in f || creating) f.template = NBT.templateOf(String(f.template || '').trim()).key;
+  const tpl = f.template || (existing ? nbTemplateKey(existing) : 'blank');
+  if ('title' in f || creating) { f.title = String(f.title ?? '').trim().slice(0, 200) || (creating ? NBT.titleOf(tpl) : ''); if (!f.title) throw new HttpError(400, 'Give the note a title'); }
+  if ('category' in f) f.category = String(f.category || '').trim().slice(0, 60) || null;
+  if ('priority' in f) { const p = Number(f.priority); if (![1, 2, 3, 4].includes(p)) throw new HttpError(400, 'Priority is 1 to 4'); f.priority = p; }
+  if ('pinned' in f) f.pinned = f.pinned ? 1 : 0;
+  // the answers: a new note starts from the template's (with any given, e.g. a meeting's date and attendees); a change
+  // replaces them; the body follows, as their plain text
+  if (creating || 'fields' in f) {
+    const given = typeof b.fields === 'string' ? (() => { try { return JSON.parse(b.fields); } catch { return {}; } })() : (b.fields || {});
+    const answers = creating ? NBT.defaultsOf(tpl, given) : NBT.clean(tpl, given);
+    // (the tasks made from its checklist items stay with them: a change from the page can't drop a task_id)
+    if (existing) { const old = nbAnswers(existing); for (const fd of NBT.templateOf(tpl).fields) if (fd.kind === 'checklist') (answers[fd.key] || []).forEach((it, k) => { const was = (old[fd.key] || []).find((o) => o.task_id && o.text === it.text) || old[fd.key]?.[k]; if (!it.task_id && was?.task_id && was.text === it.text) it.task_id = was.task_id; }); }
+    f.fields = JSON.stringify(answers); f.body = NBT.toText(tpl, answers);
+  }
+  return f;
+}
+const nbSnippet = (body) => String(body || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+const nbGet = (id) => { const n = db.get('SELECT * FROM notebook WHERE id = ?', [Number(id)]); if (!n) throw notFound('Note'); return n; };
+router.get('/notebook/templates', h((req, res) => res.json(NBT.TEMPLATES)));
+router.get('/notebook', h((req, res) => {
+  const notes = db.all(`SELECT n.id, n.title, n.body, n.template, n.category, n.priority, n.pinned, n.created_at, n.updated_at,
+      (SELECT count(*) FROM tasks t WHERE t.notebook_id = n.id) AS tasks_total, (SELECT count(*) FROM tasks t WHERE t.notebook_id = n.id AND t.status <> 'done') AS tasks_open,
+      (SELECT count(*) FROM notebook_links l WHERE l.note_id = n.id) AS links
+    FROM notebook n ORDER BY n.pinned DESC, n.updated_at DESC, n.id DESC`).map(({ body, ...n }) => ({ ...n, pinned: !!n.pinned, snippet: nbSnippet(body) }));
+  res.json({ notes, categories: [...new Set(notes.map((n) => n.category).filter(Boolean))].sort((a, b) => a.localeCompare(b)) });
+}));
+// one note: its template's answers, its links (with the title and state of what they point to — what this account can't
+// see is left out), the tasks made from it, and the notes linking to it
+function nbFull(n) {
+  const links = db.all('SELECT * FROM notebook_links WHERE note_id = ? ORDER BY kind, id', [n.id]).map((l) => {
+    const r = l.kind === 'note' ? db.get('SELECT id, title, category, priority FROM notebook WHERE id = ?', [l.ref_id])
+      : l.kind === 'task' ? db.get('SELECT t.id, t.title, t.status, t.due_at, t.priority, t.owner, p.name AS project_name FROM tasks t LEFT JOIN projects p ON p.id = t.project_id WHERE t.id = ?', [l.ref_id])
+        : db.get('SELECT id, title, held_at, location FROM meetings WHERE id = ?', [l.ref_id]);
+    return r ? { id: l.id, kind: l.kind, ref: r } : null;
+  }).filter(Boolean);
+  const backlinks = db.all("SELECT n.id, n.title FROM notebook_links l JOIN notebook n ON n.id = l.note_id WHERE l.kind = 'note' AND l.ref_id = ? ORDER BY n.title", [n.id]);
+  const made = tasks('WHERE t.notebook_id = ? ORDER BY t.status = \'done\', t.due_at IS NULL, t.due_at, t.id', [n.id]);
+  const { fields, ...rest } = n;
+  return { ...rest, template: nbTemplateKey(n), answers: nbAnswers(n), pinned: !!n.pinned, links, backlinks, tasks: made };
+}
+router.get('/notebook/:id', h((req, res) => res.json(nbFull(nbGet(req.params.id)))));
+router.post('/notebook', h((req, res) => { const n = insertRow('notebook', nbFields(req.body, true)); res.status(201).json(nbFull(n)); }));
+router.patch('/notebook/:id', h((req, res) => {
+  const old = nbGet(req.params.id); const f = nbFields(req.body, false, old); if (!Object.keys(f).length) return res.json(nbFull(old));
+  res.json(nbFull(updateRow('notebook', Number(req.params.id), { ...f, updated_at: nowIso() })));
+}));
+router.delete('/notebook/:id', h((req, res) => {
+  const n = nbGet(req.params.id);
+  db.tx(() => { db.run('UPDATE tasks SET notebook_id = NULL WHERE notebook_id = ?', [n.id]); db.run("DELETE FROM notebook_links WHERE kind = 'note' AND ref_id = ?", [n.id]); db.run('DELETE FROM notebook WHERE id = ?', [n.id]); });
+  res.status(204).end();
+}));
+// a link to another note, a task or a meeting (one it can see)
+router.post('/notebook/:id/links', h((req, res) => {
+  const n = nbGet(req.params.id); const kind = String(req.body?.kind || ''); const ref = Number(req.body?.ref_id);
+  if (!['note', 'task', 'meeting'].includes(kind) || !Number.isInteger(ref)) throw new HttpError(400, 'A note, a task or a meeting to link to');
+  if (kind === 'note' && ref === n.id) throw new HttpError(400, 'A note can\'t link to itself');
+  const there = kind === 'note' ? db.get('SELECT id FROM notebook WHERE id = ?', [ref]) : kind === 'task' ? db.get('SELECT id FROM tasks WHERE id = ?', [ref]) : db.get('SELECT id FROM meetings WHERE id = ?', [ref]);
+  if (!there) throw notFound(kind === 'note' ? 'Note' : kind === 'task' ? 'Task' : 'Meeting');
+  db.run('INSERT OR IGNORE INTO notebook_links (note_id, kind, ref_id) VALUES (?, ?, ?)', [n.id, kind, ref]);
+  db.run('UPDATE notebook SET updated_at = ? WHERE id = ?', [nowIso(), n.id]);
+  res.status(201).json(nbFull(nbGet(n.id)));
+}));
+router.delete('/notebook/:id/links/:linkId', h((req, res) => {
+  const n = nbGet(req.params.id); db.run('DELETE FROM notebook_links WHERE id = ? AND note_id = ?', [Number(req.params.linkId), n.id]);
+  res.json(nbFull(nbGet(n.id)));
+}));
+// ✅ tasks from a note: one (title, due date, priority, owner, project), or each ☐ line not made into one yet (its
+// [→ task] mark then); ordinary tasks, in the Tasks list, linked back to the note
+router.post('/notebook/:id/tasks', h((req, res) => {
+  const n = nbGet(req.params.id); const b = req.body || {};
+  // checklist items: every open one with no task yet, or the one given ({ field, index }) — each a task, the item
+  // then linked to it (its !priority and @date kept)
+  if (b.from_checklist || b.item) {
+    const tpl = nbTemplateKey(n); const answers = nbAnswers(n); const made = [];
+    const items = NBT.checklistItems(tpl, answers).filter(({ field, index, item }) => String(item.text).trim() && !item.task_id && (b.item ? b.item.field === field && Number(b.item.index) === index : !item.done));
+    if (!items.length) throw new HttpError(400, b.item ? 'That item is empty, or already a task' : 'No open checklist items to make into tasks (fill one in, or untick it)');
+    db.tx(() => {
+      for (const { label, item } of items) {
+        const q = parseQuick(item.text.trim());
+        const t = insertRow('tasks', { title: q.title || item.text.trim(), priority: q.priority, recurrence: q.recurrence, due_at: toDueIso(q.due_at), description: `From the note “${n.title}” (📓 Notebook) — ${label}.`, sort_order: nextSortOrder(null), notebook_id: n.id });
+        item.task_id = t.id; made.push(normTask(t));
+      }
+      updateRow('notebook', n.id, { fields: JSON.stringify(answers), body: NBT.toText(tpl, answers), updated_at: nowIso() });
+    });
+    return res.status(201).json({ ...nbFull(nbGet(n.id)), made });
+  }
+  const title = String(b.title || '').trim(); if (!title) throw new HttpError(400, 'Give the task a title');
+  const q = parseQuick(title); const projectId = b.project_id ? Number(b.project_id) : null;
+  if (projectId && !db.get('SELECT id FROM projects WHERE id = ?', [projectId])) throw notFound('Project');
+  const t = insertRow('tasks', { title: q.title || title, priority: [1, 2, 3, 4].includes(Number(b.priority)) ? Number(b.priority) : q.priority, recurrence: q.recurrence,
+    due_at: toDueIso(b.due_at || q.due_at), owner: String(b.owner || '').trim() || undefined, project_id: projectId, sort_order: nextSortOrder(projectId),
+    description: String(b.description || '').trim() || `From the note “${n.title}” (📓 Notebook).`, notebook_id: n.id });
+  db.run('UPDATE notebook SET updated_at = ? WHERE id = ?', [nowIso(), n.id]);
+  res.status(201).json({ ...nbFull(nbGet(n.id)), made: [normTask(t)] });
+}));
+
 // 📝 quick notes still to sort (on neither a task nor a project)
 router.get('/notes/inbox', h((req, res) => {
   res.json(db.all('SELECT * FROM notes WHERE project_id IS NULL AND task_id IS NULL ORDER BY created_at DESC'));
@@ -1748,8 +1864,8 @@ router.get('/alerts', h((req, res) => {
   res.json({
     now,
     reminders: db.all(`${REMINDER_SELECT} WHERE r.status = 'pending' AND r.remind_at <= ? ORDER BY r.remind_at`, [now]),
-    due_tasks: tasks(`WHERE t.status <> 'done' AND (p.id IS NULL OR p.status IN ('active', 'on_hold'))
-      AND t.due_at IS NOT NULL AND t.due_at <= ? ORDER BY t.due_at`, [nowIso(24 * 3600 * 1000)]),
+    due_tasks: ownWork(tasks(`WHERE t.status <> 'done' AND (p.id IS NULL OR p.status IN ('active', 'on_hold'))
+      AND t.due_at IS NOT NULL AND t.due_at <= ? ORDER BY t.due_at`, [nowIso(24 * 3600 * 1000)])),
   });
 }));
 
@@ -1762,12 +1878,12 @@ router.get('/dashboard', h((req, res) => {
   const now = nowIso();
   const base = "WHERE t.status <> 'done' AND (p.id IS NULL OR p.status IN ('active', 'on_hold'))";
   res.json({
-    overdue: tasks(`${base} AND t.due_at < ? ORDER BY t.due_at`, [now]),
-    today: tasks(`${base} AND t.due_at >= ? AND t.due_at < ? ORDER BY t.due_at`, [now, dayStart(1)]),
-    week: tasks(`${base} AND t.due_at >= ? AND t.due_at < ? ORDER BY t.due_at`, [dayStart(1), dayStart(8)]),
-    high_priority: tasks(`${base} AND t.priority >= 3 ORDER BY t.priority DESC, t.due_at IS NULL, t.due_at`),
-    blocked: tasks(`${base} AND t.status = 'blocked' ORDER BY t.priority DESC, t.due_at IS NULL, t.due_at`),
-    waiting: tasks(`${base} AND t.waiting_on IS NOT NULL ORDER BY t.waiting_on COLLATE NOCASE, t.waiting_since`),
+    overdue: ownWork(tasks(`${base} AND t.due_at < ? ORDER BY t.due_at`, [now])),
+    today: ownWork(tasks(`${base} AND t.due_at >= ? AND t.due_at < ? ORDER BY t.due_at`, [now, dayStart(1)])),
+    week: ownWork(tasks(`${base} AND t.due_at >= ? AND t.due_at < ? ORDER BY t.due_at`, [dayStart(1), dayStart(8)])),
+    high_priority: ownWork(tasks(`${base} AND t.priority >= 3 ORDER BY t.priority DESC, t.due_at IS NULL, t.due_at`)),
+    blocked: ownWork(tasks(`${base} AND t.status = 'blocked' ORDER BY t.priority DESC, t.due_at IS NULL, t.due_at`)),
+    waiting: ownWork(tasks(`${base} AND t.waiting_on IS NOT NULL ORDER BY t.waiting_on COLLATE NOCASE, t.waiting_since`)),
     ideas: db.get(`SELECT count(*) AS open, coalesce(sum(cost), 0) AS cost FROM ideas
       WHERE status IN ('new', 'reviewing', 'approved')`),
     meetings: meetingList(`m.held_at >= ? AND m.held_at < ? AND (p.id IS NULL OR p.status <> 'archived')`,
@@ -3916,7 +4032,9 @@ const cpmMatchDayOf = (req) => { const sc = req.query.scenario ? cpmScenario(req
 router.get('/cpm/match/monthly.xlsx', h((req, res) => {
   const sc = req.query.scenario ? cpmScenario(req, Number(req.query.scenario)) : null;
   const d = cpmCached(req, 'match-monthly', () => { cpmRefresh(); return require('./cpmmatch').monthly({ year: Number(req.query.year) || new Date().getFullYear(), useFlex: req.query.flex !== '0', cards: cpmCards(), changes: sc?.changes || [] }); });
-  sendXlsx(res, `CPM monthly Matching ${d.year}${sc ? ` - ${sc.name}` : ''}`, require('./cpmexport').buildMatchMonthWorkbook(d, { scenario: sc?.name || null }));
+  // a scenario: the base plan beside it, to compare
+  const base = sc ? require('./cpmmatch').monthly({ year: d.year, useFlex: req.query.flex !== '0', cards: cpmCards(), changes: [] }) : null;
+  sendXlsx(res, `CPM monthly Matching ${d.year}${sc ? ` - ${sc.name}` : ''}`, require('./cpmexport').buildMatchMonthWorkbook(d, { scenario: sc?.name || null, base }));
 }));
 router.get('/cpm/match/day', h((req, res) => {
   const sc = req.query.scenario ? cpmScenario(req, Number(req.query.scenario)) : null;
@@ -4014,8 +4132,11 @@ router.get('/cpm/headcount', h((req, res) => {
     const year = Number(req.query.year) || new Date().getFullYear(); const useFlex = req.query.flex !== '0'; const cards = cpmCards();
     const plan = cpmHc.headcount({ year, useFlex, cards, changes: sc?.changes || [] });
     // with a scenario: the base plan's people needed beside it
-    const base = sc ? cpmHc.headcount({ year, useFlex, cards }).months.map((m) => ({ month: m.month, total: m.total, fte_needed: m.fte_needed })) : null;
-    return { ...plan, scenario: sc ? { id: sc.id, name: sc.name } : null, base };
+    // (and its make-up: each technology's and matching method's hours, the other work, and each customer's hours — for the drill-down)
+    const B = sc ? cpmHc.headcount({ year, useFlex, cards }) : null;
+    const base = B ? B.months.map((m) => ({ month: m.month, total: m.total, fte_needed: m.fte_needed, perso: m.perso, match: m.match, other_total: m.other_total, extra: m.extra, campaign_total: m.campaign_total })) : null;
+    const baseCustomers = B ? Object.fromEntries(B.customers.map((c) => [c.key, { hours: c.hours, by: c.by, cards: c.cards }])) : null;
+    return { ...plan, scenario: sc ? { id: sc.id, name: sc.name } : null, base, base_customers: baseCustomers };
   }));
 }));
 router.put('/cpm/headcount/config', h((req, res) => res.json(hcErr(() => cpmHc.save(req.body || {})))));
@@ -5601,12 +5722,16 @@ router.delete('/library', h((req, res) => {
 
 router.get('/search', h((req, res) => {
   const term = String(req.query.q || '').trim();
-  if (!term) return res.json({ projects: [], tasks: [], notes: [], ideas: [], meetings: [], library: [], production: [], contacts: [], reporting: [] });
+  if (!term) return res.json({ projects: [], tasks: [], notes: [], notebook: [], ideas: [], meetings: [], library: [], production: [], contacts: [], reporting: [] });
   const q = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const like = (col) => `${col} LIKE ? ESCAPE '\\'`;
   res.json({
     projects: !accounts.canUse(req, 'projects') ? [] : db.all(`SELECT id, name, status FROM projects WHERE ${like('name')} OR ${like('description')} LIMIT 20`, [q, q]),
     tasks: tasks(`WHERE ${like('t.title')} OR ${like('t.description')} LIMIT 30`, [q, q]),
+    // 📓 your Notebook (only your own notes: db.js's views): the title, category and the words around the match
+    notebook: db.all(`SELECT id, title, category, priority, pinned, updated_at, body FROM notebook WHERE ${like('title')} OR ${like('body')} OR ${like('category')} ORDER BY pinned DESC, updated_at DESC LIMIT 30`, [q, q, q])
+      .map(({ body, ...n }) => { const t = String(body || '').replace(/\s+/g, ' '); const i = t.toLowerCase().indexOf(term.toLowerCase());
+        return { ...n, pinned: !!n.pinned, snippet: i < 0 ? t.slice(0, 160) : `${i > 60 ? '…' : ''}${t.slice(Math.max(0, i - 60), i + term.length + 100)}${i + term.length + 100 < t.length ? '…' : ''}` }; }),
     notes: db.all(`SELECT n.*, p.name AS project_name, t.title AS task_title FROM notes n
       LEFT JOIN projects p ON p.id = n.project_id LEFT JOIN tasks t ON t.id = n.task_id
       WHERE ${like('n.body')} OR ${like('n.title')} ORDER BY n.created_at DESC LIMIT 30`, [q, q]),

@@ -390,7 +390,16 @@ function buildDayWorkbook(d, { scenario = null } = {}) {
   // machines: hours worked, speed, availability, how each splits its hours
   r++; section(r, 'Capacity — each machine\'s speed × availability × its share of the hour for the technology, in the hours worked (1)'); r++;
   head(sh, r, ['', '', 'Machine', '', 'Tech', 'Speed /h', 'Available', '', '', '', '', '', '', '']); r++;
-  const worked = r; sh.set(worked, 4, 'hours worked (1)', 'bold'); H.forEach((_, i) => sh.set(worked, hc(i), d.worked[i] ? 1 : 0, 'input')); r++;
+  // the hours worked: worked out from the shifts a day, hours a shift and when the first shift starts (inputs) —
+  // type a 1 or 0 over any hour to set it by hand
+  const nW = d.worked.filter(Boolean).length; const sh0 = Number(d.shifts) || Math.max(1, Math.round(nW / 8));
+  const iStart = d.worked.findIndex((w, i) => w && !d.worked[(i + 23) % 24]); const startH = iStart >= 0 ? H[iStart] : H[0];
+  const perShift = nW && Math.round(sh0 * 8) !== nW && nW < 24 ? Math.round((nW / sh0) * 4) / 4 : 8;
+  const rShifts = r; sh.set(r, 4, 'Shifts a day', 'bold'); sh.set(r, 6, sh0, 'input'); sh.set(r, 8, 'Hours a shift', 'bold'); sh.set(r, 10, perShift, 'inputDec');
+  sh.set(r, 11, 'First shift starts (hour 0–23)', 'bold'); sh.set(r, 14, startH, 'input'); r++;
+  sh.set(r, 4, 'clock hour'); H.forEach((h, i) => sh.set(r, hc(i), h, 'int')); const clock = r; r++;
+  const worked = r; sh.set(worked, 4, 'hours worked (1) — from the shifts', 'bold');
+  H.forEach((_, i) => sh.f(worked, hc(i), `IF(MOD(${L(hc(i))}${clock}-$N$${rShifts},24)<MIN(24,$F$${rShifts}*$J$${rShifts}),1,0)`, 'input', d.worked[i] ? 1 : 0)); r++;
   const shareRows = [];
   for (const m of d.capacity_machines) for (const t of m.techs) {
     sh.set(r, 3, m.name, 'bold'); sh.set(r, 4, m.techs.length > 1 ? 'share of the hour' : ''); sh.set(r, 5, t); sh.set(r, 6, m.speed[t], 'input'); sh.set(r, 7, m.avail ?? 1, 'inputPct');
@@ -446,6 +455,18 @@ function buildDayWorkbook(d, { scenario = null } = {}) {
   const capAll = r; sh.set(capAll, 4, 'Capacity, all together', 'bold');
   H.forEach((_, i) => sh.f(capAll, hc(i), T.map((t) => `${L(hc(i))}${S[t].cap}`).join('+') || '0', 'intBold', T.reduce((a, t) => a + (d.tech[t].capacity[i] || 0), 0)));
   sh.f(capAll, hc(n), `SUM(${L(hc(0))}${capAll}:${L(hc(n - 1))}${capAll})`, 'intBold'); r += 2;
+  // 🚚 the shipment times, as the page draws them: a dashed line on each chart at the time (an input — change it, or
+  // clear it to take its line off); 'at' is where it falls on the hours (its hour's column + the minutes)
+  section(r, 'Shipment times — the cut-offs drawn on the charts (as on CPM Daily): type a time to move its line, clear it to take the line off'); r++;
+  ['', '', '', 'Shipment', '', 'Time', '', 'On the hours', '', 'line: x', '', 'line: y', ''].forEach((x, k) => sh.set(r, k + 1, x, k >= 5 ? 'headerNum' : 'header')); r++;
+  const clockRng = `$${L(hc(0))}$${clock}:$${L(hc(n - 1))}$${clock}`; const SHIP = [];
+  (d.cutoffs || []).forEach((c, k) => { const [hh, mm] = String(c).split(':').map(Number); if (!Number.isFinite(hh)) return; const i = H.indexOf(hh); if (i < 0) return;
+    const at = i + (mm || 0) / 60; const lab = `🚚 ${c}${d.cutoff_labels?.[k] ? ` ${d.cutoff_labels[k]}` : ''}`;
+    sh.set(r, 4, lab, 'inputText'); sh.set(r, 6, (hh + (mm || 0) / 60) / 24, 'inputTime');
+    sh.f(r, 8, `IF(F${r}="",NA(),MATCH(HOUR(F${r}),${clockRng},0)-1+MINUTE(F${r})/60)`, 'dec', at); sh.f(r, 10, `H${r}`, 'dec', at); sh.f(r, 11, `H${r}`, 'dec', at); sh.set(r, 12, 0, 'int'); sh.set(r, 13, 1, 'int');
+    SHIP.push({ name: lab, x: `${qs(sh.name)}!$J$${r}:$K$${r}`, y: `${qs(sh.name)}!$L$${r}:$M$${r}`, kind: 'vline', color: 'D97706', span: n }); r++; });
+  if (!SHIP.length) { sh.set(r, 4, 'None — set them in Configuration › CPM Daily › Shipment times', 'note'); r++; }
+  r++;
   // each row in its technology's colour, as the CPM workbook does
   for (const [a, b] of [[R0, R1], [C0 - shareRows.length - 1, C1]]) if (b >= a) sh.cf.push({ ref: `A${a}:${L(hc(n))}${b}`, rules: T.map((t) => ({ expr: `$E${a}="${t}"`, dxf: t })) });
   if (rows.length) pr.cf.push({ ref: `A${R0}:${L(hc(n))}${R1}`, rules: T.map((t) => ({ expr: `$E${R0}="${t}"`, dxf: t })) });
@@ -457,9 +478,9 @@ function buildDayWorkbook(d, { scenario = null } = {}) {
   // all together, stacked: each one's daily work (its colour) and renewals (lighter) against the capacity of all
   ch.charts.push({ title: MX ? 'Matching — daily work and renewals (stacked) against capacity, as it comes in' : 'All technologies — daily work and renewals (stacked) against capacity, as it comes in', cats, stacked: true, fmt: '#,##0', from: [1, 4], to: [2 * W, 4 + HH - 1],
     series: [...T.flatMap((t) => [{ name: `${t} daily`, ref: rng(S[t].daily), kind: 'bar', color: TECH_COL[t] || '1F77B4' }, { name: `${t} renewals`, ref: rng(S[t].rnw), kind: 'bar', color: TECH_LIGHT[t] || '9AA7BD' }]),
-      { name: 'Capacity, all together', ref: rng(capAll), kind: 'line', color: '111827' }] });
+      { name: 'Capacity, all together', ref: rng(capAll), kind: 'line', color: '111827' }, ...SHIP] });
   const AT0 = 4 + HH; ch.charts.push({ title: MX ? 'Matching — load hour by hour' : 'All technologies — load hour by hour', cats, pct: true, from: [1, AT0], to: [2 * W, AT0 + HH - 1],
-    series: T.map((t) => ({ name: t, ref: rng(S[t].load), kind: 'line', color: TECH_COL[t] || '1F77B4', markers: true })) });
+    series: [...T.map((t) => ({ name: t, ref: rng(S[t].load), kind: 'line', color: TECH_COL[t] || '1F77B4', markers: true })), ...SHIP] });
   const anyAdded = T.some((t) => (d.tech[t].added || []).some((v) => v > 0.5) || (d.tech[t].added_rnw || []).some((v) => v > 0.5));
   // ⏩ the smoothed day (as on CPM Daily's Smoothed capacity): worked out by SITHUB — each piece of daily work moved to the
   // next hour with spare capacity, Urgent first, renewals in what's left — so its own sheet, as figures
@@ -467,9 +488,16 @@ function buildDayWorkbook(d, { scenario = null } = {}) {
   const sc = (i) => 3 + i; const SL = (c) => colName(c - 1);
   sm.set(1, 1, `${MX ? 'Matching — s' : 'S'}moothed capacity — a working day in ${d.label}${scenario ? ` — ${scenario}` : ''}`, 'title');
   sm.set(3, 1, 'Each technology\'s rows follow its 1 / 0 on the day sheet (row 5): 0 zeroes them, to look at the others on their own.', 'note');
-  sm.set(2, 1, `The day as the floor catches up (CPM Daily › Smoothed capacity): the daily work done Urgent first, then High, then Normal, each in the order it comes in, each piece in the next hour with spare capacity; the renewals take what's left from their window on, what doesn't fit is put off to another day. Worked out by SITHUB, so these are figures, not formulas: change an input on the day sheet and export again. In ${MX ? 'items' : 'cards'} needed (÷ OEE).`, 'note');
+  sm.set(2, 1, `The day as the floor catches up (CPM Daily › Smoothed capacity), as formulas over the day sheet: the daily work fills each hour's capacity, what doesn't fit waits for the next hour; what's left at the day's end is done in the next day's first hours (their spare capacity); the renewals take what the daily work leaves, from their window on, what doesn't fit by the day's end is put off. Change an input on the day sheet (a speed, the shifts, a volume) and this follows. The late and priority rows are SITHUB's own figures (they follow each customer). In ${MX ? 'items' : 'cards'} needed (÷ OEE).`, 'note');
   let sr = 4; const SM = {};
   const smHead = (row, label) => { sm.set(row, 1, label, 'header'); sm.set(row, 2, '', 'header'); H.forEach((h, i) => sm.set(row, sc(i), hl(h), 'headerNum')); sm.set(row, sc(n), 'Day', 'headerNum'); };
+  // the smoothing as formulas, hour by hour over the day sheet: daily work fills each hour's capacity, the rest carried
+  // on; what's left at the day's end goes into the next day's first hours (its spare capacity); renewals take what
+  // daily work leaves, carried on to the day's end, the rest put off. xs: the same in figures, for the cached values
+  const xs = (din, rin, cap) => { const D1 = []; const B1 = []; let b = 0; din.forEach((v, i) => { const dn = Math.min(cap[i], v + b); D1.push(dn); b = b + v - dn; B1.push(b); });
+    const left = b; const W = []; let w = 0; cap.forEach((c, i) => { const x = Math.max(0, Math.min(c - D1[i], left - w)); W.push(x); w += x; });
+    const DS = D1.map((v, i) => v + W[i]); const R1 = []; const RB = []; let rb = 0; rin.forEach((v, i) => { const x = Math.max(0, Math.min(cap[i] - DS[i], v + rb)); R1.push(x); rb = rb + v - x; RB.push(rb); });
+    const need = DS.map((v, i) => v + R1[i]); return { D1, B1, left, W, DS, R1, RB, need, nowhere: left - w, deferred: rb }; };
   let swNow = null; // the technology's 1 / 0 on the day sheet
   const smRow = (label, vals, style = 'int', tot = true) => { sm.set(sr, 1, label);
     vals.forEach((v, i) => { const x = style === 'pct' ? (v === null || v === undefined ? null : v) : Math.round(v || 0);
@@ -479,12 +507,30 @@ function buildDayWorkbook(d, { scenario = null } = {}) {
   for (const t of T) {
     const X = d.tech[t].smooth; if (!X) continue; const R = SM[t] = {}; swNow = `${qs(sh.name)}!${SW[t]}`;
     smHead(sr, t); sm.set(sr, 2, '', 'header'); sr++;
-    R.daily = smRow('Daily, smoothed', X.daily); R.rnw = smRow('Renewals, smoothed', X.renewals); R.need = smRow('Needed, smoothed', X.need);
-    R.cap = smRow('Capacity', d.tech[t].capacity); R.load = smRow('Load, smoothed', X.load, 'pct', false); R.carry = smRow('Carried over', X.backlog);
-    R.arrive = smRow('Needed as it comes in', d.tech[t].need);
-    if (X.late_at) R.late = smRow('Done after its cut-off (late)', X.late_at);
-    if (X.pushed?.at) R.pushed = smRow('Pushed from the day before (done in these hours)', X.pushed.at);
-    for (const k of ['urgent', 'high', 'normal']) if (X.prio?.[k]) R[k] = smRow(`  of the daily: ${k[0].toUpperCase()}${k.slice(1)}`, X.prio[k]);
+    const Dy = S[t]; const dref = (row, i) => `${qs(sh.name)}!${L(hc(i))}${row}`; const on = (row) => (row ? 1 : 0);
+    const din = d.tech[t].daily; const rin = d.tech[t].renewals; const cap = d.tech[t].capacity; const v = xs(din, rin, cap);
+    const C = (row, i) => `${SL(sc(i))}${row}`; const fRow = (label, f, vals, style = 'int', tot = 'sum') => { sm.set(sr, 1, label);
+      H.forEach((_, i) => sm.f(sr, sc(i), f(i, sr), style, vals[i]));
+      if (tot === 'sum') sm.f(sr, sc(n), `SUM(${C(sr, 0)}:${C(sr, n - 1)})`, 'intBold'); else if (tot === 'last') sm.f(sr, sc(n), C(sr, n - 1), 'intBold', vals[n - 1]); return sr++; };
+    R.in = fRow('Daily as it comes in', (i) => dref(Dy.daily, i), din); R.rin = fRow('Renewals as they come in (their window)', (i) => dref(Dy.rnw, i), rin);
+    R.cap = fRow('Capacity', (i) => dref(Dy.cap, i), cap);
+    const rD1 = sr + 0; const rB1 = sr + 1; const rW = sr + 2;
+    R.d1 = fRow('Daily done in the day', (i) => `MIN(${C(R.cap, i)},${C(R.in, i)}${i ? `+${C(rB1, i - 1)}` : ''})`, v.D1);
+    R.b1 = fRow('  daily waiting at the hour\'s end', (i) => (i ? `${C(rB1, i - 1)}+${C(R.in, i)}-${C(rD1, i)}` : `${C(R.in, i)}-${C(rD1, i)}`), v.B1, 'int', 'last');
+    R.w = fRow('Pushed from the day before (done in these hours)', (i) => `MAX(0,MIN(${C(R.cap, i)}-${C(rD1, i)},$${SL(sc(n))}$${rB1}${i ? `-SUM(${C(rW, 0)}:${C(rW, i - 1)})` : ''}))`, v.W);
+    R.daily = fRow('Daily, smoothed', (i) => `${C(rD1, i)}+${C(rW, i)}`, v.DS);
+    const rR = sr; const rRB = sr + 1;
+    R.rnw = fRow('Renewals, smoothed', (i) => `MAX(0,MIN(${C(R.cap, i)}-${C(R.daily, i)},${C(R.rin, i)}${i ? `+${C(rRB, i - 1)}` : ''}))`, v.R1);
+    R.rb = fRow('  renewals waiting at the hour\'s end', (i) => (i ? `${C(rRB, i - 1)}+${C(R.rin, i)}-${C(rR, i)}` : `${C(R.rin, i)}-${C(rR, i)}`), v.RB, 'int', 'last');
+    R.need = fRow('Needed, smoothed', (i) => `${C(R.daily, i)}+${C(R.rnw, i)}`, v.need);
+    R.load = fRow('Load, smoothed', (i) => `IF(${C(R.cap, i)}>0,${C(R.need, i)}/${C(R.cap, i)},"")`, v.need.map((x, i) => (cap[i] ? x / cap[i] : '')), 'pct', 'none');
+    R.arrive = fRow('Needed as it comes in', (i) => dref(Dy.need, i), d.tech[t].need);
+    sm.set(sr, 1, 'Daily that fits nowhere in 24 hours', 'bold'); sm.f(sr, sc(n), `MAX(0,${SL(sc(n))}${rB1}-SUM(${C(rW, 0)}:${C(rW, n - 1)}))`, 'intBold', v.nowhere); sr++;
+    sm.set(sr, 1, 'Renewals put off to another day', 'bold'); sm.f(sr, sc(n), `${SL(sc(n))}${R.rb}`, 'intBold', v.deferred); sr++;
+    // by customer cut-off and priority: SITHUB's own figures (they follow each customer's work, not the totals)
+    if (X.late_at) R.late = smRow('Done after its cut-off (late) — SITHUB\'s figures', X.late_at);
+    for (const k of ['urgent', 'high', 'normal']) if (X.prio?.[k]) R[k] = smRow(`  of the daily: ${k[0].toUpperCase()}${k.slice(1)} — SITHUB's figures`, X.prio[k]);
+    void on;
     sm.cf.push({ ref: `${SL(sc(0))}${R.load}:${SL(sc(n - 1))}${R.load}`, rules: [{ op: 'greaterThan', v: '1', dxf: 'bad' }, { op: 'between', v: '0.85', v2: '1', dxf: 'warn' }, { op: 'between', v: '0', v2: '0.85', dxf: 'good' }] });
     // what's pushed to the next day, line by line (as CPM Daily's "Show exactly what's pushed")
     const P = X.pushed; sr++;
@@ -510,20 +556,20 @@ function buildDayWorkbook(d, { scenario = null } = {}) {
     const sRng = (row) => sm.full(row, sc(0), row, sc(n - 1));
     ch.charts.push({ title: MX ? 'Matching — daily work and renewals (stacked) against capacity, smoothed' : 'All technologies — daily work and renewals (stacked) against capacity, smoothed', cats: smCats, stacked: true, fmt: '#,##0', from: [2 * W + 1, 4], to: [4 * W, 4 + HH - 1],
       series: [...T.filter((t) => SM[t]).flatMap((t) => [{ name: `${t} daily`, ref: sRng(SM[t].daily), kind: 'bar', color: TECH_COL[t] || '1F77B4' }, { name: `${t} renewals`, ref: sRng(SM[t].rnw), kind: 'bar', color: TECH_LIGHT[t] || '9AA7BD' }]),
-        { name: 'Capacity, all together', ref: sRng(smCapAll), kind: 'line', color: '111827' }] });
+        { name: 'Capacity, all together', ref: sRng(smCapAll), kind: 'line', color: '111827' }, ...SHIP] });
     T.forEach((t, i) => { if (!SM[t]) return; const at = [1 + W, 4 + 2 * HH + i * HH];
       ch.charts.push({ title: `${t} — smoothed`, cats: smCats, stacked: true, fmt: '#,##0', from: at, to: [at[0] + W - 1, at[1] + HH - 1],
         series: [{ name: 'Daily, smoothed', ref: sRng(SM[t].daily), kind: 'bar', color: TECH_COL[t] || '1F77B4' }, { name: 'Renewals, smoothed', ref: sRng(SM[t].rnw), kind: 'bar', color: TECH_LIGHT[t] || '9AA7BD' },
           ...(S[t]?.cum || []).slice(0, -1).map((c) => ({ name: `up to ${c.name}`, ref: rng(c.row), kind: 'line', color: mCol(c.name) })),
           { name: capName(t), ref: sRng(SM[t].cap), kind: 'line', color: '111827' }, { name: 'As it comes in', ref: sRng(SM[t].arrive), kind: 'line', color: '6B7280', dash: true },
-          ...(SM[t].late ? [{ name: 'Late (after its cut-off)', ref: sRng(SM[t].late), kind: 'line', color: 'C0392B' }] : [])] }); });
+          ...(SM[t].late ? [{ name: 'Late (after its cut-off)', ref: sRng(SM[t].late), kind: 'line', color: 'C0392B' }] : []), ...SHIP] }); });
   }
   T.forEach((t, i) => { const at = [1, 4 + 2 * HH + i * HH];
     ch.charts.push({ title: `${t} — as it comes in, against capacity`, cats, stacked: true, fmt: '#,##0', from: at, to: [at[0] + W - 1, at[1] + HH - 1],
       series: [{ name: 'Daily', ref: rng(anyAdded ? S[t].own : S[t].daily), kind: 'bar', color: TECH_COL[t] || '1F77B4' }, ...(anyAdded ? [{ name: 'Added (campaigns, scenario)', ref: rng(S[t].added), kind: 'bar', color: 'FF7A1A' }] : []),
         { name: 'Renewals', ref: rng(anyAdded ? S[t].rnwOwn : S[t].rnw), kind: 'bar', color: TECH_LIGHT[t] || '9AA7BD' }, ...(anyAdded ? [{ name: 'Renewals added', ref: rng(S[t].addedRnw), kind: 'bar', color: 'FFBE8C' }] : []),
         ...S[t].cum.slice(0, -1).map((c) => ({ name: `up to ${c.name}`, ref: rng(c.row), kind: 'line', color: mCol(c.name) })),
-        { name: capName(t), ref: rng(S[t].cap), kind: 'line', color: '111827' }, { name: 'Carried over', ref: rng(S[t].carry), kind: 'line', color: 'C0392B', dash: true }] }); });
+        { name: capName(t), ref: rng(S[t].cap), kind: 'line', color: '111827' }, { name: 'Carried over', ref: rng(S[t].carry), kind: 'line', color: 'C0392B', dash: true }, ...SHIP] }); });
   if (MX) { // what's different on Matching, said once at the top
     sh.set(2, 1, `Forecast as read in ${d.forecast_as_of || '—'} · ${d.flex ? 'flex applied' : 'no flex'} · Matching: each customer's forecast cards × its share through Matching = items (Month); OEE = its Matching OEE ÷ its speed factor (its own Matching speed, metal cards at the metal machines' speed), so items ÷ OEE is machine time at the machines' usual speed; renewals = its Low priority Matching work orders, at the renewal OEE; each day spread as its Matching runs ended (Hour profile)`, 'note');
   }
@@ -547,8 +593,10 @@ function buildDayWorkbook(d, { scenario = null } = {}) {
   const how = howSheet(MX ? 'CPM Daily, Matching' : 'CPM Daily', `A working day in ${d.label} hour by hour, as on SITHUB's CPM Daily: each customer's ${MX ? 'Matching items' : 'cards'} a day — daily work and renewals — spread over the hours, against the capacity of ${MX ? 'the OTTOs and the hand-match stations' : 'the machines'}.`, [
     [sh.name, `A row per customer and ${MX ? 'line (OTTO, hand match)' : 'technology'}: its month's volume, renewal %, OEE, the daily work and renewals a day, and what it needs each hour. Below: the renewals over their windows, each machine's capacity hour by hour, and the day per ${MX ? 'line' : 'technology'} (needed, capacity, load, carried over). Row 5: a 1 / 0 per ${MX ? 'line' : 'technology'} — 0 takes it off the charts.`],
     ['Hour profile', 'The share of each customer\'s daily work in each hour (when its work is typically done) — an input.'],
-    ['Smoothed', 'The day as the floor catches up (CPM Daily › Smoothed capacity): the daily work moved into the next hours with spare capacity, Urgent first, the renewals in what\'s left; what\'s late and what\'s pushed to the next day, line by line. Worked out by SITHUB, so figures rather than formulas.'],
-    ['Charts', 'All together (daily work and renewals stacked, against the total capacity) and each one on its own: the day as it comes in, and smoothed beside it, against its capacity — with a line per machine, each the ones before it plus its own; the load hour by hour.'],
+    ['Smoothed', 'The day as the floor catches up (CPM Daily › Smoothed capacity), as formulas over the day sheet: daily work fills each hour\'s capacity and the rest waits for the next; what\'s left at the end goes into the next day\'s first hours; renewals take what\'s left. Then what\'s late and what\'s pushed, line by line (SITHUB\'s figures).'],
+    ['Shifts', 'On the day sheet, above the capacity: shifts a day, hours a shift and when the first shift starts (inputs) set the hours worked; type a 1 or 0 over any hour to set it by hand. Capacity, the day and the smoothed day follow.'],
+    ['Charts', 'All together (daily work and renewals stacked, against the total capacity) and each one on its own: the day as it comes in, and smoothed beside it, against its capacity — with a line per machine, each the ones before it plus its own; the load hour by hour. The dashed amber lines marked 🚚 are the shipment times.'],
+    ['Shipment times', 'On the day sheet, below the day per technology: each shipment time (the cut-offs, as on CPM Daily) — an input: type another time to move its line on the charts, clear it to take the line off.'],
     ['Capacity by machine', 'Each machine on each technology: its speed, availability, hours a day, capacity a day and its share of the technology\'s capacity, with a chart per technology of the machines\' capacity hour by hour, stacked.'],
   ]);
   return buildBook([sh, pr, sm, ch, mc, how]);
@@ -556,47 +604,80 @@ function buildDayWorkbook(d, { scenario = null } = {}) {
 
 // ---- 🔗 Matching by month: the year's items, the machine time they need and the capacity, as formulas over the
 // inputs (working hours, capacity an hour), with the chart reading them
-function buildMatchMonthWorkbook(d, { scenario = null } = {}) {
-  const sh = sheet(`Matching ${d.year}`); const ch = sheet('Chart');
-  [12, 10, 10, 12, 12, 12, 14, 14, 9, 12, 48].forEach((w, i) => sh.width(i + 1, w));
-  sh.set(1, 1, `CPM monthly — Matching — ${d.year}${scenario ? ` — ${scenario}` : ''}`, 'title');
-  sh.set(2, 1, `Forecast as read in ${d.forecast_as_of || '—'} · ${d.flex ? 'flex applied' : 'no flex'} · items = each customer's forecast cards × its share through Matching; needed = items ÷ its Matching OEE (× its speed factor, metal at the metal speed), in machine time at the usual speed; capacity = the Matching machines' speed × the hours worked.`, 'note');
-  sh.set(3, 1, 'Cells in blue on yellow are inputs — the hours worked and the capacity an hour — change them and the rest follows.', 'note');
-  const H = ['Month', 'Working days', 'Hours worked', 'Capacity /h', 'Cards (forecast)', 'Items matched', 'Needed (÷ OEE)', 'Capacity', 'Load', 'Metal items', 'Biggest customers (needed)'];
-  H.forEach((h, i) => sh.set(5, i + 1, h, i >= 1 && i <= 9 ? 'headerNum' : 'header'));
-  const R0 = 6;
-  d.months.forEach((m, k) => {
-    const r = R0 + k; const capH = m.hours ? m.capacity / m.hours : d.capacity_hour;
-    sh.set(r, 1, m.label, 'bold'); sh.set(r, 2, m.workdays, 'int'); sh.set(r, 3, m.hours, 'input'); sh.set(r, 4, capH, 'input');
-    sh.set(r, 5, m.cards, 'int'); sh.set(r, 6, m.items, 'int'); sh.set(r, 7, m.need, 'intBold');
-    sh.f(r, 8, `C${r}*D${r}`, 'int', m.capacity); sh.f(r, 9, `IF(H${r}>0,G${r}/H${r},"")`, 'pct', m.load);
-    sh.set(r, 10, m.metal?.items || 0, 'int'); sh.set(r, 11, (m.top || []).slice(0, 5).map((c) => `${c.trigram || c.name} ${Math.round(c.need).toLocaleString('en-GB')}`).join(' · '));
-  });
-  const R1 = R0 + d.months.length - 1; const T = R1 + 1;
-  sh.set(T, 1, 'Year', 'bold'); for (const c of [2, 3, 5, 6, 7, 8, 10]) sh.f(T, c, `SUM(${colName(c - 1)}${R0}:${colName(c - 1)}${R1})`, 'intBold');
-  sh.f(T, 9, `IF(H${T}>0,G${T}/H${T},"")`, 'pctBold');
-  sh.cf.push({ ref: `I${R0}:I${T}`, rules: [{ op: 'greaterThan', v: '1', dxf: 'bad' }, { op: 'between', v: '0.85', v2: '1', dxf: 'warn' }, { op: 'between', v: '0', v2: '0.85', dxf: 'good' }] });
-  sh.freeze = { row: 6, col: 2 };
-  ch.set(1, 1, `Matching ${d.year} — needed against capacity`, 'title'); ch.set(2, 1, 'It reads the month sheet: change an input there and it follows.', 'note');
-  const cats = sh.full(R0, 1, R1, 1);
-  ch.charts.push({ title: 'Matching — needed (bars) against capacity (line), by month', cats, fmt: '#,##0', from: [1, 4], to: [16, 26],
-    series: [{ name: 'Needed (÷ OEE)', ref: sh.full(R0, 7, R1, 7), kind: 'bar', color: TECH_COL.Matching }, { name: 'Capacity', ref: sh.full(R0, 8, R1, 8), kind: 'line', color: '111827' }] });
-  ch.charts.push({ title: 'Matching — load by month', cats, pct: true, from: [1, 28], to: [16, 46], series: [{ name: 'Load', ref: sh.full(R0, 9, R1, 9), kind: 'line', color: TECH_COL.Matching, markers: true }] });
-  // 📋 the capacity summary: each machine (its speed × the month's hours), OTTO and hand match, demand with or
-  // without the OEE, what's left
-  const LN = [['otto', 'OTTO'], ['hand', 'Hand match']].filter(([k]) => k === 'otto' || d.months.some((m) => m.lines?.hand?.items > 0.5 || m.lines?.hand?.capacity > 0));
-  const hrs = (i) => `${qs(sh.name)}!C${R0 + i}`;
-  const sum = summarySheet({ name: 'Capacity summary', title: `Capacity summary — Matching ${d.year}${scenario ? ` — ${scenario}` : ''}`, unit: 'items', labels: d.months.map((m) => m.label),
-    note: 'Theoretical capacity: each Matching machine\'s speed × the hours worked (no OEE). Demand with the OEE counts each customer\'s own speed and metal at the metal speed. The hours come from the month sheet.',
-    machines: (d.machines || []).filter((m) => m.speed > 0).map((m) => ({ label: `${m.name}${m.hand ? ' (hand match)' : ''} — ${m.speed}/h`, f: (i) => `${m.speed}*${hrs(i)}`, v: (i) => m.speed * (d.months[i].hours || 0) })),
-    groups: LN.map(([k, l]) => ({ key: k, label: l, cap: { v: (i) => d.months[i].lines?.[k]?.capacity ?? (k === 'otto' ? d.months[i].capacity : 0) },
-      need: { v: (i) => d.months[i].lines?.[k]?.need ?? (k === 'otto' ? d.months[i].need : 0) }, raw: { v: (i) => d.months[i].lines?.[k]?.items ?? (k === 'otto' ? d.months[i].items : 0) } })) });
-  const how = howSheet('CPM Monthly, Matching', `Capacity planning for Matching by month, as on SITHUB's CPM Monthly with Matching picked: each customer's forecast cards × its share through Matching = items, ÷ its Matching OEE = the machine time needed, against the Matching machines.`, [
-    ['Capacity summary', 'The theoretical capacity of each Matching machine and of OTTO and hand match, the demand, what remains, and the forecast alone. Its OEE modifier (C4): 1 = demand ÷ OEE, 0 = the raw items against the capacity.'],
-    [sh.name, 'Month by month: working days, hours worked and capacity an hour (inputs), cards, items, items needed (÷ OEE), capacity, load, metal items and the biggest customers.'],
-    ['Chart', 'Needed against capacity, and the load, by month.'],
+function buildMatchMonthWorkbook(d, { scenario = null, base = null } = {}) {
+  // base given (a scenario's export): the base plan's sheets, the scenario's own beside them and a comparison
+  const B = base || d; const S = base ? d : null; const scName = scenario || null;
+  // the month sheet of a plan: hours worked and capacity an hour (inputs), items, needed, capacity, load
+  const monthSheet = (P, name, label) => {
+    const sh = sheet(name);
+    [12, 10, 10, 12, 12, 12, 14, 14, 9, 12, 48].forEach((w, i) => sh.width(i + 1, w));
+    sh.set(1, 1, `CPM monthly — Matching — ${P.year}${label ? ` — ${label}` : ''}`, 'title');
+    sh.set(2, 1, `Forecast as read in ${P.forecast_as_of || '—'} · ${P.flex ? 'flex applied' : 'no flex'} · items = each customer's forecast cards × its share through Matching; needed = items ÷ its Matching OEE (× its speed factor, metal at the metal speed), in machine time at the usual speed; capacity = the Matching machines' speed × the hours worked.`, 'note');
+    sh.set(3, 1, 'Cells in blue on yellow are inputs — the hours worked and the capacity an hour — change them and the rest follows.', 'note');
+    const H = ['Month', 'Working days', 'Hours worked', 'Capacity /h', 'Cards (forecast)', 'Items matched', 'Needed (÷ OEE)', 'Capacity', 'Load', 'Metal items', 'Biggest customers (needed)'];
+    H.forEach((h, i) => sh.set(5, i + 1, h, i >= 1 && i <= 9 ? 'headerNum' : 'header'));
+    const R0 = 6;
+    P.months.forEach((m, k) => {
+      const r = R0 + k; const capH = m.hours ? m.capacity / m.hours : P.capacity_hour;
+      sh.set(r, 1, m.label, 'bold'); sh.set(r, 2, m.workdays, 'int'); sh.set(r, 3, m.hours, 'input'); sh.set(r, 4, capH, 'input');
+      sh.set(r, 5, m.cards, 'int'); sh.set(r, 6, m.items, 'int'); sh.set(r, 7, m.need, 'intBold');
+      sh.f(r, 8, `C${r}*D${r}`, 'int', m.capacity); sh.f(r, 9, `IF(H${r}>0,G${r}/H${r},"")`, 'pct', m.load);
+      sh.set(r, 10, m.metal?.items || 0, 'int'); sh.set(r, 11, (m.top || []).slice(0, 5).map((c) => `${c.trigram || c.name} ${Math.round(c.need).toLocaleString('en-GB')}`).join(' · '));
+    });
+    const R1 = R0 + P.months.length - 1; const T = R1 + 1;
+    sh.set(T, 1, 'Year', 'bold'); for (const c of [2, 3, 5, 6, 7, 8, 10]) sh.f(T, c, `SUM(${colName(c - 1)}${R0}:${colName(c - 1)}${R1})`, 'intBold');
+    sh.f(T, 9, `IF(H${T}>0,G${T}/H${T},"")`, 'pctBold');
+    sh.cf.push({ ref: `I${R0}:I${T}`, rules: [{ op: 'greaterThan', v: '1', dxf: 'bad' }, { op: 'between', v: '0.85', v2: '1', dxf: 'warn' }, { op: 'between', v: '0', v2: '0.85', dxf: 'good' }] });
+    sh.freeze = { row: 6, col: 2 };
+    return { sh, R0, R1, T, P };
+  };
+  // 📋 the capacity summary of a plan: each machine (its speed × the month's hours), OTTO and hand match, demand with
+  // or without the OEE, what's left
+  const summaryOf = (M, name, label) => { const P = M.P; const hrs = (i) => `${qs(M.sh.name)}!C${M.R0 + i}`;
+    const LN = [['otto', 'OTTO'], ['hand', 'Hand match']].filter(([k]) => k === 'otto' || P.months.some((m) => m.lines?.hand?.items > 0.5 || m.lines?.hand?.capacity > 0));
+    return summarySheet({ name, title: `Capacity summary — Matching ${P.year}${label ? ` — ${label}` : ' (base plan)'}`, unit: 'items', labels: P.months.map((m) => m.label),
+      note: `Theoretical capacity: each Matching machine's speed × the hours worked (no OEE). Demand with the OEE counts each customer's own speed and metal at the metal speed. The hours come from the ${M.sh.name} sheet.`,
+      machines: (P.machines || []).filter((m) => m.speed > 0).map((m) => ({ label: `${m.name}${m.hand ? ' (hand match)' : ''} — ${m.speed}/h`, f: (i) => `${m.speed}*${hrs(i)}`, v: (i) => m.speed * (P.months[i].hours || 0) })),
+      groups: LN.map(([k, l]) => ({ key: k, label: l, cap: { v: (i) => P.months[i].lines?.[k]?.capacity ?? (k === 'otto' ? P.months[i].capacity : 0) },
+        need: { v: (i) => P.months[i].lines?.[k]?.need ?? (k === 'otto' ? P.months[i].need : 0) }, raw: { v: (i) => P.months[i].lines?.[k]?.items ?? (k === 'otto' ? P.months[i].items : 0) } })) }); };
+  const MB = monthSheet(B, `Matching ${B.year}`, S ? 'base plan' : scName); const sumB = summaryOf(MB, 'Capacity summary', S ? null : scName);
+  const MS = S ? monthSheet(S, `S ${scName}`.slice(0, 31), scName) : null; const sumS = S ? summaryOf(MS, `Summary ${scName}`.slice(0, 31), scName) : null;
+  // ⚖ the scenario against the base plan, month by month — formulas over the two month sheets
+  let cmp = null;
+  if (S) {
+    cmp = sheet('Compare'); [10, 16, Math.max(16, scName.length + 12), 12, 16, Math.max(16, scName.length + 13), 12, 12, Math.max(14, scName.length + 9), 15].forEach((w, i) => cmp.width(i + 1, w));
+    cmp.set(1, 1, `Matching ${B.year} — ${scName} against the base plan`, 'title');
+    cmp.set(2, 1, 'Each figure reads the two month sheets: change an input there and this follows. Red: the scenario needs more capacity than it has, or is worse than the base plan.', 'note');
+    ['Month', 'Needed — base', `Needed — ${scName}`.slice(0, 40), 'Change', 'Capacity — base', `Capacity — ${scName}`.slice(0, 40), 'Change', 'Load — base', `Load — ${scName}`.slice(0, 40), 'Change (points)'].forEach((x, k) => cmp.set(4, k + 1, x, k ? 'headerNum' : 'header'));
+    const b = (row, c) => `${qs(MB.sh.name)}!${colName(c - 1)}${row}`; const sc_ = (row, c) => `${qs(MS.sh.name)}!${colName(c - 1)}${row}`;
+    const rows = B.months.map((m, k) => [MB.R0 + k, MS.R0 + k, m, S.months[k]]); rows.push([MB.T, MS.T, null, null]);
+    rows.forEach(([rb, rs, mb, ms], k) => { const r = 5 + k; const tot = !mb; const st = tot ? 'intBold' : 'int';
+      cmp.set(r, 1, tot ? 'Year' : mb.label, 'bold');
+      cmp.f(r, 2, b(rb, 7), st, tot ? null : mb.need); cmp.f(r, 3, sc_(rs, 7), st, tot ? null : ms.need); cmp.f(r, 4, `C${r}-B${r}`, st);
+      cmp.f(r, 5, b(rb, 8), st, tot ? null : mb.capacity); cmp.f(r, 6, sc_(rs, 8), st, tot ? null : ms.capacity); cmp.f(r, 7, `F${r}-E${r}`, st);
+      cmp.f(r, 8, b(rb, 9), tot ? 'pctBold' : 'pct', tot ? null : mb.load); cmp.f(r, 9, sc_(rs, 9), tot ? 'pctBold' : 'pct', tot ? null : ms.load); cmp.f(r, 10, `IF(AND(ISNUMBER(H${r}),ISNUMBER(I${r})),I${r}-H${r},"")`, 'pctSigned'); });
+    const last = 5 + rows.length - 1;
+    cmp.cf.push({ ref: `H5:I${last}`, rules: [{ op: 'greaterThan', v: '1', dxf: 'bad' }, { op: 'between', v: '0.85', v2: '1', dxf: 'warn' }, { op: 'between', v: '0', v2: '0.85', dxf: 'good' }] });
+    cmp.cf.push({ ref: `J5:J${last}`, rules: [{ op: 'greaterThan', v: '0.005', dxf: 'bad' }, { op: 'lessThan', v: '-0.005', dxf: 'good' }] });
+    cmp.freeze = { row: 5, col: 2 };
+  }
+  // the charts: needed against capacity and the load — base and scenario side by side when there's a scenario
+  const ch = sheet('Chart'); const cats = MB.sh.full(MB.R0, 1, MB.R1, 1);
+  ch.set(1, 1, `Matching ${B.year} — needed against capacity${S ? ` — base plan and ${scName}` : ''}`, 'title'); ch.set(2, 1, 'It reads the month sheets: change an input there and it follows.', 'note');
+  const col = (M, c) => M.sh.full(M.R0, c, M.R1, c);
+  ch.charts.push({ title: S ? `Needed (bars) against capacity (lines) — base plan and ${scName}` : 'Matching — needed (bars) against capacity (line), by month', cats, fmt: '#,##0', from: [1, 4], to: [16, 26],
+    series: [{ name: S ? 'Needed — base' : 'Needed (÷ OEE)', ref: col(MB, 7), kind: 'bar', color: TECH_COL.Matching }, ...(S ? [{ name: `Needed — ${scName}`, ref: col(MS, 7), kind: 'bar', color: 'F59E0B' }] : []),
+      { name: S ? 'Capacity — base' : 'Capacity', ref: col(MB, 8), kind: 'line', color: '111827' }, ...(S ? [{ name: `Capacity — ${scName}`, ref: col(MS, 8), kind: 'line', color: 'B45309', dash: true }] : [])] });
+  ch.charts.push({ title: S ? `Load by month — base plan and ${scName}` : 'Matching — load by month', cats, pct: true, from: [1, 28], to: [16, 46],
+    series: [{ name: S ? 'Load — base' : 'Load', ref: col(MB, 9), kind: 'line', color: TECH_COL.Matching, markers: true }, ...(S ? [{ name: `Load — ${scName}`, ref: col(MS, 9), kind: 'line', color: 'F59E0B', markers: true }] : [])] });
+  const how = howSheet('CPM Monthly, Matching', `Capacity planning for Matching by month, as on SITHUB's CPM Monthly with Matching picked: each customer's forecast cards × its share through Matching = items, ÷ its Matching OEE = the machine time needed, against the Matching machines${S ? ` — the base plan and ${scName} side by side` : ''}.`, [
+    ['Capacity summary', `The theoretical capacity of each Matching machine and of OTTO and hand match, the demand, what remains, and the forecast alone${S ? ' — for the base plan' : ''}. Its OEE modifier (C4): 1 = demand ÷ OEE, 0 = the raw items against the capacity.`],
+    [MB.sh.name, `Month by month${S ? ', the base plan' : ''}: working days, hours worked and capacity an hour (inputs), cards, items, items needed (÷ OEE), capacity, load, metal items and the biggest customers.`],
+    ...(S ? [[sumS.name, `The same capacity summary for ${scName}.`], [MS.sh.name, `The same month by month with ${scName}'s changes laid over the base plan — its own inputs.`],
+      ['Compare', `${scName} against the base plan, month by month and for the year: needed, capacity and load, and the change.`]] : []),
+    ['Chart', S ? 'Needed against capacity and the load by month, the base plan and the scenario together.' : 'Needed against capacity, and the load, by month.'],
   ]);
-  return buildBook([sum, sh, ch, how], { active: 0 });
+  return buildBook(S ? [sumB, MB.sh, sumS, MS.sh, cmp, ch, how] : [sumB, MB.sh, ch, how], { active: 0 });
 }
 
 // ---- 👷 Headcount: the year by month, as formulas over its inputs (rates, working days, hours a day, efficiency,
@@ -632,7 +713,22 @@ function buildHeadcountWorkbook(d, { scenario = null, flex = true } = {}) {
   (C.other || []).forEach((o) => { sh.set(r, 1, o.name); sh.set(r, 2, o.per_day || 0, 'inputDec'); M.forEach((m, i) => sh.f(r, mc(i), `$B${r}*${L(mc(i))}$${wd}`, 'int', (o.per_day || 0) * m.workdays)); yearSum(r); otherRows.push(r); r++; });
   const ex = r; sh.set(ex, 1, 'One-off hours (extra)'); M.forEach((m, i) => sh.set(ex, mc(i), m.extra || 0, 'input')); yearSum(ex); otherRows.push(ex); r++;
   const oth = r; sh.set(oth, 1, 'Other work', 'bold'); M.forEach((m, i) => sh.f(oth, mc(i), `SUM(${L(mc(i))}${otherRows[0]}:${L(mc(i))}${ex})`, 'intBold', m.other_total)); yearSum(oth); r += 2;
-  const tot = r; sh.set(tot, 1, 'Hours needed', 'bold'); M.forEach((m, i) => sh.f(tot, mc(i), `${L(mc(i))}${core}+${L(mc(i))}${oth}`, 'intBold', m.total)); yearSum(tot); r += 2;
+  // 📣 campaigns: each one's cards in each month (its volume spread over its working days) at its own speeds
+  const camps = (d.campaigns || []).filter((x) => !x.off && Object.keys(x.months || {}).length); let cmp = null;
+  if (camps.length) {
+    section(r, 'Campaigns — each one\'s cards in each month (its volume spread evenly over its working days) ÷ its own speed (cards an hour, for a person)'); r++; head(r, 'cards / h'); r++;
+    const campRows = [];
+    for (const x of camps) {
+      for (const [kind, what] of [['perso', 'perso'], ['match', 'matching']]) {
+        if (!(x[`${kind}_qty`] > 0)) continue; const cr = r; const hr = r + 1; const rate = x[`${kind}_rate`] || 0;
+        sh.set(cr, 1, `${x.name}${x.customer ? ` (${x.customer})` : ''} — ${what} cards`); M.forEach((m, i) => sh.set(cr, mc(i), x.months[m.month]?.[`${kind}_cards`] || 0, 'input')); yearSum(cr);
+        sh.set(hr, 1, `${x.name} — ${what} hours`, 'bold'); sh.set(hr, 2, rate, 'input');
+        M.forEach((m, i) => sh.f(hr, mc(i), `IF($B${hr}>0,${L(mc(i))}${cr}/$B${hr},0)`, 'int', x.months[m.month]?.[kind] || 0)); yearSum(hr); campRows.push(hr); r += 2;
+      }
+    }
+    cmp = r; sh.set(cmp, 1, 'Campaigns', 'bold'); M.forEach((m, i) => sh.f(cmp, mc(i), campRows.map((h) => `${L(mc(i))}${h}`).join('+') || '0', 'intBold', m.campaign_total || 0)); yearSum(cmp); r += 2;
+  }
+  const tot = r; sh.set(tot, 1, 'Hours needed', 'bold'); M.forEach((m, i) => sh.f(tot, mc(i), `${L(mc(i))}${core}+${L(mc(i))}${oth}${cmp ? `+${L(mc(i))}${cmp}` : ''}`, 'intBold', m.total)); yearSum(tot); r += 2;
   section(r, 'People — there (permanent + agency − off sick) against needed'); r++; head(r); r++;
   const stRow = (label, k) => { sh.set(r, 1, label); M.forEach((m, i) => sh.set(r, mc(i), m.staff ? m.staff[k] || 0 : 0, 'input')); return r++; };
   const pe = stRow('Permanent', 'perm'); const ag = stRow('Agency', 'agency'); const si = stRow('Off sick (on average)', 'sick');
@@ -647,7 +743,7 @@ function buildHeadcountWorkbook(d, { scenario = null, flex = true } = {}) {
   const cats = sh.full(hd, mc(0), hd, mc(11)); const rng = (row) => sh.full(row, mc(0), row, mc(11)); const COLS = { DOD: '008080', Emboss: '4B5563', Laser: '7030A0', OTTO: 'D97706', HMT: 'F59E0B' };
   const at0 = r + 2; const W = 8; const HH = 20;
   sh.charts.push({ title: 'Hours needed, by kind of work, against the hours there', cats, stacked: true, fmt: '#,##0', from: [1, at0], to: [1 + W, at0 + HH - 1],
-    series: [...hourRows.map((h, j) => ({ name: kinds[j], ref: rng(h), kind: 'bar', color: COLS[kinds[j]] || '6B7280' })), { name: 'Other work', ref: rng(oth), kind: 'bar', color: 'A5B4FC' }, { name: 'Hours there', ref: rng(av), kind: 'line', color: '111827' }] });
+    series: [...hourRows.map((h, j) => ({ name: kinds[j], ref: rng(h), kind: 'bar', color: COLS[kinds[j]] || '6B7280' })), { name: 'Other work', ref: rng(oth), kind: 'bar', color: 'A5B4FC' }, ...(cmp ? [{ name: 'Campaigns', ref: rng(cmp), kind: 'bar', color: 'C026D3' }] : []), { name: 'Hours there', ref: rng(av), kind: 'line', color: '111827' }] });
   sh.charts.push({ title: 'People needed against people there', cats, fmt: '0', from: [2 + W, at0], to: [2 + 2 * W, at0 + HH - 1],
     series: [{ name: 'People needed', ref: rng(nd), kind: 'bar', color: '7382E6' }, { name: 'People there', ref: rng(he), kind: 'line', color: '111827' }] });
   // the hours per customer (and per technology / way of matching)
@@ -669,7 +765,7 @@ function buildHeadcountWorkbook(d, { scenario = null, flex = true } = {}) {
   if (top8.length) cu.charts.push({ title: 'Hours per customer — the biggest', cats: cats2, stacked: true, fmt: '#,##0', from: [3, q + 3], to: [14, q + 24],
     series: top8.map((row, j) => ({ name: String(d.customers[j].trigram || d.customers[j].name), ref: cu.full(row, mc(0), row, mc(11)), kind: 'bar', color: PAL[j % PAL.length] })) });
   const how = howSheet('Headcount', 'The forecast turned into the working hours it takes and the people to do them, month by month, as on SITHUB\'s Headcount tab.', [
-    [sh.name, 'Month by month: the cards (forecast × split per technology and method), ÷ the rates (cards an hour) = hours; plus the other work; ÷ (hours a day × efficiency × working days) = people needed, against the people there, and the gap.'],
+    [sh.name, 'Month by month: the cards (forecast × split per technology and method), ÷ the rates (cards an hour) = hours; plus the other work and the campaigns (each one\'s cards in each month ÷ its own speed — the cards and speeds are inputs); ÷ (hours a day × efficiency × working days) = people needed, against the people there, and the gap.'],
     [cu.name, 'The hours a month per customer, for perso and matching.'],
   ]);
   return buildBook([sh, cu, how]);

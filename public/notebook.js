@@ -1,0 +1,227 @@
+'use strict';
+// 📓 Notebook (the basic pack): your own notes — a template's form filled in (meeting notes, a day planner, a to-do
+// list… or Blank, one box) — with a priority, a category and a pin; linked to other notes, tasks and meetings; and
+// tasks made straight from a note (each checklist item, or all the open ones), which are ordinary tasks in the Tasks
+// list, linked back to it. Only you see your notes (src/api.js, db.js's views). Saved as you type. The templates and
+// their fields are the server's (src/nbtemplates.js).
+
+let NB_TPLS = null;
+const nbTemplates = async () => NB_TPLS || (NB_TPLS = await api.get('/notebook/templates'));
+const nbTpl = (key) => (NB_TPLS || []).find((t) => t.key === key) || (NB_TPLS || [])[0];
+const NB_KIND = { note: 'Notes', task: 'Tasks', meeting: 'Meetings' };
+let NB_PEOPLE = null; // the contacts offered for a person's field (as a task's owners)
+const nbPeople = async () => NB_PEOPLE || (NB_PEOPLE = await ownerOptions(null).catch(() => []));
+let nbSaveTimer = null; let nbSearchTimer = null; let nbFlushNow = null;
+// leaving a note with a change not yet saved: saved first (the form is still on the page then)
+window.addEventListener('hashchange', () => { const f = nbFlushNow; nbFlushNow = null; if (f && nbSaveTimer) f(); });
+const nbLocalDT = (d) => { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+
+async function renderNotebook(id) {
+  const f = store.get('nbFilter', { q: '', cat: '', prio: '' });
+  const [list, note] = await Promise.all([api.get('/notebook'), id ? api.get(`/notebook/${id}`).catch(() => null) : null, nbTemplates(), nbPeople()]);
+  const shown = list.notes.filter((n) => (!f.cat || n.category === f.cat) && (!f.prio || String(n.priority) === f.prio)
+    && (!f.q || `${n.title} ${n.snippet} ${n.category || ''}`.toLowerCase().includes(f.q.toLowerCase())));
+  const item = (n) => `<a class="nb-item ${note && note.id === n.id ? 'on' : ''}" href="#/notebook/${n.id}">
+      <div class="nb-item-top"><b>${esc(n.title)}</b><span class="spacer"></span>${n.pinned ? '<span class="nb-tag">Pinned</span>' : ''}${n.priority !== 2 ? prioPill(n.priority) : ''}</div>
+      <div class="nb-item-sub small muted">${n.category ? `<span class="nb-cat">${esc(n.category)}</span>` : ''}<span>${esc(fmtDateTime(n.updated_at))}</span>${n.tasks_total ? `<span title="Tasks made from it: open / all">Tasks ${n.tasks_open}/${n.tasks_total}</span>` : ''}${n.links ? `<span>${n.links} link${n.links === 1 ? '' : 's'}</span>` : ''}</div>
+      ${n.snippet ? `<div class="nb-item-snip small">${esc(n.snippet)}</div>` : ''}</a>`;
+  main().innerHTML = `<div class="nb">
+    <aside class="nb-side card">
+      <div class="row" style="gap:6px;align-items:center"><h2 style="margin:0">Notebook</h2><span class="spacer"></span><button type="button" class="primary small" id="nb-new">＋ New note</button></div>
+      <input type="search" id="nb-q" placeholder="Search your notes…" value="${esc(f.q)}" style="width:100%;margin:8px 0 6px">
+      <div class="row" style="gap:6px"><select id="nb-cat" title="Category"><option value="">All categories</option>${list.categories.map((c) => `<option ${c === f.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+        <select id="nb-prio" title="Priority"><option value="">Any priority</option>${[4, 3, 2, 1].map((p) => `<option value="${p}" ${String(p) === f.prio ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select></div>
+      <div class="nb-list">${shown.map(item).join('') || `<div class="empty small">${list.notes.length ? 'No note matches.' : 'No notes yet — ＋ New note, from a template or blank.'}</div>`}</div>
+      <p class="small muted" style="margin:6px 0 0">Only you see your notes.</p>
+    </aside>
+    <section class="nb-main">${note ? nbEditor(note, list.categories) : `<div class="card empty">${id ? 'That note isn\'t there (or isn\'t yours).' : 'Pick a note, or make one: ＋ New note.'}</div>`}</section></div>`;
+  const setF = (k, v) => { store.set('nbFilter', { ...f, [k]: v }); renderNotebook(id); };
+  $('#nb-q').oninput = (e) => { clearTimeout(nbSearchTimer); const v = e.target.value; nbSearchTimer = setTimeout(() => { if ($('#nb-q')?.value === v) { store.set('nbFilter', { ...store.get('nbFilter', f), q: v }); renderNotebook(id).then(() => { const q = $('#nb-q'); q.focus(); q.setSelectionRange(v.length, v.length); }); } }, 250); };
+  $('#nb-cat').onchange = (e) => setF('cat', e.target.value); $('#nb-prio').onchange = (e) => setF('prio', e.target.value);
+  $('#nb-new').onclick = nbNewDialog;
+  if (note) nbWire(note);
+}
+
+// ---- the form: a field each, as its template has them ----------------------------------------------------------
+const nbRow = {
+  checklist: (key, it, n, k) => { const t = it.task_id ? n.tasks.find((x) => x.id === it.task_id) : null;
+    return `<div class="nb-frow ${it.done ? 'done' : ''}" data-row data-task="${it.task_id || ''}"><input type="checkbox" data-done ${it.done ? 'checked' : ''} title="Done">
+      <input type="text" data-li value="${esc(it.text || '')}" placeholder="Something to do…" title="Add !high or a date like @tomorrow, and its task gets them">
+      ${it.task_id ? (t ? `<a href="#" class="nb-ftask ${t.status === 'done' ? 'done' : ''}" data-action="open-task" data-id="${t.id}" title="The task made from it — ${esc(t.title)}">Task${t.status === 'done' ? ' (done)' : ''}</a>` : '<span class="small muted" title="The task made from it is gone, or not yours to see">task</span>')
+        : `<button type="button" class="small nb-mktask" data-mktask="${key}:${k}" title="Make this a task in your Tasks list, linked to this note">Make task</button>`}
+      <button type="button" class="icon" data-rm title="Remove">✕</button></div>`; },
+  schedule: (key, r) => `<div class="nb-frow" data-row><input type="time" data-time value="${esc(r.time || '')}"><input type="text" data-what value="${esc(r.what || '')}" placeholder="…"><button type="button" class="icon" data-rm title="Remove">✕</button></div>`,
+};
+function nbField(fd, v, n) {
+  const lab = `<div class="nb-flabel">${esc(fd.label)}</div>`;
+  if (fd.kind === 'text') return `<label class="nb-field">${lab}<input type="text" data-f="${fd.key}" value="${esc(v || '')}" placeholder="${esc(fd.placeholder || '')}"></label>`;
+  // a box with formatting (the meeting notes' editor) and a person's field (the contacts, as a task's owners): set up by nbWire
+  if (fd.kind === 'rich') return `<div class="nb-field nb-wide">${lab}<div class="rt nb-rich" data-rich="${fd.key}" style="--nb-rows:${fd.rows || 4}"></div></div>`;
+  if (fd.kind === 'people') return `<div class="nb-field">${lab}<div class="nb-people" data-people="${fd.key}"></div></div>`;
+  if (fd.kind === 'date') return `<label class="nb-field">${lab}<input type="date" data-f="${fd.key}" value="${esc(v || '')}"></label>`;
+  if (fd.kind === 'datetime') return `<label class="nb-field">${lab}<input type="datetime-local" data-f="${fd.key}" value="${esc(v || '')}"></label>`;
+  const rows = (v || []).map((x, k) => nbRow[fd.kind](fd.key, x, n, k)).join('');
+  const add = { checklist: '＋ Add an item', schedule: '＋ Add a time' }[fd.kind];
+  return `<div class="nb-field nb-wide" data-group="${fd.key}" data-kind="${fd.kind}">${lab}<div class="nb-rows">${rows}</div><button type="button" class="small nb-add" data-add="${fd.key}">${add}</button></div>`;
+}
+function nbEditor(n, categories) {
+  const tpl = nbTpl(n.template); const hasChecks = tpl.fields.some((f) => f.kind === 'checklist');
+  const linksOf = (k) => n.links.filter((l) => l.kind === k);
+  const linkChip = (l) => { const r = l.ref;
+    const open = l.kind === 'note' ? `href="#/notebook/${r.id}"` : l.kind === 'task' ? `href="#" data-action="open-task" data-id="${r.id}"` : `href="#" data-action="open-meeting" data-id="${r.id}"`;
+    const sub = l.kind === 'task' ? ` <span class="muted">${esc(r.status === 'done' ? 'done' : r.due_at ? `due ${fmtDate(r.due_at)}` : r.project_name || '')}</span>` : l.kind === 'meeting' ? ` <span class="muted">${esc(fmtDate(r.held_at))}</span>` : '';
+    return `<span class="nb-chip ${l.kind === 'task' && r.status === 'done' ? 'done' : ''}"><a ${open}>${esc(r.title)}</a>${sub}<button type="button" class="icon" data-nb-unlink="${l.id}" title="Remove the link">✕</button></span>`; };
+  return `<div class="card nb-ed" data-id="${n.id}">
+    <div class="row nb-ed-head" style="gap:8px;align-items:center;flex-wrap:wrap">
+      <button type="button" class="small nb-pinbtn ${n.pinned ? 'on' : ''}" id="nb-pin" title="${n.pinned ? 'Pinned to the top of the list — click to unpin' : 'Pin it to the top of the list'}">${n.pinned ? 'Pinned' : 'Pin'}</button>
+      <input type="text" id="nb-title" class="nb-title" value="${esc(n.title)}" aria-label="Title">
+      <span class="spacer"></span><span class="saved-flag" id="nb-saved">✓ Saved</span>
+      <button type="button" class="small" id="nb-copy" title="Copy it as text (for an email)">Copy</button>
+      <button type="button" class="small" id="nb-del" title="Delete this note (the tasks made from it stay)">Delete</button></div>
+    <div class="row small" style="gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 10px">
+      <span class="nb-tplname">${esc(tpl.label)}</span>
+      <label class="row" style="gap:4px">Priority <select id="nb-prio-f">${[4, 3, 2, 1].map((p) => `<option value="${p}" ${p === n.priority ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select></label>
+      <label class="row" style="gap:4px">Category <input type="text" id="nb-cat-f" list="nb-cats" value="${esc(n.category || '')}" placeholder="e.g. Meetings" style="width:150px"></label><datalist id="nb-cats">${[...new Set([...categories, ...(NB_TPLS || []).map((t) => t.category).filter(Boolean)])].map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+      <span class="muted">Made ${esc(fmtDateTime(n.created_at))}</span></div>
+    <div class="nb-form" id="nb-form">${tpl.fields.map((fd) => nbField(fd, n.answers[fd.key], n)).join('')}</div>
+    </div>
+    <div class="nb-panels">
+      <div class="card"><h3 class="nb-h">Tasks from this note <span class="small muted">— ordinary tasks in your Tasks list, linked back here</span></h3>
+        <ul class="nb-tasks">${n.tasks.map((t) => `<li class="${t.status === 'done' ? 'done' : ''}"><a href="#" data-action="open-task" data-id="${t.id}">${esc(t.title)}</a>${t.status === 'done' ? ' <span class="small muted">(done)</span>' : ''} <span class="small muted">${[t.due_at ? `due ${esc(fmtDate(t.due_at))}` : '', t.owner ? esc(t.owner) : '', t.project_name ? esc(t.project_name) : ''].filter(Boolean).join(' · ')}</span> ${t.priority !== 2 ? prioPill(t.priority) : ''}</li>`).join('') || '<li class="muted small">None yet.</li>'}</ul>
+        <form class="row nb-taskform" id="nb-taskform" style="gap:6px;flex-wrap:wrap;align-items:center">
+          <input type="text" name="title" placeholder="A task from this note (e.g. Send the minutes !high @tomorrow)" required>
+          <input type="date" name="due_at" title="Due"><select name="priority" title="Priority">${[4, 3, 2, 1].map((p) => `<option value="${p}" ${p === 2 ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select>
+          <button type="submit" class="small primary">＋ Task</button></form>
+        ${hasChecks ? '<div class="row" style="gap:8px;margin-top:6px;align-items:center"><button type="button" class="small" id="nb-fromcheck" title="Each open checklist item with no task yet becomes one, linked to it">Make tasks from the open checklist items</button><span class="small muted">Or one at a time with its Make task.</span></div>' : ''}</div>
+      <div class="card"><h3 class="nb-h">Links <span class="small muted">— to other notes, tasks and meetings</span></h3>
+        ${Object.keys(NB_KIND).map((k) => (linksOf(k).length ? `<div class="nb-linkrow"><span class="small muted">${NB_KIND[k]}</span>${linksOf(k).map(linkChip).join('')}</div>` : '')).join('') || '<p class="muted small" style="margin:0 0 6px">None yet.</p>'}
+        <div class="row" style="gap:6px">${Object.keys(NB_KIND).map((k) => `<button type="button" class="small" data-nb-link="${k}">＋ ${NB_KIND[k].replace(/s$/, '')}</button>`).join('')}</div>
+        ${n.backlinks.length ? `<div class="nb-linkrow" style="margin-top:8px"><span class="small muted">Linked from</span>${n.backlinks.map((b) => `<span class="nb-chip"><a href="#/notebook/${b.id}">${esc(b.title)}</a></span>`).join('')}</div>` : ''}</div>
+    </div>`;
+}
+
+// the form's answers, as they stand
+function nbAnswersNow(tpl) {
+  const out = {};
+  for (const fd of tpl.fields) {
+    if (['text', 'date', 'datetime'].includes(fd.kind)) { out[fd.key] = $(`#nb-form [data-f="${fd.key}"]`)?.value ?? ''; continue; }
+    if (fd.kind === 'rich') { out[fd.key] = $(`#nb-form [data-rich="${fd.key}"] .rt-area`)?.innerHTML ?? ''; continue; }
+    if (fd.kind === 'people') { out[fd.key] = $(`#nb-form [data-people="${fd.key}"]`)?.dataset.value ?? ''; continue; }
+    const rows = $$(`#nb-form [data-group="${fd.key}"] [data-row]`);
+    if (fd.kind === 'checklist') out[fd.key] = rows.map((r) => ({ text: r.querySelector('[data-li]').value, done: r.querySelector('[data-done]').checked, task_id: Number(r.dataset.task) || null }));
+    else out[fd.key] = rows.map((r) => ({ time: r.querySelector('[data-time]').value, what: r.querySelector('[data-what]').value }));
+  }
+  return out;
+}
+
+function nbWire(n) {
+  const tpl = nbTpl(n.template);
+  const flag = () => { const s = $('#nb-saved'); if (!s) return; s.classList.add('show'); clearTimeout(s._t); s._t = setTimeout(() => s.classList.remove('show'), 1500); };
+  const save = async (fields, redraw = false) => { try { const r = await api.patch(`/notebook/${n.id}`, fields); Object.assign(n, r); flag(); if (redraw) renderNotebook(n.id); } catch (err) { toast(err.message, 'error'); } };
+  const saveForm = () => save({ fields: nbAnswersNow(tpl) });
+  const flush = async () => { if (nbSaveTimer) { clearTimeout(nbSaveTimer); nbSaveTimer = null; await saveForm(); } };
+  const soon = () => { clearTimeout(nbSaveTimer); nbSaveTimer = setTimeout(() => { nbSaveTimer = null; saveForm(); }, 700); };
+  $('#nb-title').onchange = (e) => save({ title: e.target.value }, true);
+  $('#nb-prio-f').onchange = (e) => save({ priority: Number(e.target.value) }, true);
+  $('#nb-cat-f').onchange = (e) => save({ category: e.target.value }, true);
+  $('#nb-pin').onclick = () => save({ pinned: !n.pinned }, true);
+  $('#nb-del').onclick = async () => { if (!confirm(`Delete “${n.title}”? The tasks made from it stay in your Tasks list.`)) return; try { await api.del(`/notebook/${n.id}`); toast('Note deleted'); location.hash = '#/notebook'; } catch (err) { toast(err.message, 'error'); } };
+  $('#nb-copy').onclick = async () => { await flush(); try { await navigator.clipboard.writeText(`${n.title}\n\n${n.body || ''}`); toast('Copied as text'); } catch { toast('Couldn\'t copy here', 'error'); } };
+  // the form: saved as you type; rows added, removed, ticked
+  const form = $('#nb-form');
+  for (const fd of tpl.fields) {
+    if (fd.kind === 'rich') richEditor($(`#nb-form [data-rich="${fd.key}"]`), n.answers[fd.key] || '', () => soon());
+    if (fd.kind === 'people') { const el = $(`#nb-form [data-people="${fd.key}"]`); el.dataset.value = n.answers[fd.key] || '';
+      ownerPicker(el, { value: el.dataset.value, groups: NB_PEOPLE || [], placeholder: fd.placeholder || 'Add someone…', bookTitle: fd.single ? 'Choose who' : `Choose: ${fd.label.toLowerCase()}`, wholeDepartments: !fd.single, single: !!fd.single,
+        onChange: (v) => { el.dataset.value = v || ''; soon(); } }); }
+  }
+  form.addEventListener('input', soon); form.addEventListener('change', (e) => { if (e.target.matches('[data-done]')) e.target.closest('[data-row]').classList.toggle('done', e.target.checked); soon(); });
+  const addRow = (key, after = null) => { const fd = tpl.fields.find((f) => f.key === key); const box = $(`#nb-form [data-group="${key}"] .nb-rows`);
+    const html = fd.kind === 'checklist' ? nbRow.checklist(key, { text: '', done: false, task_id: null }, n, box.children.length) : nbRow.schedule(key, { time: '', what: '' });
+    if (after) after.insertAdjacentHTML('afterend', html); else box.insertAdjacentHTML('beforeend', html);
+    const row = after ? after.nextElementSibling : box.lastElementChild; (row.querySelector('[data-li], [data-time]')).focus(); };
+  form.addEventListener('click', async (e) => {
+    const add = e.target.closest('[data-add]'); if (add) { addRow(add.dataset.add); soon(); return; }
+    const rm = e.target.closest('[data-rm]'); if (rm) { const row = rm.closest('[data-row]'); if (row.dataset.task && !confirm('Remove this item? The task made from it stays in your Tasks list.')) return; row.remove(); soon(); return; }
+    const mk = e.target.closest('[data-mktask]'); if (mk) { const [field] = mk.dataset.mktask.split(':'); const row = mk.closest('[data-row]'); const index = [...row.parentElement.children].indexOf(row);
+      if (!row.querySelector('[data-li]').value.trim()) { toast('Write the item first', 'error'); return; }
+      clearTimeout(nbSaveTimer); nbSaveTimer = null; await saveForm();
+      try { const r = await api.post(`/notebook/${n.id}/tasks`, { item: { field, index } }); toast(`Task made: ${r.made[0].title} — it's in your Tasks list`); renderNotebook(n.id); } catch (err) { toast(err.message, 'error'); } }
+  });
+  // Enter in a list or checklist line: a new line after it
+  form.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !e.target.matches('[data-li], [data-what]')) return; e.preventDefault(); addRow(e.target.closest('[data-group]').dataset.group, e.target.closest('[data-row]')); soon(); });
+  $('#nb-taskform').onsubmit = async (e) => { e.preventDefault(); const fd = new FormData(e.target); await flush();
+    try { const r = await api.post(`/notebook/${n.id}/tasks`, { title: fd.get('title'), due_at: fd.get('due_at') || null, priority: Number(fd.get('priority')) }); toast(`Task made: ${r.made[0].title} — it's in your Tasks list`); renderNotebook(n.id); } catch (err) { toast(err.message, 'error'); } };
+  const fc = $('#nb-fromcheck'); if (fc) fc.onclick = async () => { clearTimeout(nbSaveTimer); nbSaveTimer = null; await saveForm();
+    try { const r = await api.post(`/notebook/${n.id}/tasks`, { from_checklist: true }); toast(`${r.made.length} task${r.made.length === 1 ? '' : 's'} made from the checklist`); renderNotebook(n.id); } catch (err) { toast(err.message, 'error'); } };
+  $$('[data-nb-unlink]').forEach((b) => { b.onclick = async () => { try { await api.del(`/notebook/${n.id}/links/${b.dataset.nbUnlink}`); renderNotebook(n.id); } catch (err) { toast(err.message, 'error'); } }; });
+  $$('[data-nb-link]').forEach((b) => { b.onclick = () => nbLinkDialog(n, b.dataset.nbLink); });
+  nbFlushNow = flush;
+}
+
+// ＋ New note: a template (its form), made at once and opened
+async function nbNewDialog() {
+  const T = await nbTemplates();
+  openModal(`<div class="modal-head"><h2 style="margin:0">New note</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <p class="small muted" style="margin-top:0">Pick a template: a form with a box for each part. Blank is one box to write in.</p>
+    <div class="nb-tpls">${T.map((t) => `<button type="button" class="nb-tpl" data-nb-tpl="${t.key}"><b>${esc(t.label)}</b><span class="small muted">${esc(t.what)}</span></button>`).join('')}</div>`, { wide: true });
+  $$('[data-nb-tpl]').forEach((b) => { b.onclick = async () => { const t = T.find((x) => x.key === b.dataset.nbTpl);
+    try { const r = await api.post('/notebook', { template: t.key, category: t.category || null }); closeModal(); location.hash = `#/notebook/${r.id}`; }
+    catch (err) { toast(err.message, 'error'); } }; });
+}
+
+// ＋ a link: search your notes, your open tasks or the meetings around now, click one
+async function nbLinkDialog(n, kind) {
+  const label = NB_KIND[kind]; const linked = new Set(n.links.filter((l) => l.kind === kind).map((l) => l.ref.id));
+  let items = [];
+  try {
+    if (kind === 'note') items = (await api.get('/notebook')).notes.filter((x) => x.id !== n.id).map((x) => ({ id: x.id, title: x.title, sub: x.category || '' }));
+    else if (kind === 'task') items = (await api.get('/tasks?open=1')).map((t) => ({ id: t.id, title: t.title, sub: [t.project_name, t.owner, t.due_at ? `due ${fmtDate(t.due_at)}` : ''].filter(Boolean).join(' · ') }));
+    else { const from = new Date(Date.now() - 120 * 86400000).toISOString(); const to = new Date(Date.now() + 120 * 86400000).toISOString();
+      items = (await api.get(`/meetings?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`)).sort((a, b) => String(b.held_at).localeCompare(String(a.held_at))).map((m) => ({ id: m.id, title: m.title, sub: fmtDateTime(m.held_at) })); }
+  } catch (err) { toast(err.message, 'error'); return; }
+  openModal(`<div class="modal-head"><h2 style="margin:0">Link a ${label.toLowerCase().replace(/s$/, '')}</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <input type="search" id="nb-lq" placeholder="Search…" style="width:100%;margin-bottom:8px">
+    <div class="nb-pick" id="nb-pick"></div>${kind === 'meeting' ? '<p class="small muted">Meetings from four months back to four months ahead.</p>' : kind === 'task' ? '<p class="small muted">Your open tasks (and those you can see).</p>' : ''}`);
+  const draw = () => { const q = $('#nb-lq').value.toLowerCase();
+    $('#nb-pick').innerHTML = items.filter((x) => !q || `${x.title} ${x.sub}`.toLowerCase().includes(q)).slice(0, 80).map((x) => `<button type="button" class="nb-pick-row" data-nb-pick="${x.id}" ${linked.has(x.id) ? 'disabled' : ''}><b>${esc(x.title)}</b><span class="small muted">${esc(x.sub)}${linked.has(x.id) ? ' · linked already' : ''}</span></button>`).join('') || '<div class="empty small">Nothing found.</div>';
+    $$('[data-nb-pick]').forEach((b) => { b.onclick = async () => { try { await api.post(`/notebook/${n.id}/links`, { kind, ref_id: Number(b.dataset.nbPick) }); closeModal(); renderNotebook(n.id); } catch (err) { toast(err.message, 'error'); } }; }); };
+  $('#nb-lq').oninput = draw; draw(); $('#nb-lq').focus();
+}
+
+// 📓 from a task or a meeting: pick one of your notes to link it to, or start a new note already linked to it
+async function nbPickNote({ heading, kind, refId, exclude = [], newNote, back }) {
+  let notes = []; try { notes = (await api.get('/notebook')).notes; } catch (err) { toast(err.message, 'error'); return; }
+  const skip = new Set(exclude.map(Number));
+  openModal(`<div class="modal-head"><h2 style="margin:0">${esc(heading)}</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <div class="row" style="gap:6px;margin-bottom:8px"><input type="search" id="nb-pq" placeholder="Search your notes…" style="flex:1"><button type="button" class="small primary" id="nb-pnew" title="${esc(`A new note, “${newNote.title}”, linked to it`)}">＋ New note</button></div>
+    <div class="nb-pick" id="nb-pl"></div>
+    <div class="row" style="margin-top:8px"><span class="small muted">Only you see your notes.</span><span class="spacer"></span>${back ? '<button type="button" id="nb-pback">↑ Back</button>' : ''}</div>`);
+  const link = async (id) => { await api.post(`/notebook/${id}/links`, { kind, ref_id: refId }); };
+  const draw = () => { const q = $('#nb-pq').value.toLowerCase();
+    $('#nb-pl').innerHTML = notes.filter((x) => !q || `${x.title} ${x.snippet} ${x.category || ''}`.toLowerCase().includes(q)).slice(0, 80)
+      .map((x) => `<button type="button" class="nb-pick-row" data-nb-pickn="${x.id}" ${skip.has(x.id) ? 'disabled' : ''}><b>${esc(x.title)}</b><span class="small muted">${esc([x.category, fmtDateTime(x.updated_at)].filter(Boolean).join(' · '))}${skip.has(x.id) ? ' · linked already' : ''}</span></button>`).join('')
+      || `<div class="empty small">${notes.length ? 'No note matches.' : 'No notes yet — ＋ New note.'}</div>`;
+    $$('[data-nb-pickn]').forEach((b) => { b.onclick = async () => { try { await link(Number(b.dataset.nbPickn)); toast('Linked to the note'); if (back) back(); else closeModal(); } catch (err) { toast(err.message, 'error'); } }; }); };
+  $('#nb-pq').oninput = draw; draw(); $('#nb-pq').focus();
+  $('#nb-pnew').onclick = async () => { try { const r = await api.post('/notebook', newNote); await link(r.id); closeModal(); location.hash = `#/notebook/${r.id}`; } catch (err) { toast(err.message, 'error'); } };
+  if (back) $('#nb-pback').onclick = back;
+}
+const nbJson = (s) => { try { return JSON.parse(s || '[]'); } catch { return []; } };
+document.addEventListener('click', (e) => {
+  // a task's 📓 (its pop-out): link it to a note, or start one about it
+  const tb = e.target.closest('[data-nb-task]');
+  if (tb) { e.preventDefault(); const id = Number(tb.dataset.nbTask); const title = tb.dataset.title || 'the task';
+    nbPickNote({ heading: 'Link this task to a note', kind: 'task', refId: id, exclude: nbJson(tb.dataset.linked), back: () => taskModal(id),
+      newNote: { title: `Notes — ${title}`.slice(0, 200), template: 'blank', fields: { notes: `About the task “${title}”.\n\n` } } }); return; }
+  // a meeting's 📓 In your Notebook: a new meeting note (the template, filled in), or link one
+  const mb = e.target.closest('[data-nb-meeting]');
+  if (mb) { e.preventDefault(); const id = Number(mb.dataset.id); const title = mb.dataset.title || 'Meeting';
+    const when = mb.dataset.when ? new Date(mb.dataset.when) : new Date(); const day = when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    const newNote = { title: `${title} — ${day}`.slice(0, 200), template: 'meeting', category: 'Meetings', fields: { when: nbLocalDT(when), attendees: mb.dataset.who || '' } };
+    if (mb.dataset.nbMeeting === 'new') { (async () => { try { const r = await api.post('/notebook', newNote); await api.post(`/notebook/${r.id}/links`, { kind: 'meeting', ref_id: id }); closeModal(); location.hash = `#/notebook/${r.id}`; } catch (err) { toast(err.message, 'error'); } })(); return; }
+    nbPickNote({ heading: `Link a note to “${title}”`, kind: 'meeting', refId: id, exclude: nbJson(mb.dataset.linked), back: () => meetingEditor(id), newNote }); }
+});
+
+// a note opened from somewhere else (a task's "from note" link): the pop-up closed first
+document.addEventListener('click', (e) => { const a = e.target.closest('[data-nb-open]'); if (!a) return; e.preventDefault(); try { closeModal(); } catch { /* none open */ } location.hash = `#/notebook/${a.dataset.nbOpen}`; });

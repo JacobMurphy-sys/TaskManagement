@@ -32,6 +32,7 @@ const TABLES = {
     modules       TEXT,
     theme         TEXT,
     nav_order     TEXT,
+    nav_hidden    TEXT,  -- pages taken off the top bar (JSON list; they're in the ⋯ menu)
     rights        TEXT,
     owner         INTEGER NOT NULL DEFAULT 0,
     training      INTEGER NOT NULL DEFAULT 0, -- 🎓 works in the training copy only (db.asTraining)
@@ -157,7 +158,8 @@ const TABLES = {
     owner        TEXT,
     phase_id     INTEGER REFERENCES project_phases(id) ON DELETE SET NULL,
     meeting_id   INTEGER REFERENCES meetings(id) ON DELETE SET NULL,
-    created_by   INTEGER  -- 🔒 the account that made it (who sees it: visibility.js); none: from before accounts`,
+    created_by   INTEGER,  -- 🔒 the account that made it (who sees it: visibility.js); none: from before accounts
+    notebook_id  INTEGER REFERENCES notebook(id) ON DELETE SET NULL  -- 📓 made from this Notebook note`,
 
   // Gantt dependencies: task_id can't start until depends_on_id is finished.
   task_links: `
@@ -282,6 +284,31 @@ const TABLES = {
     created_at  TEXT    NOT NULL DEFAULT (${NOW})`,
 
   // The additive "log as I go" notes on a project (optionally tied to a task).
+  // 📓 Notebook (the basic pack): a person's own notes — a template's form filled in (meeting notes, a day planner, a
+  // to-do list… or Blank: one box) — with a priority, a category and a pin; only its writer sees it. Not audited: it's
+  // saved as it's typed (updated_at is set by the API).
+  notebook: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    title       TEXT    NOT NULL,
+    body        TEXT    NOT NULL DEFAULT '',
+    template    TEXT,
+    fields      TEXT,  -- the template's answers (JSON: nbtemplates.js); body is their plain text
+    category    TEXT,
+    priority    INTEGER NOT NULL DEFAULT 2 CHECK (priority BETWEEN 1 AND 4),
+    pinned      INTEGER NOT NULL DEFAULT 0,
+    created_by  INTEGER,  -- 🔒 the account that wrote it: only theirs
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+
+  // 📓 a Notebook note's links: to another note, a task or a meeting (tasks made from it carry notebook_id instead)
+  notebook_links: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    note_id     INTEGER NOT NULL REFERENCES notebook(id) ON DELETE CASCADE,
+    kind        TEXT    NOT NULL CHECK (kind IN ('note', 'task', 'meeting')),
+    ref_id      INTEGER NOT NULL,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    UNIQUE (note_id, kind, ref_id)`,
+
   notes: `
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
@@ -970,6 +997,9 @@ const INDEXES = `
   CREATE INDEX IF NOT EXISTS notes_project_idx ON notes(project_id, created_at);
   CREATE INDEX IF NOT EXISTS messages_to_idx ON messages(to_person COLLATE NOCASE, created_at);
   CREATE INDEX IF NOT EXISTS notes_task_idx    ON notes(task_id);
+  CREATE INDEX IF NOT EXISTS tasks_notebook_idx ON tasks(notebook_id);
+  CREATE INDEX IF NOT EXISTS notebook_owner_idx ON notebook(created_by, updated_at);
+  CREATE INDEX IF NOT EXISTS notebook_links_ref_idx ON notebook_links(kind, ref_id);
   CREATE INDEX IF NOT EXISTS reminders_due_idx ON reminders(status, remind_at);
   CREATE INDEX IF NOT EXISTS reminders_task_idx ON reminders(task_id);
   CREATE INDEX IF NOT EXISTS audit_project_idx ON audit_log(project_id, changed_at);
