@@ -4292,12 +4292,43 @@ async function waitForServer() {
           assert.equal((await sam('POST', '/notes', { task_id: tTask.id, body: 'Manager writing in' })).status >= 400, true, 'nor written to');
         }
         assert.deepEqual((await admin('GET', `/access/task/${wTask.id}`)).data.auto.filter((a) => /manager/.test(a.why)).map((a) => a.person), [], 'who sees it: not the manager (they only see it listed on People)');
-        // 💶 CAPEX: someone below you makes you a manager: all of it
+        // 💶 CAPEX: seen by whoever raised, requested or sponsors it, and the managers above the requester (its approvers)
         const cx = (await admin('POST', '/capex', { title: 'Boss forklift', category: 'Capacity / growth', owner: 'Oscar Outsider', amount: 50000, planned_date: '2027-02-01', justification: 'Old one worn out' })).data;
         const cxMine = (await admin('POST', '/capex', { title: 'Sam scanner', category: 'Capacity / growth', owner: 'Sam Smoke', amount: 9000, planned_date: '2027-02-01', justification: 'Faster checks' })).data;
         const cxSeen = async () => (await sam('GET', '/capex')).data.items.map((x) => x.id);
         let cs = await cxSeen();
-        assert.deepEqual([cs.includes(cx.id), cs.includes(cxMine.id)], [true, true], 'a manager: every investment');
+        assert.deepEqual([cs.includes(cx.id), cs.includes(cxMine.id)], [false, true], 'a manager: not every investment — only theirs and their reports\'');
+        { // ✅ approval up the tree (Sam › Tim › Wendy): Wendy's request goes to Tim, then Sam; Tim has no account, so an admin decides for him
+          const one = async (id, who = admin) => (await who('GET', '/capex')).data.items.find((x) => x.id === id);
+          const w = (await admin('POST', '/capex', { title: 'Wendy\'s labeller', category: 'Quality', owner: 'Wendy Worker', amount: 7000, planned_date: '2027-03-01', justification: 'Fewer mislabels', status: 'submitted' })).data;
+          assert.deepEqual([w.status, w.approval.steps.map((x) => [x.approver, x.decision])], ['submitted', [['Tim Lead', 'pending'], ['Sam Smoke', 'waiting']]], 'submitted: to her manager first, then up the tree');
+          let ws = await one(w.id, sam);
+          assert.deepEqual([!!ws, ws?.approval.my_turn, ws?.approval.current.approver], [true, false, 'Tim Lead'], 'Sam sees it (above her), not his turn yet');
+          assert.equal((await sam('POST', `/capex/${w.id}/decide`, { decision: 'approve' })).status, 403, 'not before Tim');
+          assert.equal((await sam('PATCH', `/capex/${w.id}`, { status: 'approved' })).status, 400, 'nor by setting the status');
+          await admin('POST', `/capex/${w.id}/decide`, { decision: 'approve', comment: 'Fine by Tim' });
+          ws = await one(w.id, sam);
+          assert.deepEqual([ws.status, ws.approval.my_turn, ws.approval.steps.map((x) => x.decision)], ['submitted', true, ['approved', 'pending']], 'on to Sam');
+          assert.ok((await sam('GET', '/messages')).data.messages.some((m) => m.link === `#/capex/${w.id}` && /For your approval/.test(m.title)), 'told by ✉ when it\'s his turn');
+          assert.equal((await sam('POST', `/capex/${w.id}/decide`, { decision: 'return' })).status, 400, 'sent back: says why');
+          ws = (await sam('POST', `/capex/${w.id}/decide`, { decision: 'return', comment: 'Add the second quote' })).data;
+          assert.deepEqual([ws.status, ws.approval.steps.map((x) => x.decision)], ['draft', ['approved', 'returned']], 'back to a draft');
+          ws = (await admin('POST', `/capex/${w.id}/submit`, {})).data;
+          assert.deepEqual([ws.approval.round, ws.approval.earlier.length, ws.approval.current.approver], [2, 2, 'Tim Lead'], 'submitted again: a new round, from the start');
+          await admin('POST', `/capex/${w.id}/decide`, { decision: 'approve' });
+          ws = (await sam('POST', `/capex/${w.id}/decide`, { decision: 'approve', comment: 'Go ahead' })).data;
+          assert.deepEqual([ws.status, ws.approved_by, ws.approved_on], ['approved', 'Tim Lead → Sam Smoke', new Date().toISOString().slice(0, 10)], 'the top of the tree: Approved');
+          assert.equal((await sam('PATCH', `/capex/${w.id}`, { status: 'ordered', po_number: 'PO-1' })).data.status, 'ordered', 'then on as before');
+          // withdrawn before it's decided; rejected with a reason
+          const w2 = (await admin('POST', '/capex', { title: 'Wendy\'s bench', category: 'Other', owner: 'Wendy Worker', amount: 900, planned_date: '2027-03-01', justification: 'Sitting down', status: 'submitted' })).data;
+          assert.equal((await admin('POST', `/capex/${w2.id}/withdraw`, {})).data.status, 'draft');
+          await admin('POST', `/capex/${w2.id}/submit`, {}); await admin('POST', `/capex/${w2.id}/decide`, { decision: 'approve' });
+          assert.equal((await sam('POST', `/capex/${w2.id}/decide`, { decision: 'reject', comment: 'Not this year' })).data.status, 'rejected');
+          // no one above the requester: an admin approves
+          const top = (await admin('POST', '/capex', { title: 'Oscar\'s van', category: 'Other', owner: 'Oscar Outsider', amount: 30000, planned_date: '2027-03-01', justification: 'Deliveries', status: 'submitted' })).data;
+          assert.deepEqual([top.approval.steps.map((x) => x.approver), (await sam('POST', `/capex/${top.id}/decide`, { decision: 'approve' })).status, (await admin('POST', `/capex/${top.id}/decide`, { decision: 'approve' })).data.status], [[''], 404, 'approved'], 'outside the tree: an admin');
+          for (const x of [w, w2, top]) await admin('DELETE', `/capex/${x.id}`);
+        }
         // Tim out of the tree: Wendy moves up to Sam
         assert.equal((await admin('DELETE', `/org/${encodeURIComponent('Tim Lead')}`)).status, 204);
         assert.equal((await admin('GET', '/org')).data.links.find((l) => l.person === 'Wendy Worker')?.manager, 'Sam Smoke', 'their people move up');
@@ -4307,7 +4338,7 @@ async function waitForServer() {
         assert.equal((await ids()).includes(wTask.id), false, 'done: off their list');
         await admin('DELETE', `/org/${encodeURIComponent('Wendy Worker')}`); await admin('DELETE', `/org/${encodeURIComponent('Sam Smoke')}`);
         cs = await cxSeen();
-        assert.deepEqual([cs.includes(cx.id), cs.includes(cxMine.id), (await sam('PATCH', `/capex/${cx.id}`, { title: 'Mine now' })).status], [false, true, 404], 'no one below: only the investments they requested');
+        assert.deepEqual([cs.includes(cx.id), cs.includes(cxMine.id), (await sam('PATCH', `/capex/${cx.id}`, { title: 'Mine now' })).status], [false, true, 404], 'only the investments they requested');
         const site = (await admin('GET', '/kpi/operations?month=2027-02')).data.site;
         assert.ok(site.detail.capex.items.some((x) => x.id === cx.id), 'the dashboard lists what you can see');
         await admin('DELETE', `/capex/${cx.id}`); await admin('DELETE', `/capex/${cxMine.id}`);

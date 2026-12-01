@@ -800,17 +800,125 @@ function capexFields(body, current = null) {
   if (missing.length) throw new HttpError(400, `Needed: ${missing.join(', ')}`);
   return f;
 }
-router.get('/capex', h((req, res) => res.json({ items: db.all(`${CAPEX_SELECT} ORDER BY c.planned_date, c.id`), categories: capex.CATEGORIES, statuses: capex.STATUS, required: capex.REQUIRED,
-  categories_used: db.all('SELECT DISTINCT category FROM capex ORDER BY category').map((r) => r.category) })));
+// ✅ CAPEX approval (with accounts on): submitted, an investment goes to the requester's manager, then theirs, up to the
+// top of the 🌳 management tree — each in turn, told by ✉. Each approves (on to the next; the last: Approved), sends it
+// back (to draft, with a comment) or rejects it (with a comment). No one above the requester: an admin approves. The
+// chain is fixed when it's submitted. Without accounts (one person's own copy) the status is set by hand, as before.
+const VISJ = require('./visibility');
+function capexChainOf(owner) {
+  const up = new Map(db.all('SELECT person, manager FROM main.org_links').filter((l) => l.manager).map((l) => [VISJ.norm(l.person), l.manager.trim()]));
+  const start = VISJ.namesIn(owner)[0] || ''; const out = []; const seen = new Set([start]);
+  let m = up.get(start);
+  while (m && !seen.has(VISJ.norm(m))) { seen.add(VISJ.norm(m)); out.push(m); m = up.get(VISJ.norm(m)); }
+  return out;
+}
+const cxChainOn = () => accounts.enabled();
+const cxHasAccount = (person) => !!db.get('SELECT 1 FROM main.accounts WHERE active = 1 AND lower(trim(person)) = lower(trim(?))', [person]);
+// may this account decide this step? its approver; an admin for an approver with no account, or for '' (an admin's)
+function cxCanAct(step, req) {
+  if (!cxChainOn()) return true;
+  const a = req.account; if (!a || !step) return false;
+  if (step.approver && sameP(a.person, step.approver)) return true;
+  return a.role === 'admin' && (!step.approver || !cxHasAccount(step.approver));
+}
+const cxWho = (approver) => approver || 'an admin';
+// each investment's approval: this round's steps, whose turn it is (and whether it's mine), earlier rounds, and for a
+// draft the chain it would go to
+function cxApprovals(items, req) {
+  if (!items.length) return items;
+  const byId = new Map();
+  for (const s of db.all(`SELECT * FROM capex_steps WHERE capex_id IN (${items.map(() => '?').join(',')}) ORDER BY round, step`, items.map((x) => x.id))) {
+    if (!byId.has(s.capex_id)) byId.set(s.capex_id, []); byId.get(s.capex_id).push(s);
+  }
+  return items.map((x) => {
+    const all = byId.get(x.id) || []; const round = all.length ? Math.max(...all.map((s) => s.round)) : 0;
+    const steps = all.filter((s) => s.round === round); const current = steps.find((s) => s.decision === 'pending') || null;
+    return { ...x, approval: { on: cxChainOn(), round, steps, earlier: all.filter((s) => s.round < round), current, my_turn: !!current && x.status === 'submitted' && cxCanAct(current, req),
+      chain: ['draft', 'rejected'].includes(x.status) ? (capexChainOf(x.owner).length ? capexChainOf(x.owner) : ['']) : null } };
+  });
+}
+const cxTell = (to, title, body, id) => { if (!to) return; try { db.run('INSERT INTO messages (to_person, kind, title, body, from_person, topic, link) VALUES (?, ?, ?, ?, ?, ?, ?)', [to, 'message', title, body, 'SITHUB', `capex-${id}`, `#/capex/${id}`]); } catch (err) { log.warn('💶 CAPEX message', err.message); } };
+const cxAdmins = () => db.all("SELECT person FROM main.accounts WHERE active = 1 AND role = 'admin'").map((a) => a.person);
+const cxTellTurn = (x, step) => { for (const p of step.approver ? [step.approver] : cxAdmins()) cxTell(p, `💶 For your approval: ${x.ref} ${x.title}`, `${x.owner} asks for ${x.currency || getSettings().currency} ${Number(x.amount).toLocaleString('en-GB')} — ${x.category}. It's with you${step.step > 1 ? `, after ${step.step - 1} approval${step.step > 2 ? 's' : ''}` : ''}: approve it, send it back or reject it.`, x.id); };
+function cxSubmit(x, req) {
+  const chain = capexChainOf(x.owner); const names = chain.length ? chain : ['']; const round = (db.get('SELECT max(round) AS r FROM capex_steps WHERE capex_id = ?', [x.id])?.r || 0) + 1;
+  db.tx(() => {
+    names.forEach((n, i) => db.run('INSERT INTO capex_steps (capex_id, round, step, approver, decision) VALUES (?, ?, ?, ?, ?)', [x.id, round, i + 1, n, i ? 'waiting' : 'pending']));
+    db.run("UPDATE capex SET status = 'submitted', updated_at = ? WHERE id = ?", [nowIso(), x.id]);
+  });
+  cxTellTurn(x, { step: 1, approver: names[0] });
+  log.info(`💶 ${x.ref} submitted by ${req.account?.person || 'someone'}: ${names.map(cxWho).join(' → ')}`);
+}
+const capexOneFor = (id, req) => cxApprovals([db.get(`${CAPEX_SELECT} WHERE c.id = ?`, [id])].filter(Boolean), req)[0];
+router.get('/capex', h((req, res) => res.json({ items: cxApprovals(db.all(`${CAPEX_SELECT} ORDER BY c.planned_date, c.id`), req), categories: capex.CATEGORIES, statuses: capex.STATUS, required: capex.REQUIRED,
+  categories_used: db.all('SELECT DISTINCT category FROM capex ORDER BY category').map((r) => r.category), chain_on: cxChainOn(), is_admin: req.account?.role === 'admin' })));
+// submit for approval (a draft, or one rejected and reworked): its chain from today's tree
+router.post('/capex/:id/submit', h((req, res) => {
+  const x = db.get(`${CAPEX_SELECT} WHERE c.id = ?`, [req.params.id]); if (!x) throw notFound('Investment');
+  if (!['draft', 'rejected', 'on_hold'].includes(x.status)) throw new HttpError(400, `It's ${capex.STATUS[x.status].toLowerCase()} — only a draft (or one rejected or on hold) is submitted`);
+  cxSubmit(x, req);
+  res.json(capexOneFor(x.id, req));
+}));
+// the approver's decision: approve (on to the next, or Approved), return (back to draft) or reject — with a comment for both
+router.post('/capex/:id/decide', h((req, res) => {
+  const x = db.get(`${CAPEX_SELECT} WHERE c.id = ?`, [req.params.id]); if (!x) throw notFound('Investment');
+  const decision = { approve: 'approved', return: 'returned', reject: 'rejected' }[req.body?.decision]; if (!decision) throw new HttpError(400, 'Approve, return or reject');
+  const comment = String(req.body?.comment || '').trim().slice(0, 2000) || null;
+  if (decision !== 'approved' && !comment) throw new HttpError(400, decision === 'returned' ? 'Say what needs changing before it comes back' : 'Say why it\'s rejected');
+  const round = db.get('SELECT max(round) AS r FROM capex_steps WHERE capex_id = ?', [x.id])?.r || 0;
+  const cur = db.get("SELECT * FROM capex_steps WHERE capex_id = ? AND round = ? AND decision = 'pending'", [x.id, round]);
+  if (x.status !== 'submitted' || !cur) throw new HttpError(400, 'It isn\'t waiting for an approval');
+  if (!cxCanAct(cur, req)) throw new HttpError(403, `It's waiting for ${cxWho(cur.approver)} to decide`);
+  const by = req.account?.person || 'Someone'; const now = nowIso();
+  const next = decision === 'approved' ? db.get('SELECT * FROM capex_steps WHERE capex_id = ? AND round = ? AND step = ?', [x.id, round, cur.step + 1]) : null;
+  db.tx(() => {
+    db.run('UPDATE capex_steps SET decision = ?, decided_by = ?, decided_at = ?, comment = ? WHERE id = ?', [decision, by, now, comment, cur.id]);
+    if (next) db.run("UPDATE capex_steps SET decision = 'pending' WHERE id = ?", [next.id]);
+    else if (decision === 'approved') {
+      const names = db.all("SELECT approver, decided_by FROM capex_steps WHERE capex_id = ? AND round = ? ORDER BY step", [x.id, round]).map((s) => s.approver || s.decided_by);
+      db.run("UPDATE capex SET status = 'approved', approved_on = ?, approved_by = ?, updated_at = ? WHERE id = ?", [now.slice(0, 10), names.join(' → ').slice(0, 300), now, x.id]);
+    } else {
+      db.run("UPDATE capex SET status = ?, updated_at = ? WHERE id = ?", [decision === 'returned' ? 'draft' : 'rejected', now, x.id]);
+      db.run("UPDATE capex_steps SET decision = 'withdrawn' WHERE capex_id = ? AND round = ? AND decision = 'waiting'", [x.id, round]);
+    }
+  });
+  const told = new Set(); const tellReq = (title, body) => { for (const p of [x.owner, db.get('SELECT person FROM main.accounts WHERE id = ?', [x.created_by])?.person]) if (p && !told.has(VISJ.norm(p))) { told.add(VISJ.norm(p)); cxTell(p, title, body, x.id); } };
+  if (next) cxTellTurn(x, next);
+  else if (decision === 'approved') tellReq(`💶 Approved: ${x.ref} ${x.title}`, `${by} gave the last approval${comment ? `: “${comment}”` : ''}. It can be ordered.`);
+  else if (decision === 'returned') tellReq(`💶 Sent back: ${x.ref} ${x.title}`, `${by} sent it back to you: “${comment}”. Change it and submit it again.`);
+  else tellReq(`💶 Rejected: ${x.ref} ${x.title}`, `${by} rejected it: “${comment}”.`);
+  log.info(`💶 ${x.ref} ${decision} by ${by}${cur.approver && !sameP(cur.approver, by) ? ` (for ${cur.approver})` : ''}${next ? ` → now with ${cxWho(next.approver)}` : ''}`);
+  res.json(capexOneFor(x.id, req));
+}));
+// take it back before it's decided (back to draft)
+router.post('/capex/:id/withdraw', h((req, res) => {
+  const x = db.get(`${CAPEX_SELECT} WHERE c.id = ?`, [req.params.id]); if (!x) throw notFound('Investment');
+  if (x.status !== 'submitted') throw new HttpError(400, 'Only a submitted investment is withdrawn');
+  const round = db.get('SELECT max(round) AS r FROM capex_steps WHERE capex_id = ?', [x.id])?.r || 0;
+  db.tx(() => { db.run("UPDATE capex_steps SET decision = 'withdrawn', decided_by = ?, decided_at = ? WHERE capex_id = ? AND round = ? AND decision IN ('pending', 'waiting')", [req.account?.person || null, nowIso(), x.id, round]); db.run("UPDATE capex SET status = 'draft', updated_at = ? WHERE id = ?", [nowIso(), x.id]); });
+  res.json(capexOneFor(x.id, req));
+}));
+// with accounts on: an investment is submitted and approved through its chain, not by setting the status; an admin can
+// still set any (to put right, or bring in one decided elsewhere)
+function cxStatusGuard(f, cur, req) {
+  if (!cxChainOn() || f.status === undefined || f.status === null || f.status === cur?.status || req.account?.role === 'admin') return;
+  if (f.status === 'approved' || (cur && cur.status === 'submitted') || (cur && ['draft', 'rejected'].includes(cur.status) && f.status !== 'submitted' && !['draft', 'rejected', 'on_hold'].includes(f.status)))
+    throw new HttpError(400, cur?.status === 'submitted' ? 'It\'s with its approvers: they approve, send back or reject it (or withdraw it)' : 'An investment is approved through its approvers: submit it for approval');
+}
 router.post('/capex', h((req, res) => {
   const f = capexFields(req.body);
+  cxStatusGuard(f, null, req); const submit = cxChainOn() && f.status === 'submitted'; if (submit) f.status = 'draft';
   const row = db.tx(() => { const r = insertRow('capex', f); db.run('UPDATE capex SET ref = ? WHERE id = ?', [`CAPEX-${String(r.id).padStart(4, '0')}`, r.id]); return r; });
-  res.status(201).json(db.get(`${CAPEX_SELECT} WHERE c.id = ?`, [row.id]));
+  if (submit) cxSubmit(db.get(`${CAPEX_SELECT} WHERE c.id = ?`, [row.id]), req);
+  res.status(201).json(capexOneFor(row.id, req));
 }));
 router.patch('/capex/:id', h((req, res) => {
   const cur = db.get('SELECT * FROM capex WHERE id = ?', [req.params.id]); if (!cur) throw notFound('Investment');
-  updateRow('capex', cur.id, capexFields(req.body, cur));
-  res.json(db.get(`${CAPEX_SELECT} WHERE c.id = ?`, [cur.id]));
+  const f = capexFields(req.body, cur); cxStatusGuard(f, cur, req);
+  const submit = cxChainOn() && f.status === 'submitted' && cur.status !== 'submitted'; if (submit) delete f.status;
+  updateRow('capex', cur.id, f);
+  if (submit) cxSubmit(db.get(`${CAPEX_SELECT} WHERE c.id = ?`, [cur.id]), req);
+  res.json(capexOneFor(cur.id, req));
 }));
 router.delete('/capex/:id', h((req, res) => {
   const { changes } = db.run('DELETE FROM capex WHERE id = ?', [req.params.id]); if (!changes) throw notFound('Investment');
