@@ -508,6 +508,15 @@ function phaseLine(p) {
 }
 
 function miniTask(t) {
+  // 🌳 a report's task, on People: what it is and where it stands, nothing more (it's theirs: it doesn't open)
+  if (t.team_view) {
+    return `<li class="team-view ${t.parent_id ? 'is-sub' : ''}" title="${esc(t.owner || 'Their')} task, shown here as you're their manager — its details are theirs">
+      <span class="team-st st-${t.status}" title="${esc(STATUS[t.status] || t.status)}">${STATUS_ICON[t.status] || ''}</span>
+      <span class="t">${esc(t.title)}</span>
+      ${t.project_name ? `<span class="small muted">${esc(t.project_name)}</span>` : ''}
+      ${prioPill(t.priority)} ${dueChip(t)} ${ownerChip(t)} ${waitingChip(t)} ${pctBar(t).replace(/<button[^>]*>/, '<span class="tl-pct-btn static">').replace('</button>', '</span>')}
+    </li>`;
+  }
   return `<li class="${t.status === 'done' ? 'done' : ''} ${t.parent_id ? 'is-sub' : ''}">
     <input type="checkbox" data-action="toggle-task" data-id="${t.id}" data-subs="${t.subtask_count - t.subtask_done}" ${t.status === 'done' ? 'checked' : ''}>
     <span class="t" data-action="open-task" data-id="${t.id}">${t.parent_id ? `<span class="sub-mark" title="Subtask of ${esc(t.parent_title || '')}">↳ ${esc(t.parent_title || 'subtask')} ›</span> ` : ''}${esc(t.title)}</span>

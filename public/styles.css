@@ -1884,6 +1884,9 @@ button.tl-fold { cursor: pointer; } button.tl-fold:hover { background: var(--bor
 .tl-pct-btn { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 2px 4px; margin: 0; border-radius: 6px; cursor: pointer; font: inherit; color: inherit; }
 .tl-pctcell { width: 108px; display: inline-flex; justify-content: flex-start; } .tl-pctcell .tl-pct-btn .tl-prog { width: 50px; }
 @media (max-width: 700px) { .tl-pctcell { width: auto; } }
+.tl-pct-btn.static { cursor: default; } .tl-pct-btn.static:hover { background: none; }
+/* 🌳 a report's task on People: a summary, not opened */
+li.team-view .t { cursor: default; } li.team-view .team-st { width: 16px; text-align: center; color: var(--muted); }
 .tl-pct-btn:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .tl-pct-menu { display: flex; flex-direction: column; gap: 6px; min-width: 210px; } .tl-pct-in { flex: 1; margin: 0; accent-color: var(--accent); } .tl-pct-n { min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
 .tl-pct-quick { display: flex; gap: 4px; } .tl-pct-quick button { flex: 1; padding: 3px 0; font-size: 12px; } .tl-pct-quick button.on { background: var(--accent-soft); color: var(--accent); font-weight: 700; }

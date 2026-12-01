@@ -43,6 +43,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'manager-people-only', date: '2026-12-01', area: 'projects', title: 'Managers meet their team\'s work on People only',
+    text: 'A manager now sees the open tasks of the people reporting to them only on the People tab, as a summary. The tasks themselves, with their notes, files and history, stay with the people doing them.',
+    points: ['Title, project, status, priority, due date and % done, on People', 'Not opened, searched or shown anywhere else', 'Who sees a task no longer lists the owner\'s manager'] },
   { id: 'notebook-export', date: '2026-11-30', area: 'knowledge', title: 'Notes to PDF and Word',
     text: 'Notes can be exported as a PDF or a Word document, one or several at once, in the same style as SITHUB\'s other exports.',
     points: ['Pick the notes from a list, with search and select all', 'Each note on its own page: the title band, its facts as tiles, every part under its heading', 'Formatting, checklists, the day\'s schedule, the tasks made from it and its links all kept'] },
