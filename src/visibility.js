@@ -12,7 +12,9 @@
 //    overview reads them by id, as a summary that doesn't open).
 //  - quick notes and reminders: only its own (db.js's views, by created_by).
 //  - 📅 meetings (the calendar): one it made, one its person is an attendee of, or one on a task or project it sees.
-//  - 💶 CAPEX: one it made, requested (its owner) or sponsors; every manager (anyone with someone below them) sees all.
+//  - 💶 CAPEX: one it made, requested (its owner) or sponsors, and one it's in the approval chain of: any manager above
+//    the requester in the 🌳 tree (they approve it in turn), or an approver of it before (capex_steps); a request waiting
+//    for an admin (no one above the requester): every admin.
 // Work made before there were accounts (no creator) counts as the first admin's.
 // An admin with "All work" on (accounts.see_all) sees everything; so does a request with no account (accounts off,
 // background jobs). db.js puts these sets in temporary tables that its views read.
@@ -53,10 +55,20 @@ function compute(c, viewer) {
   while (stack.length) { const id = stack.pop(); for (const k of kids.get(id) || []) if (!full.has(k)) { full.add(k); stack.push(k); } }
   for (const id of full) visible.add(id);
   for (const id of visible) teamOnly.delete(id); // (seen anyway: theirs, shared, on their project)
-  // 💶 CAPEX: one it made, one its person requested or sponsors; a manager (of any department): all of them
+  // 💶 CAPEX: one it made, one its person requested or sponsors, one it approves (above the requester in the tree, or an
+  // approver of it before); waiting for an admin: the admins
   const isManager = below.size > 0; // anyone with someone reporting to them
+  const up = new Map(); for (const l of q('SELECT person, manager FROM main.org_links')) if (l.manager) up.set(norm(l.person), norm(l.manager));
+  const aboveOf = (owner) => { const out = new Set(); let m = up.get(namesIn(owner)[0] || ''); while (m && !out.has(m)) { out.add(m); m = up.get(m); } return out; };
+  const approverOf = new Map(); const adminWait = new Set();
+  for (const s of q('SELECT capex_id, approver, decision FROM main.capex_steps')) {
+    if (s.approver) { if (!approverOf.has(s.capex_id)) approverOf.set(s.capex_id, new Set()); approverOf.get(s.capex_id).add(norm(s.approver)); } else if (s.decision === 'pending') adminWait.add(s.capex_id);
+  }
+  const isAdmin = q('SELECT role FROM main.accounts WHERE id = ?', acc)[0]?.role === 'admin';
   const capex = new Set();
-  for (const x of q('SELECT id, owner, sponsor, created_by FROM main.capex')) if (isManager || madeByMe(x.created_by) || mine(x.owner) || mine(x.sponsor)) capex.add(x.id);
+  for (const x of q('SELECT id, owner, sponsor, created_by FROM main.capex')) {
+    if (madeByMe(x.created_by) || mine(x.owner) || mine(x.sponsor) || (!!me && aboveOf(x.owner).has(me)) || (!!me && approverOf.get(x.id)?.has(me)) || (isAdmin && adminWait.has(x.id))) capex.add(x.id);
+  }
   // 📅 meetings (the calendar): one it made, one its person is an attendee of, one on a task or project it sees
   const meetings = new Set();
   for (const m of q('SELECT id, task_id, project_id, attendees, created_by FROM main.meetings')) {

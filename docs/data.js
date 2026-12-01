@@ -43,6 +43,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'capex-chain', date: '2026-12-01', area: 'projects', title: 'CAPEX approval up the management tree',
+    text: 'A submitted investment now goes to the requester\'s manager for approval, then to their manager, and on up to the top of the management tree, each in turn.',
+    points: ['Approve, send back with a comment, or reject with a reason', 'A message to each approver when it\'s their turn, and to the requester at the end', 'Every step, decision and comment shown on the investment', 'Seen by its approvers, no longer by every manager'] },
   { id: 'manager-people-only', date: '2026-12-01', area: 'projects', title: 'Managers meet their team\'s work on People only',
     text: 'A manager now sees the open tasks of the people reporting to them only on the People tab, as a summary. The tasks themselves, with their notes, files and history, stay with the people doing them.',
     points: ['Title, project, status, priority, due date and % done, on People', 'Not opened, searched or shown anywhere else', 'Who sees a task no longer lists the owner\'s manager'] },

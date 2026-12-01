@@ -663,6 +663,21 @@ const TABLES = {
   // 📈 Forecasts sent in (the Forecast tab, or its upload link with no sign-in): the workbook itself, who sent it and
   // what it held. The newest of a kind (benelux / amex) newer than the linked file is what 📐 Capacity reads.
   // 📑 a file kept with an investment for its IR pack (the chosen supplier's quote, as a picture). Not audited: a picture.
+  // 💶 CAPEX approval: the requester's manager first, then theirs, up to the top of the 🌳 management tree — one row a
+  // step, per round (sent back and submitted again: a new round). approver '' = an admin (no one above the requester)
+  capex_steps: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    capex_id    INTEGER NOT NULL REFERENCES capex(id) ON DELETE CASCADE,
+    round       INTEGER NOT NULL DEFAULT 1,
+    step        INTEGER NOT NULL,
+    approver    TEXT    NOT NULL,
+    decision    TEXT    NOT NULL DEFAULT 'waiting' CHECK (decision IN ('waiting', 'pending', 'approved', 'rejected', 'returned', 'withdrawn')),
+    decided_by  TEXT,
+    decided_at  TEXT,
+    comment     TEXT,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    UNIQUE (capex_id, round, step)`,
+
   capex_files: `
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     capex_id    INTEGER NOT NULL REFERENCES capex(id) ON DELETE CASCADE,
