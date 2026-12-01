@@ -175,7 +175,13 @@ function checkCharter(fields, creating) {
   }
 }
 const TASK_FIELDS = ['title', 'description', 'status', 'priority', 'due_at', 'sort_order', 'parent_id',
-  'start_date', 'waiting_on', 'recurrence', 'owner', 'phase_id'];
+  'start_date', 'waiting_on', 'recurrence', 'owner', 'phase_id', 'progress'];
+// % done, set by hand (an opt-in bar): a whole number 0–100, or none to take the bar away
+function taskProgress(f) {
+  if (!('progress' in f) || f.progress === null) return f;
+  const v = Number(f.progress); if (!Number.isFinite(v) || v < 0 || v > 100) throw new HttpError(400, '% done is 0 to 100');
+  f.progress = Math.round(v); return f;
+}
 const PHASE_FIELDS = ['name', 'description', 'status', 'start_date', 'due_at'];
 
 const TASK_SELECT = `
@@ -661,6 +667,7 @@ function spawnNextOccurrence(taskId) {
     project_id: t.project_id, parent_id: t.parent_id, phase_id: t.phase_id, title: t.title, description: t.description,
     priority: t.priority, due_at: toDueIso(due), start_date: t.start_date ? shiftKey(t.start_date, shiftDays) : null,
     recurrence: t.recurrence, is_baseline: t.is_baseline, sort_order: t.sort_order,
+    progress: t.progress === null ? null : 0, // (tracking % done: the next one too, from 0)
   });
   for (const sub of db.all('SELECT * FROM tasks WHERE parent_id = ? ORDER BY sort_order, id', [t.id])) {
     insertRow('tasks', {
@@ -1100,7 +1107,7 @@ router.get('/tasks/waiting-names', h((req, res) => {
 }));
 
 router.post('/tasks', h((req, res) => {
-  const fields = pick(req.body, TASK_FIELDS);
+  const fields = taskProgress(pick(req.body, TASK_FIELDS));
   applyTaskRules(null, fields);
   if (!fields.title || !String(fields.title).trim()) throw new HttpError(400, 'Task title is required');
   // No project = a standalone task in the Tasks list.
@@ -1148,7 +1155,7 @@ router.get('/tasks/:id', h((req, res) => {
 const holdReason = (body) => { const r = String(body?.hold_reason || '').trim().slice(0, 1000); if (!r) throw new HttpError(400, 'Say why it\'s on hold (the reason is kept in the task\'s notes)'); return r; };
 const holdNote = (req, task, reason) => insertRow('notes', { task_id: task.id, project_id: task.project_id || null, body: `⏸ Put on hold${whoIs(req) ? ` by ${whoIs(req)}` : ''}: ${reason}`, created_by: req.account?.id || null });
 router.patch('/tasks/:id', h((req, res) => {
-  const fields = pick(req.body, TASK_FIELDS);
+  const fields = taskProgress(pick(req.body, TASK_FIELDS));
   let nextOcc = null;
   const task = db.tx(() => {
     const current = db.get('SELECT * FROM tasks WHERE id = ?', [req.params.id]);
@@ -1681,6 +1688,18 @@ function nbFields(body, creating, existing = null) {
 const nbSnippet = (body) => String(body || '').replace(/\s+/g, ' ').trim().slice(0, 160);
 const nbGet = (id) => { const n = db.get('SELECT * FROM notebook WHERE id = ?', [Number(id)]); if (!n) throw notFound('Note'); return n; };
 router.get('/notebook/templates', h((req, res) => res.json(NBT.TEMPLATES)));
+// 📄 notes to PDF or Word (?ids=3,1,7&format=pdf|docx): in the order given, each on its own page (only your own: the
+// views leave out anyone else's, so an id that isn't yours is just not in it)
+router.get('/notebook/export', h(async (req, res) => {
+  const ids = [...new Set(String(req.query.ids || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 200);
+  const notes = ids.map((id) => db.get('SELECT * FROM notebook WHERE id = ?', [id])).filter(Boolean).map(nbFull);
+  if (!notes.length) throw new HttpError(400, 'Pick at least one of your notes to export');
+  const word = req.query.format === 'docx'; const NBX = require('./nbexport');
+  const stamp = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const name = (notes.length === 1 ? notes[0].title : `Notebook - ${notes.length} notes - ${new Date().toISOString().slice(0, 10)}`).replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 110) || 'Note';
+  sendFile(res, word ? NBX.toDocx(notes, { stamp }) : await NBX.toPdf(notes, { stamp }),
+    word ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/pdf', `${name}.${word ? 'docx' : 'pdf'}`);
+}));
 router.get('/notebook', h((req, res) => {
   const notes = db.all(`SELECT n.id, n.title, n.body, n.template, n.category, n.priority, n.pinned, n.created_at, n.updated_at,
       (SELECT count(*) FROM tasks t WHERE t.notebook_id = n.id) AS tasks_total, (SELECT count(*) FROM tasks t WHERE t.notebook_id = n.id AND t.status <> 'done') AS tasks_open,

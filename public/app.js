@@ -569,7 +569,8 @@ document.addEventListener('click', (e) => {
 function taskListHtml(list, p, hideDone, o = {}) {
   const done = list.filter((t) => t.status === 'done').sort((a, b) => String(b.completed_at || '').localeCompare(String(a.completed_at || '')));
   const hide = new Set(done.slice(DONE_SHOWN).map((t) => t.id));
-  const row = (t) => taskRow(t, p, hideDone, { ...o, crumb: o.crumb, ctx: t._ctx });
+  const tracks = (t) => (t.progress !== null && t.progress !== undefined) || (t._all || t.children || []).some(tracks);
+  const row = (t) => taskRow(t, p, hideDone, { ...o, crumb: o.crumb, ctx: t._ctx, pctCol: list.some(tracks) });
   return `<div class="more-scope"><ul class="tasks tl-list ${o.project ? 'with-proj' : ''}">${list.map((t) => (hide.has(t.id) ? hideItem(row(t)) : row(t))).join('')}</ul>${moreButton(hide.size, DONE_SHOWN, 'completed')}</div>`;
 }
 
@@ -793,6 +794,12 @@ const STATUS_ICON = { todo: '○', in_progress: '▶', blocked: '⛔', on_hold: 
 const folded = () => new Set(store.get('taskFolded', []));
 const statusBtn = (t, open = 0) => `<button type="button" class="tl-status st-${t.status}" data-task-status="${t.id}" data-subs="${open}" title="Status: ${STATUS[t.status]} — click to change">${STATUS_ICON[t.status]} <span>${STATUS[t.status]}</span></button>`;
 const prioBtn = (t) => `<button type="button" class="tl-prio pill prio-${t.priority}" data-task-prio="${t.id}" title="Priority: ${PRIORITY[t.priority]} — click to change">${PRIORITY[t.priority]}</button>`;
+// % done set by hand (opted into in the task's window): its own bar, in the accent colour
+function pctBar(t, words = '') {
+  if (t.progress === null || t.progress === undefined) return '';
+  const v = t.status === 'done' ? 100 : t.progress;
+  return `<button type="button" class="tl-pct-btn" data-task-pct="${t.id}" data-pct="${t.progress}" title="${v}% done${t.status === 'done' && t.progress < 100 ? ' (it\'s done)' : ''} — click to change"><span class="tl-prog tl-pct"><i style="width:${v}%"></i></span><span class="tl-prog-n">${v}%${words}</span></button>`;
+}
 function subProgress(t) {
   const all = t._all || t.children || []; const n = all.length; if (!n) return '';
   const doneN = all.filter((c) => c.status === 'done').length;
@@ -828,10 +835,12 @@ function taskRow(t, p, hideDone, o = {}) {
           <button class="icon" data-action="rename-task" title="Rename (or double-click the title)">✎</button>
           <button class="icon" data-action="add-subtask" data-id="${t.id}" title="Add a subtask">＋ sub</button>
           <button class="icon" data-action="remind-task" data-id="${t.id}" title="Set a reminder">🔔</button>
+          ${!o.pctCol && (t.progress === null || t.progress === undefined) ? `<button class="icon" data-task-pct="${t.id}" data-pct="" title="Track % done with a bar, filled in by hand">％</button>` : ''}
         </span>
       </div>
       <div class="tl-meta">
         ${o.project ? `<span class="tl-proj">${depth ? '' : t.project_id ? `<a href="#/project/${t.project_id}" title="${esc(t.project_name)}">${esc(t.project_name)}</a>` : '<span class="muted">Standalone</span>'}</span>` : ''}
+        ${o.pctCol ? `<span class="tl-pctcell">${pctBar(t) || `<button type="button" class="tl-cell tl-pct-add" data-task-pct="${t.id}" data-pct="" title="Track % done with a bar, filled in by hand"><span class="tl-add">+ % done</span></button>`}</span>` : ''}
         <button type="button" class="tl-due tl-cell" data-task-due="${t.id}" data-due="${t.due_at ? toDateInput(t.due_at) : ''}" title="Due date — click to set or change">${dueChip(t) || '<span class="tl-add">+ due date</span>'}</button>
         <button type="button" class="tl-owner tl-cell" data-task-owner="${t.id}" data-owner="${esc(t.owner || '')}" data-proj="${t.project_id || ''}" title="Owner — click to set or change">${ownerChip(t) || '<span class="tl-add">+ owner</span>'}</button>
         ${statusBtn(t, open)}
@@ -906,6 +915,7 @@ document.addEventListener('click', (e) => {
     fold.title = `${set.has(id) ? 'Show' : 'Fold away'} its subtasks`;
     return;
   }
+  const pc = e.target.closest('[data-task-pct]'); if (pc) { taskPctMenu(pc); return; }
   const db = e.target.closest('[data-task-due]'); if (db) { taskDueMenu(db); return; }
   const ob = e.target.closest('[data-task-owner]'); if (ob) { taskOwnerMenu(ob); return; }
   const sb = e.target.closest('[data-task-status]'); if (sb) { taskPickMenu(sb, 'status'); return; }
@@ -928,7 +938,32 @@ function taskPickMenu(btn, kind) {
     } catch (err) { toast(err.message, 'error'); }
   });
 }
+// ％ the % done from a task list (or a board card): a slider and quick picks, or stop tracking; none yet: starts it
+function taskPctMenu(btn) {
+  const id = Number(btn.dataset.taskPct); const cur = btn.dataset.pct === '' ? null : Number(btn.dataset.pct); const start = cur ?? 0;
+  pickMenu(btn, `<div class="tl-pct-menu"><div class="row" style="gap:8px;align-items:center"><input type="range" min="0" max="100" step="5" value="${start}" class="tl-pct-in" aria-label="% done"><b class="tl-pct-n">${start}%</b></div>
+    <div class="tl-pct-quick">${[0, 25, 50, 75, 100].map((v) => `<button type="button" data-pick="${v}" class="${v === cur ? 'on' : ''}">${v}%</button>`).join('')}</div>
+    ${cur === null ? '<span class="small muted">Starts a % done bar for this task.</span>' : '<button type="button" data-pick="__off" class="tl-due-clear">✕ Stop tracking % done</button>'}<button type="button" data-pick="${start}" class="tl-pct-set" hidden></button></div>`, 'pct', async (v) => {
+    const val = v === '__off' ? null : Number(v); if (val === cur) return;
+    try { await api.patch(`/tasks/${id}`, { progress: val }); toast(val === null ? 'No % done bar' : `${val}% done`); await afterInline(); } catch (err) { toast(err.message, 'error'); }
+  });
+  const m = $('#tl-menu'); const r = m?.querySelector('.tl-pct-in'); if (!r) return;
+  r.focus();
+  r.addEventListener('input', () => { m.querySelector('.tl-pct-n').textContent = `${r.value}%`; });
+  r.addEventListener('change', () => { const s = m.querySelector('.tl-pct-set'); s.dataset.pick = r.value; s.click(); }); // let go: saved
+}
 // 📅 the due date from a task list: a date, or a quick pick (today, tomorrow, Friday, next Monday, in a week), or none
+// ％ the task window's % done: switched on (at 0), dragged, switched off
+document.addEventListener('click', async (e) => {
+  const on = e.target.closest('[data-tm-pct-on]'); const off = e.target.closest('[data-tm-pct-off]'); if (!on && !off) return;
+  const id = $('#task-form')?.dataset.id; if (!id) return;
+  try { await api.patch(`/tasks/${id}`, { progress: on ? 0 : null }); await afterInline(); } catch (err) { toast(err.message, 'error'); }
+});
+document.addEventListener('input', (e) => { const r = e.target.closest('[data-tm-pct]'); if (!r) return; const n = r.parentElement.querySelector('[data-tm-pct-n]'); if (n) n.textContent = `${r.value}%`; });
+document.addEventListener('change', async (e) => {
+  const r = e.target.closest('[data-tm-pct]'); if (!r) return; const id = $('#task-form')?.dataset.id; if (!id) return;
+  try { await api.patch(`/tasks/${id}`, { progress: Number(r.value) }); state.modalDirty = true; const f = $('#saved-flag'); if (f) { f.classList.add('show'); setTimeout(() => f.classList.remove('show'), 1500); } } catch (err) { toast(err.message, 'error'); }
+});
 async function afterInline() { if (modal().open && $('#task-form')) { state.modalDirty = true; await taskModal($('#task-form').dataset.id); } else await refresh(); }
 function taskDueMenu(btn) {
   const id = Number(btn.dataset.taskDue); const cur = btn.dataset.due || '';
@@ -1580,7 +1615,7 @@ function taskBoardHtml(tasks, o = {}) {
       ${t._crumb && t.parent_title ? `<div class="tc-crumb">↳ <a href="javascript:void 0" class="tc-parlink" data-action="open-task" data-id="${t.parent_id}" title="Open its task: ${esc(t.parent_title)}">${esc(t.parent_title)}</a></div>` : ''}
       <div class="tc-head"><input type="checkbox" data-action="toggle-task" data-id="${t.id}" data-subs="${openKids.length || (o.subCards ? (t.subtask_count || 0) - (t.subtask_done || 0) : 0)}" ${done ? 'checked' : ''} title="${done ? 'Done' : 'Mark done'}">
         <span class="tc-title" data-action="open-task" data-id="${t.id}" title="${esc(t._crumb && t.parent_title ? `${t.parent_title} › ${t.title}` : t.title)} — open the task">${esc(t.title)}</span>
-        <span class="tc-mini">${n !== null ? `<span class="ck-due ${n < 0 ? 'bad' : n <= 1 ? 'soon' : ''}" title="Due ${esc(fmtDate(t.due_at))}">${n < 0 ? `${-n}d late` : n === 0 ? 'today' : n === 1 ? 'tmrw' : esc(fmtShortDate(t.due_at))}</span>` : ''}<span class="ck-who">${splitOwners(t.owner).slice(0, 2).map(personDot).join('')}</span></span>
+        <span class="tc-mini">${t.progress !== null && t.progress !== undefined ? `<button type="button" class="tc-mini-pct" data-task-pct="${t.id}" data-pct="${t.progress}" title="${t.status === 'done' ? 100 : t.progress}% done — click to change"><i style="width:${t.status === 'done' ? 100 : t.progress}%"></i></button>` : ''}${n !== null ? `<span class="ck-due ${n < 0 ? 'bad' : n <= 1 ? 'soon' : ''}" title="Due ${esc(fmtDate(t.due_at))}">${n < 0 ? `${-n}d late` : n === 0 ? 'today' : n === 1 ? 'tmrw' : esc(fmtShortDate(t.due_at))}</span>` : ''}<span class="ck-who">${splitOwners(t.owner).slice(0, 2).map(personDot).join('')}</span></span>
         <button type="button" class="tc-exp" data-card-expand="${t.id}" aria-expanded="${isOpen}" title="${isOpen ? 'Fold it back to one line' : `Show its details${subCount ? ' and subtasks' : ''}`}">${subCount ? `<span class="tc-exp-n ${subDone === subCount ? 'all' : ''}">${subDone}/${subCount}</span>` : ''}<span class="tc-exp-ic">▸</span></button>
         <button type="button" class="tc-sub-st tc-st st-${t.status}" data-task-status="${t.id}" data-subs="${openKids.length}" title="${STATUS[t.status]} — click to move it (or drag the card)">${STATUS_ICON[t.status]}</button>
         ${prioBtn(t)}</div>
@@ -1588,6 +1623,7 @@ function taskBoardHtml(tasks, o = {}) {
       ${t.phase_name ? `<div class="tc-proj muted" title="Phase">${esc(t.phase_name)}</div>` : ''}
       <div class="tc-meta">${dueChip(t)} ${ownerChip(t)} ${waitingChip(t)} ${repeatChip(t)}
         ${t.next_reminder ? '<span class="small" title="Reminder">🔔</span>' : ''}${t.note_count ? `<span class="small muted" title="Notes">📝 ${t.note_count}</span>` : ''}${t.attachment_count ? `<span class="small muted" title="Attachments">📎 ${t.attachment_count}</span>` : ''}</div>
+      ${t.progress !== null && t.progress !== undefined ? `<div class="tc-prog">${pctBar(t, ' done')}</div>` : ''}
       ${subCount ? `<div class="tc-prog" title="${subDone} of ${subCount} subtasks done"><span class="tl-prog"><i style="width:${Math.round((subDone / subCount) * 100)}%"></i></span><span class="tl-prog-n">${subDone}/${subCount} subtasks</span></div>` : ''}
       ${list.length ? `<div class="more-scope"><ul class="tc-subs">${list.map(sub).join('')}</ul>${moreButton(list.length - 5, 10, 'subtasks')}</div>` : ''}
       ${o.subCards ? '' : `<div class="tc-add"><button type="button" class="link small" data-action="add-subtask" data-id="${t.id}" title="Add a subtask to this task">＋ subtask</button><div class="add-sub-slot" data-slot="${t.id}"></div></div>`}
@@ -2345,6 +2381,9 @@ async function taskModal(id) {
       ${statusBtn(t, subOpen)}${prioBtn(t)}
       ${dateTag('due_at', '📅', 'Due', t.due_at, dueTone, dueTone ? dueLabel(t.due_at) : '')}
       ${dateTag('start_date', '▶', 'Start', t.start_date)}
+      ${t.progress === null || t.progress === undefined
+        ? '<button type="button" class="tm-tag empty" data-tm-pct-on title="Track how far it has got with a % done bar, filled in by hand">％ Track % done</button>'
+        : `<span class="tm-tag on tm-pct" title="How far it has got — drag to set (it shows in the lists too)"><input type="range" min="0" max="100" step="5" value="${t.progress}" data-tm-pct aria-label="% done"><b data-tm-pct-n>${t.progress}%</b><button type="button" class="icon" data-tm-pct-off title="Stop tracking % done (takes the bar away)">✕</button></span>`}
       <span class="resched-slot tm-resched" ${t.due_at ? `data-resched="task:${t.id}"` : ''}></span>
       <button type="button" class="tm-tag ${t.recurrence ? 'on' : 'empty'}" data-tm-menu="recurrence" title="${t.recurrence ? `Repeats ${esc(REPEAT[t.recurrence].toLowerCase())}: ticking it off creates the next one${t.next_task_id ? ' (already created)' : ''}` : 'Make it repeat'}">🔁 ${t.recurrence ? esc(REPEAT[t.recurrence]) : 'Doesn\'t repeat'}</button>
       ${t.parent_id ? '' : `<button type="button" class="tm-tag tm-proj" data-tm-menu="project_id" title="Move this task (and its subtasks) to another project">🗂 ${t.project_id ? esc(t.project_name) : 'No project'}</button>`}
