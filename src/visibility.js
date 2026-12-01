@@ -6,9 +6,10 @@
 //  - a task: one it made or is invited to, a task of a project it sees, or a task its person owns that isn't a
 //    subtask: each with all its subtasks. A subtask its person owns, it sees on its own (not the task it's under,
 //    nor that task's other subtasks) unless invited to the task above.
-//  - 🌳 a manager in the management tree: also the open tasks owned by the people reporting straight to them (not
-//    further down), each on its own; done ones drop off. Those show on the People tab (and open from there), not in
-//    the manager's own lists — the Tasks tab, Home, the due-task alerts (the team set: api.js leaves them out).
+//  - 🌳 a manager in the management tree: the open tasks owned by the people reporting straight to them (not further
+//    down) are listed on the 👥 People tab, and nowhere else: they are NOT among the tasks the manager sees, so their
+//    notes, files, history, meetings, search hits and changes stay the report's (the team set: api.js's People
+//    overview reads them by id, as a summary that doesn't open).
 //  - quick notes and reminders: only its own (db.js's views, by created_by).
 //  - 📅 meetings (the calendar): one it made, one its person is an attendee of, or one on a task or project it sees.
 //  - 💶 CAPEX: one it made, requested (its owner) or sponsors; every manager (anyone with someone below them) sees all.
@@ -45,12 +46,13 @@ function compute(c, viewer) {
   for (const t of rows) {
     if (madeByMe(t.created_by) || shared.task.has(t.id) || (t.project_id && projects.has(t.project_id)) || (!t.parent_id && mine(t.owner))) full.add(t.id);
     else if (mine(t.owner)) visible.add(t.id); // a subtask of theirs: on its own
-    else if (t.status !== 'done' && inMyTeam(t.owner)) { visible.add(t.id); teamOnly.add(t.id); } // 🌳 open, and someone below them owns it
+    else if (t.status !== 'done' && inMyTeam(t.owner)) teamOnly.add(t.id); // 🌳 open, and someone below them owns it: on People only
   }
   // a task seen in full brings all its subtasks, however deep
   const stack = [...full];
   while (stack.length) { const id = stack.pop(); for (const k of kids.get(id) || []) if (!full.has(k)) { full.add(k); stack.push(k); } }
-  for (const id of full) { visible.add(id); teamOnly.delete(id); }
+  for (const id of full) visible.add(id);
+  for (const id of visible) teamOnly.delete(id); // (seen anyway: theirs, shared, on their project)
   // 💶 CAPEX: one it made, one its person requested or sponsors; a manager (of any department): all of them
   const isManager = below.size > 0; // anyone with someone reporting to them
   const capex = new Set();

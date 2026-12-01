@@ -555,13 +555,6 @@ router.get('/access/:kind/:id', h((req, res) => {
     for (const m of db.all('SELECT name FROM project_team WHERE project_id = ? ORDER BY sort_order, id', [row.id])) if (!auto.some((x) => sameP(x.person, m.name))) auto.push({ person: m.name, why: 'team' });
   } else {
     for (const n of String(row.owner || '').split(/\s*[,;/&]\s*/).filter(Boolean)) auto.push({ person: n, why: row.parent_id ? 'owner of this subtask' : 'owner' });
-    // 🌳 its owners' direct managers, while it's open
-    if (row.status !== 'done') {
-      const up = new Map(db.all('SELECT person, manager FROM org_links').map((l) => [l.person.toLowerCase(), l.manager]));
-      for (const n of String(row.owner || '').split(/\s*[,;/&]\s*/).filter(Boolean)) {
-        const m = up.get(n.toLowerCase()); if (m && !sameP(m, n) && !auto.some((x) => x.person && sameP(x.person, m))) auto.push({ person: m, why: `manager of ${n}` });
-      }
-    }
     if (row.project_id) { const p = db.get('SELECT id, name FROM projects WHERE id = ?', [row.project_id]); auto.push({ project: p ? p.name : 'its project', why: 'everyone on the project' }); }
     if (row.parent_id) { const up = db.get('SELECT id, title FROM tasks WHERE id = ?', [row.parent_id]); if (up) auto.push({ task: up.title, why: 'everyone invited to the task above' }); }
   }
@@ -631,8 +624,8 @@ router.put('/me/see-all', h((req, res) => {
   res.json({ see_all: on });
 }));
 
-// 🌳 a manager's lists (the Tasks tab, Home, the due-task alerts) leave out the tasks it sees only as the owner's
-// manager — those are on the People tab; opening one still works (visibility.js's team set)
+// 🌳 a report's tasks aren't among the tasks a manager sees at all (visibility.js); this stays as a safety net for the
+// manager's own lists (the Tasks tab, Home, the due-task alerts)
 const ownWork = (list) => { const v = db.visibleNow(); return v?.team?.size ? list.filter((t) => !v.team.has(t.id)) : list; };
 router.get('/tasks', h((req, res) => {
   const where = ["(p.id IS NULL OR p.status <> 'archived')"];
@@ -913,6 +906,18 @@ router.get('/capex/:id/ir/deck.pptx', h(async (req, res) => {
 router.get('/people/overview', h((req, res) => {
   const now = nowIso(); const week = new Date(Date.now() + 7 * 86400000).toISOString();
   const open = tasks("WHERE t.status <> 'done' AND (p.id IS NULL OR p.status IN ('active', 'on_hold')) ORDER BY t.due_at IS NULL, t.due_at, t.priority DESC");
+  // 🌳 a manager: the open tasks of the people reporting straight to them — only here, and only as a summary (what it
+  // is, its project, status, priority and dates): not opened, and nothing hanging off it (notes, files, history)
+  const reportsTasks = db.visibleNow()?.team;
+  if (reportsTasks?.size) {
+    const ids = [...reportsTasks]; const marks = ids.map(() => '?').join(',');
+    for (const t of db.all(`SELECT t.id, t.title, t.status, t.priority, t.due_at, t.start_date, t.owner, t.waiting_on, t.waiting_since, t.recurrence, t.progress, t.project_id, t.parent_id, t.created_at, p.name AS project_name
+        FROM main.tasks t LEFT JOIN main.projects p ON p.id = t.project_id
+        WHERE t.id IN (${marks}) AND t.status <> 'done' AND (p.id IS NULL OR p.status IN ('active', 'on_hold'))`, ids)) {
+      open.push({ ...normTask({ ...t, subtask_count: 0, subtask_done: 0, note_count: 0, attachment_count: 0 }), team_view: true });
+    }
+    open.sort((a, b) => (!a.due_at - !b.due_at) || String(a.due_at || '').localeCompare(String(b.due_at || '')) || b.priority - a.priority);
+  }
   const projs = db.all(`SELECT p.id, p.name, p.status, p.priority, p.due_at, p.leader, p.sponsor, p.next_action,
       (SELECT count(*) FROM tasks t WHERE t.project_id = p.id AND t.status <> 'done' AND t.due_at < ?) AS overdue_count,
       (SELECT count(*) FROM tasks t WHERE t.project_id = p.id AND t.status <> 'done') AS open_count

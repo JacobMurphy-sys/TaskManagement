@@ -4221,7 +4221,8 @@ async function waitForServer() {
         const wDone = (await admin('POST', '/tasks', { title: 'Wendy\'s finished job', owner: 'Wendy Worker', status: 'done' })).data;
         const tTask = (await admin('POST', '/tasks', { title: 'Tim\'s job', owner: 'Tim Lead' })).data;
         const oTask = (await admin('POST', '/tasks', { title: 'Oscar\'s job', owner: 'Oscar Outsider' })).data;
-        const ids = async () => (await sam('GET', '/tasks?team=1')).data.map((t) => t.id); // (with the team's: all they can see)
+        // (the reports' tasks a manager is shown: on 👥 People, marked as theirs)
+        const ids = async () => (await sam('GET', '/people/overview')).data.flatMap((x) => x.tasks.filter((t) => t.team_view).map((t) => t.id));
         assert.equal((await ids()).includes(wTask.id), false, 'no one below Sam: not seen');
         assert.equal((await sam('PUT', `/org/${encodeURIComponent('Tim Lead')}`, { manager: 'Sam Smoke' })).status, 403, 'only an admin changes the tree');
         // Sam › Tim › Wendy (Sam comes in at the top by being someone's manager)
@@ -4235,13 +4236,21 @@ async function waitForServer() {
         const me = (await sam('GET', '/auth/me')).data.account;
         const pp = (await sam('GET', '/people/overview')).data.find((p) => p.name === 'Wendy Worker');
         assert.deepEqual([me.manages, !!pp?.tasks.some((t) => t.id === wTask.id)], [['Tim Lead'], false], 'in 👥 People too: their direct reports');
-        { // 🌳 a report's task shows on 👥 People and opens, but stays out of the manager's own lists: Tasks, Home, the alerts
+        { // 🌳 a report's task shows on 👥 People, as a summary, and nowhere else: it doesn't open, and its notes, search hits
+          // and history stay the report's; it's not in the manager's Tasks, Home or alerts
+          await admin('POST', '/notes', { task_id: tTask.id, body: 'Tim private progress note' });
           const tp = (await sam('GET', '/people/overview')).data.find((p) => p.name === 'Tim Lead');
           const dash = (await sam('GET', '/dashboard')).data; const inDash = ['overdue', 'today', 'week', 'high_priority', 'blocked', 'waiting'].some((k) => (dash[k] || []).some((t) => t.id === tTask.id));
           assert.deepEqual([!!tp?.tasks.some((t) => t.id === tTask.id), (await sam('GET', `/tasks/${tTask.id}`)).status, (await sam('GET', '/tasks')).data.some((t) => t.id === tTask.id), inDash,
-            (await sam('GET', '/alerts')).data.due_tasks.some((t) => t.id === tTask.id)], [true, 200, false, false, false], 'a direct report\'s task: on People and opens; not in Tasks, Home or the alerts');
+            (await sam('GET', '/alerts')).data.due_tasks.some((t) => t.id === tTask.id)], [true, 404, false, false, false], 'a direct report\'s task: on People only; it doesn\'t open, and isn\'t in Tasks, Home or the alerts');
+          const onPeople = tp.tasks.find((t) => t.id === tTask.id);
+          assert.deepEqual([onPeople.team_view, onPeople.title, onPeople.note_count], [true, 'Tim\'s job', 0], 'shown as theirs: a summary');
+          const sr = (await sam('GET', `/search?q=${encodeURIComponent('Tim private progress')}`)).data;
+          assert.deepEqual([sr.notes.length, (await sam('GET', `/search?q=${encodeURIComponent('Tim\'s job')}`)).data.tasks.some((t) => t.id === tTask.id)], [0, false], 'their notes and tasks: not found by the manager\'s search');
+          assert.equal((await sam('GET', '/dashboard')).data.recent_notes.some((n) => n.task_id === tTask.id), false, 'nor in the recent notes');
+          assert.equal((await sam('POST', '/notes', { task_id: tTask.id, body: 'Manager writing in' })).status >= 400, true, 'nor written to');
         }
-        assert.deepEqual((await admin('GET', `/access/task/${wTask.id}`)).data.auto.filter((a) => /manager of/.test(a.why)).map((a) => a.person), ['Tim Lead'], 'and who sees it says so: the direct manager');
+        assert.deepEqual((await admin('GET', `/access/task/${wTask.id}`)).data.auto.filter((a) => /manager/.test(a.why)).map((a) => a.person), [], 'who sees it: not the manager (they only see it listed on People)');
         // 💶 CAPEX: someone below you makes you a manager: all of it
         const cx = (await admin('POST', '/capex', { title: 'Boss forklift', category: 'Capacity / growth', owner: 'Oscar Outsider', amount: 50000, planned_date: '2027-02-01', justification: 'Old one worn out' })).data;
         const cxMine = (await admin('POST', '/capex', { title: 'Sam scanner', category: 'Capacity / growth', owner: 'Sam Smoke', amount: 9000, planned_date: '2027-02-01', justification: 'Faster checks' })).data;
