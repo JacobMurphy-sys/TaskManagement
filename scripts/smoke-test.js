@@ -346,6 +346,7 @@ async function waitForServer() {
           assert.ok(r.ok && /wordprocessingml/.test(r.headers.get('content-type')) && b.slice(0, 2).toString() === 'PK', 'a Word file');
           const { readZip } = require('../src/xlsx'); const files = readZip(b); const docXml = String(files['word/document.xml']);
           assert.ok(files['word/styles.xml'] && files['word/footer1.xml'] && /Weekly sync/.test(docXml) && /Call the printer/.test(docXml) && /Sam, Alex/.test(docXml), 'its title, answers and checklist');
+          assert.ok(!/Meeting notes|Template/.test(docXml), 'nothing about which template it came from');
           assert.match(r.headers.get('content-disposition'), /Weekly sync\.docx/);
           assert.equal((await get('ids=999999&format=pdf')).r.status, 400, 'nothing to export');
           const { htmlBlocks } = require('../src/nbexport');
