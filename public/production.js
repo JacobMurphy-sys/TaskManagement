@@ -31,7 +31,7 @@ async function renderKpiProduction() {
   // efficiency: what the runs usually take on their machines ÷ what they took (100% = usual)
   const effOf = (rs) => { const u = rs.filter((r) => r.usual && r.minutes > 0); const took = u.reduce((a, r) => a + r.minutes, 0); return took ? u.reduce((a, r) => a + r.usual.minutes, 0) / took : null; };
   const effHtml = prodEffHtml;
-  // working hours from Planning's Setup: for the utilisation and the shading
+  // working hours from Production's Config: for the utilisation and the shading
   const wStart = /^\d{1,2}:\d{2}$/.test(p.work.start || '') ? p.work.start : '06:00';
   const wEnd = /^\d{1,2}:\d{2}$/.test(p.work.end || '') ? p.work.end : '22:00';
   const toMin = (t) => Number(t.split(':')[0]) * 60 + Number(t.split(':')[1]);
@@ -73,7 +73,7 @@ async function renderKpiProduction() {
         <div class="pl-load-bar ${pct > 100 ? 'full' : pct > 85 ? 'busy' : ''}" style="width:${Math.min(100, pct)}%"></div><span>${PLF.one.format(v.busy_minutes / 60)} h</span><div class="small muted" style="position:relative">${n(v.cards)} ${unit}</div></td>`;
     };
     const dayTot = (d) => p.load.reduce((a, l) => { const v = l.days[d]; return v ? { busy_minutes: a.busy_minutes + v.busy_minutes, cards: a.cards + v.cards, jobs: a.jobs + v.jobs } : a; }, { busy_minutes: 0, cards: 0, jobs: 0 });
-    return `<div class="card"><h3 class="pl-h">Load — machine time busy a day <span class="muted small">bar = share of the working day ${wStart}–${wEnd} (from Planning's Setup); runs that overlap on a machine count once</span></h3>
+    return `<div class="card"><h3 class="pl-h">Load — machine time busy a day <span class="muted small">bar = share of the working day ${wStart}–${wEnd} (from Production's Config); runs that overlap on a machine count once</span></h3>
       <div class="kdb-scroll"><table class="log pl-load"><thead><tr><th>Machine</th>${days.map((d) => `<th class="num">${esc(PLF.day.format(new Date(`${d}T12:00`)))}</th>`).join('')}<th class="num">Total</th><th class="num">Avg a ${unit === 'cards' ? 'card' : 'item'}</th><th class="num">Efficiency</th></tr></thead>
       <tbody>${p.load.map((l) => {
         const rs = good.filter((r) => r.machine === l.machine && r.spc);
@@ -204,7 +204,7 @@ function drawProdGantt(el, info, p, { from, span, withAnom, wStart, wEnd, unit }
     const day = tm.getHours() === 0;
     ticks += `<div class="pg-tick ${day ? 'day' : ''}" style="left:${x(tm)}px;height:${H}px"><span>${day ? esc(PLF.day.format(tm)) : `${String(tm.getHours()).padStart(2, '0')}:00`}</span></div>`;
   }
-  // outside the working day (Planning's Setup): lightly shaded
+  // outside the working day (Production's Config): lightly shaded
   let shade = '';
   for (let d = new Date(start); d < end; d.setDate(d.getDate() + 1)) {
     const ws = new Date(`${prodYmd(d)}T${wStart.padStart(5, '0')}`); const we = new Date(`${prodYmd(d)}T${wEnd.padStart(5, '0')}`);

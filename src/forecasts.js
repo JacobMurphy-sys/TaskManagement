@@ -1,6 +1,6 @@
 'use strict';
 // 📈 Forecast: the customer forecasts (the BeNeLux and Amex workbooks) sent in, kept with who sent them and when.
-// The newest of each kind, when it's newer than the file linked in Reporting › Sources, is what 📐 Capacity planning
+// The newest of each kind, when it's newer than the file linked in Reporting › Config, is what 📐 Capacity planning
 // reads (api.js's cpmRefresh). Two ways in:
 //  - the 📈 Forecast tab (the Forecast module): the list, uploading one, downloading any, and the link below;
 //  - the upload link (/forecast-submit/<token>): no account, no sign-in, for the people who send forecasts. It can

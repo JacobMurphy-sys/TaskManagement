@@ -18,8 +18,8 @@ async function renderPlanOptimise() {
   const seg = (name, val, opts) => `<div class="seg">${opts.map(([v, l, t]) => `<button type="button" data-opt="${name}" data-v="${v}" class="${String(val) === String(v) ? 'on' : ''}"${t ? ` title="${esc(t)}"` : ''}>${l}</button>`).join('')}</div>`;
   const tick = (name, val, label, t) => `<label class="opt-tick" title="${esc(t)}"><input type="checkbox" data-opt-tick="${name}" ${val ? 'checked' : ''}> ${label}</label>`;
   const where = d.source === 'history' ? `work orders due ${esc(fmtShortDate(d.from))} – ${esc(fmtShortDate(d.to))}` : 'the open work orders now';
-  const note = d.source === 'open' && d.status !== 'ok' ? `<div class="kpi-action notice"><span>⚠ The open work orders export couldn't be read${d.error ? `: ${esc(d.error)}` : ''}. Set it in Setup.</span></div>` : '';
-  const cardsNote = d.cards_db !== 'ok' ? '<div class="kpi-action notice"><span>⚠ The card database isn\'t linked (Setup), so a card\'s technology isn\'t known: cards are matched on their Card AX only.</span></div>' : '';
+  const note = d.source === 'open' && d.status !== 'ok' ? `<div class="kpi-action notice"><span>⚠ The open work orders export couldn't be read${d.error ? `: ${esc(d.error)}` : ''}. Set it in Config.</span></div>` : '';
+  const cardsNote = d.cards_db !== 'ok' ? '<div class="kpi-action notice"><span>⚠ The card database isn\'t linked (Config), so a card\'s technology isn\'t known: cards are matched on their Card AX only.</span></div>' : '';
   const method = (g) => (st.card === 'tech' ? g.method || '' : [g.method, g.card?.material, g.card?.sides].filter(Boolean).join(' · '));
   const timeOf = (t) => t || '<span class="muted">no time</span>';
   const custRows = d.customers.filter((c) => c.saving).map((c) => `<tr><td><b>${esc(c.customer)}</b>${c.name ? ` <span class="small muted">${esc(c.name)}</span>` : ''}</td>

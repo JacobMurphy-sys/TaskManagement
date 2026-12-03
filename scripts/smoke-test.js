@@ -346,6 +346,7 @@ async function waitForServer() {
           assert.ok(r.ok && /wordprocessingml/.test(r.headers.get('content-type')) && b.slice(0, 2).toString() === 'PK', 'a Word file');
           const { readZip } = require('../src/xlsx'); const files = readZip(b); const docXml = String(files['word/document.xml']);
           assert.ok(files['word/styles.xml'] && files['word/footer1.xml'] && /Weekly sync/.test(docXml) && /Call the printer/.test(docXml) && /Sam, Alex/.test(docXml), 'its title, answers and checklist');
+          assert.ok(!/Meeting notes|Template/.test(docXml), 'nothing about which template it came from');
           assert.match(r.headers.get('content-disposition'), /Weekly sync\.docx/);
           assert.equal((await get('ids=999999&format=pdf')).r.status, 400, 'nothing to export');
           const { htmlBlocks } = require('../src/nbexport');
@@ -2553,6 +2554,31 @@ async function waitForServer() {
             const o3 = await call('GET', `/cpm/overview?year=${Y}&period=month&flex=0&scenarios=${neg.id}&regen=1`);
             assert.ok(Math.abs(dem(o3.scenarios[0].periods[0].techs)) < 1e-6, 'a decrease never takes more than there is');
             await call('DELETE', `/cpm/scenarios/${tv.id}`); await call('DELETE', `/cpm/scenarios/${neg.id}`); }
+          { // 🗓 changes by week (ISO weeks, Monday to Sunday) as well as by month: they start and stop mid-month
+            const sw = await call('POST', '/cpm/scenarios', { name: 'Weekly', changes: [{ type: 'add_machine', name: 'CPM W', techs: ['DOD'], from: `${Y}-W07` },
+              { type: 'total_volume', pct: 100, from: `${Y}-W03`, to: `${Y}-W03` }, { type: 'total_volume', flat: 500, from: `${Y}-W04` }] });
+            const om = await call('GET', `/cpm/overview?year=${Y}&period=month&flex=0&scenarios=${sw.id}&regen=1`);
+            const ow = await call('GET', `/cpm/overview?year=${Y}&period=week&flex=0&scenarios=${sw.id}&regen=1`);
+            const dem = (x) => ['DOD', 'Emboss', 'Laser'].reduce((q, k) => q + x[k].demand, 0);
+            const wkOf = (o, k) => o.periods.findIndex((p) => p.key === `${Y}-W${k}`);
+            const delta = (o, i, f) => f(o.scenarios[0].periods[i].techs) - f(o.periods[i].techs);
+            // the machine from week 7 (Monday 9 February): no capacity before it, the week's from it; February's part of it
+            const cap = (x) => x.DOD.capacity;
+            assert.deepEqual([delta(ow, wkOf(ow, '06'), cap), Math.round(delta(ow, wkOf(ow, '07'), cap))], [0, 1000 * ow.periods[wkOf(ow, '07')].workdays * 24], 'a machine from a week: from that week on');
+            assert.equal(Math.round(delta(om, 1, cap)), 1000 * 24 * (om.periods[1].workdays - 5), 'in the month view: only February\'s days from that week');
+            assert.equal(Math.round(delta(om, 0, cap)), 0, 'and nothing in January');
+            // +100% in week 3 only: that week doubled, the weeks either side as they were; January up by that week's share
+            const w3 = wkOf(ow, '03');
+            assert.ok(Math.abs(dem(ow.scenarios[0].periods[w3].techs) - 2 * dem(ow.periods[w3].techs)) < 1 && Math.abs(delta(ow, w3 + 2, dem)) < 1, 'a % by week: that week only');
+            assert.ok(Math.abs(delta(om, 0, dem) - dem(ow.periods[w3].techs) - 500) < 1, 'January: that week\'s extra, and the 500 cards of week 4');
+            // 500 cards in week 4 (no until: that week only), all in it
+            assert.ok(Math.abs(delta(ow, wkOf(ow, '04'), dem) - 500) < 1 && Math.abs(delta(ow, wkOf(ow, '05'), dem)) < 1, 'flat cards in a week: all in that week');
+            // a change by month still covers its months exactly
+            const sm = await call('POST', '/cpm/scenarios', { name: 'Monthly', changes: [{ type: 'total_volume', pct: 50, from: `${Y}-02`, to: `${Y}-02` }] });
+            const o4 = await call('GET', `/cpm/overview?year=${Y}&period=month&flex=0&scenarios=${sm.id}&regen=1`);
+            assert.ok(Math.abs(dem(o4.scenarios[0].periods[1].techs) - dem(o4.periods[1].techs) * 1.5) < 1 && Math.abs(delta(o4, 0, dem)) < 1 && Math.abs(delta(o4, 2, dem)) < 1, 'by month: as before');
+            await call('DELETE', `/cpm/scenarios/${sw.id}`); await call('DELETE', `/cpm/scenarios/${sm.id}`);
+          }
           const wk = await call('GET', `/cpm/overview?year=${Y}&period=week&flex=0&regen=1`);
           assert.ok(wk.periods.length >= 52 && Math.abs(wk.periods.reduce((t, p) => t + p.techs.DOD.need, 0) - ov.periods.reduce((t, p) => t + p.techs.DOD.need, 0)) < 1, 'by week: the same year, spread over its working days');
           const base0Techs = (o) => o.techs.length;
@@ -3855,6 +3881,30 @@ async function waitForServer() {
       await call('PATCH', '/settings', { kpi_src_perso: before || '' });
     }
 
+    // 📦 Move my work: exported from one's own copy (here, before accounts: everything in it) — imported further down
+    let xferFile; let xferSrc;
+    {
+      const xp = await call('POST', '/projects', { ...CHARTER, name: 'Moved project' });
+      const xa = await call('POST', '/tasks', { project_id: xp.id, title: 'Moved parent' });
+      const xb = await call('POST', '/tasks', { parent_id: xa.id, title: 'Moved child' });
+      const xc = await call('POST', '/tasks', { project_id: xp.id, title: 'Moved after' });
+      await call('POST', `/tasks/${xc.id}/dependencies`, { depends_on_id: xa.id });
+      await call('POST', '/notes', { task_id: xb.id, body: 'A moved note' });
+      const up = await fetch(`${BASE}/tasks/${xb.id}/attachments`, { method: 'POST', body: Buffer.from('moved file'), headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager', 'X-File-Name': 'moved.txt' } });
+      assert.equal(up.status, 201, 'a file on the child');
+      const ex = await fetch(`${BASE}/transfer/export`, { headers: { 'X-Requested-With': 'TaskManager' } });
+      assert.equal(ex.status, 200); assert.match(ex.headers.get('content-disposition') || '', /SITHUB work/);
+      xferFile = Buffer.from(await ex.arrayBuffer()); const d = JSON.parse(xferFile.toString('utf8')); xferSrc = d.source;
+      assert.equal(d.kind, 'sithub-my-work');
+      assert.ok(d.tables.projects.some((x) => x.name === 'Moved project') && d.tables.tasks.some((x) => x.title === 'Moved child'), 'the projects and tasks');
+      assert.ok(d.tables.attachments.some((x) => x.name === 'moved.txt') && Object.keys(d.files).length >= 1, 'and the files, in it');
+      const again = await call('GET', '/transfer/export').catch(() => null); // (the same copy: the same source id)
+      assert.ok(!again || again.source === xferSrc);
+      const self = await fetch(`${BASE}/transfer/import?check=1`, { method: 'POST', body: xferFile, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } });
+      assert.equal(self.status, 400, 'not back into the copy it came from');
+      xferFile = Buffer.from(JSON.stringify({ ...d, source: 'another-copy' })); // (from here on: as if from someone's own PC)
+    }
+
     // 👤 accounts: off until the first is made; then every request signs in, and 📥 My work gathers
     // what each person is named on (last: from here on, unsigned requests are refused)
     {
@@ -4009,6 +4059,39 @@ async function waitForServer() {
       assert.equal((await sam('POST', '/server/restart', {})).status, 400, 'restart only under server-run.bat');
       { const v = (await sam('GET', '/server/version')).data; assert.ok(v.files_at && v.newest_file && /^v\d+/.test(v.node) && v.runner === false, 'what is installed: the files\' date and the Node.js'); }
       assert.equal((await as('mgr')('POST', '/auth/login', { username: 'mgr', password: 'mgr-pass-1' })).status, 200);
+      // 📦 Move my work: the export made earlier, imported on "the server" as mgr — as theirs, every link followed
+      {
+        const imp = async (q = '') => { const res = await fetch(`${BASE}/transfer/import${q}`, { method: 'POST', body: xferFile, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager', Cookie: jar.mgr } }); return { status: res.status, data: await res.json() }; };
+        const anonImp = await fetch(`${BASE}/transfer/import?check=1`, { method: 'POST', body: xferFile, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } });
+        assert.equal(anonImp.status, 401, 'signed in only');
+        const bad = await fetch(`${BASE}/transfer/import?check=1`, { method: 'POST', body: '{"kind":"other"}', headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager', Cookie: jar.mgr } });
+        assert.equal(bad.status, 400, 'not an export: refused');
+        let ck = await imp('?check=1');
+        assert.equal(ck.status, 200); assert.equal(ck.data.into, 'Max Manager');
+        assert.ok(ck.data.counts.tasks.new >= 3 && ck.data.counts.tasks.already === 0, 'all new');
+        const before = (await as('mgr')('GET', '/tasks')).data.length;
+        assert.equal((await as('mgr')('GET', '/tasks')).data.length, before, 'a check changes nothing');
+        const done = await imp();
+        assert.equal(done.status, 200); assert.equal(done.data.imported, true);
+        const mine = (await as('mgr')('GET', '/tasks')).data;
+        const child = mine.find((t) => t.title === 'Moved child'); const parent = mine.find((t) => t.title === 'Moved parent'); const after = mine.find((t) => t.title === 'Moved after');
+        assert.ok(child && parent && after, 'mgr sees the tasks brought in');
+        assert.equal(child.parent_id, parent.id, 'the subtask under its (new) parent');
+        assert.equal(parent.owner, 'Max Manager', 'a task with no owner (on one\'s own copy: one\'s own): the importer\'s');
+        const proj = (await as('mgr')('GET', '/projects')).data.find((x) => x.name === 'Moved project');
+        assert.ok(proj && parent.project_id === proj.id, 'in the project brought in');
+        const cd = (await as('mgr')('GET', `/tasks/${child.id}`)).data;
+        assert.ok(cd.notes.some((n) => n.body === 'A moved note'), 'the note');
+        const att = cd.attachments.find((x) => x.name === 'moved.txt'); assert.ok(att, 'the file');
+        const fr = await fetch(`${BASE}/attachments/${att.id}/file`, { headers: { 'X-Requested-With': 'TaskManager', Cookie: jar.mgr } });
+        assert.equal(Buffer.from(await fr.arrayBuffer()).toString(), 'moved file', 'and what is in it');
+        assert.ok((await as('mgr')('GET', `/tasks/${after.id}`)).data.depends_on.some((x) => x.id === parent.id), 'the dependency');
+        ck = await imp('?check=1');
+        assert.equal(Object.values(ck.data.counts).reduce((n, c) => n + c.new, 0), 0, 'the same file again: nothing new');
+        assert.ok(ck.data.counts.tasks.already >= 3);
+        await imp();
+        assert.equal((await as('mgr')('GET', '/tasks')).data.filter((t) => t.title === 'Moved child').length, 1, 'and nothing doubled');
+      }
       assert.equal((await as('mgr')('GET', '/server/log')).status, 403, 'no rights, no log');
       assert.equal((await as('mgr')('GET', '/server/version')).status, 403, 'nor what is installed');
       // 🔑 the server PC's password: a ✉ reminder every few weeks to everyone with the Server right
@@ -4223,7 +4306,8 @@ async function waitForServer() {
         const wDone = (await admin('POST', '/tasks', { title: 'Wendy\'s finished job', owner: 'Wendy Worker', status: 'done' })).data;
         const tTask = (await admin('POST', '/tasks', { title: 'Tim\'s job', owner: 'Tim Lead' })).data;
         const oTask = (await admin('POST', '/tasks', { title: 'Oscar\'s job', owner: 'Oscar Outsider' })).data;
-        const ids = async () => (await sam('GET', '/tasks?team=1')).data.map((t) => t.id); // (with the team's: all they can see)
+        // (the reports' tasks a manager is shown: on 👥 People, marked as theirs)
+        const ids = async () => (await sam('GET', '/people/overview')).data.flatMap((x) => x.tasks.filter((t) => t.team_view).map((t) => t.id));
         assert.equal((await ids()).includes(wTask.id), false, 'no one below Sam: not seen');
         assert.equal((await sam('PUT', `/org/${encodeURIComponent('Tim Lead')}`, { manager: 'Sam Smoke' })).status, 403, 'only an admin changes the tree');
         // Sam › Tim › Wendy (Sam comes in at the top by being someone's manager)
@@ -4237,19 +4321,58 @@ async function waitForServer() {
         const me = (await sam('GET', '/auth/me')).data.account;
         const pp = (await sam('GET', '/people/overview')).data.find((p) => p.name === 'Wendy Worker');
         assert.deepEqual([me.manages, !!pp?.tasks.some((t) => t.id === wTask.id)], [['Tim Lead'], false], 'in 👥 People too: their direct reports');
-        { // 🌳 a report's task shows on 👥 People and opens, but stays out of the manager's own lists: Tasks, Home, the alerts
+        { // 🌳 a report's task shows on 👥 People, as a summary, and nowhere else: it doesn't open, and its notes, search hits
+          // and history stay the report's; it's not in the manager's Tasks, Home or alerts
+          await admin('POST', '/notes', { task_id: tTask.id, body: 'Tim private progress note' });
           const tp = (await sam('GET', '/people/overview')).data.find((p) => p.name === 'Tim Lead');
           const dash = (await sam('GET', '/dashboard')).data; const inDash = ['overdue', 'today', 'week', 'high_priority', 'blocked', 'waiting'].some((k) => (dash[k] || []).some((t) => t.id === tTask.id));
           assert.deepEqual([!!tp?.tasks.some((t) => t.id === tTask.id), (await sam('GET', `/tasks/${tTask.id}`)).status, (await sam('GET', '/tasks')).data.some((t) => t.id === tTask.id), inDash,
-            (await sam('GET', '/alerts')).data.due_tasks.some((t) => t.id === tTask.id)], [true, 200, false, false, false], 'a direct report\'s task: on People and opens; not in Tasks, Home or the alerts');
+            (await sam('GET', '/alerts')).data.due_tasks.some((t) => t.id === tTask.id)], [true, 404, false, false, false], 'a direct report\'s task: on People only; it doesn\'t open, and isn\'t in Tasks, Home or the alerts');
+          const onPeople = tp.tasks.find((t) => t.id === tTask.id);
+          assert.deepEqual([onPeople.team_view, onPeople.title, onPeople.note_count], [true, 'Tim\'s job', 0], 'shown as theirs: a summary');
+          const sr = (await sam('GET', `/search?q=${encodeURIComponent('Tim private progress')}`)).data;
+          assert.deepEqual([sr.notes.length, (await sam('GET', `/search?q=${encodeURIComponent('Tim\'s job')}`)).data.tasks.some((t) => t.id === tTask.id)], [0, false], 'their notes and tasks: not found by the manager\'s search');
+          assert.equal((await sam('GET', '/dashboard')).data.recent_notes.some((n) => n.task_id === tTask.id), false, 'nor in the recent notes');
+          assert.equal((await sam('POST', '/notes', { task_id: tTask.id, body: 'Manager writing in' })).status >= 400, true, 'nor written to');
         }
-        assert.deepEqual((await admin('GET', `/access/task/${wTask.id}`)).data.auto.filter((a) => /manager of/.test(a.why)).map((a) => a.person), ['Tim Lead'], 'and who sees it says so: the direct manager');
-        // 💶 CAPEX: someone below you makes you a manager: all of it
+        assert.deepEqual((await admin('GET', `/access/task/${wTask.id}`)).data.auto.filter((a) => /manager/.test(a.why)).map((a) => a.person), [], 'who sees it: not the manager (they only see it listed on People)');
+        // 💶 CAPEX: seen by whoever raised, requested or sponsors it, and the managers above the requester (its approvers)
         const cx = (await admin('POST', '/capex', { title: 'Boss forklift', category: 'Capacity / growth', owner: 'Oscar Outsider', amount: 50000, planned_date: '2027-02-01', justification: 'Old one worn out' })).data;
         const cxMine = (await admin('POST', '/capex', { title: 'Sam scanner', category: 'Capacity / growth', owner: 'Sam Smoke', amount: 9000, planned_date: '2027-02-01', justification: 'Faster checks' })).data;
         const cxSeen = async () => (await sam('GET', '/capex')).data.items.map((x) => x.id);
         let cs = await cxSeen();
-        assert.deepEqual([cs.includes(cx.id), cs.includes(cxMine.id)], [true, true], 'a manager: every investment');
+        assert.deepEqual([cs.includes(cx.id), cs.includes(cxMine.id)], [false, true], 'a manager: not every investment — only theirs and their reports\'');
+        { // ✅ approval up the tree (Sam › Tim › Wendy): Wendy's request goes to Tim, then Sam; Tim has no account, so an admin decides for him
+          const one = async (id, who = admin) => (await who('GET', '/capex')).data.items.find((x) => x.id === id);
+          const w = (await admin('POST', '/capex', { title: 'Wendy\'s labeller', category: 'Quality', owner: 'Wendy Worker', amount: 7000, planned_date: '2027-03-01', justification: 'Fewer mislabels', status: 'submitted' })).data;
+          assert.deepEqual([w.status, w.approval.steps.map((x) => [x.approver, x.decision])], ['submitted', [['Tim Lead', 'pending'], ['Sam Smoke', 'waiting']]], 'submitted: to her manager first, then up the tree');
+          let ws = await one(w.id, sam);
+          assert.deepEqual([!!ws, ws?.approval.my_turn, ws?.approval.current.approver], [true, false, 'Tim Lead'], 'Sam sees it (above her), not his turn yet');
+          assert.equal((await sam('POST', `/capex/${w.id}/decide`, { decision: 'approve' })).status, 403, 'not before Tim');
+          assert.equal((await sam('PATCH', `/capex/${w.id}`, { status: 'approved' })).status, 400, 'nor by setting the status');
+          await admin('POST', `/capex/${w.id}/decide`, { decision: 'approve', comment: 'Fine by Tim' });
+          ws = await one(w.id, sam);
+          assert.deepEqual([ws.status, ws.approval.my_turn, ws.approval.steps.map((x) => x.decision)], ['submitted', true, ['approved', 'pending']], 'on to Sam');
+          assert.ok((await sam('GET', '/messages')).data.messages.some((m) => m.link === `#/capex/${w.id}` && /For your approval/.test(m.title)), 'told by ✉ when it\'s his turn');
+          assert.equal((await sam('POST', `/capex/${w.id}/decide`, { decision: 'return' })).status, 400, 'sent back: says why');
+          ws = (await sam('POST', `/capex/${w.id}/decide`, { decision: 'return', comment: 'Add the second quote' })).data;
+          assert.deepEqual([ws.status, ws.approval.steps.map((x) => x.decision)], ['draft', ['approved', 'returned']], 'back to a draft');
+          ws = (await admin('POST', `/capex/${w.id}/submit`, {})).data;
+          assert.deepEqual([ws.approval.round, ws.approval.earlier.length, ws.approval.current.approver], [2, 2, 'Tim Lead'], 'submitted again: a new round, from the start');
+          await admin('POST', `/capex/${w.id}/decide`, { decision: 'approve' });
+          ws = (await sam('POST', `/capex/${w.id}/decide`, { decision: 'approve', comment: 'Go ahead' })).data;
+          assert.deepEqual([ws.status, ws.approved_by, ws.approved_on], ['approved', 'Tim Lead → Sam Smoke', new Date().toISOString().slice(0, 10)], 'the top of the tree: Approved');
+          assert.equal((await sam('PATCH', `/capex/${w.id}`, { status: 'ordered', po_number: 'PO-1' })).data.status, 'ordered', 'then on as before');
+          // withdrawn before it's decided; rejected with a reason
+          const w2 = (await admin('POST', '/capex', { title: 'Wendy\'s bench', category: 'Other', owner: 'Wendy Worker', amount: 900, planned_date: '2027-03-01', justification: 'Sitting down', status: 'submitted' })).data;
+          assert.equal((await admin('POST', `/capex/${w2.id}/withdraw`, {})).data.status, 'draft');
+          await admin('POST', `/capex/${w2.id}/submit`, {}); await admin('POST', `/capex/${w2.id}/decide`, { decision: 'approve' });
+          assert.equal((await sam('POST', `/capex/${w2.id}/decide`, { decision: 'reject', comment: 'Not this year' })).data.status, 'rejected');
+          // no one above the requester: an admin approves
+          const top = (await admin('POST', '/capex', { title: 'Oscar\'s van', category: 'Other', owner: 'Oscar Outsider', amount: 30000, planned_date: '2027-03-01', justification: 'Deliveries', status: 'submitted' })).data;
+          assert.deepEqual([top.approval.steps.map((x) => x.approver), (await sam('POST', `/capex/${top.id}/decide`, { decision: 'approve' })).status, (await admin('POST', `/capex/${top.id}/decide`, { decision: 'approve' })).data.status], [[''], 404, 'approved'], 'outside the tree: an admin');
+          for (const x of [w, w2, top]) await admin('DELETE', `/capex/${x.id}`);
+        }
         // Tim out of the tree: Wendy moves up to Sam
         assert.equal((await admin('DELETE', `/org/${encodeURIComponent('Tim Lead')}`)).status, 204);
         assert.equal((await admin('GET', '/org')).data.links.find((l) => l.person === 'Wendy Worker')?.manager, 'Sam Smoke', 'their people move up');
@@ -4259,7 +4382,7 @@ async function waitForServer() {
         assert.equal((await ids()).includes(wTask.id), false, 'done: off their list');
         await admin('DELETE', `/org/${encodeURIComponent('Wendy Worker')}`); await admin('DELETE', `/org/${encodeURIComponent('Sam Smoke')}`);
         cs = await cxSeen();
-        assert.deepEqual([cs.includes(cx.id), cs.includes(cxMine.id), (await sam('PATCH', `/capex/${cx.id}`, { title: 'Mine now' })).status], [false, true, 404], 'no one below: only the investments they requested');
+        assert.deepEqual([cs.includes(cx.id), cs.includes(cxMine.id), (await sam('PATCH', `/capex/${cx.id}`, { title: 'Mine now' })).status], [false, true, 404], 'only the investments they requested');
         const site = (await admin('GET', '/kpi/operations?month=2027-02')).data.site;
         assert.ok(site.detail.capex.items.some((x) => x.id === cx.id), 'the dashboard lists what you can see');
         await admin('DELETE', `/capex/${cx.id}`); await admin('DELETE', `/capex/${cxMine.id}`);

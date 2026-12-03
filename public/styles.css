@@ -79,7 +79,7 @@ button.danger { color: var(--danger); }
 button.link { border: 0; background: none; color: var(--accent); padding: 2px 4px; }
 button.icon { border: 0; background: none; padding: 2px 5px; color: var(--muted); }
 button.icon:hover { color: var(--accent); }
-input[type=text], input[type=password], input[type=search], input[type=number], input[type=datetime-local], input[type=date], input[type=url], input[type=email], input[type=tel], input[type=time], input[type=month], select, textarea {
+input[type=text], input[type=password], input[type=search], input[type=number], input[type=datetime-local], input[type=date], input[type=url], input[type=email], input[type=tel], input[type=time], input[type=month], input[type=week], select, textarea {
   background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; width: 100%;
 }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
@@ -1269,6 +1269,10 @@ dialog#modal.wide:has(.pllx) { width: min(1240px, calc(100vw - 32px)); }
 
 /* 🔍 Planning search: a bar floating over the page, suggestions opening above it */
 .pf-bar { position: fixed; right: 24px; bottom: 20px; z-index: 40; width: min(440px, calc(100vw - 32px)); }
+/* the Save bar at the bottom showing (changes not saved yet): the finder moves up out of its way */
+body:has(.savebar:not([hidden])) .pf-bar { bottom: 76px; }
+/* a phone: above the page tabs along the bottom (and above the Save bar, which sits on them) */
+@media (max-width: 700px) { .pf-bar { right: 8px; left: 8px; width: auto; bottom: calc(70px + env(safe-area-inset-bottom)); } body:has(.savebar:not([hidden])) .pf-bar { bottom: calc(118px + env(safe-area-inset-bottom)); } }
 .pf-box { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 999px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
 .pf-box:focus-within { border-color: var(--accent); }
 .pf-box input { flex: 1; border: 0; background: transparent; outline: none; padding: 4px 0; font-size: 14px; color: var(--text); }
@@ -1391,8 +1395,13 @@ tr.kfd-cust { cursor: pointer; } tr.kfd-cust:hover > td { background: var(--acce
 tr.kfd-cust-detail > td { background: var(--panel-2); padding: 8px 12px; }
 
 /* 📐 CPM — capacity planning */
-.cpm-tabs .pl-half a.button { border: 0; background: transparent; font-weight: 600; }
-.cpm-tabs .pl-half.on a.button { color: var(--accent); }
+/* 🗂 the page tabs of Reporting, Production and Capacity: one look (buttons or links alike), Config last, set apart */
+.pl-halves { flex-wrap: wrap; }
+.pl-halves .pl-half > a.button { border: 0; background: transparent; box-shadow: none; padding: 7px 16px; font-size: 15px; font-weight: 600; color: var(--muted); border-radius: 7px; text-decoration: none; }
+.pl-halves .pl-half > a.button:hover { color: var(--text); background: transparent; }
+.pl-halves .pl-half.on > a.button { color: var(--accent); }
+.pl-half-cfg { margin-left: 6px; position: relative; }
+.pl-half-cfg::before { content: ''; position: absolute; left: -6px; top: 6px; bottom: 6px; border-left: 1px solid var(--border); }
 .cpm-chart { width: 100%; height: auto; display: block; margin: 6px 0 4px; }
 .cpm-grid { stroke: var(--border); stroke-width: 1; }
 .cpm-ax { fill: var(--muted); font-size: 11px; }
@@ -1884,6 +1893,20 @@ button.tl-fold { cursor: pointer; } button.tl-fold:hover { background: var(--bor
 .tl-pct-btn { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 2px 4px; margin: 0; border-radius: 6px; cursor: pointer; font: inherit; color: inherit; }
 .tl-pctcell { width: 108px; display: inline-flex; justify-content: flex-start; } .tl-pctcell .tl-pct-btn .tl-prog { width: 50px; }
 @media (max-width: 700px) { .tl-pctcell { width: auto; } }
+/* ✅ CAPEX approval */
+.cx-approval { border: 1px solid var(--border); border-left: 4px solid #7382e6; border-radius: 8px; padding: 10px 12px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 8px; }
+.cx-approval.mine { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.cx-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.cx-step { display: flex; gap: 8px; align-items: flex-start; } .cx-step-ic { width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; flex: none; background: var(--panel-2); color: var(--muted); }
+.cx-step-approved .cx-step-ic { background: #238446; color: #fff; } .cx-step-pending .cx-step-ic { background: var(--accent); color: #fff; } .cx-step-rejected .cx-step-ic { background: #c93636; color: #fff; } .cx-step-returned .cx-step-ic { background: #b86e00; color: #fff; }
+.cx-step-waiting, .cx-step-withdrawn { opacity: .7; } .cx-step-c { color: var(--text); margin-top: 1px; }
+.cx-decide { display: flex; flex-direction: column; gap: 6px; } .cx-decide textarea { width: 100%; }
+.cx-turn { color: var(--accent); font-weight: 700; } tr.cx-myturn td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+/* 🗓 a scenario change's dates: by month or by week */
+.cpm-per .seg button { padding: 3px 12px; } .cpm-wk-days { display: block; min-height: 1em; margin-top: 2px; }
+.tl-pct-btn.static { cursor: default; } .tl-pct-btn.static:hover { background: none; }
+/* 🌳 a report's task on People: a summary, not opened */
+li.team-view .t { cursor: default; } li.team-view .team-st { width: 16px; text-align: center; color: var(--muted); }
 .tl-pct-btn:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .tl-pct-menu { display: flex; flex-direction: column; gap: 6px; min-width: 210px; } .tl-pct-in { flex: 1; margin: 0; accent-color: var(--accent); } .tl-pct-n { min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
 .tl-pct-quick { display: flex; gap: 4px; } .tl-pct-quick button { flex: 1; padding: 3px 0; font-size: 12px; } .tl-pct-quick button.on { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
@@ -2849,7 +2872,8 @@ a.button:not(.primary) { display: inline-block; background: var(--panel); border
 .cpm-hc-table td { white-space: nowrap; }
 .cpm-hc-table .cpm-hc-cust th, .cpm-hc-table .cpm-hc-cust td { border-top: 2px solid var(--border); background: var(--panel-2); }
 .cpm-hc-table .cpm-hc-part th { padding-left: 22px; color: var(--muted); font-weight: 400; }
-.cpm-hc-savebar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 10px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+/* Headcount's hint above its tables: a plain line (its own Save / Undo are taken over by the page's Save bar at the bottom, so nothing here needs to stay in view) */
+.cpm-hc-savebar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
 .cpm-hc-in.cpm-hc-edited, .cpm-hc-setup input.cpm-hc-edited { background: color-mix(in srgb, #FFC000 22%, var(--panel)); border-color: #d9a400; font-style: normal; color: var(--text); }
 
 /* 💶 CAPEX step by step: the return as it stands, and what's at stake if we don't invest */
@@ -2956,8 +2980,7 @@ a.button:not(.primary) { display: inline-block; background: var(--panel); border
 
 .pl-metal { display: inline-block; font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 8px; background: linear-gradient(135deg, #9ca3af, #e5e7eb, #9ca3af); color: #1f2937; vertical-align: 1px; }
 
-/* Production › Setup: edits kept until one Save */
-.pl-setup-bar { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; align-items: center; padding: 6px 10px; margin: -4px -4px 8px; border-radius: 6px; background: var(--card, #fff); border: 1px solid var(--warn, #d97706); box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+/* fields changed and not saved yet (the Save bar at the bottom) */
 .pl-dirty, .sb-dirty { outline: 2px solid var(--warn, #d97706); outline-offset: 1px; }
 /* 💾 the app's Save bar (savebar.js): floating at the bottom while changes wait; the editors' own Save / Undo hidden */
 .savebar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 900; display: flex; gap: 8px; align-items: center; width: min(760px, calc(100vw - 32px)); padding: 8px 12px; border-radius: 8px; background: var(--card, #fff); border: 1px solid var(--warn, #d97706); box-shadow: 0 6px 20px rgba(0,0,0,.18); }
@@ -3024,3 +3047,7 @@ a.button:not(.primary) { display: inline-block; background: var(--panel); border
 .nb-tag { font-size: 11px; border: 1px solid var(--border); border-radius: 10px; padding: 0 7px; color: var(--muted); }
 .nbx-row { flex-direction: row; align-items: center; gap: 10px; } .nbx-row input { width: auto; margin: 0; } .nbx-row > span { display: flex; flex-direction: column; min-width: 0; }
 .nb-pinbtn.on { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border-color: var(--accent); }
+
+/* 📦 Move your work: the import's summary */
+.xfer-tbl { border-collapse: collapse; width: 100%; } .xfer-tbl th, .xfer-tbl td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line, #e5e5e5); }
+.xfer-tbl th:not(:first-child), .xfer-tbl td:not(:first-child) { text-align: right; width: 110px; }

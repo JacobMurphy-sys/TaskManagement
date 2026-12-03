@@ -63,7 +63,7 @@ function planLearnHtml(L) {
         <td>${s.suggest ? `<button type="button" class="small" data-pll-speed="${esc(JSON.stringify({ type: s.type, material: s.material, sides: s.sides, speed: s.speed }))}">Apply ${pllN(s.speed)}/h</button>` : '<span class="small pl-ok">✔ as planned</span>'}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">No kind of card has 5 runs yet.</td></tr>'}
       </tbody></table></div>
       <div class="row" style="margin-top:6px">${toApply.length ? `<button type="button" class="primary" data-pll="speeds">Apply the ${toApply.length} confident speed${toApply.length === 1 ? '' : 's'}</button>` : ''}
-        <span class="small muted">Applying adds (or updates) the speed rule for exactly that kind of card in Setup › Speeds. Low-confidence rows are left for you to judge.</span></div></div>
+        <span class="small muted">Applying adds (or updates) the speed rule for exactly that kind of card in Config › Speeds. Low-confidence rows are left for you to judge.</span></div></div>
 
     <div class="card"><h3 class="pl-h">Estimated OEE by customer <span class="muted small">— the time each customer's runs would take at the speeds planned now ÷ the time they took</span>${pllX('customer')}</h3>
       <div class="kdb-scroll"><table class="log pll-t"><thead><tr><th>Customer</th><th class="num">Runs</th><th class="num">Cards</th><th class="num">Measured</th><th class="num">Planned now</th><th>Confidence</th><th></th></tr></thead><tbody>
@@ -76,7 +76,7 @@ function planLearnHtml(L) {
         <span class="small muted">${toApply.length ? '⚠ Apply the speeds first: OEE is measured against the speeds as they are now, and these figures change once the speeds do.' : 'The OEE takes in each customer\'s set-ups, stops and slower cards, so planned times match what runs.'}</span></div></div>
 
     <div class="grid two pll-grid">
-      ${pllPatternTable('By shift', P.shift, { label: 'Shift', by: 'shift', note: 'Shifts from the shift start times in Setup › Modifiers. Pace: the time the cards would take at their kind\'s learned speed ÷ the time they took.' })}
+      ${pllPatternTable('By shift', P.shift, { label: 'Shift', by: 'shift', note: 'Shifts from the shift start times in Config › Modifiers. Pace: the time the cards would take at their kind\'s learned speed ÷ the time they took.' })}
       ${pllPatternTable('By job size', P.size, { label: 'Cards in the run', by: 'size', note: `Small runs carry the set-up${L.setup.all ? ` (about ${pllN(L.setup.all)} min)` : ''} on few cards.` })}
       ${pllPatternTable('By machine', P.machine, { label: 'Machine', by: 'machine', note: L.setup.machines.length ? `Usual set-up: ${L.setup.machines.map((m) => `${esc(m.machine)} ${pllN(m.setup)} min`).join(' · ')}` : '' })}
       ${pllPatternTable('By weekday', P.weekday, { label: 'Day', by: 'weekday' })}
@@ -115,8 +115,8 @@ function planLearnHtml(L) {
         <td class="num">${c.current ? `${pllN(c.current)}/h` : c.machine_avg ? `${pllN(c.machine_avg)}/h<div class="small muted">machines</div>` : '—'}</td><td class="num">${pllChange(c.change)}</td><td>${pllConf(c.confidence)}</td>
         <td>${c.suggest ? `<button type="button" class="small" data-pll-otto="${esc(c.customer)}" data-speed="${c.speed}">Apply ${pllN(c.speed)}/h</button>` : '<span class="small pl-ok">✔ as planned</span>'}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No customer has 5 Matching runs yet.</td></tr>'}
       </tbody></table></div>
-      ${mApply.length ? `<div class="row" style="margin-top:6px"><button type="button" class="primary" data-pll="ottos">Apply the ${mApply.length} confident Matching speed${mApply.length === 1 ? '' : 's'}</button><span class="small muted">Sets the customer's speed in Setup › Matching speeds by customer.</span></div>` : ''}</div>` : ''}
-    <p class="small muted">Learned from the Production runs between ${esc(fmtDateTime(L.runs.first))} and ${esc(fmtDateTime(L.runs.last))}, anomalies (Normal) left out. Nothing changes in Setup until you apply it; each change is in the audit log and can be set back in Setup.</p>`;
+      ${mApply.length ? `<div class="row" style="margin-top:6px"><button type="button" class="primary" data-pll="ottos">Apply the ${mApply.length} confident Matching speed${mApply.length === 1 ? '' : 's'}</button><span class="small muted">Sets the customer's speed in Config › Matching speeds by customer.</span></div>` : ''}</div>` : ''}
+    <p class="small muted">Learned from the Production runs between ${esc(fmtDateTime(L.runs.first))} and ${esc(fmtDateTime(L.runs.last))}, anomalies (Normal) left out. Nothing changes in Config until you apply it; each change is in the audit log and can be set back in Config.</p>`;
 }
 
 // Clicks in the Learned view; true if handled.

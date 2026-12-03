@@ -193,7 +193,7 @@ function refreshForecasts(files, force = false) {
   const doneOf = fcDone();
   const todo = files.filter((f) => f.buf && (force || !doneOf.includes(okSig(f))));
   const status = json(setting('cpm_fc_status', '{}'), {});
-  for (const f of files) if (!f.buf && !f.unchanged) status[f.key] = f.file ? { file: f.file, error: f.error || 'can\'t be opened', at: new Date().toISOString() } : { error: 'not linked in Reporting › Sources' };
+  for (const f of files) if (!f.buf && !f.unchanged) status[f.key] = f.file ? { file: f.file, error: f.error || 'can\'t be opened', at: new Date().toISOString() } : { error: 'not linked in Reporting › Config' };
   const names = nameMap(); const now = new Date().toISOString(); const got = {};
   db.tx(() => {
     for (const f of todo) {
@@ -225,7 +225,7 @@ function forecastOf(year, asOf = null) {
   const rows = at ? db.all('SELECT f.* FROM cpm_forecast f WHERE f.year = ? AND f.as_of = (SELECT MAX(g.as_of) FROM cpm_forecast g WHERE g.as_of <= ? AND g.source = f.source)', [year, at]) : [];
   // linked as the customers stand now (a name linked after the read counts straight away); a name not
   // linked to any customer still counts, under '~name'
-  // a name not linked to a customer can be left out (Configuration › Customers): a stray or wrong line in a source
+  // a name not linked to a customer can be left out (Config › Customers): a stray or wrong line in a source
   const ign = new Set(json(setting('cpm_fc_ignore', '[]'), []).map((x) => String(x).trim().toLowerCase()));
   const names = nameMap(); const by = new Map(); const unmapped = new Map(); const ignored = new Map(); const srcOf = new Map();
   // each source's total per month, as SITHUB's Database adds them up (Amex: its TOTAL BAU row)
@@ -413,7 +413,26 @@ function oeeFallback() {
   const p = Number(setting('plan_oee_default', '')); if (p > 0 && p <= 100) return p / 100;
   return Number(setting('cpm_oee_default', '0.35')) || 0.35;
 }
-const inRange = (month, c) => (!c.from || month >= c.from) && (!c.to || month <= c.to);
+// 🗓 a scenario change runs from a month ('YYYY-MM': its 1st) or a week ('YYYY-Www', ISO: its Monday) until a month (its
+// last day) or a week (its Sunday); either may be blank (from the start / from then on). As days: { a, b } (null: open)
+const MONTH_RE = /^(\d{4})-(\d{2})$/; const WEEK_RE = /^(\d{4})-W(\d{2})$/;
+function isoMonday(y, w) { const jan4 = new Date(y, 0, 4, 12); const mon = new Date(jan4); mon.setDate(jan4.getDate() - ((jan4.getDay() + 6) % 7) + (w - 1) * 7); return mon; }
+function dayOfEdge(v, end) {
+  const s = String(v || '').trim(); let m;
+  if ((m = s.match(WEEK_RE))) { const d = isoMonday(Number(m[1]), Number(m[2])); if (end) d.setDate(d.getDate() + 6); return ymd(d); }
+  if ((m = s.match(MONTH_RE))) return end ? ymd(new Date(Number(m[1]), Number(m[2]), 0, 12)) : `${m[1]}-${m[2]}-01`;
+  return null;
+}
+const spanOf = (c) => ({ a: dayOfEdge(c.from, false), b: dayOfEdge(c.to, true) });
+const activeOn = (day, c) => { const { a, b } = spanOf(c); return (!a || day >= a) && (!b || day <= b); };
+// for what's worked out a month at a time (Matching's month, CPM Daily's day of a month): a change counts for a month
+// when it runs on at least half its days (a change by months: exactly the months it names, as before)
+function inMonth(month, c) {
+  const first = `${month}-01`; const last = dayOfEdge(month, true); const { a, b } = spanOf(c);
+  const s = !a || a < first ? first : a; const e = !b || b > last ? last : b; if (s > e) return false;
+  return (new Date(`${e}T12:00`) - new Date(`${s}T12:00`)) / 86400000 + 1 >= (Number(last.slice(8)) / 2);
+}
+const inRange = inMonth;
 function calendarOf(year) {
   const workDays = new Set(String(setting('plan_days', '1,2,3,4,5')).split(',').map(Number));
   const holidays = new Set(String(setting('cpm_holidays', '')).split(/[\s,;]+/).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)));
@@ -455,8 +474,8 @@ function compute({ year, period = 'month', changes = [], useFlex = true, cards =
   const fx = useFlex ? flex({ cards }) : null;
   const learned = learnedSplit(cards);
   const warnings = [];
-  if (!db.get('SELECT 1 FROM plan_machines WHERE active = 1')) warnings.push('No machines in Production › Setup — there\'s no capacity to plan against');
-  for (const t of TECHS) if (!sp[t]) warnings.push(`No speed for ${t} in Production › Setup › speeds — its capacity can't be worked out`);
+  if (!db.get('SELECT 1 FROM plan_machines WHERE active = 1')) warnings.push('No machines in Production › Config — there\'s no capacity to plan against');
+  for (const t of TECHS) if (!sp[t]) warnings.push(`No speed for ${t} in Production › Config › speeds — its capacity can't be worked out`);
   // machines: Production's, with the scenario's changes (dated by month)
   const base = db.all('SELECT * FROM plan_machines WHERE active = 1 ORDER BY sort_order, id').map((m) => ({ name: m.name, techs: String(m.types || '').split(/[,;/]/).map(normTech).filter(Boolean), base: true }));
   for (const m of base) if (!m.techs.length) m.techs = [...TECHS];
@@ -465,8 +484,8 @@ function compute({ year, period = 'month', changes = [], useFlex = true, cards =
   const names = new Set(machines.map((m) => m.name));
   const when = (c) => `${c.from ? ` from ${c.from}` : ''}${c.to ? ` until ${c.to}` : ''}`;
   for (const c of changes) {
-    if (c.from && c.to && c.to < c.from) warnings.push(`A ${c.type.replace('_', ' ')} change runs from ${c.from} until ${c.to} — it never applies`);
-    if (['remove_machine', 'capabilities', 'restrict'].includes(c.type) || (c.type === 'speed' && c.machine)) { if (!c.machine) warnings.push(`A ${c.type.replace('_', ' ')} change has no machine chosen — it does nothing`); else if (!names.has(c.machine)) warnings.push(`${c.machine} isn't a machine in Production › Setup (or added by this scenario) — that change does nothing`); }
+    if (spanOf(c).a && spanOf(c).b && spanOf(c).b < spanOf(c).a) warnings.push(`A ${c.type.replace('_', ' ')} change runs from ${c.from} until ${c.to} — it never applies`);
+    if (['remove_machine', 'capabilities', 'restrict'].includes(c.type) || (c.type === 'speed' && c.machine)) { if (!c.machine) warnings.push(`A ${c.type.replace('_', ' ')} change has no machine chosen — it does nothing`); else if (!names.has(c.machine)) warnings.push(`${c.machine} isn't a machine in Production › Config (or added by this scenario) — that change does nothing`); }
     if (c.type === 'add_machine' && !(c.techs || []).map(normTech).filter(Boolean).length) warnings.push(`${c.name || 'The machine added'} runs no technology — tick what it runs, or it adds nothing`);
     if (c.type === 'capabilities' && c.machine && !(c.techs || []).map(normTech).filter(Boolean).length) warnings.push(`${c.machine} is set to run nothing${when(c)} — the same as removing it`);
     if (c.type === 'new_customer') { const sp = Object.values(c.split || {}).reduce((a, b) => a + (Number(b) || 0), 0); if (c.split && Object.keys(c.split).length && Math.abs(sp - 1) > 0.005) warnings.push(`${c.name || 'The new customer'}'s split adds up to ${Math.round(sp * 100)}% — it's taken as shares of 100%`); if (!(Number(c.qty) > 0)) warnings.push(`${c.name || 'The new customer'} has no cards a month — it adds nothing`); }
@@ -476,19 +495,19 @@ function compute({ year, period = 'month', changes = [], useFlex = true, cards =
   }
   // CPM's own per-machine settings: availability (share of its hours for perso) and speed per technology
   const opts = json(setting('cpm_machines', '{}'), {});
-  const machineAt = (m, month) => {
-    if (m.added && !inRange(month, m.added)) return null;
-    if (changes.some((c) => c.type === 'remove_machine' && c.machine === m.name && inRange(month, c))) return null;
+  const machineAt = (m, day) => { // (a day: changes by week start and stop mid-month)
+    if (m.added && !activeOn(day, m.added)) return null;
+    if (changes.some((c) => c.type === 'remove_machine' && c.machine === m.name && activeOn(day, c))) return null;
     let techs = m.techs;
-    for (const c of changes) if (c.type === 'capabilities' && c.machine === m.name && inRange(month, c)) techs = (c.techs || []).map(normTech).filter(Boolean);
+    for (const c of changes) if (c.type === 'capabilities' && c.machine === m.name && activeOn(day, c)) techs = (c.techs || []).map(normTech).filter(Boolean);
     const o = opts[m.name] || {};
-    const speed = {}; for (const t of techs) { let s = Number(o.speed?.[t]) || sp[t] || 0; for (const c of changes) if (c.type === 'speed' && (!c.machine || c.machine === m.name) && (!c.tech || normTech(c.tech) === t) && inRange(month, c)) s = s * (1 + (Number(c.pct) || 0) / 100) + (Number(c.speed_flat) || 0); speed[t] = Math.max(0, s); }
-    const only = changes.filter((c) => c.type === 'restrict' && c.machine === m.name && inRange(month, c))
+    const speed = {}; for (const t of techs) { let s = Number(o.speed?.[t]) || sp[t] || 0; for (const c of changes) if (c.type === 'speed' && (!c.machine || c.machine === m.name) && (!c.tech || normTech(c.tech) === t) && activeOn(day, c)) s = s * (1 + (Number(c.pct) || 0) / 100) + (Number(c.speed_flat) || 0); speed[t] = Math.max(0, s); }
+    const only = changes.filter((c) => c.type === 'restrict' && c.machine === m.name && activeOn(day, c))
       .map((c) => ({ customers: (c.customers || []).length ? new Set(c.customers) : null, field: CARD_FIELDS[c.field] && (c.values || []).length ? c.field : null, values: CARD_FIELDS[c.field] && (c.values || []).length ? new Set(c.values) : null }))
       .filter((r) => r.customers || r.values);
     return { techs, speed, only, avail: o.avail === undefined || o.avail === null || o.avail === '' ? 1 : Math.max(0, Math.min(1, Number(o.avail))) };
   };
-  const shiftAt = (month) => { let s = shifts0; let h = hours0; for (const c of changes) if (c.type === 'shifts' && inRange(month, c)) { if (Number(c.shifts) >= 0 && c.shifts !== '' && c.shifts !== null && c.shifts !== undefined) s = Number(c.shifts); } return { s, h }; };
+  const shiftAt = (day) => { let s = shifts0; let h = hours0; for (const c of changes) if (c.type === 'shifts' && activeOn(day, c)) { if (Number(c.shifts) >= 0 && c.shifts !== '' && c.shifts !== null && c.shifts !== undefined) s = Number(c.shifts); } return { s, h }; };
   // demand per customer and month: forecast × flex (× the scenario's volume change), split, ÷ OEE
   const wdm = {}; for (const d of cal) if (d.work) wdm[d.month] = (wdm[d.month] || 0) + 1;
   const monthDemand = {}; // month → tech → { fc, demand, need }
@@ -508,9 +527,12 @@ function compute({ year, period = 'month', changes = [], useFlex = true, cards =
   // no until: its from month only; no from: the year)
   const flats = changes.filter((c) => c.type === 'volume' && Number(c.flat)); const totals = changes.filter((c) => c.type === 'total_volume' && Number(c.flat));
   for (const c of flats) if (!c.customer) warnings.push('A flat volume needs a customer — it does nothing');
-  const flatSpan = (c) => { const a = c.from || ym(year, 1); const b = c.to || (c.from ? c.from : ym(year, 12)); return a <= b ? [a, b] : [b, a]; };
+  // (its span as days: from … until; no until: its from month or week only; no from: the year)
+  const flatSpan = (c) => { const a = dayOfEdge(c.from, false) || `${year}-01-01`; const b = dayOfEdge(c.to, true) || (c.from ? dayOfEdge(c.from, true) : `${year}-12-31`); return a <= b ? [a, b] : [b, a]; };
+  const inFlat = (day, c) => { const [a, b] = flatSpan(c); return day >= a && day <= b; };
   const calCache = new Map(); const workdaysIn = (mon) => { const y = Number(mon.slice(0, 4)); if (!calCache.has(y)) { const w = {}; for (const d of calendarOf(y)) if (d.work) w[d.month] = (w[d.month] || 0) + 1; calCache.set(y, w); } return calCache.get(y)[mon] || 0; };
-  const flatDays = (c) => { const [a, b] = flatSpan(c); let n = 0; for (let y = Number(a.slice(0, 4)), mm = Number(a.slice(5)); `${y}-${pad(mm)}` <= b; mm === 12 ? (y++, mm = 1) : mm++) n += workdaysIn(`${y}-${pad(mm)}`); return n; };
+  const flatDays = (c) => { const [a, b] = flatSpan(c); let n = 0; for (let y = Number(a.slice(0, 4)); y <= Number(b.slice(0, 4)); y++) for (const d of calendarOf(y)) if (d.work && d.day >= a && d.day <= b) n++; return n; };
+  void workdaysIn;
   // machines that may only run some customers / cards: their fields' mix per customer, learned from what ran
   const restricts = changes.filter((c) => c.type === 'restrict' && c.machine);
   const fcTris = new Set([...fc.by.keys()].map((k) => k.split('|')[0]));
@@ -518,11 +540,24 @@ function compute({ year, period = 'month', changes = [], useFlex = true, cards =
   const rFields = [...new Set(restricts.filter((c) => c.field && CARD_FIELDS[c.field] && (c.values || []).length).map((c) => c.field))];
   const mixOf = rFields.length ? cardMix(cards, rFields) : new Map();
   if (rFields.length && !cards) warnings.push('A machine is restricted to some cards, but the card database isn\'t linked — its cards can\'t be told apart, so it gets none of that work');
+  // 🗓 a month's demand is worked out for each stretch of its working days that the same changes apply to (changes by
+  // week start and stop mid-month), each weighted by its days; a day then takes its stretch's figures
+  const DEMAND = new Set(['volume', 'total_volume', 'oee', 'new_customer']); const isFlat = (c) => (c.type === 'volume' || c.type === 'total_volume') && Number(c.flat);
+  const onDay = (day, c) => (isFlat(c) ? inFlat(day, c) : activeOn(day, c));
+  const blankMd = () => Object.fromEntries(TECHS.map((t) => [t, { fc: 0, demand: 0, need: 0, added: 0, added_need: 0, buckets: new Map() }]));
+  const daySeg = new Map(); // day → its stretch { md, days }
   for (let m = 1; m <= 12; m++) {
-    const month = ym(year, m); const md = monthDemand[month] = Object.fromEntries(TECHS.map((t) => [t, { fc: 0, demand: 0, need: 0, added: 0, added_need: 0, buckets: new Map() }]));
-    const add = (tri, qty, split, oeeOf, name = tri, raw = qty, extra = 0) => {
+    const month = ym(year, m); const md = monthDemand[month] = blankMd();
+    const mdays = cal.filter((d) => d.month === month && d.work).map((d) => d.day);
+    const segs = new Map(); for (const day of mdays) { const on = changes.filter((c) => DEMAND.has(c.type) && onDay(day, c)); const k = on.map((c) => changes.indexOf(c)).join(','); (segs.get(k) || segs.set(k, { on: new Set(on), days: [] }).get(k)).days.push(day); }
+    if (!segs.size) segs.set('', { on: new Set(changes.filter((c) => DEMAND.has(c.type) && inMonth(month, c))), days: [] }); // (no working days: as the month)
+    for (const sg of segs.values()) {
+    const w = mdays.length ? sg.days.length / mdays.length : 1; const smd = sg.md = blankMd(); for (const day of sg.days) daySeg.set(day, sg);
+    const on = (c) => sg.on.has(c);
+    const add = (tri, qty0, split, oeeOf, name = tri, raw0 = qty0, extra0 = 0) => {
+      const qty = qty0 * w; const raw = raw0 * w; const extra = extra0 * w; const md = smd; // (this stretch's share of the month)
       for (const [t0, share] of Object.entries(split)) { const t = normTech(t0); if (!md[t] || !share) continue;
-        const oee0 = Math.max(0.05, Math.min(1, oeeOf(t))); let oee = oeeOf(t); for (const c of changes) if (c.type === 'oee' && (!c.customer || c.customer === tri) && (!c.tech || normTech(c.tech) === t) && inRange(month, c)) oee += (Number(c.points) || 0) / 100;
+        const oee0 = Math.max(0.05, Math.min(1, oeeOf(t))); let oee = oeeOf(t); for (const c of changes) if (c.type === 'oee' && (!c.customer || c.customer === tri) && (!c.tech || normTech(c.tech) === t) && on(c)) oee += (Number(c.points) || 0) / 100;
         oee = Math.max(0.05, Math.min(1, oee));
         md[t].demand += qty * share; md[t].need += (qty * share) / oee; md[t].added += extra * share; md[t].added_need += (extra * share) / oee;
         // each customer and technology, for the export: the customer's forecast (× flex, scenario), its split and OEE
@@ -541,11 +576,11 @@ function compute({ year, period = 'month', changes = [], useFlex = true, cards =
       let qty = f.total || Object.values(f.tech).reduce((a, b) => a + b, 0); if (!qty) continue;
       const split = custSplit(c, m);
       if (!split) { warnings.push(`${c.unlinked ? `“${c.name}”` : c.trigram}: no technology split — set one on Customers`); continue; }
-      for (const [t0, share] of Object.entries(split)) { const t = normTech(t0); if (md[t]) md[t].fc += qty * share; }
+      for (const [t0, share] of Object.entries(split)) { const t = normTech(t0); if (smd[t]) smd[t].fc += qty * share * w; }
       if (fx) qty *= fx.factor(c.trigram, m);
       const before = qty;
-      for (const ch of changes) if (ch.type === 'volume' && (!ch.customer || ch.customer === c.trigram) && inRange(month, ch)) qty *= 1 + (Number(ch.pct) || 0) / 100;
-      for (const ch of changes) if (ch.type === 'total_volume' && inRange(month, ch)) qty *= 1 + (Number(ch.pct) || 0) / 100; // every customer
+      for (const ch of changes) if (ch.type === 'volume' && (!ch.customer || ch.customer === c.trigram) && on(ch)) qty *= 1 + (Number(ch.pct) || 0) / 100;
+      for (const ch of changes) if (ch.type === 'total_volume' && on(ch)) qty *= 1 + (Number(ch.pct) || 0) / 100; // every customer
       const oeeOf = (t) => Number(c.oee?.[t]) || Number(prodOee.get(c.trigram)) || oeeDefault;
       add(c.trigram, qty, split, oeeOf, c.name || c.trigram, f.total || Object.values(f.tech).reduce((a, b) => a + b, 0), Math.max(0, qty - before));
       seenM.push({ c, qty, split, oeeOf });
@@ -553,20 +588,23 @@ function compute({ year, period = 'month', changes = [], useFlex = true, cards =
     // 🧪 total volume, flat: the cards (+ or −) over the working days between its months, this month's part shared
     // among the customers by their forecast (as changed) — a decrease never takes more than there is
     for (const ch of totals) {
-      const [a, b] = flatSpan(ch); if (month < a || month > b) continue;
-      const part = (Number(ch.flat) * workdaysIn(month)) / (flatDays(ch) || 1); const tot = seenM.reduce((x, y) => x + y.qty, 0); if (!part || !tot) continue;
+      if (!on(ch)) continue; // (× this stretch's share, in add)
+      const part = (Number(ch.flat) * mdays.length) / (flatDays(ch) || 1); const tot = seenM.reduce((x, y) => x + y.qty, 0); if (!part || !tot) continue;
       const k = Math.max(-1, part / tot);
       for (const y of seenM) { const v = y.qty * k; if (Math.abs(v) < 1e-9) continue; add(y.c.trigram, v, y.split, y.oeeOf, y.c.name || y.c.trigram, 0, Math.max(0, v)); }
     }
     for (const ch of flats) {
-      const [a, b] = flatSpan(ch); if (month < a || month > b) continue;
-      const c = all.find((x) => x.trigram === ch.customer); const per = (Number(ch.flat) * workdaysIn(month)) / (flatDays(ch) || 1); if (!c || !per) continue;
+      if (!on(ch)) continue;
+      const c = all.find((x) => x.trigram === ch.customer); const per = (Number(ch.flat) * mdays.length) / (flatDays(ch) || 1); if (!c || !per) continue;
       const split = custSplit(c, m); if (!split) { warnings.push(`${c.trigram}: no technology split for the flat volume — set one on Customers`); continue; }
       add(c.trigram, per, split, (t) => Number(c.oee?.[t]) || Number(prodOee.get(c.trigram)) || oeeDefault, c.name || c.trigram, 0, per);
     }
-    for (const nc of extra) if (inRange(month, nc)) { // its split as shares of 100% (50 / 30 is 62.5% / 37.5%), none: all DOD
+    for (const nc of extra) if (on(nc)) { // its split as shares of 100% (50 / 30 is 62.5% / 37.5%), none: all DOD
       const sp = Object.fromEntries(Object.entries(nc.split || {}).filter(([, v]) => Number(v) > 0)); const tot = Object.values(sp).reduce((a, b) => a + Number(b), 0);
       add(nc.name || 'New', Number(nc.qty) || 0, tot ? Object.fromEntries(Object.entries(sp).map(([t, v]) => [t, Number(v) / tot])) : { DOD: 1 }, () => Number(nc.oee) || oeeDefault, `${nc.name || 'New'} (new)`); }
+    // the month: its stretches added up
+    for (const t of TECHS) { for (const k of ['fc', 'demand', 'need', 'added', 'added_need']) md[t][k] += sg.md[t][k]; for (const [k, q] of sg.md[t].buckets) md[t].buckets.set(k, (md[t].buckets.get(k) || 0) + q); }
+    }
   }
   // per day: demand spread over the month's working days; machine hours; then by period
   const keyOf = (d) => (period === 'week' ? weekOf(d.day).key : d.month);
@@ -583,11 +621,12 @@ function compute({ year, period = 'month', changes = [], useFlex = true, cards =
     P.workdays++;
     const share = 1 / (wdm[d.month] || 1);
     P.share = P.share || {}; P.share[d.month] = (P.share[d.month] || 0) + share;
-    for (const t of TECHS) { const md = monthDemand[d.month][t]; P.techs[t].fc += md.fc * share; P.techs[t].demand += md.demand * share; P.techs[t].need += md.need * share; P.techs[t].added += md.added * share; P.techs[t].added_need += md.added_need * share;
-      if (md.buckets.size) { const B = P.buckets || (P.buckets = new Map()); for (const [k, q] of md.buckets) { const kk = `${t}\u0001${k}`; B.set(kk, (B.get(kk) || 0) + q * share); } } }
-    const { s, h } = shiftAt(d.month);
+    const sg = daySeg.get(d.day); const per = sg && sg.days.length ? 1 / sg.days.length : 0; // (its stretch's figures, a day's part of them)
+    for (const t of TECHS) { const md = sg ? sg.md[t] : monthDemand[d.month][t]; const f = sg ? per : share; P.techs[t].fc += md.fc * f; P.techs[t].demand += md.demand * f; P.techs[t].need += md.need * f; P.techs[t].added += md.added * f; P.techs[t].added_need += md.added_need * f;
+      if (md.buckets.size) { const B = P.buckets || (P.buckets = new Map()); for (const [k, q] of md.buckets) { const kk = `${t}\u0001${k}`; B.set(kk, (B.get(kk) || 0) + q * f); } } }
+    const { s, h } = shiftAt(d.day);
     P.hours = (P.hours || 0) + s * h; P.shifts = s; P.hph = h;
-    for (const m of machines) { const at = machineAt(m, d.month); if (!at) continue; const x = P.machines[m.name] || (P.machines[m.name] = { hours: 0, techs: at.techs, speed: at.speed }); x.hours += s * h * at.avail; x.techs = at.techs; x.speed = at.speed; x.only = at.only; x.avail = at.avail; }
+    for (const m of machines) { const at = machineAt(m, d.day); if (!at) continue; const x = P.machines[m.name] || (P.machines[m.name] = { hours: 0, techs: at.techs, speed: at.speed }); x.hours += s * h * at.avail; x.techs = at.techs; x.speed = at.speed; x.only = at.only; x.avail = at.avail; }
   }
   // capacity: one-technology machines first; a machine running several gives its hours where they're short
   const out = [...periods.values()].map((P) => {
@@ -714,7 +753,7 @@ function siteCapacity(year, cards = null) {
     const per = {};
     for (const t of techs) {
       const own = Number(o.speed?.[t]) || 0; const speed = own || sp[t]?.speed || 0;
-      if (!speed) warnings.push(`${m.name}: no ${t} speed (Production › Setup › speeds, or Capacity) — counted as 0`);
+      if (!speed) warnings.push(`${m.name}: no ${t} speed (Production › Config › speeds, or Capacity) — counted as 0`);
       per[t] = { speed, from: own ? 'machine' : sp[t]?.speed ? 'production' : null, hour: speed, day: speed * h, week: speed * h * weekDays, months: months.map((mo) => speed * h * mo.workdays), year: speed * h * workdays };
     }
     const bestT = techs.reduce((b, t) => (!b || per[t].speed > per[b].speed ? t : b), null);
@@ -735,7 +774,7 @@ function siteCapacity(year, cards = null) {
     const counted = mix ? { basis: 'mix', ...mix } : best ? { basis: techs.length > 1 ? 'fastest' : 'only', ...best } : null;
     return { name: m.name, techs, avail, hours_day: h, hours_year: h * workdays, per, best, mix, counted };
   });
-  if (!machines.length) warnings.push('No machines in Production › Setup — there\'s no capacity to show');
+  if (!machines.length) warnings.push('No machines in Production › Config — there\'s no capacity to show');
   if (!dayHours) warnings.push('No working hours: set the shifts a day and productive hours a shift on Capacity');
   const sum = (pick) => ({ day: 0, week: 0, year: 0, months: months.map(() => 0), ...machines.reduce((acc, m) => { const x = pick(m); if (!x) return acc;
     acc.day = (acc.day || 0) + x.day; acc.week = (acc.week || 0) + x.week; acc.year = (acc.year || 0) + x.year; acc.months = (acc.months || months.map(() => 0)).map((v, i) => v + x.months[i]); return acc; }, {}) });
@@ -743,13 +782,13 @@ function siteCapacity(year, cards = null) {
   // the site total by technology: each machine's cards at its mix (or its one / fastest technology)
   const countedBy = Object.fromEntries(TECHS.map((t) => [t, sum((m) => { const c = m.counted; if (!c) return null; const f = c.basis === 'mix' ? c.split[t] || 0 : c.tech === t ? 1 : 0;
     return f ? { day: c.day * f, week: c.week * f, year: c.year * f, months: c.months.map((v) => v * f) } : null; })]));
-  for (const m of machines) if (m.techs.length > 1 && !m.mix && m.best) warnings.push(`${m.name}: no record of what it ran by technology in the last 12 months${cards ? '' : ' (the card database, which tells the technology, isn\'t linked in Production › Setup)'}, so it's counted at its fastest`);
-  // 🔗 Matching: its running machines (Production › Setup) flat out the same hours — items, no OEE; the machines
+  for (const m of machines) if (m.techs.length > 1 && !m.mix && m.best) warnings.push(`${m.name}: no record of what it ran by technology in the last 12 months${cards ? '' : ' (the card database, which tells the technology, isn\'t linked in Production › Config)'}, so it's counted at its fastest`);
+  // 🔗 Matching: its running machines (Production › Config) flat out the same hours — items, no OEE; the machines
   // ticked for metal also as they'd do metal cards only, at their metal speed
   let om = []; try { om = db.all('SELECT name, speed, metal, metal_speed, hand FROM plan_otto_machines WHERE active = 1 ORDER BY sort_order, id'); } catch { /* none */ }
   const flat = (speed) => ({ hour: speed, day: speed * dayHours, week: speed * dayHours * weekDays, months: months.map((mo) => speed * dayHours * mo.workdays), year: speed * dayHours * workdays });
   const mMachines = om.map((m) => { const speed = Number(m.speed) || 0; const ms = m.metal ? Number(m.metal_speed) || 0 : 0;
-    if (!speed) warnings.push(`${m.name}: no Matching speed (Production › Setup) — counted as 0`);
+    if (!speed) warnings.push(`${m.name}: no Matching speed (Production › Config) — counted as 0`);
     return { name: m.name, speed, hours_day: dayHours, hand: !!m.hand, metal: !!m.metal, metal_speed: ms || null, ...flat(speed), metal_flat: ms ? flat(ms) : null }; });
   const mSum = (list, pick) => list.reduce((acc, m) => { const x = pick(m); if (!x) return acc; return { day: acc.day + x.day, week: acc.week + x.week, year: acc.year + x.year, months: acc.months.map((v, i) => v + x.months[i]) }; }, { day: 0, week: 0, year: 0, months: months.map(() => 0) });
   const match = { machines: mMachines, total: mSum(mMachines, (m) => m), metal: mMachines.some((m) => m.metal_flat) ? mSum(mMachines, (m) => m.metal_flat) : null,
@@ -758,4 +797,4 @@ function siteCapacity(year, cards = null) {
     months, techs: TECHS, speed_from: Object.fromEntries(Object.entries(sp).map(([t, x]) => [t, x])), machines, total: sum((m) => m.counted), by_tech: byTech, counted_by_tech: countedBy, cards: !!cards, warnings: [...new Set(warnings)] };
 }
 
-module.exports = { shiftHours, forecastNames, calendarOf, forecastUnchanged, beneluxCompact, AMEX_ROWS, detectForecast, TECHS, CARD_FIELDS, cardValues, cardMix, oeeFallback, forecastStatus, normTech, customers, nameMap, parseBenelux, parseAmex, refreshForecasts, remapForecasts, forecastOf, actuals, parseHistory, storeHistory, historyCoverage, flex, speeds, compute, learnedSplit, parseConfig, weekOf, siteCapacity, machineMix };
+module.exports = { inMonth, spanOf, activeOn, shiftHours, forecastNames, calendarOf, forecastUnchanged, beneluxCompact, AMEX_ROWS, detectForecast, TECHS, CARD_FIELDS, cardValues, cardMix, oeeFallback, forecastStatus, normTech, customers, nameMap, parseBenelux, parseAmex, refreshForecasts, remapForecasts, forecastOf, actuals, parseHistory, storeHistory, historyCoverage, flex, speeds, compute, learnedSplit, parseConfig, weekOf, siteCapacity, machineMix };

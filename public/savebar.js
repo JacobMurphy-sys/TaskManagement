@@ -1,6 +1,6 @@
 'use strict';
 // 💾 One Save / Undo bar for the whole app: whatever's been changed on a page and not saved yet floats at the bottom
-// of the window — how many changes and where — with Undo changes and Save, as Production › Setup had it.
+// of the window — how many changes and where — with Undo changes and Save, as Production › Config had it.
 //
 // Two ways a page puts its changes on it:
 //  • saveBar.queue(key, run, { label, el }) — a change kept until Save (run: () => Promise that saves it; the same key
