@@ -102,7 +102,7 @@ function profiles() {
 // 🧪 a scenario's Matching changes, for a month ('YYYY-MM'): Matching machines added, removed (downtime) or
 // sped up / slowed, a customer's (or everyone's) Matching OEE in points, its share through Matching set, and
 // Matching's renewal window. The rest of a scenario (volumes, new customers, shifts) comes through the plan.
-const inRange = (ymKey, c) => (!c.from || ymKey >= c.from) && (!c.to || ymKey <= c.to);
+const inRange = (ymKey, c) => cpm.inMonth(ymKey, c); // (a change by week: for the months it mostly covers)
 const MCH = ['m_add', 'm_remove', 'm_speed', 'm_oee', 'm_share', 'm_rnw_window'];
 function scenarioAt(changes, ymKey, M, R, OE) {
   const cs = (changes || []).filter((c) => MCH.includes(c.type) && inRange(ymKey, c));

@@ -475,7 +475,7 @@ function dayOf({ year, month, changes = [], useFlex = true, cards = null, full =
   const over = json(setting('cpm_rnw_share', '{}'), {}); // 'TRI|tech' → share typed in
   const bonus = Number(setting('cpm_rnw_bonus', '0.05')) || 0;
   let windows = json(setting('cpm_rnw_hours', '{}'), {});
-  for (const c of changes) if (c.type === 'rnw_window' && c.tech && (!c.from || `${year}-${pad(month)}` >= c.from) && (!c.to || `${year}-${pad(month)}` <= c.to)) windows = { ...windows, [cpm.normTech(c.tech)]: (c.hours || []).map(Number) };
+  for (const c of changes) if (c.type === 'rnw_window' && c.tech && cpm.inMonth(`${year}-${pad(month)}`, c)) windows = { ...windows, [cpm.normTech(c.tech)]: (c.hours || []).map(Number) };
   if (!rs.length && !(arr && arr.orders)) warnings.push('No timing report runs in the last months — each day is spread evenly over the hours worked');
   const prodProf = arr ? profiles(cards, rs) : prof;
   const days = P.workdays || 0;

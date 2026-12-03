@@ -11,6 +11,36 @@ const cpmMachCol = (name, names) => CPM_MACH_COL[Math.max(0, names.indexOf(name)
 // each machine's part of a technology's capacity, stacked: a band per machine between the line of the ones
 // before it and its own; parts: [{ name, per: [period] }] in the machines' order; xs(i) the x of a period,
 // y the scale; step: drawn as steps (hours) or through the points (months, weeks)
+// 🗓 a scenario change's dates: by month ('YYYY-MM') or by ISO week ('YYYY-Www', Monday to Sunday) — the switch on each
+// change swaps the boxes and turns what's there into the other kind (a week: the one its month starts / ends in)
+const cpmIsoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const dow = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - dow);
+  const y = t.getUTCFullYear(); return `${y}-W${String(Math.ceil(((t - Date.UTC(y, 0, 1)) / 86400000 + 1) / 7)).padStart(2, '0')}`; };
+const cpmWeekMonday = (wk) => { const m = String(wk || '').match(/^(\d{4})-W(\d{2})$/); if (!m) return null; const j4 = new Date(Number(m[1]), 0, 4, 12); const d = new Date(j4); d.setDate(j4.getDate() - ((j4.getDay() + 6) % 7) + (Number(m[2]) - 1) * 7); return d; };
+const cpmWeekDays = (wk) => { const a = cpmWeekMonday(wk); if (!a) return ''; const b = new Date(a); b.setDate(a.getDate() + 6); const f = (d) => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); return `${f(a)} – ${f(b)}`; };
+const cpmByWeek = (c) => /W/.test(String(c.from || '')) || /W/.test(String(c.to || ''));
+function cpmWhenHtml(c) {
+  const wk = cpmByWeek(c); const t = wk ? 'week' : 'month';
+  return `<div class="f cpm-per"><span class="f-l">Dates by</span><span class="seg" role="group" aria-label="Dates by"><button type="button" data-cpm-per="month" class="${wk ? '' : 'on'}">Month</button><button type="button" data-cpm-per="week" class="${wk ? 'on' : ''}">Week</button></span></div>
+    <label class="f"><span class="cpm-per-l">From ${t}</span><input type="${t}" name="from" value="${esc(c.from || '')}" placeholder="${wk ? 'e.g. 2027-W05' : 'e.g. 2027-03'}"><span class="small muted cpm-wk-days">${wk ? esc(cpmWeekDays(c.from)) : ''}</span></label>
+    <label class="f" title="Leave blank to keep the change from then on"><span class="cpm-per-l">Until (blank: from then on)</span><input type="${t}" name="to" value="${esc(c.to || '')}" placeholder="${wk ? 'e.g. 2027-W09' : 'e.g. 2027-06'}"><span class="small muted cpm-wk-days">${wk ? esc(cpmWeekDays(c.to)) : ''}</span></label>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cpm-per]'); if (!b) return; const card = b.closest('.cpm-change'); if (!card) return;
+  const to = b.dataset.cpmPer; if (b.classList.contains('on')) return;
+  card.querySelectorAll('[data-cpm-per]').forEach((x) => x.classList.toggle('on', x === b));
+  for (const inp of card.querySelectorAll('input[name=from], input[name=to]')) {
+    const end = inp.name === 'to'; const v = inp.value.trim(); let nv = '';
+    if (v && to === 'week' && /^\d{4}-\d{2}$/.test(v)) { const [y, m] = v.split('-').map(Number); nv = cpmIsoWeek(end ? new Date(y, m, 0, 12) : new Date(y, m - 1, 1, 12)); }
+    if (v && to === 'month' && /^\d{4}-W\d{2}$/.test(v)) { const d = cpmWeekMonday(v); if (end) d.setDate(d.getDate() + 6); nv = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
+    inp.type = to; inp.value = nv; inp.placeholder = to === 'week' ? (end ? 'e.g. 2027-W09' : 'e.g. 2027-W05') : (end ? 'e.g. 2027-06' : 'e.g. 2027-03');
+    const l = inp.parentElement.querySelector('.cpm-per-l'); if (l && !end) l.textContent = `From ${to}`;
+    const h = inp.parentElement.querySelector('.cpm-wk-days'); if (h) h.textContent = to === 'week' ? cpmWeekDays(nv) : '';
+    inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+});
+// a week picked: its days under it
+document.addEventListener('input', (e) => { const inp = e.target.closest?.('.cpm-change input[name=from], .cpm-change input[name=to]'); if (!inp || inp.type !== 'week') return; const h = inp.parentElement.querySelector('.cpm-wk-days'); if (h) h.textContent = cpmWeekDays(inp.value); });
+
 function cpmMachStack(parts, names, xs, y, { step = false, slot = 0, labelAt = null } = {}) {
   const n = parts[0]?.per.length || 0; let below = Array(n).fill(0); let out = '';
   for (const m of parts) {
@@ -1338,7 +1368,7 @@ async function cpmScenarios(body) {
   const refreshMachines = () => { machines = [...baseMachines, ...(sc?.changes || []).filter((c) => c.type === 'add_machine' && c.name && !baseMachines.includes(c.name)).map((c) => c.name)]; };
   const changeHtml = (c, i) => `<div class="card cpm-change" data-i="${i}" data-type="${esc(c.type)}"><div class="row" style="justify-content:space-between"><b>${cpmLineTag(CPM_CHANGES[c.type].line)} ${CPM_CHANGES[c.type].label}</b><button class="link small" data-cpm-rm="${i}">✕ remove</button></div>
       <div class="form-grid">${CPM_CHANGES[c.type].fields.map((f) => field(c, f)).join('')}${c.type === 'speed' || c.type === 'm_speed' ? '<div class="f full small cpm-spd-now"></div>' : ''}
-        <label class="f">From month<input type="month" name="from" value="${esc(c.from || '')}"></label><label class="f" title="Leave blank to keep the change from then on">Until (blank: from then on)<input type="month" name="to" value="${esc(c.to || '')}"></label></div>${c.type === 'volume' ? '<div class="cpm-vprev"><p class="small muted">Preview: pick a customer and a change.</p></div>' : ''}</div>`;
+        ${cpmWhenHtml(c)}</div>${c.type === 'volume' ? '<div class="cpm-vprev"><p class="small muted">Preview: pick a customer and a change.</p></div>' : ''}</div>`;
   // the changes in three groups (each keeps its place in the list, so editing and removing work as before)
   const changesHtml = (list) => { const idx = list.map((c, i) => [c, i]);
     return CPM_CH_LINES.map(([k, l, what]) => { const g = idx.filter(([c]) => (CPM_CHANGES[c.type]?.line || 'perso') === k); return g.length ? `<div class="cpm-chg-group cpm-chg-${k}"><h4 class="cpm-chg-h">${cpmLineTag(k)} <span class="muted small">— ${what}</span></h4>${g.map(([c, i]) => changeHtml(c, i)).join('')}</div>` : ''; }).join(''); };
@@ -1356,7 +1386,7 @@ async function cpmScenarios(body) {
       <div id="cpm-sc-warn">${scWarn.length ? `<div class="kc-note">⚠ ${scWarn.map(esc).join('<br>⚠ ')}</div>` : ''}</div>
       <div id="cpm-changes">${changesHtml(sc.changes) || '<p class="muted">No changes yet — add one below.</p>'}</div>
       ${sc.mine ? `<div class="row" style="gap:6px;flex-wrap:wrap">${addSel()}<button class="small" id="cpm-add-change">+ Add change</button><div class="spacer"></div><span id="cpm-sc-dirty" data-sb-dirty hidden></span><button type="button" id="cpm-sc-undo" data-sb-undo>Undo</button><button class="primary" id="cpm-sc-save" data-sb-save="Scenario">💾 Save</button></div>` : ''}`
-      : '<div class="card lib-empty"><p>Pick a scenario on the left, or make a new one.</p><p class="small muted">A scenario is a list of changes laid over the base plan — machines added, removed or changed, speeds, shifts, OEE, customer volumes — each from a month (and until one). The base forecast keeps updating underneath.</p></div>'}</div></div>`;
+      : '<div class="card lib-empty"><p>Pick a scenario on the left, or make a new one.</p><p class="small muted">A scenario is a list of changes laid over the base plan — machines added, removed or changed, speeds, shifts, OEE, customer volumes — each from a month or a week (and until one). The base forecast keeps updating underneath.</p></div>'}</div></div>`;
   const readOne = (el) => {
     const c = { type: sc.changes[Number(el.dataset.i)].type };
     for (const inp of el.querySelectorAll('[name]')) {

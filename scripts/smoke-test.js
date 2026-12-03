@@ -2595,6 +2595,31 @@ async function waitForServer() {
             const o3 = await call('GET', `/cpm/overview?year=${Y}&period=month&flex=0&scenarios=${neg.id}&regen=1`);
             assert.ok(Math.abs(dem(o3.scenarios[0].periods[0].techs)) < 1e-6, 'a decrease never takes more than there is');
             await call('DELETE', `/cpm/scenarios/${tv.id}`); await call('DELETE', `/cpm/scenarios/${neg.id}`); }
+          { // 🗓 changes by week (ISO weeks, Monday to Sunday) as well as by month: they start and stop mid-month
+            const sw = await call('POST', '/cpm/scenarios', { name: 'Weekly', changes: [{ type: 'add_machine', name: 'CPM W', techs: ['DOD'], from: `${Y}-W07` },
+              { type: 'total_volume', pct: 100, from: `${Y}-W03`, to: `${Y}-W03` }, { type: 'total_volume', flat: 500, from: `${Y}-W04` }] });
+            const om = await call('GET', `/cpm/overview?year=${Y}&period=month&flex=0&scenarios=${sw.id}&regen=1`);
+            const ow = await call('GET', `/cpm/overview?year=${Y}&period=week&flex=0&scenarios=${sw.id}&regen=1`);
+            const dem = (x) => ['DOD', 'Emboss', 'Laser'].reduce((q, k) => q + x[k].demand, 0);
+            const wkOf = (o, k) => o.periods.findIndex((p) => p.key === `${Y}-W${k}`);
+            const delta = (o, i, f) => f(o.scenarios[0].periods[i].techs) - f(o.periods[i].techs);
+            // the machine from week 7 (Monday 9 February): no capacity before it, the week's from it; February's part of it
+            const cap = (x) => x.DOD.capacity;
+            assert.deepEqual([delta(ow, wkOf(ow, '06'), cap), Math.round(delta(ow, wkOf(ow, '07'), cap))], [0, 1000 * ow.periods[wkOf(ow, '07')].workdays * 24], 'a machine from a week: from that week on');
+            assert.equal(Math.round(delta(om, 1, cap)), 1000 * 24 * (om.periods[1].workdays - 5), 'in the month view: only February\'s days from that week');
+            assert.equal(Math.round(delta(om, 0, cap)), 0, 'and nothing in January');
+            // +100% in week 3 only: that week doubled, the weeks either side as they were; January up by that week's share
+            const w3 = wkOf(ow, '03');
+            assert.ok(Math.abs(dem(ow.scenarios[0].periods[w3].techs) - 2 * dem(ow.periods[w3].techs)) < 1 && Math.abs(delta(ow, w3 + 2, dem)) < 1, 'a % by week: that week only');
+            assert.ok(Math.abs(delta(om, 0, dem) - dem(ow.periods[w3].techs) - 500) < 1, 'January: that week\'s extra, and the 500 cards of week 4');
+            // 500 cards in week 4 (no until: that week only), all in it
+            assert.ok(Math.abs(delta(ow, wkOf(ow, '04'), dem) - 500) < 1 && Math.abs(delta(ow, wkOf(ow, '05'), dem)) < 1, 'flat cards in a week: all in that week');
+            // a change by month still covers its months exactly
+            const sm = await call('POST', '/cpm/scenarios', { name: 'Monthly', changes: [{ type: 'total_volume', pct: 50, from: `${Y}-02`, to: `${Y}-02` }] });
+            const o4 = await call('GET', `/cpm/overview?year=${Y}&period=month&flex=0&scenarios=${sm.id}&regen=1`);
+            assert.ok(Math.abs(dem(o4.scenarios[0].periods[1].techs) - dem(o4.periods[1].techs) * 1.5) < 1 && Math.abs(delta(o4, 0, dem)) < 1 && Math.abs(delta(o4, 2, dem)) < 1, 'by month: as before');
+            await call('DELETE', `/cpm/scenarios/${sw.id}`); await call('DELETE', `/cpm/scenarios/${sm.id}`);
+          }
           const wk = await call('GET', `/cpm/overview?year=${Y}&period=week&flex=0&regen=1`);
           assert.ok(wk.periods.length >= 52 && Math.abs(wk.periods.reduce((t, p) => t + p.techs.DOD.need, 0) - ov.periods.reduce((t, p) => t + p.techs.DOD.need, 0)) < 1, 'by week: the same year, spread over its working days');
           const base0Techs = (o) => o.techs.length;

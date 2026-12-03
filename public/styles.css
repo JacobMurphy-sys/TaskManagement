@@ -79,7 +79,7 @@ button.danger { color: var(--danger); }
 button.link { border: 0; background: none; color: var(--accent); padding: 2px 4px; }
 button.icon { border: 0; background: none; padding: 2px 5px; color: var(--muted); }
 button.icon:hover { color: var(--accent); }
-input[type=text], input[type=password], input[type=search], input[type=number], input[type=datetime-local], input[type=date], input[type=url], input[type=email], input[type=tel], input[type=time], input[type=month], select, textarea {
+input[type=text], input[type=password], input[type=search], input[type=number], input[type=datetime-local], input[type=date], input[type=url], input[type=email], input[type=tel], input[type=time], input[type=month], input[type=week], select, textarea {
   background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; width: 100%;
 }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
@@ -1897,6 +1897,8 @@ button.tl-fold { cursor: pointer; } button.tl-fold:hover { background: var(--bor
 .cx-step-waiting, .cx-step-withdrawn { opacity: .7; } .cx-step-c { color: var(--text); margin-top: 1px; }
 .cx-decide { display: flex; flex-direction: column; gap: 6px; } .cx-decide textarea { width: 100%; }
 .cx-turn { color: var(--accent); font-weight: 700; } tr.cx-myturn td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+/* 🗓 a scenario change's dates: by month or by week */
+.cpm-per .seg button { padding: 3px 12px; } .cpm-wk-days { display: block; min-height: 1em; margin-top: 2px; }
 .tl-pct-btn.static { cursor: default; } .tl-pct-btn.static:hover { background: none; }
 /* 🌳 a report's task on People: a summary, not opened */
 li.team-view .t { cursor: default; } li.team-view .team-st { width: 16px; text-align: center; color: var(--muted); }
