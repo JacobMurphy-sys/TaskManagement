@@ -732,6 +732,19 @@ On the server PC, the **SITHUB** shortcut starts the server the same way (throug
 
 **There's no sign-in:** anyone who can reach the address can use it, so keep it on the company network.
 
+### Moving your work from your own copy to the server
+
+Anyone who's been using SITHUB on their own PC (live or dev) can bring their work across to the server:
+
+1. On your own copy: **Settings › Move your work to the server › Export my work**. This saves a file named `SITHUB work - <your name> - <date>.json`.
+2. On the server, signed in as yourself: **Settings › Move your work to the server › Import work…**, then pick that file. A preview lists what's new and what's already been brought across; **Import** adds it.
+
+What comes across: projects (with their team, KPIs, phases and costs), tasks and subtasks with their dependencies, notes, meetings, reminders, due-date changes, attached files (up to 25 MB each, 300 MB in all), your lists, Home's focus and your Notebook. Everything is added as yours, next to what's already on the server, and the links between records are kept. Nothing on the server is replaced. Tasks with no owner become yours. Projects keep their own codes unless the server already uses the code, or the code is an automatic `PRJ-` number; then they get a new one.
+
+Importing the same file again, or a later export from the same copy, only adds records that weren't brought across before. Changes made to records already brought across aren't carried over. A file can't be imported back into the copy it came from.
+
+Not brought across: ideas, CAPEX, Reporting, Production and Capacity data, and the history of who changed what (it starts at the import).
+
 ## 2a. The planner on its own (on a server)
 
 Planning can run as a separate app, **SITHUB Planner**, on one computer (a server) that everyone opens in their browser. Nobody else needs to install anything.

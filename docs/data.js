@@ -43,6 +43,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'move-work', date: '2026-12-03', area: 'platform', title: 'Move your work to the server',
+    text: 'People can export their projects, tasks and notes from their own copy of SITHUB and import them on the shared server, under their account.',
+    points: ['Settings › Move your work to the server: Export my work on your own copy, Import work on the server', 'A preview shows what is new before anything is added', 'Subtasks, dependencies, notes, meetings, reminders, files, lists and the Notebook come along, linked as before', 'Importing the same file again only adds what is new; tasks with no owner become yours'] },
   { id: 'config-tabs', date: '2026-12-03', area: 'look', title: 'One look for Reporting, Production and Capacity, each with a Config tab',
     text: 'The three pages now share the same tabs, and each keeps its sources and set-up in a Config tab at the end. Production\'s set-up no longer opens on its own when an export can\'t be read.',
     points: ['Reporting\'s Sources and Capacity\'s Configuration are now Config', 'Production\'s Setup panel is its Config tab, with a Perso / Matching switch for machines and speeds', 'A missing export says so, with a link to Config'] },
