@@ -3922,6 +3922,30 @@ async function waitForServer() {
       await call('PATCH', '/settings', { kpi_src_perso: before || '' });
     }
 
+    // 📦 Move my work: exported from one's own copy (here, before accounts: everything in it) — imported further down
+    let xferFile; let xferSrc;
+    {
+      const xp = await call('POST', '/projects', { ...CHARTER, name: 'Moved project' });
+      const xa = await call('POST', '/tasks', { project_id: xp.id, title: 'Moved parent' });
+      const xb = await call('POST', '/tasks', { parent_id: xa.id, title: 'Moved child' });
+      const xc = await call('POST', '/tasks', { project_id: xp.id, title: 'Moved after' });
+      await call('POST', `/tasks/${xc.id}/dependencies`, { depends_on_id: xa.id });
+      await call('POST', '/notes', { task_id: xb.id, body: 'A moved note' });
+      const up = await fetch(`${BASE}/tasks/${xb.id}/attachments`, { method: 'POST', body: Buffer.from('moved file'), headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager', 'X-File-Name': 'moved.txt' } });
+      assert.equal(up.status, 201, 'a file on the child');
+      const ex = await fetch(`${BASE}/transfer/export`, { headers: { 'X-Requested-With': 'TaskManager' } });
+      assert.equal(ex.status, 200); assert.match(ex.headers.get('content-disposition') || '', /SITHUB work/);
+      xferFile = Buffer.from(await ex.arrayBuffer()); const d = JSON.parse(xferFile.toString('utf8')); xferSrc = d.source;
+      assert.equal(d.kind, 'sithub-my-work');
+      assert.ok(d.tables.projects.some((x) => x.name === 'Moved project') && d.tables.tasks.some((x) => x.title === 'Moved child'), 'the projects and tasks');
+      assert.ok(d.tables.attachments.some((x) => x.name === 'moved.txt') && Object.keys(d.files).length >= 1, 'and the files, in it');
+      const again = await call('GET', '/transfer/export').catch(() => null); // (the same copy: the same source id)
+      assert.ok(!again || again.source === xferSrc);
+      const self = await fetch(`${BASE}/transfer/import?check=1`, { method: 'POST', body: xferFile, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } });
+      assert.equal(self.status, 400, 'not back into the copy it came from');
+      xferFile = Buffer.from(JSON.stringify({ ...d, source: 'another-copy' })); // (from here on: as if from someone's own PC)
+    }
+
     // 👤 accounts: off until the first is made; then every request signs in, and 📥 My work gathers
     // what each person is named on (last: from here on, unsigned requests are refused)
     {
@@ -4075,6 +4099,39 @@ async function waitForServer() {
       assert.ok(lg.status === 200 && lg.data.lines.length, 'the server right: the log');
       assert.equal((await sam('POST', '/server/restart', {})).status, 400, 'restart only under server-run.bat');
       assert.equal((await as('mgr')('POST', '/auth/login', { username: 'mgr', password: 'mgr-pass-1' })).status, 200);
+      // 📦 Move my work: the export made earlier, imported on "the server" as mgr — as theirs, every link followed
+      {
+        const imp = async (q = '') => { const res = await fetch(`${BASE}/transfer/import${q}`, { method: 'POST', body: xferFile, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager', Cookie: jar.mgr } }); return { status: res.status, data: await res.json() }; };
+        const anonImp = await fetch(`${BASE}/transfer/import?check=1`, { method: 'POST', body: xferFile, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } });
+        assert.equal(anonImp.status, 401, 'signed in only');
+        const bad = await fetch(`${BASE}/transfer/import?check=1`, { method: 'POST', body: '{"kind":"other"}', headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager', Cookie: jar.mgr } });
+        assert.equal(bad.status, 400, 'not an export: refused');
+        let ck = await imp('?check=1');
+        assert.equal(ck.status, 200); assert.equal(ck.data.into, 'Max Manager');
+        assert.ok(ck.data.counts.tasks.new >= 3 && ck.data.counts.tasks.already === 0, 'all new');
+        const before = (await as('mgr')('GET', '/tasks')).data.length;
+        assert.equal((await as('mgr')('GET', '/tasks')).data.length, before, 'a check changes nothing');
+        const done = await imp();
+        assert.equal(done.status, 200); assert.equal(done.data.imported, true);
+        const mine = (await as('mgr')('GET', '/tasks')).data;
+        const child = mine.find((t) => t.title === 'Moved child'); const parent = mine.find((t) => t.title === 'Moved parent'); const after = mine.find((t) => t.title === 'Moved after');
+        assert.ok(child && parent && after, 'mgr sees the tasks brought in');
+        assert.equal(child.parent_id, parent.id, 'the subtask under its (new) parent');
+        assert.equal(parent.owner, 'Max Manager', 'a task with no owner (on one\'s own copy: one\'s own): the importer\'s');
+        const proj = (await as('mgr')('GET', '/projects')).data.find((x) => x.name === 'Moved project');
+        assert.ok(proj && parent.project_id === proj.id, 'in the project brought in');
+        const cd = (await as('mgr')('GET', `/tasks/${child.id}`)).data;
+        assert.ok(cd.notes.some((n) => n.body === 'A moved note'), 'the note');
+        const att = cd.attachments.find((x) => x.name === 'moved.txt'); assert.ok(att, 'the file');
+        const fr = await fetch(`${BASE}/attachments/${att.id}/file`, { headers: { 'X-Requested-With': 'TaskManager', Cookie: jar.mgr } });
+        assert.equal(Buffer.from(await fr.arrayBuffer()).toString(), 'moved file', 'and what is in it');
+        assert.ok((await as('mgr')('GET', `/tasks/${after.id}`)).data.depends_on.some((x) => x.id === parent.id), 'the dependency');
+        ck = await imp('?check=1');
+        assert.equal(Object.values(ck.data.counts).reduce((n, c) => n + c.new, 0), 0, 'the same file again: nothing new');
+        assert.ok(ck.data.counts.tasks.already >= 3);
+        await imp();
+        assert.equal((await as('mgr')('GET', '/tasks')).data.filter((t) => t.title === 'Moved child').length, 1, 'and nothing doubled');
+      }
       assert.equal((await as('mgr')('GET', '/server/log')).status, 403, 'no rights, no log');
       // 🔑 the server PC's password: a ✉ reminder every few weeks to everyone with the Server right
       {

@@ -3094,3 +3094,7 @@ a.button:not(.primary) { display: inline-block; background: var(--panel); border
 .nb-tag { font-size: 11px; border: 1px solid var(--border); border-radius: 10px; padding: 0 7px; color: var(--muted); }
 .nbx-row { flex-direction: row; align-items: center; gap: 10px; } .nbx-row input { width: auto; margin: 0; } .nbx-row > span { display: flex; flex-direction: column; min-width: 0; }
 .nb-pinbtn.on { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border-color: var(--accent); }
+
+/* 📦 Move your work: the import's summary */
+.xfer-tbl { border-collapse: collapse; width: 100%; } .xfer-tbl th, .xfer-tbl td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line, #e5e5e5); }
+.xfer-tbl th:not(:first-child), .xfer-tbl td:not(:first-child) { text-align: right; width: 110px; }

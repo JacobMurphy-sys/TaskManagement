@@ -1989,6 +1989,7 @@ async function renderMySettings() {
         <p class="small muted">${acctRight('accounts') || acctRight('server') ? 'The rest of the setup' : 'The setup'} — areas, project lists, the charter template, Planning's setup, KPI sources — is changed by an admin.</p></div>
       ${serverCardHtml()}
       ${await acctSettingsHtml()}
+      ${transferCardHtml()}
     </div>`;
   $('#theme-choice').addEventListener('change', (e) => setTheme(e.target.value));
   navSettingsWire(renderSettings);
@@ -2035,6 +2036,7 @@ async function renderSettings() {
       </div>
       ${await acctSettingsHtml()}
       ${serverCardHtml()}
+      ${transferCardHtml()}
       <div class="card">
         <h2>Team pack</h2>
         <p class="small muted">What everyone on the team shares: the <b>contacts lists</b> (People with their roles, Departments and any lists added)
@@ -2175,6 +2177,51 @@ async function restoreFlow(label, send) {
     }
   });
 }
+
+// 📦 Move your work: export it from your own copy, import it on the server (under your account)
+function transferCardHtml() {
+  const server = !!ACCT.enabled;
+  return `<div class="card xfer-card"><h2>Move your work to the server</h2>
+    <p class="small muted">Bring your projects, tasks and subtasks, notes, meetings, reminders, attached files, lists, Home focus and Notebook from your own copy of SITHUB to the server:
+      <b>Export my work</b> on your own copy, then <b>Import work</b> here${server ? '' : ' on the server'} and pick the file. It's added as yours, next to what's there already; nothing is replaced.
+      Importing the same file again only adds what wasn't brought across before. Tasks with no owner become yours.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <a class="button" href="api/transfer/export" download>Export my work</a>
+      <label class="button">Import work…<input type="file" accept=".json,application/json" data-xfer-file hidden></label></div>
+    <p class="small muted">Not brought across: ideas, CAPEX, Reporting, Production and Capacity data, and who changed what before the import.</p></div>`;
+}
+async function transferPost(file, check) {
+  const res = await fetch(`api/transfer/import${check ? '?check=1' : ''}`, { method: 'POST', body: file,
+    headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager', 'X-Client-Id': me.id, ...(me.name ? { 'X-User-Name': encodeURIComponent(me.name) } : {}) } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
+  return data;
+}
+document.addEventListener('change', async (e) => {
+  const inp = e.target.closest?.('[data-xfer-file]'); if (!inp || !inp.files?.[0]) return;
+  const file = inp.files[0]; inp.value = '';
+  let s; try { s = await transferPost(file, true); } catch (err) { toast(`Can't read that file: ${err.message}`, 'error'); return; }
+  const rows = Object.values(s.counts).filter((c) => c.in_file);
+  const nNew = rows.reduce((n, c) => n + c.new, 0);
+  openModal(`<h2>Import work</h2>
+    <p>From <b>${esc(s.person || 'a copy of SITHUB')}</b>${s.exported_at ? `, exported ${esc(fmtDateTime(s.exported_at))}` : ''}${s.into ? `, into <b>${esc(s.into)}</b>'s work` : ''}.</p>
+    ${rows.length ? `<table class="xfer-tbl"><thead><tr><th></th><th>New</th><th>Already in</th></tr></thead><tbody>
+      ${rows.map((c) => `<tr><td>${esc(c.label[0].toUpperCase() + c.label.slice(1))}</td><td><b>${c.new}</b></td><td class="muted">${c.already || ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">The file is empty.</p>'}
+    ${s.skipped_files?.length ? `<p class="small muted">Left out when exported: ${s.skipped_files.map((f) => `${esc(f.name)} (${esc(f.why)})`).join(', ')}.</p>` : ''}
+    <div class="row" style="gap:8px;justify-content:flex-end;margin-top:12px">
+      <button type="button" data-xfer-cancel>Cancel</button>
+      <button type="button" class="primary" data-xfer-go ${nNew ? '' : 'disabled'}>${nNew ? `Import ${nNew} record${nNew === 1 ? '' : 's'}` : 'Nothing new to import'}</button></div>`);
+  $('#modal-body [data-xfer-cancel]').addEventListener('click', closeModal);
+  $('#modal-body [data-xfer-go]').addEventListener('click', async (ev) => {
+    const b = ev.currentTarget; b.disabled = true; b.textContent = 'Importing…';
+    try {
+      const r = await transferPost(file, false); closeModal();
+      const got = Object.values(r.counts).filter((c) => c.new).map((c) => `${c.new} ${c.label}`);
+      toast(got.length ? `Imported: ${got.slice(0, 4).join(', ')}${got.length > 4 ? '…' : ''}` : 'Nothing new to import');
+      await loadProjects(); renderSidebar(); refresh();
+    } catch (err) { toast(`Import failed: ${err.message}`, 'error'); b.disabled = false; b.textContent = 'Try again'; }
+  });
+});
 
 async function restoreUpload(file) {
   await restoreFlow(file.name, async (check) => {

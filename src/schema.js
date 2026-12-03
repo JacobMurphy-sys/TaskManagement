@@ -688,6 +688,17 @@ const TABLES = {
     created_at  TEXT    NOT NULL DEFAULT (${NOW}),
     UNIQUE (capex_id, round, step)`,
 
+  // 📦 work brought across from someone's own copy (transfer.js): each record by the copy it came from and its number
+  // there, so importing that copy's export again adds only what's new
+  transfer_map: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    source      TEXT    NOT NULL,
+    tbl         TEXT    NOT NULL,
+    orig_id     INTEGER NOT NULL,
+    new_id      INTEGER NOT NULL,
+    created_at  TEXT    NOT NULL,
+    UNIQUE (source, tbl, orig_id)`,
+
   capex_files: `
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     capex_id    INTEGER NOT NULL REFERENCES capex(id) ON DELETE CASCADE,

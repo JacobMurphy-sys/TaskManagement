@@ -5516,6 +5516,23 @@ const restoreReply = (req, res, data, label) => {
   if (req.query.check === '1') return res.json({ created: data.created, counts: data.counts });
   res.json(restoreData(data, `restore from ${label}`));
 };
+// 📦 my work, from my own copy to the server: export (what this account sees — one person's own copy: everything) and
+// import (under the signed-in account; ?check=1: what it would bring across). transfer.js
+router.get('/transfer/export', h((req, res) => {
+  const data = require('./transfer').exportWork(db, { account: req.account, attachDir: config.attachDir, filesDir: backup.FILES_DIR, listOwner: listOwner(req), person: whoIs(req) || '' });
+  const who = (data.person || 'my work').replace(/[\\/:*?"<>|]/g, ' ').trim();
+  log.info(`📦 Work exported${req.account ? ` by ${req.account.person}` : ''}: ${data.tables.projects.length} projects, ${data.tables.tasks.length} tasks, ${Object.keys(data.files).length} files`);
+  sendFile(res, Buffer.from(JSON.stringify(data)), 'application/json', `SITHUB work - ${who} - ${new Date().toISOString().slice(0, 10)}.json`);
+}));
+router.post('/transfer/import', express.raw({ type: () => true, limit: '600mb' }), h((req, res) => {
+  if (accounts.enabled() && !req.account) throw new HttpError(401, 'Sign in first: the work is brought in as yours');
+  let data; try { data = JSON.parse(Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '{}'); } catch { throw new HttpError(400, 'Not a SITHUB "my work" export (it isn\'t readable)'); }
+  const check = req.query.check === '1';
+  let out; try { out = db.asSystem(() => require('./transfer').importWork(db, data, { account: req.account, attachDir: config.attachDir, check, listOwner: listOwner(req), person: whoIs(req) || '' })); }
+  catch (err) { throw err.status ? new HttpError(err.status, err.message) : err; }
+  if (!check) log.info(`📦 Work imported${req.account ? ` for ${req.account.person}` : ''} from ${out.person || 'a copy'} (${out.source}): ${Object.values(out.counts).map((c) => `${c.new} ${c.label}`).filter((x) => !x.startsWith('0 ')).join(', ') || 'nothing new'}`);
+  res.json(out);
+}));
 router.post('/backups/restore', express.raw({ type: '*/*', limit: '500mb' }), h((req, res) => {
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'No file received');
   const name = path.basename(fileNameHeader(req, 'upload'));
