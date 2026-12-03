@@ -465,7 +465,7 @@ function buildDayWorkbook(d, { scenario = null } = {}) {
     sh.set(r, 4, lab, 'inputText'); sh.set(r, 6, (hh + (mm || 0) / 60) / 24, 'inputTime');
     sh.f(r, 8, `IF(F${r}="",NA(),MATCH(HOUR(F${r}),${clockRng},0)-1+MINUTE(F${r})/60)`, 'dec', at); sh.f(r, 10, `H${r}`, 'dec', at); sh.f(r, 11, `H${r}`, 'dec', at); sh.set(r, 12, 0, 'int'); sh.set(r, 13, 1, 'int');
     SHIP.push({ name: lab, x: `${qs(sh.name)}!$J$${r}:$K$${r}`, y: `${qs(sh.name)}!$L$${r}:$M$${r}`, kind: 'vline', color: 'D97706', span: n }); r++; });
-  if (!SHIP.length) { sh.set(r, 4, 'None — set them in Configuration › CPM Daily › Shipment times', 'note'); r++; }
+  if (!SHIP.length) { sh.set(r, 4, 'None — set them in Config › CPM Daily › Shipment times', 'note'); r++; }
   r++;
   // each row in its technology's colour, as the CPM workbook does
   for (const [a, b] of [[R0, R1], [C0 - shareRows.length - 1, C1]]) if (b >= a) sh.cf.push({ ref: `A${a}:${L(hc(n))}${b}`, rules: T.map((t) => ({ expr: `$E${a}="${t}"`, dxf: t })) });

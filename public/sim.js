@@ -16,7 +16,7 @@ async function renderSim(dayArg) {
   // no figure for the day: say whether its report hasn't been read that far yet
   const short = (dd) => new Date(`${dd}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const vol = (t, n, what) => (n || (t.read_to && t.read_to >= d.day) ? `${simNum(n)} ${what}`
-    : `<span class="pl-late" title="The day's figures come in when the report is read (Reporting › Sources)">${what} not read yet${t.read_to ? ` (to ${esc(short(t.read_to))})` : ''}</span>`);
+    : `<span class="pl-late" title="The day's figures come in when the report is read (Reporting › Config)">${what} not read yet${t.read_to ? ` (to ${esc(short(t.read_to))})` : ''}</span>`);
   const big = (colour, value) => `<div class="sim-big ${colour ? `sim-${colour}` : 'sim-none'}"><div class="sim-val">${value}</div></div>`;
   const facts = (lines) => `<div class="sim-facts">${lines.filter(Boolean).map((l) => `<div>${l}</div>`).join('')}</div>`;
   const mtd = (t, f) => `Month to date <b class="${t.mtd.colour ? `sim-t-${t.mtd.colour}` : ''}">${f(t.mtd.value)}</b>`;

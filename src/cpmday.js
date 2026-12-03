@@ -206,7 +206,7 @@ function prioMix(table = 'plan_history_jobs') {
   }
   return out;
 }
-// a customer's daily work by priority (shares of it): typed (Configuration › CPM Daily, % of its daily work) wins,
+// a customer's daily work by priority (shares of it): typed (Config › CPM Daily, % of its daily work) wins,
 // then its own learned (3 days or more), then everyone's, else all Normal
 function dailyPrio(pm, typed, tri) {
   const t = typed?.[tri];

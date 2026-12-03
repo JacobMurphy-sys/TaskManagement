@@ -33,7 +33,7 @@ async function renderForecast() {
       <div class="seg">${[['', 'All'], ...Object.entries(d.kinds)].map(([k, l]) => `<button type="button" data-fc-kind="${k}" class="${kind === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
       <div class="spacer"></div>
       <label class="button primary" title="Upload a BeNeLux or Amex forecast workbook">⬆ Upload a forecast<input type="file" id="fc-file" accept=".xlsx,.xlsm" hidden></label></div>
-    <p class="small muted">The customer forecasts sent in, newest first. Each is checked when it arrives; the newest of each kind then feeds <b>everything using the forecast</b>: the A3 built from then on (% of forecast, Missing), the Database's report tables and Capacity planning, in place of the file linked in Reporting › Sources (unless that file is newer).</p>
+    <p class="small muted">The customer forecasts sent in, newest first. Each is checked when it arrives; the newest of each kind then feeds <b>everything using the forecast</b>: the A3 built from then on (% of forecast, Missing), the Database's report tables and Capacity planning, in place of the file linked in Reporting › Config (unless that file is newer).</p>
     <div class="card fc-viz" id="fc-viz"><h2 style="margin:0">The forecast</h2><div class="empty small">Reading the forecast…</div></div>
     <div class="kdb-tiles">${Object.keys(d.kinds).map(cap).join('')}</div>
     <div class="card">
@@ -91,7 +91,7 @@ async function fcViz(kind, d0) {
   const rows = v.rows.filter((r) => kinds.includes(r.kind));
   const from = kinds.map((k) => { const c = v.current[k]; return c?.error ? `${esc(v.kinds[k])}: <span class="pl-late">⚠ ${esc(c.error)}</span>` : c?.from === 'sent_in' ? `${esc(v.kinds[k])}: 📈 sent in by ${esc(c.sent_in.submitter)}, ${esc(fmtDateTime(c.sent_in.created_at))}` : c?.from === 'file' ? `${esc(v.kinds[k])}: 🔗 the linked file${c.modified ? `, saved ${esc(fmtDateTime(c.modified))}` : ''}` : `${esc(v.kinds[k])}: <span class="muted">none</span>`; }).join(' · ');
   const years = [...new Set(rows.map((r) => r.year))].sort();
-  if (!years.length) { box.innerHTML = `<h2 style="margin:0">The forecast</h2><p class="small muted">${from}</p><div class="empty">No forecast to draw yet: send one in, or link the files in Reporting › Sources.</div>`; return; }
+  if (!years.length) { box.innerHTML = `<h2 style="margin:0">The forecast</h2><p class="small muted">${from}</p><div class="empty">No forecast to draw yet: send one in, or link the files in Reporting › Config.</div>`; return; }
   const thisYear = new Date().getFullYear();
   let year = Number(store.get('fcYear', 0)); if (!years.includes(year)) year = years.includes(thisYear) ? thisYear : years[years.length - 1];
   // customers in a fixed order (all years of what's shown), so a colour stays with its customer when the year changes

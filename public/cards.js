@@ -9,7 +9,7 @@ const cdN = (v) => Math.round(v || 0).toLocaleString('en-GB');
 async function renderCards() {
   const d = await api.get('/plan/cards');
   const ok = d.status === 'ok' && d.writable && d.schema;
-  const why = !d.file ? 'No card database is set: Production › Setup › Sources.'
+  const why = !d.file ? 'No card database is set: Production › Config › Sources.'
     : d.status !== 'ok' ? `The card database can't be read: ${esc(d.error || d.status)}`
       : !d.writable ? 'The card database is set to an Excel file. SITHUB can add cards to an Access database (.accdb / .mdb) only.'
         : d.reading ? 'The card database is still being read (a minute or so for a big one): refresh in a moment.' : '';

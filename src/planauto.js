@@ -1,5 +1,5 @@
 'use strict';
-// 📄 Automatic plans (Production › Setup): the 📄 Generate plan PDF made on a schedule, like a report
+// 📄 Automatic plans (Production › Config): the 📄 Generate plan PDF made on a schedule, like a report
 // subscription. Each one is a saved set-up (Perso or Matching, the order, cells or lists, layout, rows,
 // overdue apart, testing) with the times and days it runs and the file it writes. Each run overwrites
 // that file, so the shop floor always opens the same file and finds the latest plan in it.

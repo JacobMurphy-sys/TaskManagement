@@ -5,7 +5,7 @@
 //
 //   perso hours    = Σ technologies: cards × the customer's share for it ÷ cards an hour (a person's rate)
 //   matching hours = cards × its share through Matching × Σ methods (OTTO, by hand): its share for it ÷ cards an hour
-//                    (the shares as Configuration › Customers, Matching picked, sets them — as CPM Monthly and Daily)
+//                    (the shares as Config › Customers, Matching picked, sets them — as CPM Monthly and Daily)
 //   other work     = Σ activities: hours a working day × working days (+ one-off hours that month)
 //   campaigns      = Σ campaigns: its perso cards ÷ its perso cards an hour + its matching cards ÷ its matching cards an
 //                    hour, spread evenly over its working days (Production's, less the holidays) from its start to its end
@@ -99,7 +99,7 @@ function headcount({ year, changes = [], useFlex = true, cards = null }) {
     const key = D.trigram || D.name; const C = byCust.get(key) || byCust.set(key, { key, trigram: D.trigram || null, name: D.name, months: {} }).get(key);
     for (const [m, x] of Object.entries(D.months)) { const M = C.months[m] || (C.months[m] = { cards: x.fc, raw: x.raw, split: {} }); M.split[D.tech] = (M.split[D.tech] || 0) + x.split; }
   }
-  // its Matching: as Configuration › Customers (Matching picked) has it — the share of its cards through Matching and of
+  // its Matching: as Config › Customers (Matching picked) has it — the share of its cards through Matching and of
   // those the part by hand (typed there, else learned; kept to OTTO / hand match there counts) — so changing it there
   // changes the hours here. (The split once typed on this tab, or read from the HC Forecast workbook, isn't used.)
   let MS = null; try { MS = require('./cpmmatch').matchShares(); } catch (e) { warnings.push(`Matching's shares couldn't be read (${e.message}) — all cards counted on OTTO`); }

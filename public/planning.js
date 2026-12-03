@@ -50,7 +50,8 @@ function plHalvesHtml(half, mode = store.get('planMode', 'fifo')) {
   const tab = (k, label, extra = '') => `<div class="pl-half ${half === k ? 'on' : ''}"><button type="button" data-pl-half="${k}">${label}</button>${extra}</div>`;
   return `<div class="pl-halves">
     ${tab('perso', 'Perso', half === 'perso' ? `<select id="pl-mode" title="The order the work orders are taken in — ${esc(PL_MODES.map(([, l, w]) => `${l}: ${w}`).join(' · '))}">${PL_MODES.map(([k, l]) => `<option value="${k}" ${mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select>` : '')}
-    ${tab('otto', 'Matching')}${tab('disp', 'Dispatch')}${tab('insights', 'Insights')}</div>`;
+    ${tab('otto', 'Matching')}${tab('disp', 'Dispatch')}${tab('insights', 'Insights')}
+    <div class="pl-half pl-half-cfg admin-only ${half === 'config' ? 'on' : ''}"><button type="button" data-pl-half="config" title="Sources, planning rules, machines, speeds, OEE and automatic plans">Config</button></div></div>`;
 }
 
 // The card lines without a speed of their own, for putting right: those whose card isn't in the card
@@ -81,7 +82,7 @@ async function plNoSpeed() {
   openModal(`<div class="modal-head"><h2 style="margin:0">Card lines without a speed <span class="muted small">${n(lines.length)} line${lines.length === 1 ? '' : 's'}</span></h2><button class="icon" data-action="close-modal">✕</button></div>
     <p class="small muted">These lines are timed at ${p.capacity?.rate ? 'the flat rate' : 'the average of the others (≈)'}, so their planned times are a guess. Put them right in the order below — biggest first.</p>
     ${groupsSorted.length ? `<h3 class="pl-h">No speed for their kind of card <span class="muted small">${groupsSorted.length} kind${groupsSorted.length === 1 ? '' : 's'} · ${n(noSpeed.length)} lines · ${n(sum(noSpeed))} cards</span></h3>
-      <p class="small muted">Each is a type · material · print sides with no speed rule. ${canSet ? 'Type a speed and press <b>Save</b> to add the rule — every line of that kind is then timed with it.' : 'Someone with the setup right can add a speed rule for each in Setup › Speeds.'}</p>
+      <p class="small muted">Each is a type · material · print sides with no speed rule. ${canSet ? 'Type a speed and press <b>Save</b> to add the rule — every line of that kind is then timed with it.' : 'Someone with the setup right can add a speed rule for each in Config › Speeds.'}</p>
       <div class="kdb-scroll"><table class="log pll-t"><thead><tr><th>Kind of card</th><th class="num">Lines</th><th class="num">Cards</th><th>Cards (AX)</th><th>Work orders</th><th class="num">Learned</th>${canSet ? '<th>Speed (cards/h)</th>' : ''}</tr></thead><tbody>
       ${groupsSorted.map((g, i) => { const lk = learned.get(kindKey({ type: g.kind[0], material: g.kind[1], sides: g.kind[2] })); const arts = [...new Set(g.lines.map((l) => l.article))];
         return `<tr><td><b>${kindText(g.kind)}</b></td><td class="num">${n(g.lines.length)}</td><td class="num">${n(sum(g.lines))}</td>
@@ -118,10 +119,13 @@ async function plNoSpeed() {
 
 // ⚙ Setup's changes not saved yet (on the Save bar): drawing the page again would lose them — asked first
 async function renderPlanning() {
-  { const k = saveBar.count('Setup'); if (k && !confirm(`${k} change${k === 1 ? '' : 's'} in Setup not saved yet — drop ${k === 1 ? 'it' : 'them'}?`)) return; saveBar.drop('Setup'); }
+  { const k = saveBar.count('Setup'); if (k && !confirm(`${k} change${k === 1 ? '' : 's'} in Config not saved yet — drop ${k === 1 ? 'it' : 'them'}?`)) return; saveBar.drop('Setup'); }
   if (['insights', 'dplus'].includes(store.get('planHalf', 'perso'))) return renderPlanInsights(); // Insights (dplus.js)
   const mode = ['bau', 'score', 'mitigation'].includes(store.get('planMode', 'fifo')) ? store.get('planMode') : 'fifo';
-  const half = ['otto', 'disp'].includes(store.get('planHalf', 'perso')) ? store.get('planHalf') : 'perso';
+  // ⚙ Config: the sources, rules, machines and automatic plans — its own tab (only for whoever may change the setup)
+  if (store.get('planHalf') === 'config' && document.body.classList.contains('not-admin')) store.set('planHalf', 'perso');
+  const cfg = store.get('planHalf', 'perso') === 'config';
+  const half = cfg ? (store.get('planCfgLine', 'perso') === 'otto' ? 'otto' : 'perso') : ['otto', 'disp'].includes(store.get('planHalf', 'perso')) ? store.get('planHalf') : 'perso';
   // redrawn after a change on the same tab: stay where you were (the page and each scrolling table)
   const scrollY = main().querySelector('.pl-halves') ? main().scrollTop : null;
   const scrollBoxes = scrollY === null ? [] : [...main().querySelectorAll('.kdb-scroll')].map((el) => el.scrollTop);
@@ -161,7 +165,7 @@ async function renderPlanning() {
     : j.unplanned ? `<span class="pl-warn">⚠ ${esc([
       j.unplanned_why?.includes('machine') ? `no running machine for ${[...new Set(j.articles.filter((a) => a.unplanned === 'machine').map((a) => a.card?.type))].join(', ')}` : '',
       j.unplanned_why?.includes('speed') ? 'no speed for a card' : '',
-      j.unplanned_why?.includes('time') ? 'no working time — check the working day and days in Setup' : ''].filter(Boolean).join(' · '))}</span>` : '<span class="muted">—</span>')
+      j.unplanned_why?.includes('time') ? 'no working time — check the working day and days in Config' : ''].filter(Boolean).join(' · '))}</span>` : '<span class="muted">—</span>')
     + (j.machines?.length ? `<div class="small muted">${esc(j.machines.join(', '))}</div>` : ''));
   // the WO's Matching jobs, and whether perso is projected to finish after the first one's plan date
   const ottoTag = (j) => {
@@ -213,7 +217,7 @@ async function renderPlanning() {
   const useMachines = (p.machines || []).some((m) => m.active);
   const activeMachines = (p.machines || []).filter((m) => m.active);
   const dayText = cap.start === cap.end ? 'round the clock' : `${hm(cap.start)}–${hm(cap.end)}${cap.end < cap.start ? ' (past midnight)' : ''}`;
-  const capText = p.projected ? `${p.rules.length ? 'card speeds' : `${n(cap.rate)} cards/h`} × ${useMachines ? `${activeMachines.length} machine${activeMachines.length === 1 ? '' : 's'}` : `${cap.lines} line${cap.lines === 1 ? '' : 's'}`} · ${dayText}` : 'set speeds in Setup';
+  const capText = p.projected ? `${p.rules.length ? 'card speeds' : `${n(cap.rate)} cards/h`} × ${useMachines ? `${activeMachines.length} machine${activeMachines.length === 1 ? '' : 's'}` : `${cap.lines} line${cap.lines === 1 ? '' : 's'}`} · ${dayText}` : 'set speeds in Config';
   const machineRows = (p.machines || []).map((m) => `<tr data-pl-machine="${m.id}"><td><input type="text" name="name" value="${esc(m.name)}"></td>
       <td><input type="text" name="types" list="pl-types" value="${esc(m.types || '')}" placeholder="any type"></td>
       <td><label class="row small"><input type="checkbox" name="active" ${m.active ? 'checked' : ''}> running</label></td><td><button class="icon" data-pl-del-machine="${m.id}" title="Remove">✕</button></td></tr>`).join('');
@@ -233,7 +237,7 @@ async function renderPlanning() {
   // ☰ List / ▤ Gantt / ▦ Load / History on each tab (its own choice kept): Gantt and Load need machines
   // (perso: Setup's machines; Matching: its machines with a speed); Dispatch has no machines, so its Load is pieces due a day
   const withMachines = half === 'otto' ? !!p.otto?.projected : half === 'perso' ? (p.machines || []).some((m) => m.active) && p.projected : false;
-  const noMachines = half === 'disp' ? 'The Dispatch export has no machines to plan on' : half === 'otto' ? 'Add Matching machines with a speed in Setup to plan them' : 'Add machines in Setup to plan them';
+  const noMachines = half === 'disp' ? 'The Dispatch export has no machines to plan on' : half === 'otto' ? 'Add Matching machines with a speed in Config to plan them' : 'Add machines in Config to plan them';
   const viewKey = half === 'perso' ? 'planView' : `planView_${half}`;
   const viewList = [['list', 'List'], ['gantt', 'Gantt', withMachines], ['load', 'Load', withMachines || half === 'disp'], ['history', 'History'], ...(half === 'disp' ? [['delays', 'Delays']] : [])]; // Learned: in Insights
   const view = viewList.some(([k, , ok]) => ok !== false && k === store.get(viewKey, 'list')) ? store.get(viewKey, 'list') : 'list';
@@ -417,10 +421,10 @@ async function renderPlanning() {
       <p class="small muted">The working day and days above are used for Matching too.</p>`;
   const finishO = (o) => (!ot.projected ? '' : o.finish_at ? `<span class="${o.late_minutes > 0 ? 'pl-late' : 'pl-ok'}" title="Projected ${esc(fmtDateTime(o.start_at))} → ${esc(fmtDateTime(o.finish_at))} at ${n(o.speed)} items/h">${PLF.wkHm.format(new Date(o.finish_at))}${o.late_minutes > 0 ? ` · ${fmtSpan(o.late_minutes)} late` : ''}</span>
       <div class="small muted">${esc(o.machine_planned)}${o.waited_perso ? ' · after perso' : ''}</div>`
-    : `<span class="pl-warn">⚠ ${o.unplanned === 'speed' ? 'no speed — Setup' : o.unplanned === 'metal' ? 'metal — no machine ticked for metal (Setup)' : o.unplanned === 'metal_speed' ? 'metal — no metal speed (Setup)' : 'no working time — check the working day'}</span>`);
+    : `<span class="pl-warn">⚠ ${o.unplanned === 'speed' ? 'no speed — Config' : o.unplanned === 'metal' ? 'metal — no machine ticked for metal (Config)' : o.unplanned === 'metal_speed' ? 'metal — no metal speed (Config)' : 'no working time — check the working day'}</span>`);
   // Dispatch: the open dispatch jobs by due date, and where each work order is in the chain
   const dispHtml = () => {
-    if (dp.source.status !== 'ok') return `<div class="card lib-empty"><h2>Dispatch</h2><p>Set where the Dispatch export (OpenDespatchWorkorders) is saved in Setup, or try it with Load file…. Each dispatch job is linked to its work order's perso and Matching jobs, so you can see what's ready to go and what's holding the rest up.</p>
+    if (dp.source.status !== 'ok') return `<div class="card lib-empty"><h2>Dispatch</h2><p>Set where the Dispatch export (OpenDespatchWorkorders) is saved in Config, or try it with Load file…. Each dispatch job is linked to its work order's perso and Matching jobs, so you can see what's ready to go and what's holding the rest up.</p>
       ${dp.source.status === 'missing' ? `<p class="pl-late">⚠ Can't find <code>${esc(dp.source.file)}</code>.</p>` : dp.source.status === 'error' ? `<p class="pl-late">⚠ ${esc(dp.source.error)}</p>` : ''}</div>`;
     const df = store.get('planDispFilter', {}) || {};
     const all = dp.jobs;
@@ -582,9 +586,9 @@ async function renderPlanning() {
   };
   const ottoHtml = () => {
     const os = ot.source; const allO = [...ot.running, ...ot.queue];
-    if (os.status === 'missing') return `<div class="kc-note notice">Can't find <code>${esc(os.file)}</code> — check the Matching path in Setup.</div>`;
+    if (os.status === 'missing') return `<div class="kc-note notice">Can't find <code>${esc(os.file)}</code> — check the Matching path in Config.</div>`;
     if (os.status === 'error') return `<div class="kc-note notice">Couldn't read <code>${esc(os.file)}</code>: ${esc(os.error)}</div>`;
-    if (os.status !== 'ok') return '<div class="card lib-empty"><h2>Matching</h2><p>Set where the Matching export is saved in Setup (or try it with Load file…). Each Matching job is matched to its perso work order by the start of its Name, so you can see which are still waiting on perso.</p></div>';
+    if (os.status !== 'ok') return '<div class="card lib-empty"><h2>Matching</h2><p>Set where the Matching export is saved in Config (or try it with Load file…). Each Matching job is matched to its perso work order by the start of its Name, so you can see which are still waiting on perso.</p></div>';
     const of = store.get('planOttoFilter', {}) || {};
     const om = (o) => plCustOk(of, o.customer) && (!of.waiting || (of.waiting === 'perso' ? o.perso_open : !o.perso_open))
       && (!of.q || `${o.name} ${o.customer} ${o.customer_name || ''} ${o.group || ''} ${o.machine || ''}`.toLowerCase().includes(of.q.toLowerCase()));
@@ -612,7 +616,7 @@ async function renderPlanning() {
       <div class="kdb-tile"><div class="kdb-tile-l">Running</div><div class="kdb-tile-v">${n(ot.running.length)}</div><div class="kdb-tile-s">${n(sum(ot.running))} items</div></div>
       <div class="kdb-tile"><div class="kdb-tile-l">Due today</div><div class="kdb-tile-v ${oToday.length ? 'kdb-warn' : ''}">${n(oToday.length)}</div><div class="kdb-tile-s">${n(sum(oToday))} items</div></div>
       <div class="kdb-tile"><div class="kdb-tile-l">Overdue items</div><div class="kdb-tile-v ${oOver.length ? 'kdb-bad' : 'kdb-ok'}">${n(sum(oOver))}</div><div class="kdb-tile-s">${n(oOver.length)} job${oOver.length === 1 ? '' : 's'}${ot.backlog?.catch_up?.catch_days ? ` · caught up in ~${ot.backlog.catch_up.catch_days} d` : ''}</div></div>
-      <div class="kdb-tile"><div class="kdb-tile-l">Projected late</div><div class="kdb-tile-v ${allO.some((o) => o.late_minutes > 0) ? 'kdb-bad' : ot.projected ? 'kdb-ok' : ''}">${ot.projected ? n(allO.filter((o) => o.late_minutes > 0).length) : '—'}</div><div class="kdb-tile-s">${ot.projected ? `${(ot.machines || []).filter((m) => m.active).length} machine${(ot.machines || []).filter((m) => m.active).length === 1 ? '' : 's'} · ${esc(dayText)}` : 'set machines in Setup'}</div></div>
+      <div class="kdb-tile"><div class="kdb-tile-l">Projected late</div><div class="kdb-tile-v ${allO.some((o) => o.late_minutes > 0) ? 'kdb-bad' : ot.projected ? 'kdb-ok' : ''}">${ot.projected ? n(allO.filter((o) => o.late_minutes > 0).length) : '—'}</div><div class="kdb-tile-s">${ot.projected ? `${(ot.machines || []).filter((m) => m.active).length} machine${(ot.machines || []).filter((m) => m.active).length === 1 ? '' : 's'} · ${esc(dayText)}` : 'set machines in Config'}</div></div>
       <div class="kdb-tile"><div class="kdb-tile-l">Waiting on perso</div><div class="kdb-tile-v ${allO.some(behind) ? 'kdb-bad' : ''}">${n(waiting.length)}</div><div class="kdb-tile-s">${allO.some(behind) ? `${n(allO.filter(behind).length)} perso ready after the plan date` : `${src.status === 'ok' ? 'perso work order still open' : 'link the perso export to match'}`}</div></div></div><button class="primary pl-generate" data-pl="print" title="A plan of the Matching jobs — Incoming, In Progress and Ready — as a PDF to print and hand out">📄 Generate plan</button></div>
     ${viewsRow()}
     ${view === 'gantt' ? '<div class="card pl-gantt-card"><div id="pl-gantt-info" class="small"></div><div id="pl-gantt"></div></div>' : ''}
@@ -638,29 +642,30 @@ async function renderPlanning() {
 
   main().innerHTML = `
     <div class="kanban-tools"><h1 style="margin:0">Production</h1>
-      ${plHalvesHtml(half, mode)}
+      ${plHalvesHtml(cfg ? 'config' : half, mode)}
       <div class="spacer"></div>
       ${state.mode === 'planner' ? '<span id="pl-presence" class="pl-presence" title="Others with the planner open">👤 just you</span>' : ''}
-      <span class="small muted">${(half === 'otto' ? ot.source : half === 'disp' ? dp.source : src).status === 'ok' ? `${esc((half === 'otto' ? ot.source : half === 'disp' ? dp.source : src).name)} · saved ${esc(fmtDateTime((half === 'otto' ? ot.source : half === 'disp' ? dp.source : src).modified))}${(half === 'otto' ? ot.source : half === 'disp' ? dp.source : src).uploaded ? ' (uploaded copy)' : ''}` : ''}</span>
+      <span class="small muted" ${cfg ? 'hidden' : ''}>${(half === 'otto' ? ot.source : half === 'disp' ? dp.source : src).status === 'ok' ? `${esc((half === 'otto' ? ot.source : half === 'disp' ? dp.source : src).name)} · saved ${esc(fmtDateTime((half === 'otto' ? ot.source : half === 'disp' ? dp.source : src).modified))}${(half === 'otto' ? ot.source : half === 'disp' ? dp.source : src).uploaded ? ' (uploaded copy)' : ''}` : ''}</span>
       <button data-pl="refresh" title="Read the export again if it has changed">🔄</button>
-      <button class="admin-only ${src.status !== 'ok' || store.get('planSetupOpen', false) ? 'on' : ''}" data-pl="setup" id="pl-setup-btn" title="Setup — the export, machines and capacity (opens and closes it)">⚙ Setup</button>
-      ${half === 'perso' && src.status === 'ok' ? '<button class="primary" data-pl="print" title="A plan per cell (DOD, Emboss, Laser) of the work orders still open, as a PDF to print and hand out">📄 Generate plan</button>' : ''}
-      ${half === 'perso' && p.volume?.pending?.length ? `<button class="pl-vx-btn" data-vx="open" title="${esc(`Volume extensions to confirm: ${p.volume.pending.map((x) => `${x.customer} sent ${n(x.cards)} cards for ${dayLabel(x.due)}`).join(' · ')}`)}"><b>${p.volume.pending.length}</b> to confirm</button>`
-        : half === 'perso' && (p.volume?.recent?.length || p.volume?.rules?.length) ? '<button class="small" data-vx="open" title="Volume extensions: what was applied or dismissed, and undo">📦</button>' : ''}
-      ${ddMenu('⋯', `
+      ${!cfg && half === 'perso' && src.status === 'ok' ? '<button class="primary" data-pl="print" title="A plan per cell (DOD, Emboss, Laser) of the work orders still open, as a PDF to print and hand out">📄 Generate plan</button>' : ''}
+      ${!cfg && half === 'perso' && p.volume?.pending?.length ? `<button class="pl-vx-btn" data-vx="open" title="${esc(`Volume extensions to confirm: ${p.volume.pending.map((x) => `${x.customer} sent ${n(x.cards)} cards for ${dayLabel(x.due)}`).join(' · ')}`)}"><b>${p.volume.pending.length}</b> to confirm</button>`
+        : !cfg && half === 'perso' && (p.volume?.recent?.length || p.volume?.rules?.length) ? '<button class="small" data-vx="open" title="Volume extensions: what was applied or dismissed, and undo">📦</button>' : ''}
+      ${cfg ? '' : ddMenu('⋯', `
         <label title="Try it with a copy of the ${half === 'otto' ? 'Matching' : 'open work orders'} export">Load a file…<input type="file" accept=".xlsx" hidden id="pl-file"></label>
         ${half === 'perso' ? '<button class="admin-only" data-pl="mods">⚖ Priority modifiers</button>' : ''}`, { title: half === 'perso' ? 'Load a file, priority modifiers' : 'Load a file' })}
     </div>
     <div id="pl-changed" class="pl-changed" hidden></div>
-    ${half === 'perso' ? modsHtml() : ''}
-    ${src.status === 'ok' ? '' : '<div class="card only-not-admin"><p>Planning isn\'t set up yet: an admin links the open work orders export in Setup.</p></div>'}
-    <div class="card pl-setup admin-only" id="pl-setup" ${src.status === 'ok' && !store.get('planSetupOpen', false) ? 'hidden' : ''}>
-      <div class="row"><h2 style="margin:0">Setup</h2><div class="spacer"></div>${ddMenu('⋯', `<a href="api/plan/setup" download title="Machines, speeds, OEE, modifiers, card tags, pins and these settings — to move them to the shared planner (or back)">⬇ Export setup</a><a href="api/plan/setup?history=1" download title="The setup plus the history built up from the exports (the pace, catch-up and on-time figures) and the Production runs — so a new install starts where this one is">⬇ Export setup + history</a><label title="Replace this setup with one exported before">⬆ Import setup…<input type="file" accept=".json" hidden id="pl-setup-file"></label>`, { title: 'Export or import the setup' })}</div>
+    ${!cfg && half === 'perso' ? modsHtml() : ''}
+    ${src.status === 'ok' || cfg ? '' : '<div class="card only-not-admin"><p>Planning isn\'t set up yet: an admin links the open work orders export in Config.</p></div>'}
+    ${!cfg && (half === 'otto' ? ot.source : half === 'disp' ? dp.source : src).status !== 'ok' ? `<div class="kc-note notice admin-only">${(half === 'otto' ? ot.source : half === 'disp' ? dp.source : src).status === 'none' ? 'Its export isn\'t linked yet' : 'Its export can\'t be read'} — set where it's saved in <button type="button" class="link" data-pl-half="config">Config</button>.</div>` : ''}
+    <div class="card pl-setup admin-only" id="pl-setup" ${cfg ? '' : 'hidden'}>
+      <div class="row"><h2 style="margin:0">Config</h2><div class="spacer"></div>${ddMenu('⋯', `<a href="api/plan/setup" download title="Machines, speeds, OEE, modifiers, card tags, pins and these settings — to move them to the shared planner (or back)">⬇ Export setup</a><a href="api/plan/setup?history=1" download title="The setup plus the history built up from the exports (the pace, catch-up and on-time figures) and the Production runs — so a new install starts where this one is">⬇ Export setup + history</a><label title="Replace this setup with one exported before">⬆ Import setup…<input type="file" accept=".json" hidden id="pl-setup-file"></label>`, { title: 'Export or import the setup' })}</div>
       ${p.shared_setup ? `<p class="small muted" style="margin:6px 0 0">From the network: <span title="${esc(p.shared_setup.file)}">${esc(p.shared_setup.file.split(/[\\/]/).pop())}</span>, ${esc(fmtDateTime(p.shared_setup.at))} —
         ${p.shared_setup.setup ? 'setup applied' : 'this install\'s own setup kept'}${p.shared_setup.history ? `; history added: ${n(p.shared_setup.history.reads)} exports, ${n(p.shared_setup.history.jobs + p.shared_setup.history.jobs_updated)} jobs, ${n(p.shared_setup.history.prod_runs)} production runs` : ''}.
         A newer planning-setup file next to CIManager-Setup.bat is picked up by itself.</p>` : ''}
       ${state.mode === 'planner' ? '' : `<label class="f full" style="margin:10px 0">Shared planner address <span class="muted small">(optional) — when Planning runs on a server for everyone, its address, e.g. http://servername:3100. The Planning tab then opens it.</span>
         <input type="url" name="planner_url" class="pl-setting-any" value="${esc(settings.planner_url || '')}" placeholder="http://servername:3100"></label>`}
+      <div class="row pl-cfg-line" style="gap:10px;align-items:center;margin:10px 0 4px;flex-wrap:wrap"><b>Machines, speeds and OEE below are</b><span class="seg" role="group" aria-label="Which line"><button type="button" data-pl-cfgline="perso" class="${half === 'otto' ? '' : 'on'}">Perso</button><button type="button" data-pl-cfgline="otto" class="${half === 'otto' ? 'on' : ''}">Matching</button></span><span class="small muted">Perso\'s or Matching\'s — Dispatch has none (it\'s planned from its export alone). The sources, rules and automatic plans are shared.</span></div>
       <h3 class="pl-h" data-sec="sources">Sources <span class="muted small">— the exports and the card database</span></h3>
       <div class="form-grid">
         <label class="f full">Open work orders export (where it's saved)<input type="text" name="plan_src" value="${esc(settings.plan_src || '')}" placeholder="e.g. S:\\…\\Source Data\\OpenPersoWorkorders_PerAx.xlsx">
@@ -729,11 +734,11 @@ ${half === 'otto' ? ottoSetup() : `
       <h3 class="pl-h" data-sec="auto" style="margin-top:14px">Automatic plans <span class="muted small">— the plan made at set times into a file, overwritten each time</span></h3>
       <div id="pl-auto"><p class="small muted">Loading…</p></div>
     </div>
-    ${half === 'otto' ? ottoHtml() : half === 'disp' ? dispHtml() : `
+    ${cfg ? '' : half === 'otto' ? ottoHtml() : half === 'disp' ? dispHtml() : `
     ${src.status === 'ok' && cdb.status === 'ok' && (p.unknown_articles?.length || p.no_speed) ? `<div class="kc-note notice">${[p.unknown_articles.length ? `${p.unknown_articles.length} card article${p.unknown_articles.length === 1 ? ' isn\'t' : 's aren\'t'} in the card database (${esc(p.unknown_articles.slice(0, 6).join(', '))}${p.unknown_articles.length > 6 ? ', …' : ''})` : '', p.no_speed ? `${p.no_speed} card line${p.no_speed === 1 ? ' has no speed of its own' : 's have no speed of their own'} — ${cap.rate ? 'the flat rate is used' : 'the average of the others is used (≈)'}` : ''].filter(Boolean).join(' · ')}. <button class="small" data-pl="nospeed">🔎 Show which</button> <button class="link small admin-only" data-pl="setup">⚙ Speeds</button></div>` : ''}
-    ${src.status === 'missing' ? `<div class="kc-note notice">Can't find <code>${esc(src.file)}</code> — check the path in Setup.</div>` : ''}
+    ${src.status === 'missing' ? `<div class="kc-note notice">Can't find <code>${esc(src.file)}</code> — check the path in Config.</div>` : ''}
     ${src.status === 'error' ? `<div class="kc-note notice">Couldn't read <code>${esc(src.file)}</code>: ${esc(src.error)}</div>` : ''}
-    ${src.status === 'none' ? '<div class="card lib-empty"><h2>Production planning</h2><p>Set where the open work orders export is saved in Setup (or try it with Load file…). The work orders are put in order by their deadline — the due date at the shipper\'s cut-off — and, with a capacity, each one\'s finish is projected.</p></div>' : ''}
+    ${src.status === 'none' ? '<div class="card lib-empty"><h2>Production planning</h2><p>Set where the open work orders export is saved in Config (or try it with Load file…). The work orders are put in order by their deadline — the due date at the shipper\'s cut-off — and, with a capacity, each one\'s finish is projected.</p></div>' : ''}
     ${src.status === 'ok' ? `
     <div class="pl-tiles-row"><div class="kdb-tiles pl-tiles">
       <div class="kdb-tile"><div class="kdb-tile-l">Open jobs</div><div class="kdb-tile-v">${n(all.length)}</div><div class="kdb-tile-s">${n(sum(all))} cards · ${n(new Set(all.map((j) => j.wo)).size)} work orders</div></div>
@@ -825,7 +830,7 @@ ${half === 'otto' ? ottoSetup() : `
   custPickWire('pl-customer', (v) => { delete f.customer; f.customers = v; store.set('planFilter', f); renderPlanning(); });
   $('#pl-shipper')?.addEventListener('change', (e) => setF('shipper', e.target.value));
   $('#pl-prio')?.addEventListener('change', (e) => setF('prio', e.target.value));
-  $('#pl-file').addEventListener('change', async (e) => {
+  $('#pl-file')?.addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     const res = await fetch(`api/plan/upload${half !== 'perso' ? `?half=${half}` : ''}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } });
@@ -850,10 +855,10 @@ ${half === 'otto' ? ottoSetup() : `
   // ⚙ Setup: edits are kept until one Save (with Undo), as Capacity planning's settings — each change queued
   // (the latest for a field wins), saved together, then the page drawn once
   // (on the app's Save bar: savebar.js)
-  saveBar.on('Setup', { after: () => { store.set('planSetupOpen', true); return renderPlanning(); }, undo: () => { store.set('planSetupOpen', true); renderPlanning(); } });
+  saveBar.on('Setup', { after: () => { return renderPlanning(); }, undo: () => { renderPlanning(); } });
   const queue = (key, run, el) => saveBar.queue(`setup:${key}`, run, { label: 'Setup', el });
   // save what's queued, quietly (before an add / remove, which then draws the page)
-  const plFlush = async () => { store.set('planSetupOpen', true); return saveBar.save({ quiet: true, queuedOnly: true }); };
+  const plFlush = async () => { return saveBar.save({ quiet: true, queuedOnly: true }); };
   $$('#pl-setup input[name]').filter((el) => !el.closest('[data-plo-machine], [data-pl-machine]') && !el.matches('.pl-speed, .pl-oee, .plo-speed, [data-pl-day], [data-pl-learned], [data-pdata-set]')).forEach((el) => el.addEventListener('change', () => { // (the settings; machines, speeds and the rest have their own below)
     // the production reports: read when saved
     const report = { kpi_perso_data: 'pdata', kpi_time_perso: 'perso' }[el.name];
@@ -948,11 +953,11 @@ ${half === 'otto' ? ottoSetup() : `
     const delO = e.target.closest('[data-plo-del-machine]');
     if (delO) { if (!confirm('Remove this Matching machine?')) return; await plFlush(true); try { await api.del(`/plan/otto/machines/${delO.dataset.ploDelMachine}`); renderPlanning(); } catch (err) { toast(err.message, 'error'); } return; }
     if (e.target.closest('[data-pl="add-otto-machine"]')) {
-      await plFlush(true); try { await api.post('/plan/otto/machines', { name: $('#plo-new-machine').value, match: $('#plo-new-match').value, speed: $('#plo-new-speed').value }); toast('Machine added'); store.set('planSetupOpen', true); renderPlanning(); } catch (err) { toast(err.message, 'error'); }
+      await plFlush(true); try { await api.post('/plan/otto/machines', { name: $('#plo-new-machine').value, match: $('#plo-new-match').value, speed: $('#plo-new-speed').value }); toast('Machine added'); renderPlanning(); } catch (err) { toast(err.message, 'error'); }
       return;
     }
     if (e.target.closest('[data-pl="add-machine"]')) {
-      await plFlush(true); try { await api.post('/plan/machines', { name: $('#pl-new-machine').value, types: $('#pl-new-machine-types').value }); toast('Machine added'); store.set('planSetupOpen', true); renderPlanning(); } catch (err) { toast(err.message, 'error'); }
+      await plFlush(true); try { await api.post('/plan/machines', { name: $('#pl-new-machine').value, types: $('#pl-new-machine-types').value }); toast('Machine added'); renderPlanning(); } catch (err) { toast(err.message, 'error'); }
       return;
     }
     const del = e.target.closest('[data-pl-del-speed]');
@@ -960,7 +965,7 @@ ${half === 'otto' ? ottoSetup() : `
     if (e.target.closest('[data-pl="add-speed"]')) {
       await plFlush(true); try {
         await api.post('/plan/speeds', { type: $('#pl-new-type').value, material: $('#pl-new-material').value, sides: $('#pl-new-sides').value, speed: $('#pl-new-speed').value });
-        toast('Rule added'); store.set('planSetupOpen', true); renderPlanning();
+        toast('Rule added'); renderPlanning();
       } catch (err) { toast(err.message, 'error'); }
       return;
     }
@@ -970,6 +975,7 @@ ${half === 'otto' ? ottoSetup() : `
     if (sp) { store.set('planSpan', Number(sp.dataset.plSpan)); renderPlanning(); return; }
     const hf = e.target.closest('[data-pl-half]');
     if (hf) { store.set('planHalf', hf.dataset.plHalf); renderPlanning(); return; }
+    const cl = e.target.closest('[data-pl-cfgline]'); if (cl) { if (!cl.classList.contains('on')) { store.set('planCfgLine', cl.dataset.plCfgline); renderPlanning(); } return; }
     if (e.target.closest('[data-pl="oclear"]')) { store.set('planOttoFilter', {}); renderPlanning(); return; }
     const pldCust = e.target.closest('[data-pld-cust]');
     if (pldCust) { const c = pldCust.dataset.pldCust; if (plDelayClosed.has(c)) plDelayClosed.delete(c); else plDelayClosed.add(c); renderPlanning(); return; }
@@ -1024,8 +1030,8 @@ ${half === 'otto' ? ottoSetup() : `
     if (m) { store.set('planMode', m.dataset.plMode); renderPlanning(); return; }
     const b = e.target.closest('[data-pl]');
     if (b?.dataset.pl === 'nospeed') { plNoSpeed(); return; }
-    if (b?.dataset.pl === 'setup-pdata') { const st = $('#pl-setup'); st.hidden = false; store.set('planSetupOpen', true); const inp = st.querySelector('[name="kpi_perso_data"]'); inp?.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => inp?.focus(), 300); return; }
-    if (b?.dataset.pl === 'setup') { const s = $('#pl-setup'); s.hidden = !s.hidden; store.set('planSetupOpen', !s.hidden); $('#pl-setup-btn')?.classList.toggle('on', !s.hidden); if (!s.hidden) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (b?.dataset.pl === 'setup') { store.set('planCfgLine', half === 'otto' ? 'otto' : 'perso'); store.set('planHalf', 'config'); renderPlanning(); return; } // (⚙ Change, ⚙ Speeds: to Config)
+    if (b?.dataset.pl === 'setup-pdata') { if (store.get('planHalf') !== 'config') { store.set('planHalf', 'config'); await renderPlanning(); } const st = $('#pl-setup'); const inp = st.querySelector('[name="kpi_perso_data"]'); inp?.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => inp?.focus(), 300); return; }
     if (b?.dataset.pl === 'refresh') { renderPlanning(); return; }
     if (b?.dataset.pl === 'clear') { store.set('planFilter', {}); renderPlanning(); return; }
     const pin = e.target.closest('[data-pl-pin]');
@@ -1278,7 +1284,7 @@ function plVolumeDialog(v) {
   const sub = (x) => `${x.customer}${x.name ? ` <span class="muted small">${esc(x.name)}</span>` : ''}`;
   const dd = (d) => esc(new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }));
   openModal(`<div class="modal-head"><h2>Volume extensions</h2><button class="icon" data-action="close-modal">✕</button></div>
-    <p class="small muted" style="margin-top:0">Everything a customer submitted in one day for one due date, against their rules (Setup). <b>Apply</b> moves those work orders' due date on: in the plan, the sheets and the on-time figures (OTD counts against the final due date). <b>Dismiss</b> keeps the export's date.</p>
+    <p class="small muted" style="margin-top:0">Everything a customer submitted in one day for one due date, against their rules (Config). <b>Apply</b> moves those work orders' due date on: in the plan, the sheets and the on-time figures (OTD counts against the final due date). <b>Dismiss</b> keeps the export's date.</p>
     <h3 style="margin:10px 0 6px">To confirm <span class="muted small">${v.pending.length}</span></h3>
     ${v.pending.length ? `<table class="log"><thead><tr><th>Customer</th><th>Submitted</th><th>Notice</th><th class="num">Cards</th><th>Rule</th><th>Due date</th><th></th></tr></thead><tbody>
       ${v.pending.map((x, i) => `<tr><td><b>${sub(x)}</b></td><td>${dd(x.arrived)}</td><td>D+${x.notice}</td><td class="num"><b>${n(x.cards)}</b><div class="small muted">${x.work_orders} work order${x.work_orders === 1 ? '' : 's'}</div></td>

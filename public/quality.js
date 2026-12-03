@@ -19,7 +19,7 @@ async function renderQualityTab(kind) {
   const src = d.source;
   const srcName = kind === 'quality' ? 'the Salesforce export' : kind === 'operations' ? 'the perso export' : 'the safety concern form';
   const read = d.read || {};
-  const sourcesLink = modOk('kpi_sources') ? '<a class="button small" href="#/kpi/sources">Set it on Sources</a>' : '<span class="small muted">ask an admin to set it on Reporting › Sources</span>';
+  const sourcesLink = modOk('kpi_sources') ? '<a class="button small" href="#/kpi/sources">Set it on Config</a>' : '<span class="small muted">ask an admin to set it on Reporting › Config</span>';
   const note = read.status === 'error' || read.status === 'missing'
     ? `<div class="kpi-action notice"><span>⚠ Couldn't read ${srcName}: ${esc(read.error || `can't find ${read.file}`)}</span>${sourcesLink}</div>`
     : !src && read.status === 'not set up' ? `<div class="kpi-action notice"><span>⚠ Where ${srcName} is saved isn't set yet.</span>${sourcesLink}</div>` : '';
@@ -189,7 +189,7 @@ function qualityHtml(d) {
       <section class="ck-panel qd-charts">
         <div class="ck-ph"><h3 title="${esc(pk.span)}">Charts</h3><div class="seg qd-tabs">${chartKeys.map(([k, l, title]) => tab('chart', k, esc(l), title)).join('')}</div>
           <span class="spacer"></span>
-          ${pk.missing.length ? `<span class="chip overdue" title="The OTD and CPMS charts need ${esc(pk.missing.join(' and '))} — read on Reporting's Sources">⚠ data missing</span>` : ''}
+          ${pk.missing.length ? `<span class="chip overdue" title="The OTD and CPMS charts need ${esc(pk.missing.join(' and '))} — read on Reporting's Config">⚠ data missing</span>` : ''}
           <span class="qd-chart-tools"${cur === 'trend' ? ' hidden' : ''}><button class="small primary" data-qcopy="${cur === 'trend' ? 'otd' : cur}" title="Copy for PowerPoint: the chart as a picture, then paste it into the slide (Ctrl+V)">📋 Copy</button>
             <button class="small" data-qpng="${cur === 'trend' ? 'otd' : cur}" title="Save it as a picture (PNG)">⬇ PNG</button></span>
           ${pk.settings}</div>

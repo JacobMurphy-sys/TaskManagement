@@ -1,5 +1,5 @@
 'use strict';
-// Automatic plans (Production › Setup, src/planauto.js): the Generate plan PDF made on a schedule, like a
+// Automatic plans (Production › Config, src/planauto.js): the Generate plan PDF made on a schedule, like a
 // report subscription. Each is a saved set-up (Perso or Matching, order, cells or lists, layout, rows, overdue
 // apart, testing), the times and days it runs, and the file it overwrites each time. Loaded after planning.js.
 
