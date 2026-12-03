@@ -43,6 +43,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'cpm-scenario-weeks', date: '2026-12-03', area: 'capacity', title: 'Scenario changes by week',
+    text: 'A capacity scenario\'s changes can now run from and until a week as well as a month, so a machine, a shift pattern or a volume change can start or stop mid-month.',
+    points: ['A Month | Week switch on each change, with the week\'s days shown', 'Counted day by day in the month and week views and in Headcount', 'Changes by month work exactly as before'] },
   { id: 'capex-chain', date: '2026-12-01', area: 'projects', title: 'CAPEX approval up the management tree',
     text: 'A submitted investment now goes to the requester\'s manager for approval, then to their manager, and on up to the top of the management tree, each in turn.',
     points: ['Approve, send back with a comment, or reject with a reason', 'A message to each approver when it\'s their turn, and to the requester at the end', 'Every step, decision and comment shown on the investment', 'Seen by its approvers, no longer by every manager'] },
