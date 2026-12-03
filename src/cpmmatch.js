@@ -3,10 +3,10 @@
 // for perso:
 // - the volume: each customer's forecast cards (× flex, × a scenario's volume changes) × the share of its cards
 //   that go through Matching — learned from history (items matched ÷ cards persoed, the last 4 months of the
-//   timing reports), or typed on Configuration › Matching;
+//   timing reports), or typed on Config › Matching;
 // - ÷ one Matching OEE (typed: the losses counted once, as for perso), and × the machines' usual speed ÷ the
 //   customer's own Matching speed where Production sets one (a slower customer takes more machine time);
-// - against the Matching machines (Production › Setup): their speed × the hours a shift counted × shifts ×
+// - against the Matching machines (Production › Config): their speed × the hours a shift counted × shifts ×
 //   working days a month; by the hour, in the hours the shifts cover;
 // - a day's items spread over the hours as the customer's Matching runs ended (else all Matching's, else evenly).
 const db = require('./db');
@@ -30,9 +30,9 @@ function machines() {
   let cs = []; try { cs = db.all('SELECT customer, speed FROM plan_otto_speeds'); } catch { /* none */ }
   const elig = new Set(json(setting('cpm_match_oee_machines', '[]'), []).map((x) => String(x).toLowerCase()));
   const list = ms.map((m) => ({ name: m.name, speed: Number(m.speed) || 0, match: m.match || '', key: String(m.match || m.name || '').trim().toLowerCase(), measure: elig.has(String(m.name).toLowerCase()), metal: !!m.metal, metal_speed: m.metal ? Number(m.metal_speed) || 0 : 0, hand: !!m.hand }));
-  // OTTO and hand match apart (Production › Setup ticks the hand-match stations); the usual speed is the OTTOs'
+  // OTTO and hand match apart (Production › Config ticks the hand-match stations); the usual speed is the OTTOs'
   const fast = list.filter((m) => m.speed > 0 && !m.hand); const mt = list.filter((m) => m.metal && m.metal_speed > 0 && !m.hand);
-  // metal cards: only on the machines ticked for metal, at their metal speed (Production › Setup)
+  // metal cards: only on the machines ticked for metal, at their metal speed (Production › Config)
   return { list, ref: fast.length ? fast.reduce((a, m) => a + m.speed, 0) / fast.length : 0, cust: new Map(cs.map((c) => [String(c.customer).toUpperCase(), Number(c.speed) || 0])),
     metal_ref: mt.length ? mt.reduce((a, m) => a + m.metal_speed, 0) / mt.length : 0, metal_cap: mt.reduce((a, m) => a + m.metal_speed, 0), metal_machines: list.filter((m) => m.metal).map((m) => m.name) };
 }
@@ -47,14 +47,14 @@ function learnedRatios() {
   out.set('*', { ratio: P ? Math.min(1, M / P) : 0, perso: P, match: M });
   return out;
 }
-// each customer's share: typed (Configuration › Matching) wins, else learned, else everyone's
+// each customer's share: typed (Config › Matching) wins, else learned, else everyone's
 function ratios() {
   const typed = json(setting('cpm_match_ratio', '{}'), {}); const learned = learnedRatios(); const all = learned.get('*');
   return { of: (tri) => { const t = typed[tri]; if (t !== undefined && t !== null && t !== '') return { ratio: Math.min(1, Math.max(0, Number(t) || 0)), from: 'typed' }; const l = learned.get(tri); return l ? { ratio: l.ratio, from: 'learned' } : { ratio: all ? all.ratio : 0, from: 'everyone' }; },
     typed, learned };
 }
 
-// each customer's OEE measured on the machines ticked for it (Configuration › Capacity, Matching picked): items
+// each customer's OEE measured on the machines ticked for it (Config › Capacity, Matching picked): items
 // made ÷ (the time its jobs took × the machine's rated speed), the last 4 months; '*' all of them. Only machines whose
 // runs reflect the customer's own work are ticked — others (manual stations, mixed lines) would mislead.
 function measuredOee(M = machines()) {
@@ -119,12 +119,12 @@ function scenarioAt(changes, ymKey, M, R, OE) {
 }
 
 // ✋ OTTO or hand match: where each customer's Matching items were matched, from the Matching export's Machine
-// column (Production › Setup's Matching export: every job SITHUB has kept from it, first seen in the last 4 months;
+// column (Production › Config's Matching export: every job SITHUB has kept from it, first seen in the last 4 months;
 // jobs with no machine left out) — the Matching timing report's only while the export's history has no machines. A report machine is the Setup machine it names (its "named as" text, else its
-// name) — hand match when that's ticked as one; one that names none is as set on Configuration › Capacity
+// name) — hand match when that's ticked as one; one that names none is as set on Config › Capacity
 // (Matching picked): OTTO, hand match or left out; not set: hand match when its name says "hand", else OTTO.
 const LINES = { otto: 'OTTO', hand: 'Hand match' };
-// 📌 a customer's daily work and / or renewals kept to one line (Configuration › Customers, Matching picked):
+// 📌 a customer's daily work and / or renewals kept to one line (Config › Customers, Matching picked):
 // 'TRI' → { daily: 'otto' | 'hand', rnw: 'otto' | 'hand' } (missing: its hand share as learned or typed).
 // split(tri, low, hand) → the hand share of its daily work and of its renewals, and of all of it (low: its renewal share)
 function lineForce() {
@@ -160,7 +160,7 @@ function handShares(M = machines()) {
 
 // 🥈 each customer's share of metal cards, from its work orders' lines the last 4 months (a card is metal when
 // its material or tag in the card database, or its tag in the priority modifiers, says so); typed on
-// Configuration › Customers (Matching picked) wins. No history: none.
+// Config › Customers (Matching picked) wins. No history: none.
 function metalShares(cards) {
   const typed = json(setting('cpm_match_metal', '{}'), {}); const learned = new Map();
   try {
@@ -184,7 +184,7 @@ function prios() {
   return { of: (tri) => { const o = tri ? pm.get(tri) : null; const p = o && o.days >= 3 ? o : all && all.days ? all : null;
     return { mix: p ? { urgent: p.urgent, high: p.high, normal: p.normal, low: p.low } : { urgent: 0, high: 0, normal: 1, low: 0 }, from: p === o && o ? 'learned' : p ? 'everyone' : 'none', days: o ? o.days : 0 }; }, all: all || null, map: pm };
 }
-// each customer's Matching shares as Configuration › Customers (Matching picked) sets them — the share of its cards
+// each customer's Matching shares as Config › Customers (Matching picked) sets them — the share of its cards
 // through Matching, and of those the part matched by hand (typed, else learned; a customer kept to OTTO or to hand
 // match for its daily work and / or renewals counts so, weighed by its renewal share) — for Headcount
 function matchShares(M = machines()) {
@@ -194,7 +194,7 @@ function matchShares(M = machines()) {
     const hs = fs.forced ? { share: fs.all, from: 'set' } : hs0; return { ratio: r.ratio, ratio_from: r.from, hand: hs.share, hand_from: hs.from, forced: FL.of(t) }; } };
 }
 function customersOf(plan, m, R, M, OE = oees(M), PR = prios(), MS = metalShares(null), HS = handShares(M)) {
-  // the renewal share it's planned with (typed on Configuration › CPM Daily for its OTTO line, else hand match's, else learned)
+  // the renewal share it's planned with (typed on Config › CPM Daily for its OTTO line, else hand match's, else learned)
   const FL = lineForce(); const rt = json(setting('cpm_match_rnw_share', '{}'), {});
   const rnwLow = (tri, learned) => { for (const k of [`${tri}|OTTO`, `${tri}|Hand match`]) { const v = rt[k]; if (v !== undefined && v !== null && v !== '') return Math.min(1, Math.max(0, Number(v) || 0)); } return learned || 0; };
   const by = new Map();
@@ -218,9 +218,9 @@ function customersOf(plan, m, R, M, OE = oees(M), PR = prios(), MS = metalShares
 function monthly({ year, useFlex = true, cards = null, changes = [] }) {
   const plan = cpm.compute({ year, period: 'month', useFlex, cards, changes });
   const R = ratios(); const M = machines(); const o = oee(); const OE = oees(M); const PR = prios(); const MS = metalShares(cards); const HS = handShares(M); const capH = M.list.reduce((a, m) => a + m.speed, 0); const warnings = [];
-  if (!M.list.length) warnings.push('No Matching machines in Production › Setup — there\'s no Matching capacity to plan against');
-  else if (!capH) warnings.push('The Matching machines have no speed (Production › Setup) — their capacity can\'t be worked out');
-  if (!R.learned.get('*')?.match) warnings.push('No Matching timing runs in the last 4 months — each customer\'s share through Matching can\'t be learned; type them on Configuration › Matching');
+  if (!M.list.length) warnings.push('No Matching machines in Production › Config — there\'s no Matching capacity to plan against');
+  else if (!capH) warnings.push('The Matching machines have no speed (Production › Config) — their capacity can\'t be worked out');
+  if (!R.learned.get('*')?.match) warnings.push('No Matching timing runs in the last 4 months — each customer\'s share through Matching can\'t be learned; type them on Config › Matching');
   const months = plan.periods.map((P, i) => {
     const X = scenarioAt(changes, `${year}-${pad(i + 1)}`, M, R, OE); const capHm = X.M.list.reduce((a, m) => a + m.speed, 0);
     const custs = customersOf(plan, i + 1, X.R, M, X.OE, PR, MS, HS); const items = custs.reduce((a, c) => a + c.items, 0); const need = custs.reduce((a, c) => a + c.need, 0);
@@ -233,10 +233,10 @@ function monthly({ year, useFlex = true, cards = null, changes = [] }) {
       added: custs.reduce((a, c) => a + (c.added_items / c.oee) * c.speed_factor, 0), top: custs.slice(0, 8).map((c) => ({ trigram: c.trigram, name: c.name, items: c.items, need: c.need })) };
   });
   const handAny = months.some((x) => x.lines.hand.items > 0.5); const handMachines = M.list.filter((x) => x.hand);
-  if (handAny && !handMachines.length) warnings.push('Some of the Matching is hand-matched (learned from the report, or typed), but no Matching machine in Production › Setup is ticked as hand match — it has no capacity to plan against');
+  if (handAny && !handMachines.length) warnings.push('Some of the Matching is hand-matched (learned from the report, or typed), but no Matching machine in Production › Config is ticked as hand match — it has no capacity to plan against');
   const metalAny = months.some((x) => x.metal.items > 0.5);
-  if (metalAny && !M.metal_machines.length) warnings.push('Some customers have metal cards, but no Matching machine is ticked for metal (Production › Setup) — they\'re counted at the usual speed');
-  else if (metalAny && !(M.metal_ref > 0)) warnings.push('The Matching machines ticked for metal have no metal speed (Production › Setup) — metal cards are counted at the usual speed');
+  if (metalAny && !M.metal_machines.length) warnings.push('Some customers have metal cards, but no Matching machine is ticked for metal (Production › Config) — they\'re counted at the usual speed');
+  else if (metalAny && !(M.metal_ref > 0)) warnings.push('The Matching machines ticked for metal have no metal speed (Production › Config) — metal cards are counted at the usual speed');
   for (const x of months) if (x.metal.load > 1) warnings.push(`${x.label}: the metal cards need ${Math.round(x.metal.load * 100)}% of the metal machines' time (${M.metal_machines.join(', ')}) — more than they have, even running nothing else`);
   return { year, flex: !!useFlex, oee: o, lines: LINES, hand_machines: handMachines.map((x) => x.name), metal_machines: M.metal_machines, metal_ref: M.metal_ref, machines: M.list, ref_speed: M.ref, capacity_hour: capH, months, warnings, forecast_as_of: plan.forecast_as_of };
 }
@@ -245,7 +245,7 @@ function monthly({ year, useFlex = true, cards = null, changes = [] }) {
 // 'Matching'), so the same views work on it: as it comes in, smoothed, as work orders, the drill-down.
 // Each customer's items a day split into daily work (Urgent / High / Normal) and renewals (Low), by its Matching
 // work orders; the daily work spread as its Matching runs ended, the renewals over Matching's renewal window
-// (Configuration › Matching; none: every hour worked); campaigns ticked for Matching added in their own colour.
+// (Config › Matching; none: every hour worked); campaigns ticked for Matching added in their own colour.
 // "cards" in the shared fields are Matching's items here.
 const MT = 'Matching'; const TO = LINES.otto; const TH = LINES.hand; // (Matching's two lines, as technologies)
 // each customer's typical Matching work order (items, the median lately): daily (D) and renewals (R) apart
@@ -265,13 +265,13 @@ function day({ year, month, useFlex = true, cards = null, changes = [] }) {
   const shifts = P.shifts ?? 3; const first = Math.floor(hm(setting('plan_shift_morning', '05:45'), 345) / 60 + 0.5) % 24;
   const worked = new Set(Array.from({ length: Math.min(24, Math.round(shifts * 8)) }, (_, i) => (first + i) % 24));
   const factor = Math.min(1, cpm.shiftHours() / 8); const days = P.workdays || 0;
-  // Matching's own day settings (Configuration › CPM Daily with Matching picked): the renewal OEE uplift (else perso's),
+  // Matching's own day settings (Config › CPM Daily with Matching picked): the renewal OEE uplift (else perso's),
   // each customer's renewal share and priorities typed, and its run periods set by hand ('TRI|*', '*|*' everyone else)
   const bonus = Number(setting('cpm_match_rnw_bonus', '') || setting('cpm_rnw_bonus', '0.05')) || 0;
   const rnwTyped = json(setting('cpm_match_rnw_share', '{}'), {}); const prioTyped = json(setting('cpm_match_prio_mix', '{}'), {});
   const manualRaw = json(setting('cpm_match_day_manual', '{}'), {}); const manual = new Map();
   for (const [k, v] of Object.entries(manualRaw || {})) { const sh = CD.manualShares(v); if (sh) manual.set(k, sh); }
-  if (!M.list.length) warnings.push('No Matching machines in Production › Setup — there\'s no Matching capacity to plan against');
+  if (!M.list.length) warnings.push('No Matching machines in Production › Config — there\'s no Matching capacity to plan against');
   if (!prof.runs) warnings.push('No Matching timing runs in the last 4 months — each day is spread evenly over the hours worked');
   const even = H.map((h) => (worked.has(h) ? 1 / worked.size : 0));
   // the shipping cut-offs: as perso's (the customer's, typed or learned, else the default)
@@ -304,7 +304,7 @@ function day({ year, month, useFlex = true, cards = null, changes = [] }) {
   };
   const MS = metalShares(cards); const HS = handShares(M0); const custs = customersOf(plan, month, R, M0, OE, PR, MS, HS); // (the speed factor against the machines as they are)
   // a customer's items on its two lines: OTTO (its speed, metal) and hand match (its OEE only)
-  // a customer's items on its two lines; daily work and renewals each kept to one line when set (Configuration ›
+  // a customer's items on its two lines; daily work and renewals each kept to one line when set (Config ›
   // Customers): then each line gets its own share of each, its renewal share worked out from them
   const FL = lineForce();
   const both = (cc, v, added, extra = {}) => {
@@ -318,8 +318,8 @@ function day({ year, month, useFlex = true, cards = null, changes = [] }) {
     line(cc, hD + hR, added, { ...extra, low: hD + hR > 0 ? hR / (hD + hR) : 0, line_force: f }, TH, 1);
   };
   const metalIt = custs.reduce((a, c) => a + c.metal_items, 0); const metalLd = custs.reduce((a, c) => a + c.metal_items / c.oee, 0); const metalCapDay = M0.metal_cap * (worked.size * factor) * (days || 0);
-  if (metalIt > 0.5 && !M0.metal_machines.length) warnings.push('Some customers have metal cards, but no Matching machine is ticked for metal (Production › Setup) — they\'re counted at the usual speed');
-  else if (metalIt > 0.5 && !(M0.metal_ref > 0)) warnings.push('The Matching machines ticked for metal have no metal speed (Production › Setup) — metal cards are counted at the usual speed');
+  if (metalIt > 0.5 && !M0.metal_machines.length) warnings.push('Some customers have metal cards, but no Matching machine is ticked for metal (Production › Config) — they\'re counted at the usual speed');
+  else if (metalIt > 0.5 && !(M0.metal_ref > 0)) warnings.push('The Matching machines ticked for metal have no metal speed (Production › Config) — metal cards are counted at the usual speed');
   else if (metalCapDay && metalLd > metalCapDay) warnings.push(`The metal cards need ${Math.round((metalLd / metalCapDay) * 100)}% of the metal machines' time (${M0.metal_machines.join(', ')}) — more than they have, even running nothing else`);
   const byTri = new Map();
   for (const c of custs) {
@@ -346,10 +346,10 @@ function day({ year, month, useFlex = true, cards = null, changes = [] }) {
   // both (none set: every hour worked)
   const rnwHoursAll = json(setting('cpm_rnw_hours', '{}'), {});
   const winOf = (t) => (X.window || rnwHoursAll[t] || rnwHoursAll[MT] || []).map(Number).filter((h) => h >= 0 && h < 24);
-  // each line against its own machines: the OTTOs, and the hand-match stations (Production › Setup)
+  // each line against its own machines: the OTTOs, and the hand-match stations (Production › Config)
   const machOf = (t) => M.list.filter((m) => (t === TH) === !!m.hand);
   const T2 = [TO, TH].filter((t) => rows.some((r) => r.tech === t && r.need_day > 1e-9) || machOf(t).length);
-  if (rows.some((r) => r.tech === TH && r.need_day > 0.5) && !machOf(TH).length) warnings.push('Some of the Matching is hand-matched (learned from the report, or typed), but no Matching machine in Production › Setup is ticked as hand match — it has no capacity to plan against');
+  if (rows.some((r) => r.tech === TH && r.need_day > 0.5) && !machOf(TH).length) warnings.push('Some of the Matching is hand-matched (learned from the report, or typed), but no Matching machine in Production › Config is ticked as hand match — it has no capacity to plan against');
   const rnwBy = {}; const capBy = {}; const techBy = {};
   for (const t of T2) {
     const rNeed = rows.filter((r) => r.tech === t).reduce((a, r) => a + r.need_rnw, 0); const w = winOf(t); const rHours = w.length ? w : [...worked];
@@ -380,7 +380,7 @@ function day({ year, month, useFlex = true, cards = null, changes = [] }) {
     total: { need: T.need, items: rows.reduce((a, r) => a + r.items_day, 0), capacity: T.capacity, load: T.load, end_backlog: T.end_backlog, end_prio: left, hours_over: T.hours_over } };
 }
 
-// what Configuration › Matching shows: each customer's learned and typed share, the machines and the OEE
+// what Config › Matching shows: each customer's learned and typed share, the machines and the OEE
 function config(cards = null) {
   const R = ratios(); const M = machines(); const OE = oees(M); const PR = prios(); const MS = metalShares(cards); const HS = handShares(M); const names = new Map(cpm.customers().map((c) => [c.trigram, c.name || c.trigram]));
   const tris = [...new Set([...R.learned.keys(), ...Object.keys(R.typed), ...cpm.customers().filter((c) => c.active).map((c) => c.trigram)])].filter((t) => t && t !== '*').sort();

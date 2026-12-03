@@ -193,7 +193,7 @@ function refreshForecasts(files, force = false) {
   const doneOf = fcDone();
   const todo = files.filter((f) => f.buf && (force || !doneOf.includes(okSig(f))));
   const status = json(setting('cpm_fc_status', '{}'), {});
-  for (const f of files) if (!f.buf && !f.unchanged) status[f.key] = f.file ? { file: f.file, error: f.error || 'can\'t be opened', at: new Date().toISOString() } : { error: 'not linked in Reporting › Sources' };
+  for (const f of files) if (!f.buf && !f.unchanged) status[f.key] = f.file ? { file: f.file, error: f.error || 'can\'t be opened', at: new Date().toISOString() } : { error: 'not linked in Reporting › Config' };
   const names = nameMap(); const now = new Date().toISOString(); const got = {};
   db.tx(() => {
     for (const f of todo) {
@@ -225,7 +225,7 @@ function forecastOf(year, asOf = null) {
   const rows = at ? db.all('SELECT f.* FROM cpm_forecast f WHERE f.year = ? AND f.as_of = (SELECT MAX(g.as_of) FROM cpm_forecast g WHERE g.as_of <= ? AND g.source = f.source)', [year, at]) : [];
   // linked as the customers stand now (a name linked after the read counts straight away); a name not
   // linked to any customer still counts, under '~name'
-  // a name not linked to a customer can be left out (Configuration › Customers): a stray or wrong line in a source
+  // a name not linked to a customer can be left out (Config › Customers): a stray or wrong line in a source
   const ign = new Set(json(setting('cpm_fc_ignore', '[]'), []).map((x) => String(x).trim().toLowerCase()));
   const names = nameMap(); const by = new Map(); const unmapped = new Map(); const ignored = new Map(); const srcOf = new Map();
   // each source's total per month, as SITHUB's Database adds them up (Amex: its TOTAL BAU row)
@@ -474,8 +474,8 @@ function compute({ year, period = 'month', changes = [], useFlex = true, cards =
   const fx = useFlex ? flex({ cards }) : null;
   const learned = learnedSplit(cards);
   const warnings = [];
-  if (!db.get('SELECT 1 FROM plan_machines WHERE active = 1')) warnings.push('No machines in Production › Setup — there\'s no capacity to plan against');
-  for (const t of TECHS) if (!sp[t]) warnings.push(`No speed for ${t} in Production › Setup › speeds — its capacity can't be worked out`);
+  if (!db.get('SELECT 1 FROM plan_machines WHERE active = 1')) warnings.push('No machines in Production › Config — there\'s no capacity to plan against');
+  for (const t of TECHS) if (!sp[t]) warnings.push(`No speed for ${t} in Production › Config › speeds — its capacity can't be worked out`);
   // machines: Production's, with the scenario's changes (dated by month)
   const base = db.all('SELECT * FROM plan_machines WHERE active = 1 ORDER BY sort_order, id').map((m) => ({ name: m.name, techs: String(m.types || '').split(/[,;/]/).map(normTech).filter(Boolean), base: true }));
   for (const m of base) if (!m.techs.length) m.techs = [...TECHS];
@@ -485,7 +485,7 @@ function compute({ year, period = 'month', changes = [], useFlex = true, cards =
   const when = (c) => `${c.from ? ` from ${c.from}` : ''}${c.to ? ` until ${c.to}` : ''}`;
   for (const c of changes) {
     if (spanOf(c).a && spanOf(c).b && spanOf(c).b < spanOf(c).a) warnings.push(`A ${c.type.replace('_', ' ')} change runs from ${c.from} until ${c.to} — it never applies`);
-    if (['remove_machine', 'capabilities', 'restrict'].includes(c.type) || (c.type === 'speed' && c.machine)) { if (!c.machine) warnings.push(`A ${c.type.replace('_', ' ')} change has no machine chosen — it does nothing`); else if (!names.has(c.machine)) warnings.push(`${c.machine} isn't a machine in Production › Setup (or added by this scenario) — that change does nothing`); }
+    if (['remove_machine', 'capabilities', 'restrict'].includes(c.type) || (c.type === 'speed' && c.machine)) { if (!c.machine) warnings.push(`A ${c.type.replace('_', ' ')} change has no machine chosen — it does nothing`); else if (!names.has(c.machine)) warnings.push(`${c.machine} isn't a machine in Production › Config (or added by this scenario) — that change does nothing`); }
     if (c.type === 'add_machine' && !(c.techs || []).map(normTech).filter(Boolean).length) warnings.push(`${c.name || 'The machine added'} runs no technology — tick what it runs, or it adds nothing`);
     if (c.type === 'capabilities' && c.machine && !(c.techs || []).map(normTech).filter(Boolean).length) warnings.push(`${c.machine} is set to run nothing${when(c)} — the same as removing it`);
     if (c.type === 'new_customer') { const sp = Object.values(c.split || {}).reduce((a, b) => a + (Number(b) || 0), 0); if (c.split && Object.keys(c.split).length && Math.abs(sp - 1) > 0.005) warnings.push(`${c.name || 'The new customer'}'s split adds up to ${Math.round(sp * 100)}% — it's taken as shares of 100%`); if (!(Number(c.qty) > 0)) warnings.push(`${c.name || 'The new customer'} has no cards a month — it adds nothing`); }
@@ -753,7 +753,7 @@ function siteCapacity(year, cards = null) {
     const per = {};
     for (const t of techs) {
       const own = Number(o.speed?.[t]) || 0; const speed = own || sp[t]?.speed || 0;
-      if (!speed) warnings.push(`${m.name}: no ${t} speed (Production › Setup › speeds, or Capacity) — counted as 0`);
+      if (!speed) warnings.push(`${m.name}: no ${t} speed (Production › Config › speeds, or Capacity) — counted as 0`);
       per[t] = { speed, from: own ? 'machine' : sp[t]?.speed ? 'production' : null, hour: speed, day: speed * h, week: speed * h * weekDays, months: months.map((mo) => speed * h * mo.workdays), year: speed * h * workdays };
     }
     const bestT = techs.reduce((b, t) => (!b || per[t].speed > per[b].speed ? t : b), null);
@@ -774,7 +774,7 @@ function siteCapacity(year, cards = null) {
     const counted = mix ? { basis: 'mix', ...mix } : best ? { basis: techs.length > 1 ? 'fastest' : 'only', ...best } : null;
     return { name: m.name, techs, avail, hours_day: h, hours_year: h * workdays, per, best, mix, counted };
   });
-  if (!machines.length) warnings.push('No machines in Production › Setup — there\'s no capacity to show');
+  if (!machines.length) warnings.push('No machines in Production › Config — there\'s no capacity to show');
   if (!dayHours) warnings.push('No working hours: set the shifts a day and productive hours a shift on Capacity');
   const sum = (pick) => ({ day: 0, week: 0, year: 0, months: months.map(() => 0), ...machines.reduce((acc, m) => { const x = pick(m); if (!x) return acc;
     acc.day = (acc.day || 0) + x.day; acc.week = (acc.week || 0) + x.week; acc.year = (acc.year || 0) + x.year; acc.months = (acc.months || months.map(() => 0)).map((v, i) => v + x.months[i]); return acc; }, {}) });
@@ -782,13 +782,13 @@ function siteCapacity(year, cards = null) {
   // the site total by technology: each machine's cards at its mix (or its one / fastest technology)
   const countedBy = Object.fromEntries(TECHS.map((t) => [t, sum((m) => { const c = m.counted; if (!c) return null; const f = c.basis === 'mix' ? c.split[t] || 0 : c.tech === t ? 1 : 0;
     return f ? { day: c.day * f, week: c.week * f, year: c.year * f, months: c.months.map((v) => v * f) } : null; })]));
-  for (const m of machines) if (m.techs.length > 1 && !m.mix && m.best) warnings.push(`${m.name}: no record of what it ran by technology in the last 12 months${cards ? '' : ' (the card database, which tells the technology, isn\'t linked in Production › Setup)'}, so it's counted at its fastest`);
-  // 🔗 Matching: its running machines (Production › Setup) flat out the same hours — items, no OEE; the machines
+  for (const m of machines) if (m.techs.length > 1 && !m.mix && m.best) warnings.push(`${m.name}: no record of what it ran by technology in the last 12 months${cards ? '' : ' (the card database, which tells the technology, isn\'t linked in Production › Config)'}, so it's counted at its fastest`);
+  // 🔗 Matching: its running machines (Production › Config) flat out the same hours — items, no OEE; the machines
   // ticked for metal also as they'd do metal cards only, at their metal speed
   let om = []; try { om = db.all('SELECT name, speed, metal, metal_speed, hand FROM plan_otto_machines WHERE active = 1 ORDER BY sort_order, id'); } catch { /* none */ }
   const flat = (speed) => ({ hour: speed, day: speed * dayHours, week: speed * dayHours * weekDays, months: months.map((mo) => speed * dayHours * mo.workdays), year: speed * dayHours * workdays });
   const mMachines = om.map((m) => { const speed = Number(m.speed) || 0; const ms = m.metal ? Number(m.metal_speed) || 0 : 0;
-    if (!speed) warnings.push(`${m.name}: no Matching speed (Production › Setup) — counted as 0`);
+    if (!speed) warnings.push(`${m.name}: no Matching speed (Production › Config) — counted as 0`);
     return { name: m.name, speed, hours_day: dayHours, hand: !!m.hand, metal: !!m.metal, metal_speed: ms || null, ...flat(speed), metal_flat: ms ? flat(ms) : null }; });
   const mSum = (list, pick) => list.reduce((acc, m) => { const x = pick(m); if (!x) return acc; return { day: acc.day + x.day, week: acc.week + x.week, year: acc.year + x.year, months: acc.months.map((v, i) => v + x.months[i]) }; }, { day: 0, week: 0, year: 0, months: months.map(() => 0) });
   const match = { machines: mMachines, total: mSum(mMachines, (m) => m), metal: mMachines.some((m) => m.metal_flat) ? mSum(mMachines, (m) => m.metal_flat) : null,

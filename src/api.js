@@ -2780,7 +2780,7 @@ const cleanPath = (p) => String(p || '').trim().replace(/^"|"$/g, '');
 const cardKeyCols = (set) => (String(set.plan_db_key || '').trim() ? { key: String(set.plan_db_key).trim() } : {});
 // 📈 Each customer forecast as it stands now: the file linked in Sources, or the newest sent in (📈 Forecast,
 // forecasts.js) when it came after that file was saved. Everything using the forecast reads it through here: the
-// A3 build (and so the A3 and the Database's report tables), Capacity planning, and the status on Sources and
+// A3 build (and so the A3 and the Database's report tables), Capacity planning, and the status on Config and
 // Prepare. withData: the workbook itself (buf), else only where it comes from.
 function currentForecast(key, { withData = false, set = getSettings() } = {}) {
   const p = cleanPath(set[`kpi_fc_${key}`]);
@@ -3541,7 +3541,7 @@ router.post('/plan/sheet', express.json({ limit: '10mb' }), h(async (req, res) =
   planPdfs.set(id, { buf, name, at: now });
   res.status(201).json({ url: `api/plan/sheet/${id}/${encodeURIComponent(name)}`, name, bytes: buf.length });
 }));
-// 📄 Automatic plans (Production › Setup): the plan made on a schedule into a set file, overwritten each time
+// 📄 Automatic plans (Production › Config): the plan made on a schedule into a set file, overwritten each time
 const planAuto = require('./planauto');
 planAuto.useDeps({ planData, renderPlanPdf, log });
 planAuto.start();
@@ -3989,7 +3989,7 @@ router.get('/plan/learn.xlsx', h((req, res) => {
   const file = `Planning learned ${new Date().toISOString().slice(0, 10)} (${L.days} days).xlsx`;
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename="${file}"; filename*=UTF-8''${encodeURIComponent(file)}`);
-  sheets.push(howList('What Planning has learned', ['What Production has learned from the history: a sheet per finding (Findings first) — machine speeds, OEE, cards off their kind, jobs over their time, remakes, what ran late and Matching speeds — with the figures behind each.', 'Use it to check a speed or OEE before setting it in Production › Setup.']));
+  sheets.push(howList('What Planning has learned', ['What Production has learned from the history: a sheet per finding (Findings first) — machine speeds, OEE, cards off their kind, jobs over their time, remakes, what ran late and Matching speeds — with the figures behind each.', 'Use it to check a speed or OEE before setting it in Production › Config.']));
   res.send(buildXlsx(sheets));
 }));
 router.get('/plan/history', h((req, res) => {
@@ -4655,7 +4655,7 @@ router.get('/plan/hidden.xlsx', h((req, res) => {
       persoOpen ? 'Perso still open — check the perso work order first' : matchingOpen ? 'Waiting on Matching — check the Matching job' : 'Perso and Matching done — likely dispatched but not closed', '', '', '', '']; });
   const sheets = [
     { name: 'Read me', columns: [c('', 24), c('', 110)], rows: [
-      ['What', `Open work orders hidden from Production because they were due more than ${maxAge} days ago (Production › Setup › Hide anything due more than … days ago). They aren't shown or counted in the plan, the backlog or the tiles.`],
+      ['What', `Open work orders hidden from Production because they were due more than ${maxAge} days ago (Production › Config › Hide anything due more than … days ago). They aren't shown or counted in the plan, the backlog or the tiles.`],
       ['Perso', `${new Set(jobs.map((j) => j.wo)).size} work orders, ${jobs.length} jobs, ${lines.length} card lines, ${jobs.reduce((t, j) => t + j.qty, 0)} cards — see "Hidden perso" (one row per job) and "Hidden perso lines" (one per card).`],
       ['Matching', `${ottoHidden.length} Matching jobs — see "Hidden Matching".`],
       ['Dispatch', `${dispHidden.length} dispatch jobs — see "Hidden Dispatch".`],

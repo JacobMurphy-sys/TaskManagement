@@ -948,7 +948,7 @@ function buildWeek(buf, week, data, { a3Sheet = 'A3 Weekly Report', dbSheet = 'D
   const writeups = [];
   if (data.complaints) {
     const cases = data.complaints(week);
-    if (cases === null) flags.push({ part: 'complaints', text: 'Customer complaints aren\'t written up: link the Salesforce export on the Sources tab.' });
+    if (cases === null) flags.push({ part: 'complaints', text: 'Customer complaints aren\'t written up: link the Salesforce export on the Config tab.' });
     else {
       const wu = complaintsWriteUp(book2, a3New, cases);
       if (wu.error) flags.push({ part: 'complaints', text: `Customer complaints aren't written up: ${wu.error}.` });

@@ -10,9 +10,10 @@ const kpiState = { zoom: null };
 const KPI_PICK_SLOT = '<span class="kpi-pick kpi-pick-slot" aria-hidden="true"></span>';
 // Reporting's tabs: only the ones the account's modules include (accounts.js KPI_TABS)
 function kpiTabsHtml(active, snapId = '') {
-  return `<div class="seg kpi-tabs">${KPI_TABS.filter(([k]) => kpiTabOk(k)).map(([k, l, , hash]) => {
+  // (the same tabs as Production and Capacity: Config — where everything is read from and set up — last)
+  return `<div class="pl-halves page-tabs kpi-tabs">${KPI_TABS.filter(([k]) => kpiTabOk(k)).map(([k, l, , hash]) => {
     const href = k === 'a3' ? `#/kpi/${snapId || ''}` : k === 'database' ? `#/kpi/${snapId || 0}/database` : hash;
-    return `<a href="${href}" class="${active === k ? 'on' : ''}"${k === 'sources' ? ' title="Where the workbook, the source files and the forecasts are"' : ''}>${l}</a>`;
+    return `<div class="pl-half ${k === 'sources' ? 'pl-half-cfg admin-only' : ''} ${active === k ? 'on' : ''}"><a href="${href}" class="button"${k === 'sources' ? ' title="Where the workbook, the source files and the forecasts are, and the setup"' : ''}>${l}</a></div>`;
   }).join('')}</div>`;
 }
 
@@ -52,7 +53,7 @@ async function renderKpi(arg, tab) {
       <div class="spacer"></div>
       <a class="button primary" href="#/kpi/prepare" title="Read the latest exports, fill in the week, build its A3 and save it — step by step">▶ Prepare this week</a>
       ${ddMenu('⋯', `
-        ${snap && view === 'a3' ? `<button data-kpi="save" ${settings.kpi_export_dir ? '' : 'disabled title="Set the export folder on Sources first"'}>💾 Save the A3 to its folder</button>
+        ${snap && view === 'a3' ? `<button data-kpi="save" ${settings.kpi_export_dir ? '' : 'disabled title="Set the export folder on Config first"'}>💾 Save the A3 to its folder</button>
           <button data-kpi="download">⬇ Download the A3 (values, charts as pictures)</button><hr>` : ''}
         ${settings.kpi_workbook_path ? '<button data-kpi="load-path">📥 Load the week from Excel</button>' : ''}
         <label>Load the workbook from a file…<input type="file" accept=".xlsm,.xlsx" hidden id="kpi-file"></label>
@@ -1041,7 +1042,7 @@ function wireKpiAdjust(col, week, w) {
 
 // The Salesforce cases opened in the week (of the severity clicked), each with what Salesforce holds.
 function kpiCasesHtml(d, col, w) {
-  if (!d.salesforce) return '<div class="kc-note small">Link the <b>Salesforce</b> export on the Sources tab (or read it from the workbook\'s SalesforceImport2.0 sheet) to see each complaint here.</div>';
+  if (!d.salesforce) return '<div class="kc-note small">Link the <b>Salesforce</b> export on the Config tab (or read it from the workbook\'s SalesforceImport2.0 sheet) to see each complaint here.</div>';
   const cases = d.cases || [];
   const sev = { cc_critical: 'Critical', cc_major: 'Major', cc_minor: 'Minor' }[col];
   const typed = w[col] ?? 0;
@@ -1354,7 +1355,7 @@ async function renderKpiPrepare(weekArg) {
     `<div class="small">${p.sources.map((x) => `<span class="kp-src ${x.imported_at ? '' : 'bad'}" title="${esc(x.file || x.default_file)}">${esc(x.label)} <span class="muted">${x.modified ? `saved ${esc(fmtDateTime(x.modified))}` : 'not read'}</span></span>`).join('')}</div>
       ${newest ? `<div class="small muted">Newest export saved ${esc(fmtDateTime(newest))}.</div>` : ''}
       ${fcBad.length ? `<div class="small" style="color:var(--danger)">⚠ Can't find ${fcBad.map((x) => esc(x.label)).join(' and ')} — the workbook's copy will be used.</div>` : ''}
-      ${p.otd.checks || p.otd.uncounted ? `<div class="small">⚠ OTD report: ${[p.otd.checks ? `${p.otd.checks} row${p.otd.checks === 1 ? '' : 's'} for ${esc(w)} dated in another week` : '', p.otd.uncounted ? `${p.otd.uncounted} row${p.otd.uncounted === 1 ? '' : 's'} without a usable week` : ''].filter(Boolean).join(' · ')} — <a href="#/kpi/sources">check on Sources</a></div>` : ''}`,
+      ${p.otd.checks || p.otd.uncounted ? `<div class="small">⚠ OTD report: ${[p.otd.checks ? `${p.otd.checks} row${p.otd.checks === 1 ? '' : 's'} for ${esc(w)} dated in another week` : '', p.otd.uncounted ? `${p.otd.uncounted} row${p.otd.uncounted === 1 ? '' : 's'} without a usable week` : ''].filter(Boolean).join(' · ')} — <a href="#/kpi/sources">check on Config</a></div>` : ''}`,
     '<button data-kp="read">📥 Read changed files</button><a class="button" href="#/kpi/sources">Sources</a>');
 
   // 2. typed in

@@ -1395,8 +1395,13 @@ tr.kfd-cust { cursor: pointer; } tr.kfd-cust:hover > td { background: var(--acce
 tr.kfd-cust-detail > td { background: var(--panel-2); padding: 8px 12px; }
 
 /* 📐 CPM — capacity planning */
-.cpm-tabs .pl-half a.button { border: 0; background: transparent; font-weight: 600; }
-.cpm-tabs .pl-half.on a.button { color: var(--accent); }
+/* 🗂 the page tabs of Reporting, Production and Capacity: one look (buttons or links alike), Config last, set apart */
+.pl-halves { flex-wrap: wrap; }
+.pl-halves .pl-half > a.button { border: 0; background: transparent; box-shadow: none; padding: 7px 16px; font-size: 15px; font-weight: 600; color: var(--muted); border-radius: 7px; text-decoration: none; }
+.pl-halves .pl-half > a.button:hover { color: var(--text); background: transparent; }
+.pl-halves .pl-half.on > a.button { color: var(--accent); }
+.pl-half-cfg { margin-left: 6px; position: relative; }
+.pl-half-cfg::before { content: ''; position: absolute; left: -6px; top: 6px; bottom: 6px; border-left: 1px solid var(--border); }
 .cpm-chart { width: 100%; height: auto; display: block; margin: 6px 0 4px; }
 .cpm-grid { stroke: var(--border); stroke-width: 1; }
 .cpm-ax { fill: var(--muted); font-size: 11px; }

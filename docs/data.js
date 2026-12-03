@@ -43,6 +43,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'config-tabs', date: '2026-12-03', area: 'look', title: 'One look for Reporting, Production and Capacity, each with a Config tab',
+    text: 'The three pages now share the same tabs, and each keeps its sources and set-up in a Config tab at the end. Production\'s set-up no longer opens on its own when an export can\'t be read.',
+    points: ['Reporting\'s Sources and Capacity\'s Configuration are now Config', 'Production\'s Setup panel is its Config tab, with a Perso / Matching switch for machines and speeds', 'A missing export says so, with a link to Config'] },
   { id: 'cpm-scenario-weeks', date: '2026-12-03', area: 'capacity', title: 'Scenario changes by week',
     text: 'A capacity scenario\'s changes can now run from and until a week as well as a month, so a machine, a shift pattern or a volume change can start or stop mid-month.',
     points: ['A Month | Week switch on each change, with the week\'s days shown', 'Counted day by day in the month and week views and in Headcount', 'Changes by month work exactly as before'] },

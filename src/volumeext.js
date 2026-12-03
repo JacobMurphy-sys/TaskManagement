@@ -1,7 +1,7 @@
 'use strict';
 // 📦 Volume extensions. Some customers' due dates may move on by a working day or two when they send a
 // lot at once: everything a customer submits in one day for one due date (D+0: due the day it came in,
-// D+1: the next working day), counted in cards, against the customer's rules (Production › Setup).
+// D+1: the next working day), counted in cards, against the customer's rules (Production › Config).
 // Suggested from the planner's history (each work order's arrival is the export it first appeared in),
 // then applied — or dismissed — by a person. An applied extension is the work orders' due date from then
 // on: in the plan (ordering, late flags, sheets), and in the history, so "on time" (D+, Insights) is

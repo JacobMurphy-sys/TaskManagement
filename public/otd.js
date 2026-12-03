@@ -24,7 +24,7 @@ async function renderOtdTab() {
   try { d = await api.get(`/kpi/otd${store.get('otdWeek', '') ? `?week=${encodeURIComponent(store.get('otdWeek', ''))}` : ''}`); } catch (err) { main().innerHTML = `<div class="card">${esc(err.message)}</div>`; return; }
   otdState = { wo: null, editing: null, type: null };
   otdWeekMonths = new Map(d.weeks.map((w) => [w.week, w.month]));
-  const sourcesLink = modOk('kpi_sources') ? '<a class="button small" href="#/kpi/sources">Change it on Sources</a>' : '<span class="small muted">an admin can change it on Reporting › Sources</span>';
+  const sourcesLink = modOk('kpi_sources') ? '<a class="button small" href="#/kpi/sources">Change it on Config</a>' : '<span class="small muted">an admin can change it on Reporting › Config</span>';
   const note = d.counted ? '' : `<div class="kpi-action notice"><span>ℹ These delays are kept, but OTD is still counted from the Excel OTD report, so they don't reach the Weekly SC Report yet.</span>${sourcesLink}</div>`;
   main().innerHTML = `
     <div class="kanban-tools kpi-tools"><h1 style="margin:0">Reporting</h1>
