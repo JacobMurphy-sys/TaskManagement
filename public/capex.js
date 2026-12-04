@@ -74,72 +74,35 @@ async function renderCapex(openId) {
   if (openId) { const x = d.items.find((y) => String(y.id) === String(openId)); if (x) capexForm(x, d); }
 }
 
-// the form: the essentials first (all needed), then the business case, approval and purchase
+// the window: one guided form (capexir.js) — the essentials first (enough to save a draft), then the case and the IR
+// pack, then approval and purchase; each fact asked once
 function capexForm(x, d) {
-  const isNew = !x; x = x || { status: 'draft', priority: 2 }; const S = d.statuses; const cur = state.settings.currency;
-  const byChain = d.chain_on && !d.is_admin; // (an admin can still set any status by hand)
-  const req = (k) => (d.required[k] ? ' <span class="req">*</span>' : '');
-  const names = [...new Set([...state.projects.flatMap((p) => [p.leader, p.sponsor, p.team_names, p.task_owners].flatMap(splitOwners)), ...d.items.flatMap((y) => [y.owner, y.sponsor].filter(Boolean))])].sort((a, b) => a.localeCompare(b));
-  const v = (k) => esc(x[k] ?? '');
+  const isNew = !x;
   openModal(`
     <div class="modal-head"><h2 style="margin:0">${isNew ? 'New investment' : `${esc(x.ref)} — ${esc(x.title)}`}</h2>${isNew ? '' : `<a class="button small" href="api/capex/${x.id}/onepager.pdf" download>📄 One-pager</a>
       ${ddMenu('⬇ IR pack', `<a href="api/capex/${x.id}/ir/deck.pptx" data-cx-dl>IR deck (PowerPoint)</a><a href="api/capex/${x.id}/ir/model.xlsx" data-cx-dl>Financial model (Excel)</a>`, { title: 'The corporate IR deck and financial model, filled in from this investment (saved first)' })}`}<button class="icon" data-action="close-modal">✕</button></div>
-    <div class="seg cx-maintabs"><button type="button" data-cx-main="ess" class="on">The investment</button><button type="button" data-cx-main="ir">📑 IR pack</button></div>
-    <form id="cx-form">
-      <div class="cx-main form-grid" data-cx-pane="ess">
-      ${!isNew && d.chain_on ? `<div class="full">${cxApprovalHtml(x)}</div>` : ''}
-      <div class="full cx-sec">The essentials <span class="small muted">— <span class="req">*</span> needed to save</span></div>
-      <label class="f full">Title${req('title')}<input type="text" name="title" required value="${v('title')}" placeholder="e.g. Second DOD printer for line 3"></label>
-      <label class="f">Category${req('category')}<input type="text" name="category" required list="cx-cats" value="${v('category')}" placeholder="Pick or type"><datalist id="cx-cats">${d.categories.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
-      <label class="f">Requested by${req('owner')}<input type="text" name="owner" required list="cx-names" value="${v('owner')}"><datalist id="cx-names">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist></label>
-      <label class="f">Planned date${req('planned_date')}<input type="date" name="planned_date" required value="${v('planned_date')}"></label>
-      <label class="f"><span class="f-l">Estimated cost (<span id="cx-cur">${esc(x.currency || cur)}</span>)${req('amount')}</span><input type="number" name="amount" required min="0" step="0.01" value="${v('amount')}"></label>
-      <label class="f" title="Blank: the app's (${esc(cur)})">Currency<input type="text" name="currency" maxlength="5" list="cx-curs" value="${v('currency')}" placeholder="${esc(cur)}" style="max-width:120px">${curList('cx-curs')}</label>
-      <label class="f" ${byChain ? 'title="Submitted and Approved come through its approvers (the Approval panel)"' : ''}>Status<select name="status" ${byChain && x.status === 'submitted' ? 'disabled' : ''}>${Object.entries(S).map(([k, l]) => `<option value="${k}" ${k === x.status ? 'selected' : ''} ${byChain && ['submitted', 'approved'].includes(k) && k !== x.status ? 'disabled' : ''}>${esc(l)}</option>`).join('')}</select></label>
-      <label class="f full">Business justification${req('justification')} <span class="small muted">— why it's needed, what it brings</span><textarea name="justification" required rows="3">${v('justification')}</textarea></label>
-      <div class="full cx-sec">The business case</div>
-      <label class="f">Priority<select name="priority">${options(PRIORITY, x.priority || 2)}</select></label>
-      <label class="f">Sponsor<input type="text" name="sponsor" list="cx-names" value="${v('sponsor')}"></label>
-      <label class="f">Department<input type="text" name="department" value="${v('department')}"></label>
-      <label class="f">Annual saving<input type="number" name="annual_saving" min="0" step="0.01" value="${v('annual_saving')}"></label>
-      <label class="f" title="Worked out from the saving when blank">Payback (months)<input type="number" name="payback_months" min="0" step="0.1" value="${v('payback_months')}" placeholder="from the saving"></label>
-      <label class="f">Linked project<select name="project_id"><option value="">—</option>${state.projects.map((p) => `<option value="${p.id}" ${p.id === x.project_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
-      <label class="f full">Description<textarea name="description" rows="2">${v('description')}</textarea></label>
-      <label class="f full">Risk if not done<textarea name="risk_if_not" rows="2">${v('risk_if_not')}</textarea></label>
-      <label class="f full">▶ Next action <span class="small muted">— one line, the talking point for the next review</span><input type="text" name="next_action" maxlength="300" value="${v('next_action')}"></label>
-      <div class="full cx-sec">Approval and purchase</div>
-      <label class="f">Supplier<input type="text" name="supplier" value="${v('supplier')}"></label>
-      <label class="f">Quote reference<input type="text" name="quote_ref" value="${v('quote_ref')}"></label>
-      <label class="f">Approved on<input type="date" name="approved_on" value="${v('approved_on')}"></label>
-      <label class="f">Approved by<input type="text" name="approved_by" list="cx-names" value="${v('approved_by')}"></label>
-      <label class="f">PO number<input type="text" name="po_number" value="${v('po_number')}"></label>
-      <label class="f">Actual cost<input type="number" name="actual_cost" min="0" step="0.01" value="${v('actual_cost')}"></label>
-      <label class="f full">Notes<textarea name="notes" rows="2">${v('notes')}</textarea></label>
-      </div>
-      <div class="cx-main" data-cx-pane="ir" id="cx-ir" hidden></div>
+    <form id="cx-form" novalidate>
+      ${!isNew && d.chain_on ? cxApprovalHtml(x) : ''}
+      <div id="cx-ir"></div>
       <div class="full row" style="margin-top:10px">${isNew ? '' : '<button type="button" class="danger" id="cx-del">Delete…</button>'}<div class="spacer"></div><button type="button" data-action="close-modal">Cancel</button>
         ${isNew && d.chain_on ? '<button type="submit" data-cx-addsubmit title="Add it and send it to your manager for approval straight away">Add and submit for approval</button>' : ''}
         <button class="primary" type="submit">${isNew ? (d.chain_on ? 'Add as a draft' : 'Add investment') : 'Save'}</button></div>
     </form>`, { wide: true, cls: 'cx-big' });
-  // a label's text (with its * and hint) in one piece above its box
-  for (const l of $$('#cx-form label.f')) { const first = l.querySelector('input, select, textarea'); if (!first || l.firstElementChild?.classList.contains('f-l')) continue;
-    const span = document.createElement('span'); span.className = 'f-l'; while (l.firstChild && l.firstChild !== first) span.append(l.firstChild); l.prepend(span); }
-  $('#cx-form [name=currency]').oninput = (e) => { $('#cx-cur').textContent = e.target.value.trim() || cur; };
-  // 📑 the IR pack's tabs (capexir.js), saved with the rest
-  const irCtl = cxIrPanes($('#cx-ir'), isNew ? null : x, () => Object.fromEntries(new FormData($('#cx-form'))));
-  const mainTab = (k) => { $$('[data-cx-main]').forEach((b) => b.classList.toggle('on', b.dataset.cxMain === k)); $$('[data-cx-pane]').forEach((p) => { p.hidden = p.dataset.cxPane !== k; }); store.set('cxMainTab', k); };
-  $$('[data-cx-main]').forEach((b) => { b.onclick = () => mainTab(b.dataset.cxMain); });
-  if (!isNew && store.get('cxMainTab', 'ess') === 'ir') mainTab('ir');
-  const bodyOf = () => { const b = { ...Object.fromEntries(new FormData($('#cx-form'))), ir: JSON.stringify(irCtl.value()) }; if (byChain && x.status === 'submitted') delete b.status; return b; };
+  const irCtl = cxIrPanes($('#cx-ir'), isNew ? null : x, { ...d, priorities: PRIORITY });
+  const byChain = d.chain_on && !d.is_admin;
+  const bodyOf = () => { const b = irCtl.value(); if (byChain && x?.status === 'submitted') delete b.status; return b; };
+  // what's still needed to save: says so, and goes to the step that asks it
+  const ready = () => { const m = irCtl.missing(); if (!m.length) return true; toast(`Still needed: ${m.map((y) => y.label).join(', ')}`, 'error'); irCtl.go(m[0].step); return false; };
   $('#cx-form').onsubmit = async (e) => {
     e.preventDefault();
-    if (isNew && e.submitter?.hasAttribute('data-cx-addsubmit')) { try { const r = await api.post('/capex', { ...bodyOf(), status: 'submitted' }); closeModal(); toast(`Added and sent to ${r.approval?.current?.approver || 'an admin'} for approval`); renderCapex(); } catch (err) { toast(err.message, 'error'); } return; }
+    if (!ready()) return;
+    if (isNew && e.submitter?.hasAttribute('data-cx-addsubmit')) { try { const r = await api.post('/capex', { ...bodyOf(), status: 'submitted' }); closeModal(); toast(r.status === 'approved' ? 'Added and approved: you\'re at the top of the management tree' : `Added and sent to ${r.approval?.current?.approver || 'an admin'} for approval`); renderCapex(); } catch (err) { toast(err.message, 'error'); } return; }
     try { if (isNew) await api.post('/capex', bodyOf()); else await api.patch(`/capex/${x.id}`, bodyOf()); closeModal(); toast(isNew ? 'Investment added' : 'Saved'); renderCapex(); } catch (err) { toast(err.message, 'error'); }
   };
   // ⬇ IR pack: saved first, so the files are as the window shows
   $$('[data-cx-dl]').forEach((a) => { a.onclick = async (e) => {
     e.preventDefault();
-    if (!$('#cx-form').reportValidity()) return;
+    if (!ready()) return;
     try { await api.patch(`/capex/${x.id}`, bodyOf()); modalFormDirty = false; } catch (err) { toast(err.message, 'error'); return; }
     toast('Filling in the template…');
     try {
@@ -156,14 +119,14 @@ function capexForm(x, d) {
     if ((act === 'return' || act === 'reject') && !comment) { toast(act === 'return' ? 'Say what needs changing' : 'Say why it\'s rejected', 'error'); $('#cx-ap-comment')?.focus(); return; }
     if (act === 'reject' && !confirm(`Reject ${x.ref} “${x.title}”? It stops here; ${x.owner} is told why.`)) return;
     try {
-      if (act === 'submit') { if (!$('#cx-form').reportValidity()) return; await api.patch(`/capex/${x.id}`, bodyOf()); }
+      if (act === 'submit') { if (!ready()) return; await api.patch(`/capex/${x.id}`, bodyOf()); }
       const r = act === 'submit' ? await api.post(`/capex/${x.id}/submit`, {}) : act === 'withdraw' ? await api.post(`/capex/${x.id}/withdraw`, {}) : await api.post(`/capex/${x.id}/decide`, { decision: act, comment });
       closeModal();
       toast(act === 'submit' ? (r.status === 'approved' ? 'Approved: you\'re at the top of the management tree' : `Sent to ${r.approval.current?.approver || 'an admin'} for approval`) : act === 'withdraw' ? 'Withdrawn: back to draft' : act === 'approve' ? (r.status === 'approved' ? 'Approved — the last approval' : `Approved — on to ${r.approval.current?.approver || 'an admin'}`) : act === 'return' ? 'Sent back to the requester' : 'Rejected');
       renderCapex(); if (typeof mailPoll === 'function') mailPoll();
     } catch (err) { toast(err.message, 'error'); }
   }; });
-  $('#cx-form [name=title]').focus();
+  if (isNew) irCtl.focus();
 }
 
 // ✅ an investment's approval: the chain (this round), each decision and comment, earlier rounds, and what you can do

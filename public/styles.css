@@ -1622,7 +1622,6 @@ details.hint > summary:hover, details.hint[open] > summary { background: var(--a
 .cx-sec { font-weight: 700; color: var(--accent); border-bottom: 1px solid var(--border); padding-bottom: 3px; margin-top: 6px; }
 .cx-table td { vertical-align: middle; }
 /* 📑 the IR pack tabs of an investment */
-.cx-maintabs { margin: 0 0 10px; }
 .cx-irtabs { margin: 8px 0 10px; flex-wrap: wrap; }
 .cx-irhead { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
 .cx-irhead > div, .cx-irhead > details { flex-basis: 100%; }
