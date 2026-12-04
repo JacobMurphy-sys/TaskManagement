@@ -43,6 +43,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'capex-top', date: '2026-12-04', area: 'projects', title: 'CAPEX: the top of the tree approves its own, and who can withdraw',
+    text: 'Someone at the top of a management tree no longer waits for an admin: their own investment is approved as they submit it. Only the requester, whoever raised it, or an admin can withdraw one waiting for approval.',
+    points: ['Raised for them by someone else, it goes to them to approve', 'Someone not in the tree at all still goes to an admin', 'Approvers no longer see a Withdraw button'] },
   { id: 'menu-light', date: '2026-12-04', area: 'look', title: 'Readable menu in light mode',
     text: 'The items in the ⋯ menu (Change password, Sign out, Dark mode and others) were white on white in light mode; they now read clearly, and the time in the top bar is light again.' },
   { id: 'move-work', date: '2026-12-03', area: 'platform', title: 'Move your work to the server',
