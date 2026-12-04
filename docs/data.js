@@ -43,6 +43,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'maintenance', date: '2026-12-04', area: 'production', title: 'Maintenance: machine issues',
+    text: 'Production has a Maintenance tab: a register of machine issues, each with a permanent ID for the paper form, taken from restoring production through root cause and the permanent fix to checking it worked.',
+    points: ['Each issue\'s stage follows what\'s filled in: restore production, find root cause, correct & prevent, verify effectiveness', 'Open, restored, root cause to find, overdue and closed at a glance; filter by machine or search', 'Excel and PDF exports of what\'s shown', 'The owner is told by message, with a link straight to the issue'] },
   { id: 'capex-one-form', date: '2026-12-04', area: 'projects', title: 'CAPEX: one guided form, each question asked once',
     text: 'An investment and its IR pack are now one window of plain steps, so nothing is asked twice. The register\'s cost, supplier, saving, justification, description and risk follow the answers.',
     points: ['The essentials first: what it is, who asks, what kind, the main reason, when it\'s ordered and what it costs — enough to save a draft', 'The estimated cost is the total of what\'s bought, once listed; the supplier is the chosen quote\'s', 'Approval and purchase is the last step', 'Older investments open with their answers taken from what they already had'] },

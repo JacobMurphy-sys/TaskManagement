@@ -447,6 +447,8 @@ async function route() {
   }
   // Timing moved from Reporting to Production › Insights: old links go there
   if (view === 'kpi' && rest[0] === 'production') { store.set('planHalf', 'insights'); store.set('planInsight', 'timing'); location.replace('#/planning'); view = 'planning'; rest = []; }
+  // 🔧 a maintenance issue (#/maint/12, e.g. from a ✉ message): Production › Maintenance, with it open
+  if (view === 'maint') { store.set('planHalf', 'maint'); maintOpenId = rest[0] || null; location.replace('#/planning'); view = 'planning'; rest = []; }
   const mod = MOD_OF_VIEW[view];
   if (mod && !modOk(mod)) { toast(`Your account doesn't include ${ACCT.modules.find((m) => (m.areas || []).includes(mod))?.label || mod} — ask an admin`, 'error'); location.replace('#/dashboard'); view = 'dashboard'; rest = []; }
   state.view = view;

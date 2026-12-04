@@ -949,6 +949,38 @@ const TABLES = {
     updated_by  TEXT,
     updated_at  TEXT`,
 
+  // 🔧 Production › Maintenance: machine issues — restore production, find the root cause, correct and prevent, verify
+  maint_issues: `
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref              TEXT,     -- MNT-0001: permanent, written on the paper form
+    description      TEXT    NOT NULL,
+    machine          TEXT,
+    area             TEXT,     -- the area or module of the machine
+    reported_date    TEXT    NOT NULL ${dateCheck('reported_date')},
+    reported_by      TEXT,
+    priority         INTEGER NOT NULL DEFAULT 2 CHECK (priority BETWEEN 1 AND 4),
+    owner            TEXT,
+    target_date      TEXT    ${dateCheck('target_date')},
+    status           TEXT    NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'on_hold', 'closed')),
+    stage_override   TEXT    CHECK (stage_override IS NULL OR stage_override IN ('restore', 'root_cause', 'correct', 'verify', 'done')),
+    progress         INTEGER CHECK (progress IS NULL OR progress BETWEEN 0 AND 100),
+    downtime         TEXT,
+    impact           TEXT,     -- production / quality / customer impact
+    immediate_action TEXT,
+    restored_date    TEXT    ${dateCheck('restored_date')},
+    root_cause       TEXT,
+    corrective       TEXT,     -- corrective measures / permanent solution
+    prevention       TEXT,     -- prevention of recurrence
+    verification     TEXT,     -- effectiveness verification / evidence
+    next_action      TEXT,
+    next_action_date TEXT    ${dateCheck('next_action_date')},
+    completion_date  TEXT    ${dateCheck('completion_date')},
+    project_id       INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+    progress_notes   TEXT,
+    created_by       INTEGER,
+    created_at       TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at       TEXT    NOT NULL DEFAULT (${NOW})`,
+
   // 💶 CAPEX planner: pending investments and larger projects
   capex: `
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1142,7 +1174,7 @@ function triggerSql(table) {
 }
 
 const DATA_TABLES = ['projects', 'tasks', 'notes', 'reminders', 'areas', 'ideas', 'idea_notes', 'settings',
-  'task_links', 'project_costs', 'project_team', 'project_kpis', 'lookups', 'project_phases', 'meetings', 'name_lists', 'name_list_items', 'attachments', 'kpi_manual', 'kpi_overrides', 'kpi_rows_added', 'kpi_edits', 'kpi_notes', 'plan_speeds', 'plan_machines', 'plan_pins', 'plan_oee', 'plan_otto_machines', 'plan_otto_speeds', 'plan_modifiers', 'plan_mod_shifts', 'plan_card_tags', 'plan_disp_delays', 'plan_disp_delay_jobs', 'plan_volume_rules', 'plan_volume_ext', 'cpm_customers', 'cpm_scenarios', 'people_focus', 'capex', 'tickets', 'otd_entries'];
+  'task_links', 'project_costs', 'project_team', 'project_kpis', 'lookups', 'project_phases', 'meetings', 'name_lists', 'name_list_items', 'attachments', 'kpi_manual', 'kpi_overrides', 'kpi_rows_added', 'kpi_edits', 'kpi_notes', 'plan_speeds', 'plan_machines', 'plan_pins', 'plan_oee', 'plan_otto_machines', 'plan_otto_speeds', 'plan_modifiers', 'plan_mod_shifts', 'plan_card_tags', 'plan_disp_delays', 'plan_disp_delay_jobs', 'plan_volume_rules', 'plan_volume_ext', 'cpm_customers', 'cpm_scenarios', 'people_focus', 'capex', 'maint_issues', 'tickets', 'otd_entries'];
 
 const tablesSql = () => Object.entries(TABLES).map(([t, body]) => `CREATE TABLE IF NOT EXISTS ${t} (${body}\n);`).join('\n');
 const triggersSql = () => [...DATA_TABLES.map(triggerSql), INDEXES].join('\n');
