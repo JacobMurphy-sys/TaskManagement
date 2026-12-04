@@ -1101,10 +1101,27 @@ const INDEXES = `
   CREATE INDEX IF NOT EXISTS cpm_history_idx ON cpm_history(year, month);
   CREATE INDEX IF NOT EXISTS perso_output_job_idx ON perso_output(job);
 
-  -- Default project ID (editable), like ideas' references.
+  -- 🔢 Universal numbers: a project's ID (PRJ-0001), an investment's (CAPEX-0001) and a maintenance issue's (MNT-0001)
+  -- come from the site-wide id, whoever made it and whoever can see it, so no two are ever the same; they can't be
+  -- typed or changed (put back if they are), however the record arrives (a form, an import, moving work in).
   DROP TRIGGER IF EXISTS projects_code;
-  CREATE TRIGGER projects_code AFTER INSERT ON projects WHEN NEW.project_code IS NULL
+  CREATE TRIGGER projects_code AFTER INSERT ON projects WHEN NEW.project_code IS NOT 'PRJ-' || printf('%04d', NEW.id)
   BEGIN UPDATE projects SET project_code = 'PRJ-' || printf('%04d', NEW.id) WHERE id = NEW.id; END;
+  DROP TRIGGER IF EXISTS projects_code_fixed;
+  CREATE TRIGGER projects_code_fixed AFTER UPDATE OF project_code ON projects WHEN NEW.project_code IS NOT 'PRJ-' || printf('%04d', NEW.id)
+  BEGIN UPDATE projects SET project_code = 'PRJ-' || printf('%04d', NEW.id) WHERE id = NEW.id; END;
+  DROP TRIGGER IF EXISTS capex_ref;
+  CREATE TRIGGER capex_ref AFTER INSERT ON capex WHEN NEW.ref IS NOT 'CAPEX-' || printf('%04d', NEW.id)
+  BEGIN UPDATE capex SET ref = 'CAPEX-' || printf('%04d', NEW.id) WHERE id = NEW.id; END;
+  DROP TRIGGER IF EXISTS capex_ref_fixed;
+  CREATE TRIGGER capex_ref_fixed AFTER UPDATE OF ref ON capex WHEN NEW.ref IS NOT 'CAPEX-' || printf('%04d', NEW.id)
+  BEGIN UPDATE capex SET ref = 'CAPEX-' || printf('%04d', NEW.id) WHERE id = NEW.id; END;
+  DROP TRIGGER IF EXISTS maint_issues_ref;
+  CREATE TRIGGER maint_issues_ref AFTER INSERT ON maint_issues WHEN NEW.ref IS NOT 'MNT-' || printf('%04d', NEW.id)
+  BEGIN UPDATE maint_issues SET ref = 'MNT-' || printf('%04d', NEW.id) WHERE id = NEW.id; END;
+  DROP TRIGGER IF EXISTS maint_issues_ref_fixed;
+  CREATE TRIGGER maint_issues_ref_fixed AFTER UPDATE OF ref ON maint_issues WHEN NEW.ref IS NOT 'MNT-' || printf('%04d', NEW.id)
+  BEGIN UPDATE maint_issues SET ref = 'MNT-' || printf('%04d', NEW.id) WHERE id = NEW.id; END;
 
   -- Gives every idea a permanent, human-friendly reference, even if added in DBeaver.
   DROP TRIGGER IF EXISTS ideas_ref;
@@ -1215,7 +1232,8 @@ function addColumnsSql(existing) {
 
 function dropTriggersSql() {
   return DATA_TABLES.flatMap((t) => ['audit_insert', 'audit_update', 'audit_delete', 'stamp', 'stamp_insert']
-    .map((s) => `DROP TRIGGER IF EXISTS ${t}_${s};`)).concat('DROP TRIGGER IF EXISTS ideas_ref;', 'DROP TRIGGER IF EXISTS projects_code;').join('\n');
+    .map((s) => `DROP TRIGGER IF EXISTS ${t}_${s};`)).concat('DROP TRIGGER IF EXISTS ideas_ref;', 'DROP TRIGGER IF EXISTS projects_code;', 'DROP TRIGGER IF EXISTS projects_code_fixed;',
+    'DROP TRIGGER IF EXISTS capex_ref;', 'DROP TRIGGER IF EXISTS capex_ref_fixed;', 'DROP TRIGGER IF EXISTS maint_issues_ref;', 'DROP TRIGGER IF EXISTS maint_issues_ref_fixed;').join('\n');
 }
 
 module.exports = {

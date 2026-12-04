@@ -89,9 +89,8 @@ function importWork(db, data, { account = null, attachDir, check = false, listOw
   db.tx(() => {
     for (const r of T.notebook || []) mark('notebook', ins('notebook', r, { created_by: acc }));
     for (const r of T.projects || []) {
-      // its code: kept when set by hand and free here; else the server gives it one (PRJ-…)
-      const code = r.project_code && !/^PRJ-\d+$/.test(r.project_code) && !db.get('SELECT 1 FROM main.projects WHERE project_code = ?', [r.project_code]) ? r.project_code : null;
-      mark('projects', ins('projects', r, { created_by: acc, project_code: code }));
+      // its number: the server's next one (PRJ-…), from the site-wide list
+      mark('projects', ins('projects', r, { created_by: acc, project_code: null }));
     }
     for (const t of ['project_team', 'project_kpis', 'project_phases', 'project_costs']) for (const r of T[t] || []) { const p = m('projects', r.project_id); if (p) ins(t, r, { project_id: p }); }
     for (const r of T.meetings || []) mark('meetings', ins('meetings', r, { project_id: m('projects', r.project_id), task_id: null, created_by: acc }));

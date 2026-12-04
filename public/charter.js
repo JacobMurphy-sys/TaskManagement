@@ -24,7 +24,6 @@ function charterFieldsHtml(v = {}) {
     ${ta('goals', 'Goals of the project', 2, true, 'What will be different when the project is done?')}
     ${inp('sponsor', 'Management sponsor', true, 'list="people" autocomplete="off" data-contact="Management sponsor"')}
     ${inp('leader', 'Project leader', true, 'list="people" autocomplete="off" data-contact="Project leader"')}
-    ${inp('project_code', 'Project ID', false, 'placeholder="automatic (PRJ-…) if blank"')}
     ${inp('policy_deployment', 'Policy deployment', false, 'list="lk-policy"')}
     ${inp('category', 'Category', false, 'list="lk-category"')}
     ${inp('gm_effect', 'Gross margin effect', false, 'placeholder="e.g. +0.5% or £40k/yr"')}
@@ -145,7 +144,7 @@ function renderCharterTab(root, p) {
             <div class="ch-box"><label>Current date</label><div class="ch-static">${esc(fmtDate(new Date()))}</div></div></div>
           <div class="ch-row3">${small('policy_deployment', 'Policy deployment', 'lk-policy')}${small('category', 'Category', 'lk-category')}
             ${small('gm_effect', 'Gross margin effect')}</div>
-          <div class="ch-row3 ch-id">${small('project_code', 'Project ID')}
+          <div class="ch-row3 ch-id"><div class="ch-box" title="Given automatically, from one site-wide list: never repeated"><label>Project ID</label><div class="ch-static"><b>${esc(p.project_code || '—')}</b></div></div>
             <div class="ch-box"><label>Budget</label><div class="ch-static">${p.budget !== null && p.budget !== undefined ? money(p.budget, projCur(p)) : '—'}
               <span class="small muted">· spent ${money(p.spent || 0, projCur(p))}</span></div></div>
             <div class="ch-box"><label>Due date</label><div class="ch-static">${p.due_at ? esc(fmtDate(p.due_at)) : '—'}</div></div></div>
