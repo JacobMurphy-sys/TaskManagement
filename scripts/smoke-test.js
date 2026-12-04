@@ -4365,13 +4365,22 @@ async function waitForServer() {
           assert.equal((await sam('PATCH', `/capex/${w.id}`, { status: 'ordered', po_number: 'PO-1' })).data.status, 'ordered', 'then on as before');
           // withdrawn before it's decided; rejected with a reason
           const w2 = (await admin('POST', '/capex', { title: 'Wendy\'s bench', category: 'Other', owner: 'Wendy Worker', amount: 900, planned_date: '2027-03-01', justification: 'Sitting down', status: 'submitted' })).data;
+          assert.deepEqual([(await one(w2.id, sam)).approval.can_withdraw, (await sam('POST', `/capex/${w2.id}/withdraw`, {})).status], [false, 403], 'an approver can\'t withdraw it: only the requester or an admin');
           assert.equal((await admin('POST', `/capex/${w2.id}/withdraw`, {})).data.status, 'draft');
           await admin('POST', `/capex/${w2.id}/submit`, {}); await admin('POST', `/capex/${w2.id}/decide`, { decision: 'approve' });
           assert.equal((await sam('POST', `/capex/${w2.id}/decide`, { decision: 'reject', comment: 'Not this year' })).data.status, 'rejected');
           // no one above the requester: an admin approves
           const top = (await admin('POST', '/capex', { title: 'Oscar\'s van', category: 'Other', owner: 'Oscar Outsider', amount: 30000, planned_date: '2027-03-01', justification: 'Deliveries', status: 'submitted' })).data;
           assert.deepEqual([top.approval.steps.map((x) => x.approver), (await sam('POST', `/capex/${top.id}/decide`, { decision: 'approve' })).status, (await admin('POST', `/capex/${top.id}/decide`, { decision: 'approve' })).data.status], [[''], 404, 'approved'], 'outside the tree: an admin');
-          for (const x of [w, w2, top]) await admin('DELETE', `/capex/${x.id}`);
+          // the top of a tree (Sam): their own is approved as they submit it; submitted for them by someone else, it goes to them
+          const d1 = await one(cxMine.id, sam);
+          assert.deepEqual([d1.approval.top, d1.approval.chain], [true, ['Sam Smoke']], 'Sam is at the top of his tree');
+          const s1 = (await sam('POST', `/capex/${cxMine.id}/submit`, {})).data;
+          assert.deepEqual([s1.status, s1.approved_by, s1.approval.steps.map((x) => [x.approver, x.decision])], ['approved', 'Sam Smoke', [['Sam Smoke', 'approved']]], 'approved as he submits it: no admin needed');
+          const s2 = (await admin('POST', '/capex', { title: 'Sam\'s desk', category: 'Other', owner: 'Sam Smoke', amount: 400, planned_date: '2027-03-01', justification: 'Old one broken', status: 'submitted' })).data;
+          assert.deepEqual([s2.status, s2.approval.current.approver, (await one(s2.id, sam)).approval.my_turn, (await one(s2.id, sam)).approval.can_withdraw], ['submitted', 'Sam Smoke', true, true], 'raised for him by someone else: it waits for Sam, who can also withdraw it');
+          assert.equal((await sam('POST', `/capex/${s2.id}/decide`, { decision: 'approve' })).data.status, 'approved');
+          for (const x of [w, w2, top, s2]) await admin('DELETE', `/capex/${x.id}`);
         }
         // Tim out of the tree: Wendy moves up to Sam
         assert.equal((await admin('DELETE', `/org/${encodeURIComponent('Tim Lead')}`)).status, 204);

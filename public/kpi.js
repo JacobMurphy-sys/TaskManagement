@@ -61,7 +61,7 @@ async function renderKpi(arg, tab) {
         ${acctAdmin() ? '<label title="Add the weeks from a file exported on another install. Weeks here are kept; where both have a week, the one changed last wins. Nothing is removed.">⬆ Import weeks from another install…<input type="file" accept=".json" hidden id="kpi-hist-file"></label>' : ''}
         ${snap ? '<hr><button class="danger" data-kpi="delete">🗑 Remove this week</button>' : ''}`, { title: 'Save or download the A3, load from Excel, remove the week' })}
     </div>
-    ${setupMissing ? `<div class="kpi-actions"><div class="kpi-action"><span>⚠ ${!settings.kpi_workbook_path ? 'Set where the CI workbook is saved' : 'Set the folder the A3 is saved in'} to load weeks and save the A3.</span><a class="button small" href="#/kpi/sources">Go to Sources</a></div></div>` : ''}
+    ${setupMissing ? `<div class="kpi-actions"><div class="kpi-action"><span>⚠ ${!settings.kpi_workbook_path ? 'Set where the CI workbook is saved' : 'Set the folder the A3 is saved in'} to load weeks and save the A3.</span><a class="button small" href="#/kpi/sources">Go to Config</a></div></div>` : ''}
     ${notes.actions.map((a) => `<div class="kpi-action notice"><span>${a.text}</span> ${a.buttons}</div>`).join('')}
     ${snap ? `<div class="kpi-meta small muted${view === 'a3' ? ' sticky' : ''}">${esc(snap.week)} · ${snap.origin === 'ci' ? `built ${esc(fmtDateTime(snap.loaded_at))} from the source figures` : `loaded ${esc(fmtDateTime(snap.loaded_at))} from Excel`}
         <details class="kpi-info"><summary title="Where this A3 came from">ⓘ</summary><div class="kpi-info-pop card">${notes.info.map((t) => `<div>${t}</div>`).join('')}</div></details>
