@@ -43,6 +43,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'capex-one-form', date: '2026-12-04', area: 'projects', title: 'CAPEX: one guided form, each question asked once',
+    text: 'An investment and its IR pack are now one window of plain steps, so nothing is asked twice. The register\'s cost, supplier, saving, justification, description and risk follow the answers.',
+    points: ['The essentials first: what it is, who asks, what kind, the main reason, when it\'s ordered and what it costs — enough to save a draft', 'The estimated cost is the total of what\'s bought, once listed; the supplier is the chosen quote\'s', 'Approval and purchase is the last step', 'Older investments open with their answers taken from what they already had'] },
   { id: 'capex-top', date: '2026-12-04', area: 'projects', title: 'CAPEX: the top of the tree approves its own, and who can withdraw',
     text: 'Someone at the top of a management tree no longer waits for an admin: their own investment is approved as they submit it. Only the requester, whoever raised it, or an admin can withdraw one waiting for approval.',
     points: ['Raised for them by someone else, it goes to them to approve', 'Someone not in the tree at all still goes to an admin', 'Approvers no longer see a Withdraw button'] },
