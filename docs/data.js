@@ -43,6 +43,8 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'menu-light', date: '2026-12-04', area: 'look', title: 'Readable menu in light mode',
+    text: 'The items in the ⋯ menu (Change password, Sign out, Dark mode and others) were white on white in light mode; they now read clearly, and the time in the top bar is light again.' },
   { id: 'move-work', date: '2026-12-03', area: 'platform', title: 'Move your work to the server',
     text: 'People can export their projects, tasks and notes from their own copy of SITHUB and import them on the shared server, under their account.',
     points: ['Settings › Move your work to the server: Export my work on your own copy, Import work on the server', 'A preview shows what is new before anything is added', 'Subtasks, dependencies, notes, meetings, reminders, files, lists and the Notebook come along, linked as before', 'Importing the same file again only adds what is new; tasks with no owner become yours'] },
@@ -386,6 +388,8 @@ window.TIMELINE = {
 
   // 🎬 The blooper reel: the hidden easter egg (click the logo five times, type "oops", or find the 🐞)
   BLOOPERS: [
+    { date: '2026-12-04', title: 'Borrowed clothes', text: 'The ⋯ menu\'s buttons dressed in the top bar\'s white, on a white menu; and the clock\'s time put on the grey of Home\'s task rows, because they happened to share a name.',
+      lesson: 'Give things their own names, and tell a pop-up what colour its text is.' },
     { date: '2026-11-30', title: 'Every n was a new note', text: 'The Notebook got proper formatting boxes, and the first test typed "Audit prep" into one. The n in it pressed the Quick note shortcut, and a Quick note window popped up halfway through the word.', lesson: 'Shortcuts have to know when someone is typing, and a box with formatting counts as typing too.' },
     { date: '2026-11-26', title: 'Two places, one setting', text: 'The OTTO and hand-match split was adjusted again and again in Configuration while Headcount quietly kept using its own copy, typed on its own tab, and never moved.', lesson: 'One number, one home: everything else reads it from there.' },
   { date: '2026-11-25', title: 'The timeline missed its own update', text: 'A release went out, but the page that records every release was told by GitHub to "try again later", and it didn\'t. Nobody noticed until someone went looking for the new pins.', lesson: 'If at first you don\'t succeed, wait a minute and try once more, automatically.' },
