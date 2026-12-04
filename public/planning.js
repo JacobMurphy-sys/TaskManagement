@@ -50,7 +50,7 @@ function plHalvesHtml(half, mode = store.get('planMode', 'fifo')) {
   const tab = (k, label, extra = '') => `<div class="pl-half ${half === k ? 'on' : ''}"><button type="button" data-pl-half="${k}">${label}</button>${extra}</div>`;
   return `<div class="pl-halves">
     ${tab('perso', 'Perso', half === 'perso' ? `<select id="pl-mode" title="The order the work orders are taken in — ${esc(PL_MODES.map(([, l, w]) => `${l}: ${w}`).join(' · '))}">${PL_MODES.map(([k, l]) => `<option value="${k}" ${mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select>` : '')}
-    ${tab('otto', 'Matching')}${tab('disp', 'Dispatch')}${tab('insights', 'Insights')}
+    ${tab('otto', 'Matching')}${tab('disp', 'Dispatch')}${tab('insights', 'Insights')}${tab('maint', '🔧 Maintenance')}
     <div class="pl-half pl-half-cfg admin-only ${half === 'config' ? 'on' : ''}"><button type="button" data-pl-half="config" title="Sources, planning rules, machines, speeds, OEE and automatic plans">Config</button></div></div>`;
 }
 
@@ -121,6 +121,7 @@ async function plNoSpeed() {
 async function renderPlanning() {
   { const k = saveBar.count('Setup'); if (k && !confirm(`${k} change${k === 1 ? '' : 's'} in Config not saved yet — drop ${k === 1 ? 'it' : 'them'}?`)) return; saveBar.drop('Setup'); }
   if (['insights', 'dplus'].includes(store.get('planHalf', 'perso'))) return renderPlanInsights(); // Insights (dplus.js)
+  if (store.get('planHalf') === 'maint') return renderMaintenance(); // 🔧 Maintenance (maintenance.js)
   const mode = ['bau', 'score', 'mitigation'].includes(store.get('planMode', 'fifo')) ? store.get('planMode') : 'fifo';
   // ⚙ Config: the sources, rules, machines and automatic plans — its own tab (only for whoever may change the setup)
   if (store.get('planHalf') === 'config' && document.body.classList.contains('not-admin')) store.set('planHalf', 'perso');

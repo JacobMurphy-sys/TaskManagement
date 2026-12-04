@@ -653,6 +653,33 @@ async function waitForServer() {
       await call('DELETE', `/capex/${c2.id}`); await call('DELETE', `/capex/${c1.id}`);
       assert.ok((await call('GET', '/audit')).some((e) => e.table_name === 'capex' && e.action === 'DELETE'), 'CAPEX changes are in the activity log');
     }
+    { // ---- 🔧 Production › Maintenance: machine issues, from capture to verified and closed
+      await assert.rejects(call('POST', '/prod/maint', { machine: 'MX1' }), /Needed: Issue description/);
+      const today = new Date().toISOString().slice(0, 10);
+      const m1 = await call('POST', '/prod/maint', { description: 'Overtipping on the feeder', machine: 'MX1', area: 'Feeder', owner: 'Riley Owner', priority: 3 });
+      assert.deepEqual([/^MNT-\d{4}$/.test(m1.ref), m1.reported_date, m1.status, m1.stage, m1.age_days], [true, today, 'open', 'restore', 0], 'a permanent ID; reported today; restoring production first');
+      await assert.rejects(call('PATCH', `/prod/maint/${m1.id}`, { description: ' ' }), /Needed: Issue description/);
+      await assert.rejects(call('PATCH', `/prod/maint/${m1.id}`, { progress: 140 }), /0–100/);
+      let m = await call('PATCH', `/prod/maint/${m1.id}`, { restored_date: today, immediate_action: 'Guide re-set' });
+      assert.equal(m.stage, 'root_cause', 'restored: the root cause next');
+      m = await call('PATCH', `/prod/maint/${m1.id}`, { root_cause: 'Worn guide rail', corrective: 'New rail' });
+      assert.equal(m.stage, 'verify', 'root cause and the fix: verify it works');
+      assert.equal((await call('PATCH', `/prod/maint/${m1.id}`, { stage_override: 'correct' })).stage, 'correct', 'the stage can be set by hand');
+      m = await call('PATCH', `/prod/maint/${m1.id}`, { stage_override: '', verification: 'No overtipping in 2 weeks', status: 'closed' });
+      assert.deepEqual([m.stage, m.status, m.completion_date, m.progress], ['done', 'closed', today, 100], 'closed: completed today, 100%');
+      assert.equal((await call('PATCH', `/prod/maint/${m1.id}`, { status: 'open' })).completion_date, null, 'reopened: not completed any more');
+      const m2 = await call('POST', '/prod/maint', { description: 'Laser head alarm', machine: 'MX2', reported_date: '2026-01-05', target_date: '2026-01-20' });
+      const L = await call('GET', '/prod/maint');
+      assert.ok(L.items.length === 2 && L.machines.includes('MX1') && L.stages.verify && L.priorities[4] === 'Critical', 'the register, machines and choices');
+      assert.ok(L.items.find((x) => x.id === m2.id).age_days > 30, 'its age in calendar days');
+      const xr = await fetch(`${BASE}/prod/maint/export.xlsx?status=all`, { headers: { 'X-Requested-With': 'TaskManager' } }); const xb = Buffer.from(await xr.arrayBuffer());
+      const { readBook } = require('../src/xlsxread'); const mb = readBook(xb);
+      assert.ok(mb.sheet('Issues') && [...mb.sheet('Issues').cells.values()].some((c) => c.v === 'Laser head alarm'), 'Excel: the register');
+      const pr = await fetch(`${BASE}/prod/maint/list.pdf?status=open&machine=MX2`, { headers: { 'X-Requested-With': 'TaskManager' } }); const pb = Buffer.from(await pr.arrayBuffer());
+      assert.ok(pr.ok && pb.slice(0, 5).toString() === '%PDF-', 'PDF: the list');
+      await call('DELETE', `/prod/maint/${m2.id}`); await call('DELETE', `/prod/maint/${m1.id}`);
+      assert.ok((await call('GET', '/audit')).some((e) => e.table_name === 'maint_issues' && e.action === 'DELETE' && /Maintenance issue MNT-/.test(e.summary)), 'in the activity log');
+    }
     // ---- 📑 CAPEX IR pack: the corporate financial model and IR deck filled in from an investment (stand-in templates,
     // shaped as the real ones: those are company documents and aren't part of SITHUB)
     {

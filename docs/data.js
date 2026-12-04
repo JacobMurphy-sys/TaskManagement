@@ -43,6 +43,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'maintenance', date: '2026-12-04', area: 'production', title: 'Maintenance: machine issues',
+    text: 'Production has a Maintenance tab: a register of machine issues, each with a permanent ID for the paper form, taken from restoring production through root cause and the permanent fix to checking it worked.',
+    points: ['Each issue\'s stage follows what\'s filled in: restore production, find root cause, correct & prevent, verify effectiveness', 'Open, restored, root cause to find, overdue and closed at a glance; filter by machine or search', 'Excel and PDF exports of what\'s shown', 'The owner is told by message, with a link straight to the issue'] },
   { id: 'capex-one-form', date: '2026-12-04', area: 'projects', title: 'CAPEX: one guided form, each question asked once',
     text: 'An investment and its IR pack are now one window of plain steps, so nothing is asked twice. The register\'s cost, supplier, saving, justification, description and risk follow the answers.',
     points: ['The essentials first: what it is, who asks, what kind, the main reason, when it\'s ordered and what it costs — enough to save a draft', 'The estimated cost is the total of what\'s bought, once listed; the supplier is the chosen quote\'s', 'Approval and purchase is the last step', 'Older investments open with their answers taken from what they already had'] },
@@ -475,5 +478,5 @@ window.TIMELINE = {
   ],
 
   // commits per day — scripts/timeline-activity.js rewrites the line below
-  ACTIVITY: /*activity*/{"2026-09-29":5,"2026-09-30":16,"2026-10-01":6,"2026-10-02":16,"2026-10-05":15,"2026-10-06":13,"2026-10-07":2,"2026-10-08":17,"2026-10-09":5,"2026-10-12":17,"2026-10-13":3,"2026-10-14":3,"2026-10-19":7,"2026-10-20":13,"2026-10-21":13,"2026-10-22":8,"2026-10-26":9,"2026-10-27":12,"2026-10-28":20,"2026-10-29":8,"2026-10-30":3,"2026-11-02":20,"2026-11-03":10,"2026-11-04":11,"2026-11-05":8,"2026-11-10":10,"2026-11-11":19,"2026-11-12":10,"2026-11-13":12,"2026-11-16":11,"2026-11-17":14,"2026-11-18":7,"2026-11-19":3,"2026-11-20":6,"2026-11-23":22,"2026-11-24":24,"2026-11-25":17,"2026-11-26":7,"2026-11-30":9,"2026-12-01":3,"2026-12-02":3,"2026-12-03":5,"2026-12-04":2}/*end*/,
+  ACTIVITY: /*activity*/{"2026-09-29":5,"2026-09-30":16,"2026-10-01":6,"2026-10-02":16,"2026-10-05":15,"2026-10-06":13,"2026-10-07":2,"2026-10-08":17,"2026-10-09":5,"2026-10-12":17,"2026-10-13":3,"2026-10-14":3,"2026-10-19":7,"2026-10-20":13,"2026-10-21":13,"2026-10-22":8,"2026-10-26":9,"2026-10-27":12,"2026-10-28":20,"2026-10-29":8,"2026-10-30":3,"2026-11-02":20,"2026-11-03":10,"2026-11-04":11,"2026-11-05":8,"2026-11-10":10,"2026-11-11":19,"2026-11-12":10,"2026-11-13":12,"2026-11-16":11,"2026-11-17":14,"2026-11-18":7,"2026-11-19":3,"2026-11-20":6,"2026-11-23":22,"2026-11-24":24,"2026-11-25":17,"2026-11-26":7,"2026-11-30":9,"2026-12-01":3,"2026-12-02":3,"2026-12-03":5,"2026-12-04":4}/*end*/,
 };
