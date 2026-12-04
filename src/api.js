@@ -135,14 +135,24 @@ function pick(body, keys) {
   return out;
 }
 
+// 🔢 universal numbers: from the site-wide id, given as the system (the trigger that gives them runs while the new row
+// isn't yet in its maker's list of what they can see, so it would be ignored for them)
+const REF_OF = { projects: ['project_code', 'PRJ-'], capex: ['ref', 'CAPEX-'], maint_issues: ['ref', 'MNT-'] };
+function stampRef(table, row) {
+  const r = REF_OF[table]; if (!r || !row?.id) return row;
+  const code = `${r[1]}${String(row.id).padStart(4, '0')}`;
+  if (row[r[0]] !== code) db.asSystem(() => db.run(`UPDATE main.${table} SET ${r[0]} = ? WHERE id = ?`, [code, row.id]));
+  return { ...row, [r[0]]: code };
+}
 function insertRow(table, fields) {
   // 👤 a task made by someone signed in, given to no one: theirs
   if (table === 'tasks' && !String(fields.owner || '').trim() && db.viewer()?.person) fields = { ...fields, owner: db.viewer().person };
+  if (REF_OF[table]) fields = { ...fields, [REF_OF[table][0]]: undefined }; // never typed: given below
   const keys = Object.keys(fields).filter((k) => fields[k] !== undefined); // unset -> column default
-  return db.get(
+  return stampRef(table, db.get(
     `INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')}) RETURNING *`,
     keys.map((k) => fields[k]),
-  );
+  ));
 }
 
 function updateRow(table, id, fields) {
@@ -288,7 +298,9 @@ function createProject(body) {
   baselineTasks.forEach((title, i) => insertRow('tasks', { project_id: p.id, title, sort_order: i, is_baseline: baseline }));
   team.forEach((m, i) => insertRow('project_team', { ...m, name: String(m.name).trim(), project_id: p.id, sort_order: i }));
   if (note) insertRow('notes', { project_id: p.id, body: note });
-  return baseline ? setBaseline(p.id) : p;
+  if (baseline) setBaseline(p.id);
+  // as stored, with its 🔢 project ID (given by trigger after the insert; just made, it may not be in the viewer's list yet)
+  return db.get('SELECT * FROM main.projects WHERE id = ?', [p.id]);
 }
 
 router.post('/projects', h((req, res) => {
@@ -929,7 +941,7 @@ function cxStatusGuard(f, cur, req) {
 router.post('/capex', h((req, res) => {
   const f = capexFields(req.body);
   cxStatusGuard(f, null, req); const submit = cxChainOn() && f.status === 'submitted'; if (submit) f.status = 'draft';
-  const row = db.tx(() => { const r = insertRow('capex', f); db.run('UPDATE capex SET ref = ? WHERE id = ?', [`CAPEX-${String(r.id).padStart(4, '0')}`, r.id]); return r; });
+  const row = db.tx(() => insertRow('capex', f)); // 🔢 its number given with it
   if (submit) cxSubmit(db.get(`${CAPEX_SELECT} WHERE c.id = ?`, [row.id]), req);
   res.status(201).json(capexOneFor(row.id, req));
 }));
@@ -971,7 +983,7 @@ router.get('/prod/maint', h((req, res) => {
 }));
 router.post('/prod/maint', h((req, res) => {
   const f = maintFields(req.body); f.created_by = req.account?.id ?? null;
-  const row = db.tx(() => { const r = insertRow('maint_issues', f); db.run('UPDATE maint_issues SET ref = ? WHERE id = ?', [`MNT-${String(r.id).padStart(4, '0')}`, r.id]); return r; });
+  const row = db.tx(() => insertRow('maint_issues', f)); // 🔢 its number given with it
   const x = maintOne(row.id); maintTellOwner(x, req);
   res.status(201).json(x);
 }));

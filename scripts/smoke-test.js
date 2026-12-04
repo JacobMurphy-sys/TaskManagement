@@ -856,7 +856,8 @@ async function waitForServer() {
     const cp = await call('POST', '/projects', { ...CHARTER, name: 'Charter project', category: 'Cost', baseline_tasks: ['Phase 1'] });
     assert.match(cp.project_code, /^PRJ-\d{4}$/, 'default project ID');
     await assert.rejects(call('PATCH', `/projects/${cp.id}`, { goals: '' }), /Goals of the project is required/);
-    await call('PATCH', `/projects/${cp.id}`, { project_code: 'CI-2026-07', in_scope: 'Tier 1' });
+    await call('PATCH', `/projects/${cp.id}`, { project_code: 'PRJ-0001', in_scope: 'Tier 1' });
+    assert.equal((await call('GET', `/projects/${cp.id}`)).project_code, cp.project_code, '🔢 the project ID comes from the site-wide list: it can\'t be typed over');
     const member = await call('POST', `/projects/${cp.id}/team`, { name: 'Alex', role: 'Analyst', capacity: '20%' });
     await call('PATCH', `/team/${member.id}`, { capacity: '30%' });
     await call('POST', `/projects/${cp.id}/kpis`, { name: 'Spend', unit: '£k', baseline: '2400', target: '2280' });
@@ -1380,7 +1381,7 @@ async function waitForServer() {
     assert.doesNotMatch(filled['xl/_rels/workbook.xml.rels'].toString(), /sheet[23]\.xml/);
     assert.match(sheet, /<c r="A2"[^>]*><is><t[^>]*>Supplier costs rising</, 'problem filled in');
     assert.match(sheet, /<c r="B5"[^>]*><is><t[^>]*>J\. Smith</, 'remapped sponsor cell used');
-    assert.match(sheet, /CI-2026-07/);
+    assert.ok(sheet.includes(cp.project_code), 'the project ID in the charter');
     await assert.rejects(fetch(`${BASE}/charter-template`, { method: 'POST', body: 'not excel',
       headers: { 'X-Requested-With': 'TaskManager', 'Content-Type': 'application/octet-stream' } }).then((r) => { if (!r.ok) throw new Error(String(r.status)); }), /400/);
     await call('DELETE', '/charter-template');
@@ -4367,6 +4368,17 @@ async function waitForServer() {
         const cxSeen = async () => (await sam('GET', '/capex')).data.items.map((x) => x.id);
         let cs = await cxSeen();
         assert.deepEqual([cs.includes(cx.id), cs.includes(cxMine.id)], [false, true], 'a manager: not every investment — only theirs and their reports\'');
+        { // 🔢 universal numbers: one site-wide list, whoever makes it and whatever they can see
+          const ch = { problem: 'P', goals: 'G', sponsor: 'Pat Boss', leader: 'Riley Owner' };
+          const pa = (await admin('POST', '/projects', { ...ch, name: 'Admin numbered' })).data;
+          const ps = (await sam('POST', '/projects', { ...ch, name: 'Sam numbered', leader: 'Sam Smoke' })).data;
+          const samSees = (await sam('GET', '/projects')).data.map((x) => x.id);
+          assert.deepEqual([samSees.includes(pa.id), samSees.includes(ps.id)], [false, true], 'Sam doesn\'t see the admin\'s project');
+          assert.ok(/^PRJ-\d{4}$/.test(ps.project_code) && ps.project_code !== pa.project_code && Number(ps.project_code.slice(4)) === Number(pa.project_code.slice(4)) + 1, `the next number on the site, not Sam's first: ${pa.project_code} then ${ps.project_code}`);
+          const cs2 = (await sam('POST', '/capex', { title: 'Sam numbered', category: 'Other', owner: 'Sam Smoke', amount: 10, planned_date: '2027-02-01', justification: 'Numbering' })).data;
+          assert.ok(/^CAPEX-\d{4}$/.test(cs2.ref) && Number(cs2.ref.slice(6)) > Math.max(Number(cx.ref.slice(6)), Number(cxMine.ref.slice(6))), `CAPEX too: after ${cx.ref}, which Sam can't see, comes ${cs2.ref}`);
+          for (const [w, u] of [[admin, `/projects/${pa.id}`], [sam, `/projects/${ps.id}`], [admin, `/capex/${cs2.id}`]]) await w('DELETE', u);
+        }
         { // ✅ approval up the tree (Sam › Tim › Wendy): Wendy's request goes to Tim, then Sam; Tim has no account, so an admin decides for him
           const one = async (id, who = admin) => (await who('GET', '/capex')).data.items.find((x) => x.id === id);
           const w = (await admin('POST', '/capex', { title: 'Wendy\'s labeller', category: 'Quality', owner: 'Wendy Worker', amount: 7000, planned_date: '2027-03-01', justification: 'Fewer mislabels', status: 'submitted' })).data;
