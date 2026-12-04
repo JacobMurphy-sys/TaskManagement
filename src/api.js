@@ -950,6 +950,60 @@ const capexStamp = () => new Date().toLocaleString('en-GB', { day: 'numeric', mo
 const capexItems = (q) => db.all(`${CAPEX_SELECT} ORDER BY c.planned_date, c.id`).filter((x) => (!q.ids || String(q.ids).split(',').map(Number).includes(x.id))
   && (!q.status || (q.status === 'open' ? capex.OPEN.includes(x.status) : x.status === q.status)));
 const sendFile = (res, buf, type, name) => { res.setHeader('Content-Type', type); res.setHeader('Content-Disposition', `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '')}"; filename*=UTF-8''${encodeURIComponent(name)}`); res.send(buf); };
+// ------------------------------------------------------------------ 🔧 Production › Maintenance: machine issues
+const maint = require('./maintenance');
+const MAINT_SELECT = 'SELECT m.*, p.name AS project_name FROM maint_issues m LEFT JOIN projects p ON p.id = m.project_id';
+const maintOne = (id) => maint.shape(db.get(`${MAINT_SELECT} WHERE m.id = ?`, [id]));
+const maintFields = (body, cur) => { try { return maint.fieldsOf(body || {}, cur); } catch (err) { if (err instanceof maint.FieldError) throw new HttpError(400, err.message); throw err; } };
+// 🔔 a new owner is told, by ✉, unless they gave it to themselves
+function maintTellOwner(x, req, before = null) {
+  if (!x.owner || (before && sameP(before.owner || '', x.owner)) || (req.account && sameP(req.account.person, x.owner))) return;
+  try { db.run('INSERT INTO messages (to_person, kind, title, body, from_person, topic, link) VALUES (?, ?, ?, ?, ?, ?, ?)', [x.owner, 'message', `🔧 Maintenance issue for you: ${x.ref}`,
+    `${req.account?.person || 'Someone'} gave you ${x.ref}${x.machine ? ` on ${x.machine}` : ''}: ${String(x.description).split('\n')[0].slice(0, 200)}`, req.account?.person || 'SITHUB', `maint-${x.id}`, `#/maint/${x.id}`]); } catch (err) { log.warn('🔧 message', err.message); }
+}
+// the issues (open first, then by priority and target), the machines to pick from and the choices
+router.get('/prod/maint', h((req, res) => {
+  const items = db.all(`${MAINT_SELECT} ORDER BY CASE m.status WHEN 'closed' THEN 1 ELSE 0 END, m.priority DESC, coalesce(m.target_date, '9999'), m.id DESC`).map(maint.shape);
+  const machines = [...new Set([...db.all('SELECT name FROM plan_machines WHERE active = 1 ORDER BY sort_order, name'), ...db.all('SELECT name FROM plan_otto_machines WHERE active = 1 ORDER BY sort_order, name'),
+    ...db.all('SELECT DISTINCT machine AS name FROM maint_issues WHERE machine IS NOT NULL ORDER BY machine')].map((r) => String(r.name || '').trim()).filter(Boolean))];
+  const areas = db.all('SELECT DISTINCT area FROM maint_issues WHERE area IS NOT NULL ORDER BY area').map((r) => r.area);
+  res.json({ items, machines, areas, statuses: maint.STATUS, stages: maint.STAGES, priorities: maint.PRIORITY, required: maint.REQUIRED, today: new Date().toISOString().slice(0, 10) });
+}));
+router.post('/prod/maint', h((req, res) => {
+  const f = maintFields(req.body); f.created_by = req.account?.id ?? null;
+  const row = db.tx(() => { const r = insertRow('maint_issues', f); db.run('UPDATE maint_issues SET ref = ? WHERE id = ?', [`MNT-${String(r.id).padStart(4, '0')}`, r.id]); return r; });
+  const x = maintOne(row.id); maintTellOwner(x, req);
+  res.status(201).json(x);
+}));
+router.patch('/prod/maint/:id', h((req, res) => {
+  const cur = db.get('SELECT * FROM maint_issues WHERE id = ?', [req.params.id]); if (!cur) throw notFound('Maintenance issue');
+  updateRow('maint_issues', cur.id, maintFields(req.body, cur));
+  const x = maintOne(cur.id); maintTellOwner(x, req, cur);
+  res.json(x);
+}));
+// deleted by whoever raised it or an admin (the activity log keeps a record)
+router.delete('/prod/maint/:id', h((req, res) => {
+  const cur = db.get('SELECT * FROM maint_issues WHERE id = ?', [req.params.id]); if (!cur) throw notFound('Maintenance issue');
+  if (req.account && req.account.role !== 'admin' && cur.created_by !== req.account.id) throw new HttpError(403, 'Only whoever raised it, or an admin, can delete it: close it instead');
+  db.run('DELETE FROM maint_issues WHERE id = ?', [cur.id]); res.status(204).end();
+}));
+// the register as shown: ?status=open|closed|all, ?machine=, ?q=
+function maintList(q) {
+  let items = db.all(`${MAINT_SELECT} ORDER BY CASE m.status WHEN 'closed' THEN 1 ELSE 0 END, m.priority DESC, coalesce(m.target_date, '9999'), m.id DESC`);
+  const st = q.status || 'all';
+  if (st === 'open') items = items.filter((x) => x.status !== 'closed'); else if (st === 'closed') items = items.filter((x) => x.status === 'closed');
+  if (q.machine) items = items.filter((x) => String(x.machine || '').toLowerCase() === String(q.machine).toLowerCase());
+  if (q.q) { const t = String(q.q).toLowerCase(); items = items.filter((x) => [x.ref, x.description, x.machine, x.area, x.owner, x.impact, x.root_cause, x.next_action].some((v) => String(v || '').toLowerCase().includes(t))); }
+  return items;
+}
+router.get('/prod/maint/export.xlsx', h((req, res) => sendFile(res, maint.workbook(maintList(req.query), { stamp: capexStamp() }),
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `Maintenance issues ${new Date().toISOString().slice(0, 10)}.xlsx`)));
+router.get('/prod/maint/list.pdf', h(async (req, res) => {
+  const items = maintList(req.query); const st = req.query.status || 'all';
+  const sub = `${items.length} ${st === 'open' ? 'open ' : st === 'closed' ? 'closed ' : ''}issue${items.length === 1 ? '' : 's'}${req.query.machine ? ` · ${req.query.machine}` : ''}${req.query.q ? ` · “${req.query.q}”` : ''}`;
+  sendFile(res, await maint.listPdf(items, { stamp: capexStamp(), sub }), 'application/pdf', `Maintenance issues ${new Date().toISOString().slice(0, 10)}.pdf`);
+}));
+
 router.get('/capex/export.xlsx', h((req, res) => sendFile(res, capex.workbook(capexItems(req.query), { currency: getSettings().currency, stamp: capexStamp() }),
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `CAPEX ${new Date().toISOString().slice(0, 10)}.xlsx`)));
 router.get('/capex/overview.pdf', h(async (req, res) => sendFile(res, await capex.overview(capexItems(req.query), { currency: getSettings().currency, stamp: capexStamp() }), 'application/pdf', `CAPEX plan ${new Date().toISOString().slice(0, 10)}.pdf`)));
@@ -6023,7 +6077,7 @@ function describeAudit(e) {
     ideas: `Idea${d.ref ? ` ${d.ref}` : ''}`, idea_notes: 'Idea note', areas: 'Area', settings: 'Setting',
     project_costs: 'Cost', task_links: 'Dependency', project_team: 'Team member', project_kpis: 'KPI',
     lookups: 'List item', project_phases: 'Phase', meetings: 'Meeting', attachments: 'Attachment', people_focus: 'Person', tickets: 'Ticket',
-    capex: `Investment${d.ref ? ` ${d.ref}` : ''}`, cpm_customers: 'Capacity customer', cpm_scenarios: 'Scenario', name_lists: 'Contacts list', name_list_items: 'Contact' }[e.table_name] || e.table_name;
+    capex: `Investment${d.ref ? ` ${d.ref}` : ''}`, maint_issues: `Maintenance issue${d.ref ? ` ${d.ref}` : ''}`, cpm_customers: 'Capacity customer', cpm_scenarios: 'Scenario', name_lists: 'Contacts list', name_list_items: 'Contact' }[e.table_name] || e.table_name;
   if (e.table_name === 'project_phases' && e.action === 'UPDATE' && e.old_data?.status !== e.new_data?.status) {
     return `Phase "${d.name}" ${e.new_data.status === 'done' ? 'completed ✓' : 'reopened'}`;
   }

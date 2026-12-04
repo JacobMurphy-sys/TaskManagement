@@ -3098,3 +3098,24 @@ a.button:not(.primary) { display: inline-block; background: var(--panel); border
 /* 📦 Move your work: the import's summary */
 .xfer-tbl { border-collapse: collapse; width: 100%; } .xfer-tbl th, .xfer-tbl td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line, #e5e5e5); }
 .xfer-tbl th:not(:first-child), .xfer-tbl td:not(:first-child) { text-align: right; width: 110px; }
+
+/* 🔧 Production › Maintenance: machine issues */
+.mt-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.mt-flow button[data-mt-stage] { border: 1px solid transparent; background: none; border-radius: 999px; padding: 3px 10px; display: inline-flex; align-items: center; gap: 6px; }
+.mt-flow button[data-mt-stage]:hover { background: var(--panel-2); }
+.mt-flow button[data-mt-stage].on { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); font-weight: 600; }
+.mt-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.mt-arrow { color: var(--muted); }
+.mt-table td { vertical-align: top; } .mt-table tbody tr { cursor: pointer; } .mt-table tbody tr:hover { background: var(--panel-2); }
+.mt-ref, .mt-id { font-family: ui-monospace, Consolas, monospace; font-weight: 700; color: var(--accent); }
+.mt-ref { display: inline-block; padding: 1px 6px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 5px; background: var(--accent-soft); font-size: 12px; }
+.mt-mach { font-weight: 600; margin-top: 3px; }
+.mt-clip { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-bar { display: inline-block; width: 54px; height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; vertical-align: middle; margin-right: 6px; }
+.mt-bar > div { height: 100%; background: var(--ok); }
+.mt-late td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+.pill.mt-closed { color: var(--muted); }
+.mt-idbox { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--accent-soft); }
+.mt-id { font-size: 20px; }
+.mt-foot { position: sticky; bottom: 0; background: var(--panel); padding: 10px 0 4px; border-top: 1px solid var(--border); margin-top: 6px; }
+@media (max-width: 700px) { .mt-clip { max-width: 220px; } }
