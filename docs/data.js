@@ -43,6 +43,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'universal-numbers', date: '2026-12-04', area: 'projects', title: 'Universal numbers for projects and investments',
+    text: 'Project IDs (PRJ-0001) and CAPEX numbers come from one list for the whole site: the next number each time, whoever makes it and whatever they can see, so no two are ever the same.',
+    points: ['Numbers are given by SITHUB and can\'t be typed or changed', 'New projects on the shared server now always get their number straight away', 'Project IDs typed by hand before were given their site-wide number once; the old one is in the activity log', 'Who can see a project or investment is unchanged'] },
   { id: 'maintenance', date: '2026-12-04', area: 'production', title: 'Maintenance: machine issues',
     text: 'Production has a Maintenance tab: a register of machine issues, each with a permanent ID for the paper form, taken from restoring production through root cause and the permanent fix to checking it worked.',
     points: ['Each issue\'s stage follows what\'s filled in: restore production, find root cause, correct & prevent, verify effectiveness', 'Open, restored, root cause to find, overdue and closed at a glance; filter by machine or search', 'Excel and PDF exports of what\'s shown', 'The owner is told by message, with a link straight to the issue'] },
@@ -394,6 +397,8 @@ window.TIMELINE = {
 
   // 🎬 The blooper reel: the hidden easter egg (click the logo five times, type "oops", or find the 🐞)
   BLOOPERS: [
+    { date: '2026-12-04', title: 'The number nobody could see', text: 'On the shared server a new project was meant to get its PRJ number the moment it was made, but the privacy guard stepped in: the project wasn\'t yet on its maker\'s list of things they can see, so the numbering was quietly turned away.',
+      lesson: 'A number that belongs to everyone should be handed out by the system, not by whoever happens to be asking.' },
     { date: '2026-12-04', title: 'Borrowed clothes', text: 'The ⋯ menu\'s buttons dressed in the top bar\'s white, on a white menu; and the clock\'s time put on the grey of Home\'s task rows, because they happened to share a name.',
       lesson: 'Give things their own names, and tell a pop-up what colour its text is.' },
     { date: '2026-11-30', title: 'Every n was a new note', text: 'The Notebook got proper formatting boxes, and the first test typed "Audit prep" into one. The n in it pressed the Quick note shortcut, and a Quick note window popped up halfway through the word.', lesson: 'Shortcuts have to know when someone is typing, and a box with formatting counts as typing too.' },
@@ -478,5 +483,5 @@ window.TIMELINE = {
   ],
 
   // commits per day — scripts/timeline-activity.js rewrites the line below
-  ACTIVITY: /*activity*/{"2026-09-29":5,"2026-09-30":16,"2026-10-01":6,"2026-10-02":16,"2026-10-05":15,"2026-10-06":13,"2026-10-07":2,"2026-10-08":17,"2026-10-09":5,"2026-10-12":17,"2026-10-13":3,"2026-10-14":3,"2026-10-19":7,"2026-10-20":13,"2026-10-21":13,"2026-10-22":8,"2026-10-26":9,"2026-10-27":12,"2026-10-28":20,"2026-10-29":8,"2026-10-30":3,"2026-11-02":20,"2026-11-03":10,"2026-11-04":11,"2026-11-05":8,"2026-11-10":10,"2026-11-11":19,"2026-11-12":10,"2026-11-13":12,"2026-11-16":11,"2026-11-17":14,"2026-11-18":7,"2026-11-19":3,"2026-11-20":6,"2026-11-23":22,"2026-11-24":24,"2026-11-25":17,"2026-11-26":7,"2026-11-30":9,"2026-12-01":3,"2026-12-02":3,"2026-12-03":5,"2026-12-04":4}/*end*/,
+  ACTIVITY: /*activity*/{"2026-09-29":5,"2026-09-30":16,"2026-10-01":6,"2026-10-02":16,"2026-10-05":15,"2026-10-06":13,"2026-10-07":2,"2026-10-08":17,"2026-10-09":5,"2026-10-12":17,"2026-10-13":3,"2026-10-14":3,"2026-10-19":7,"2026-10-20":13,"2026-10-21":13,"2026-10-22":8,"2026-10-26":9,"2026-10-27":12,"2026-10-28":20,"2026-10-29":8,"2026-10-30":3,"2026-11-02":20,"2026-11-03":10,"2026-11-04":11,"2026-11-05":8,"2026-11-10":10,"2026-11-11":19,"2026-11-12":10,"2026-11-13":12,"2026-11-16":11,"2026-11-17":14,"2026-11-18":7,"2026-11-19":3,"2026-11-20":6,"2026-11-23":22,"2026-11-24":24,"2026-11-25":17,"2026-11-26":7,"2026-11-30":9,"2026-12-01":3,"2026-12-02":3,"2026-12-03":5,"2026-12-04":6}/*end*/,
 };

@@ -287,6 +287,13 @@ const DATA_MIGRATIONS = {
   project_codes() {
     run("UPDATE projects SET project_code = 'PRJ-' || printf('%04d', id) WHERE project_code IS NULL");
   },
+  // 🔢 Universal numbers: every project, investment and maintenance issue gets the number of its site-wide id (a project
+  // ID typed by hand, or one brought from a personal copy, is replaced: the old one stays in the activity log).
+  universal_refs() {
+    run("UPDATE projects SET project_code = 'PRJ-' || printf('%04d', id) WHERE project_code IS NOT 'PRJ-' || printf('%04d', id)");
+    run("UPDATE capex SET ref = 'CAPEX-' || printf('%04d', id) WHERE ref IS NOT 'CAPEX-' || printf('%04d', id)");
+    run("UPDATE maint_issues SET ref = 'MNT-' || printf('%04d', id) WHERE ref IS NOT 'MNT-' || printf('%04d', id)");
+  },
   // Due dates became whole days: move any stored time to the end of that local day.
   due_dates_end_of_day() {
     const endOfDay = (iso) => {
