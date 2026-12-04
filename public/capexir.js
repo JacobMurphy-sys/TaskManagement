@@ -1,8 +1,16 @@
-// The IR pack tabs of an investment's window (CAPEX): what the corporate IR deck and financial model
-// need beyond the essentials — the request, items and quotes, cash-out and milestones, the business case
-// and the checklist. Kept with the investment (its `ir`) and saved with it; ⬇ IR pack fills the templates.
+// An investment's window (CAPEX), as one guided form: each fact asked once, in plain steps, from the essentials
+// (enough to save a draft) to what the corporate IR deck and financial model need, and the purchase once approved.
+// The register's own fields (cost, supplier, saving, description…) are filled in from the answers; the rest is kept
+// with the investment (its `ir`). Details shows every IR field, to check or fine-tune; ⬇ IR pack fills the templates.
 
-const CXIR_TABS = [['guide', 'Step by step'], ['request', 'Request'], ['items', 'Items & quotes'], ['cash', 'Cash-out & plan'], ['case', 'Business case'], ['check', 'Checklist (optional)']];
+const CXIR_TABS = [['guide', 'Step by step'], ['items', 'Items & quotes'], ['cash', 'Cash-out & plan'], ['case', 'Business case'], ['check', 'Checklist (optional)']];
+// the investment's own fields, edited in the steps
+const CX_FIELDS = ['title', 'category', 'owner', 'amount', 'currency', 'planned_date', 'justification', 'status', 'priority', 'description', 'sponsor', 'department',
+  'supplier', 'quote_ref', 'annual_saving', 'payback_months', 'risk_if_not', 'approved_on', 'approved_by', 'po_number', 'actual_cost', 'project_id', 'next_action', 'notes'];
+// the main reason ↔ the register's category (a category from before, or typed, is kept until the reason is picked)
+const CX_CAT_OF = { replace: 'Replacement', growth: 'Capacity / growth', save: 'Cost saving', quality: 'Quality', comply: 'Safety & compliance', footprint: 'Other' };
+const CX_WHY_OF = { Replacement: 'replace', 'Capacity / growth': 'growth', 'Cost saving': 'save', Quality: 'quality', 'Safety & compliance': 'comply' };
+const CX_KIND_OF = { 'IT / digital': 'it', 'Building & facilities': 'building' };
 let cxIrMetaCache = null;
 const cxIrMeta = async (fresh = false) => { if (!cxIrMetaCache || fresh) cxIrMetaCache = await api.get('/capex/ir/meta'); return cxIrMetaCache; };
 
@@ -34,11 +42,14 @@ const cxMonthAdd = (k, n) => { const [y, m] = k.split('-').map(Number); const d 
 const cxMonthName = (k) => `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(k.slice(5, 7)) - 1]} ${k.slice(2, 4)}`;
 const cxSum = (o) => Object.values(o || {}).reduce((a, v) => a + (Number(v) || 0), 0);
 
-// The IR panes, inside the investment's form. getX(): the form's essentials as they stand (amount, planned date…).
-function cxIrPanes(root, x, getX) {
+// The guided form, inside the investment's window. d: the CAPEX list's data (people, projects, statuses, the chain).
+function cxIrPanes(root, x, d = {}) {
   const ir = cxIrOf(x); const ui = { coFrom: '', coN: 12 };
   let meta = null; let status = null;
-  const cur = () => getX().currency || state.settings.currency;
+  const F = Object.fromEntries(CX_FIELDS.map((k) => [k, x?.[k] ?? ''])); if (!x) { F.status = 'draft'; F.priority = 2; }
+  const getX = () => F;
+  const cur = () => F.currency || state.settings.currency;
+  const byChain = d.chain_on && !d.is_admin; // (an admin can still set any status by hand)
   const inp = (path, { type = 'text', ph = '', w = '', cls = '' } = {}) => { const v = cxPath(ir, path); return `<input type="${type}" data-k="${path}" data-t="${type === 'number' ? 'num' : 'str'}" value="${esc(v ?? '')}" placeholder="${esc(ph)}"${w ? ` style="width:${w}"` : ''}${type === 'number' ? ' step="any"' : ''} class="${cls}">`; };
   const area = (path, rows = 2, ph = '') => `<textarea data-k="${path}" data-t="str" rows="${rows}" placeholder="${esc(ph)}">${esc(cxPath(ir, path) ?? '')}</textarea>`;
   const radio = (path, opts) => `<div class="cx-radios">${opts.map(([v, l]) => `<label class="cx-radio"><input type="radio" name="cxr-${path}" data-k="${path}" data-t="str" value="${esc(v)}" ${cxPath(ir, path) === v ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</div>`;
@@ -54,9 +65,44 @@ function cxIrPanes(root, x, getX) {
   const gIn = (k, { type = 'text', ph = '', w = '' } = {}) => `<input type="${type}" data-g="${k}" value="${esc(gv(k))}" placeholder="${esc(ph)}"${type === 'number' ? ' step="any" min="0"' : ''}${w ? ` style="max-width:${w}"` : ''}>`;
   const gOpts = (k, opts) => `<div class="cxg-opts">${opts.map(([v, title, hint]) => `<label class="cxg-opt ${String(gv(k)) === v ? 'on' : ''}"><input type="radio" name="cxg-${k}" data-g="${k}" value="${esc(v)}" ${String(gv(k)) === v ? 'checked' : ''}><b>${title}</b>${hint ? `<span>${hint}</span>` : ''}</label>`).join('')}</div>`;
   const gYesNo = (k) => gOpts(k, [['yes', 'Yes'], ['no', 'No']]);
+  // the investment's own fields: data-f, kept in F
+  const fv = (k) => esc(F[k] ?? '');
+  const fIn = (k, { type = 'text', ph = '', w = '', list = '', attrs = '' } = {}) => `<input type="${type}" data-f="${k}" value="${fv(k)}" placeholder="${esc(ph)}"${type === 'number' ? ' step="any" min="0"' : ''}${w ? ` style="max-width:${w}"` : ''}${list ? ` list="${list}"` : ''} ${attrs}>`;
+  const fArea = (k, rows = 2, ph = '') => `<textarea data-f="${k}" rows="${rows}" placeholder="${esc(ph)}">${fv(k)}</textarea>`;
+  // an investment from before the single form: its answers taken from the fields it has, so nothing is asked twice
+  (function adopt() {
+    const g = G();
+    if (!g.why && CX_WHY_OF[F.category]) g.why = CX_WHY_OF[F.category];
+    if (!g.kind && CX_KIND_OF[F.category]) g.kind = CX_KIND_OF[F.category];
+    if (!g.kind && ir.nature) g.kind = { Building: 'building', Equipment: 'equipment', IT: 'it' }[ir.nature] || '';
+    if (!String(F.description || '').trim() && String(ir.detail || '').trim()) F.description = ir.detail;
+    if (!ir.reasons.some((r) => String(r || '').trim()) && String(F.justification || '').trim()) {
+      const ls = String(F.justification).split('\n').map((l) => l.replace(/^\s*[-•*]\s*/, '').trim()).filter(Boolean);
+      ir.reasons = [ls[0] || '', ls[1] || '', ls.slice(2).join(' ')];
+    }
+    if (!ir.not_investing.some((t) => String(t.text || '').trim()) && String(F.risk_if_not || '').trim()) {
+      const ls = String(F.risk_if_not).split('\n').map((l) => l.replace(/^\s*[-•*]\s*/, '').trim()).filter(Boolean);
+      ls.forEach((t, i) => { if (!ir.not_investing[i]) ir.not_investing[i] = { text: '', likelihood: '', when: '', cost: null, basis: '' }; ir.not_investing[i].text = t; });
+    }
+    if (!ir.quotes.length && String(F.supplier || '').trim()) ir.quotes.push({ supplier: F.supplier, price: null, comment: '', selected: true });
+    if (ir.milestones.po && !F.planned_date) F.planned_date = ir.milestones.po;
+  })();
+  const capexTotal = () => ir.items.filter((it) => it.kind !== 'opex').reduce((a, it) => a + (Number(it.amount) || 0), 0);
+  // the register's fields that follow the answers
+  function derive() {
+    const g = G();
+    if (CX_CAT_OF[g.why]) F.category = g.why === 'footprint' && g.kind === 'building' ? 'Building & facilities' : CX_CAT_OF[g.why];
+    const rs = ir.reasons.map((r) => String(r || '').trim()).filter(Boolean); if (rs.length) F.justification = rs.join('\n');
+    ir.detail = F.description || '';
+    const ni = ir.not_investing.filter((t) => String(t.text || '').trim()); if (ni.length) F.risk_if_not = ni.map(niLine).join('\n');
+    const sel = ir.quotes.find((qq) => qq.selected && String(qq.supplier || '').trim()); if (sel) F.supplier = sel.supplier;
+    if (capexTotal() > 0) F.amount = Math.round(capexTotal() * 100) / 100;
+    if (F.planned_date) ir.milestones.po = F.planned_date;
+    F.payback_months = ''; // worked out from the saving (the register) and by the model (the IR pack)
+  }
   const q = (text, html, hint = '', p = 0) => `<div class="cxg-q"><div class="cxg-qt">${p ? `<span class="cxg-tag ${PRIO[p][2]}" title="${PRIO[p][1]}">${PRIO[p][0]}</span> ` : ''}${text}</div>${hint ? `<div class="small muted">${hint}</div>` : ''}${html}</div>`;
   const NATURE_OF = { building: 'Building', equipment: 'Equipment', it: 'IT' };
-  const JUSTIF_OF = { replace: 'Replacement / Obsolescence', growth: 'Growth / Capacity increase', save: 'Improvement / Productivity', comply: 'Compliance', footprint: 'Strategic footprint' };
+  const JUSTIF_OF = { replace: 'Replacement / Obsolescence', growth: 'Growth / Capacity increase', save: 'Improvement / Productivity', quality: 'Improvement / Productivity', comply: 'Compliance', footprint: 'Strategic footprint' };
   const YEARS_FOR = { building: 20, equipment: 7, it: 3 };
   // what the answers mean in the IR's own terms
   // the risks of not investing, as one line each for the deck: what happens — what it would cost a year (how likely, when)
@@ -68,6 +114,7 @@ function cxIrPanes(root, x, getX) {
     if (ir.not_investing.some((t) => String(t.text || '').trim())) ir.risks = ir.not_investing.filter((t) => String(t.text || '').trim()).map(niLine);
     if (NATURE_OF[g.kind]) ir.nature = NATURE_OF[g.kind];
     if (JUSTIF_OF[g.why]) ir.justif = JUSTIF_OF[g.why];
+    derive();
     if (g.budgeted) ir.budgeted = g.budgeted;
     if (g.budget_amount !== '' && g.budget_amount != null) ir.budget.capex = Number(g.budget_amount);
     if (g.years) ir.depreciation_years = Number(g.years);
@@ -108,8 +155,7 @@ function cxIrPanes(root, x, getX) {
       const lines = { labour, maint: Number(g.maint_year) || 0, consumables: Number(g.scrap_year) || 0, opex: Number(g.other_year) || 0 };
       if (['hours_week', 'hour_cost', 'maint_year', 'scrap_year', 'other_year'].some((k) => g[k] !== undefined && g[k] !== '')) {
         for (const [k, v] of Object.entries(lines)) { if (v) ir.savings[k] = spread(v); else delete ir.savings[k]; }
-        const f = root.closest('form')?.querySelector('[name=annual_saving]'); const tot = Object.values(lines).reduce((a, v) => a + v, 0);
-        if (f && tot) f.value = Math.round(tot);
+        const tot = Object.values(lines).reduce((a, v) => a + v, 0); F.annual_saving = tot ? Math.round(tot) : '';
       }
       if (Number(g.growth_volume) > 0) ir.growth = [{ customer: g.growth_customer || 'Added volume', asp: g.growth_price !== '' && g.growth_price != null ? Number(g.growth_price) : null, unit_cost: g.growth_cost !== '' && g.growth_cost != null ? Number(g.growth_cost) : null, volumes: spread(Number(g.growth_volume)) }];
     }
@@ -154,19 +200,40 @@ function cxIrPanes(root, x, getX) {
       ex: [['The move is delayed: two sites running', 'months × the cost of running both'], ['Volume moved to another site', 'its margin a year'], ['Customer dates missed', 'penalties or the business at risk']] },
   };
   const filled = (v) => v !== null && v !== undefined && String(v).trim() !== '';
+  NI_THINK.quality = NI_THINK.quality || NI_THINK.save;
   const eqItems = () => ir.items.filter((it) => it.kind === 'equipment');
   const niFilled = () => ir.not_investing.filter((t) => filled(t.text));
   const investAmount = () => Number(getX().amount) || ir.items.reduce((a, it) => a + (Number(it.amount) || 0) * (Number(it.qty) || 1), 0);
   const STEPS = [
-    { k: 'basics', title: 'The basics', reqs: [[1, 'Site', () => filled(ir.site)], [1, 'Business unit', () => filled(ir.bu)], [3, 'IR n°', () => filled(ir.ir_number)]], html: () => `
+    { k: 'basics', title: 'The essentials', save: true, reqs: [[1, 'Title', () => filled(F.title)], [1, 'Requested by', () => filled(F.owner)], [1, 'What kind', () => G().kind], [1, 'The main reason', () => G().why || filled(F.category)],
+      [1, 'When it\'s ordered', () => filled(F.planned_date)], [1, 'What it costs', () => Number(F.amount) > 0]], html: () => {
+      const names = [...new Set([...state.projects.flatMap((p) => [p.leader, p.sponsor, p.team_names, p.task_owners].flatMap(splitOwners)), ...(d.items || []).flatMap((y) => [y.owner, y.sponsor].filter(Boolean))])].sort((a, b) => a.localeCompare(b));
+      const tot = capexTotal();
+      return `<datalist id="cx-names">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+      ${q('What is it?', fIn('title', { ph: 'e.g. Second DOD printer for line 3' }), 'A short title: it names the investment everywhere.', 1)}
+      ${q('Who is asking for it?', fIn('owner', { list: 'cx-names' }), 'It goes to their manager for approval.', 1)}
+      ${q('What are you asking for?', gOpts('kind', [['equipment', 'A machine or equipment', 'printers, lines, tools, vehicles…'], ['building', 'A building or building works', 'construction, racking, warehouse, utilities…'], ['it', 'IT', 'software, servers, scanners, networks…']]), '', 1)}
+      ${q('What\'s the main reason?', gOpts('why', [['replace', 'Something old has to be replaced', 'worn out, breaking down, no spare parts or support'], ['growth', 'We need more capacity', 'more volume than we can make today'], ['save', 'It saves money or works better', 'fewer hours, less downtime'], ['quality', 'Better quality', 'fewer defects, complaints or scrap'], ['comply', 'It\'s required', 'a law, an audit, a customer or safety rule'], ['footprint', 'It\'s part of a site plan', 'a move or reorganisation decided for the group']]),
+        F.category && !CX_WHY_OF[F.category] && !G().why ? `Its category so far: <b>${esc(F.category)}</b>.` : '', 1)}
+      ${q('When will you place the order?', fIn('planned_date', { type: 'date', w: '200px' }), 'The planned date in the register; payments and the plan start from here.', 1)}
+      ${q(`What will it cost? (${esc(cur())})`, tot > 0 ? `<div><b>${money_(tot)}</b> <span class="small muted">— the total of what you're buying (step <a href="javascript:void 0" data-cxg-go="buy">What you're buying</a>)</span></div>`
+        : `<div class="row" style="gap:8px;flex-wrap:wrap">${fIn('amount', { type: 'number', w: '200px' })}<label class="small">Currency ${fIn('currency', { w: '90px', ph: state.settings.currency, list: 'cx-curs' })}</label>${typeof curList === 'function' ? curList('cx-curs') : ''}</div>`,
+        tot > 0 ? '' : 'A rough figure is fine for now: once you list what you\'re buying, their total is used.', 1)}
+      <p class="small muted">That's enough to save it as a draft. The next steps build the case and the IR pack.</p>`; },
+      fills: 'the register, the one-pager, and the nature and justification on the IR deck' },
+    { k: 'who', title: 'Who and where', reqs: [[1, 'Site', () => filled(ir.site)], [1, 'Business unit', () => filled(ir.bu)], [2, 'Sponsor', () => filled(F.sponsor)], [3, 'IR n°', () => filled(ir.ir_number)]], html: () => `
+      ${q('Who sponsors it?', fIn('sponsor', { list: 'cx-names' }), 'The manager who backs it.', 2)}
       ${q('Which site is it for?', inp('site', { ph: meta?.site || 'e.g. the site\'s name' }), '', 1)}
       ${q('Which business unit pays for it?', `<input type="text" data-k="bu" data-t="str" list="cxir-bus" value="${esc(ir.bu)}" placeholder="${esc(meta?.bu || '')}"><datalist id="cxir-bus">${(meta?.model.bus || []).map((b) => `<option value="${esc(b)}">`).join('')}</datalist>`, 'If you\'re not sure, it\'s usually your own site\'s unit.', 1)}
+      <div class="cxg-grid4">${lbl('Department', fIn('department'))}${lbl('Priority', `<select data-f="priority">${Object.entries(d.priorities || { 1: 'Low', 2: 'Medium', 3: 'High', 4: 'Critical' }).map(([k, l]) => `<option value="${k}" ${String(F.priority || 2) === String(k) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`)}
+        ${lbl('Linked project', `<select data-f="project_id"><option value="">—</option>${state.projects.map((p) => `<option value="${p.id}" ${String(p.id) === String(F.project_id) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`)}</div>
       ${q('Has the corporate IR tool given it a number yet?', inp('ir_number', { ph: 'Leave blank if not yet' }), 'You get one once the request is entered there; add it later.', 3)}`,
-      fills: 'the cover, the executive summary\'s site and the model\'s business unit (its tax and discount rates)' },
-    { k: 'kind', title: 'What kind of investment', reqs: [[1, 'What kind', () => G().kind]], html: () => q('What are you asking for?', gOpts('kind', [['equipment', 'A machine or equipment', 'printers, lines, tools, vehicles…'], ['building', 'A building or building works', 'construction, racking, warehouse, utilities…'], ['it', 'IT', 'software, servers, scanners, networks…']]), '', 1),
-      fills: 'the nature of the investment and a sensible depreciation period' },
-    { k: 'why', title: 'Why it\'s needed', reqs: [[1, 'The main reason', () => G().why]], html: () => q('What\'s the main reason?', gOpts('why', [['replace', 'Something old has to be replaced', 'worn out, breaking down, no spare parts or support'], ['growth', 'We need more capacity', 'more volume than we can make today'], ['save', 'It saves money or works better', 'fewer hours, less scrap, less downtime'], ['comply', 'It\'s required', 'a law, an audit, a customer or safety rule'], ['footprint', 'It\'s part of a site plan', 'a move or reorganisation decided for the group']]), '', 1),
-      fills: 'the justification ticked on the executive summary' },
+      fills: 'the register, the cover, the executive summary\'s site and the model\'s business unit (its tax and discount rates)' },
+    { k: 'story', title: 'What and why', save: true, reqs: [[1, 'What will be done', () => filled(F.description)], [1, 'A reason to do it', () => ir.reasons.some(filled)], [2, 'Three reasons', () => ir.reasons.filter(filled).length >= 3]], html: () => `
+      ${q('In a few lines, what will be done?', fArea('description', 3, 'e.g. Install a second DOD printer on line 3; the layout stays as it is'), '', 1)}
+      ${q('Why should we do it? Three reasons', ir.reasons.map((_, i) => inp(`reasons.${i}`, { ph: ['e.g. Cover the forecast peak in Q4', 'e.g. Cut lead times to 5 days', 'e.g. Win the new tender'][i] || '' })).join(''), 'The first is needed to save it: together they\'re its business justification.', 1)}
+      <p class="small muted">The risks of not doing it come from step <a href="javascript:void 0" data-cxg-go="notinvest">If we don't invest</a>, with their figures.</p>`,
+      fills: 'the business justification and description (the register and one-pager) and the description & justification slide' },
     { k: 'budget', title: 'Budget', reqs: [[1, 'Budgeted or not', () => G().budgeted], [2, 'The budgeted amount', () => filled(ir.budget.capex), () => G().budgeted === 'yes'], [3, 'The rest of the budget assumptions', () => [ir.budget.cashout_year, ir.budget.opex, ir.budget.payback, ir.budget.roi].some(filled), () => G().budgeted === 'yes']], html: () => `
       ${q('Was it in this year\'s budget?', gOpts('budgeted', [['yes', 'Yes'], ['no', 'No']]), 'Your controller knows if you don\'t.', 1)}
       ${G().budgeted === 'yes' ? q(`How much was budgeted? (${esc(cur())})`, gIn('budget_amount', { type: 'number', w: '180px' }), '', 2) : ''}
@@ -194,8 +261,8 @@ function cxIrPanes(root, x, getX) {
       ${G().freight === 'air' ? q('Why not by sea?', inp('freight_reason', { ph: 'e.g. the line stops if it\'s later than March' }), '', 2) : ''}
       ${G().freight === 'sea' || G().freight === 'air' ? q('Sea and air compared, if you have the figures', `<table class="log cx-grid"><thead><tr><th></th><th class="num">Price (${esc(cur())})</th><th>Lead time</th><th>CO₂</th></tr></thead><tbody>${['sea', 'air'].map((m) => `<tr><td><b>${m === 'sea' ? 'Sea' : 'Air'}</b></td><td>${inp(`freight.${m}.price`, { type: 'number' })}</td><td>${inp(`freight.${m}.lead`, { ph: 'e.g. 6 weeks' })}</td><td>${inp(`freight.${m}.co2`, { ph: 'e.g. 1.2 t' })}</td></tr>`).join('')}</tbody></table>`, 'The supplier or the forwarder can give them.', 3) : ''}`,
       fills: 'the supplier selection slide' },
-    { k: 'dates', title: 'Dates', reqs: [[1, 'Order date', () => filled(ir.milestones.po)], [1, 'Delivery date', () => filled(ir.milestones.delivery)], [1, 'Start of production', () => filled(ir.milestones.sop)], [2, 'Approval date', () => filled(ir.milestones.investco)], [3, 'FAT and SAT', () => filled(ir.milestones.fat) || filled(ir.milestones.sat)]], html: () => `
-      ${q('When will you place the order?', inp('milestones.po', { type: 'date' }), '', 1)}
+    { k: 'dates', title: 'Dates', reqs: [[1, 'Order date', () => filled(F.planned_date)], [1, 'Delivery date', () => filled(ir.milestones.delivery)], [1, 'Start of production', () => filled(ir.milestones.sop)], [2, 'Approval date', () => filled(ir.milestones.investco)], [3, 'FAT and SAT', () => filled(ir.milestones.fat) || filled(ir.milestones.sat)]], html: () => `
+      ${q('When will you place the order?', fIn('planned_date', { type: 'date', w: '200px' }), 'As in the essentials.', 1)}
       ${q('When will it be delivered?', inp('milestones.delivery', { type: 'date' }), '', 1)}
       ${q('When will it run in production?', inp('milestones.sop', { type: 'date' }), 'Depreciation, savings and added volumes start from here.', 1)}
       ${q('When should it be approved?', inp('milestones.investco', { type: 'date' }), 'The investment committee date, if you know it.', 2)}
@@ -241,11 +308,14 @@ function cxIrPanes(root, x, getX) {
         ${ir.not_investing.length < 6 ? '<button type="button" class="small" data-cxir="add-ni">＋ Another</button>' : ''}
         ${costed.length ? `<div class="cxni-total">At stake if we don't invest: <b>${esc(whole(sum(likely)))}</b> a year likely${sum(costed) > sum(likely) ? `, up to <b>${esc(whole(sum(costed)))}</b> a year with all of them` : ''}${investAmount() ? ` — against an investment of ${esc(whole(investAmount()))}` : ''}.</div>` : ''}`;
     }, fills: 'the risks of not investing on the description & justification slide, with their figures' },
-    { k: 'story', title: 'The story', reqs: [[1, 'What will be done', () => filled(ir.detail)], [1, 'Three reasons to do it', () => ir.reasons.filter(Boolean).length >= 3]], html: () => `
-      ${q('In a few lines, what will be done?', area('detail', 3, 'e.g. Install a second DOD printer on line 3; the layout stays as it is'), '', 1)}
-      ${q('Three reasons to do it', ir.reasons.map((_, i) => inp(`reasons.${i}`, { ph: ['e.g. Cover the forecast peak in Q4', 'e.g. Cut lead times to 5 days', 'e.g. Win the new tender'][i] || '' })).join(''), '', 1)}
-      <p class="small muted">The risks of not doing it come from step <a href="javascript:void 0" data-cxg-go="notinvest">If we don't invest</a>, with their figures.</p>`,
-      fills: 'the description & justification slide' },
+    { k: 'purchase', title: 'Approval and purchase', reqs: [], html: () => {
+      const S = d.statuses || {}; const locked = byChain && F.status === 'submitted';
+      return `<p class="small muted" style="margin-top:0">${d.chain_on ? 'Approval goes through the <b>Approval</b> panel at the top: submit it there. ' : ''}Once it's approved, follow it through to the end here.</p>
+      <div class="cxg-grid4">${lbl('Status', `<select data-f="status" ${locked ? 'disabled title="With its approvers: they decide (the Approval panel)"' : ''}>${Object.entries(S).map(([k, l]) => `<option value="${k}" ${k === F.status ? 'selected' : ''} ${byChain && ['submitted', 'approved'].includes(k) && k !== F.status ? 'disabled' : ''}>${esc(l)}</option>`).join('')}</select>`)}
+        ${lbl('Approved on', fIn('approved_on', { type: 'date' }))}${lbl('Approved by', fIn('approved_by', { list: 'cx-names' }))}${lbl('Quote reference', fIn('quote_ref'))}
+        ${lbl('PO number', fIn('po_number'))}${lbl(`Actual cost (${esc(cur())})`, fIn('actual_cost', { type: 'number' }))}</div>
+      ${q('▶ Next action', fIn('next_action', { attrs: 'maxlength="300"' }), 'One line, the talking point for the next review.')}
+      ${q('Notes', fArea('notes', 2))}`; }, fills: '' },
     { k: 'done', title: 'Check and download', reqs: [], html: () => {
       const open = (p) => STEPS.flatMap((st) => st.reqs.filter(([pr, , ok, when]) => pr === p && (!when || when()) && !ok()).map(([, label]) => [st, label]));
       const list = (p, intro) => { const o = open(p); if (!o.length) return ''; const [tag, name, cls] = PRIO[p];
@@ -262,7 +332,7 @@ function cxIrPanes(root, x, getX) {
   function notCheapest() { const sel = ir.quotes.find((qq) => qq.selected); return !!sel && filled(sel.price) && ir.quotes.some((qq) => filled(qq.price) && Number(qq.price) < Number(sel.price)); }
   const stepState = (st) => { const due = (p) => st.reqs.filter(([pr, , , when]) => pr === p && (!when || when())); const ok = (p) => due(p).every(([, , f]) => f());
     return !st.reqs.length ? '' : !ok(1) ? '' : ok(2) ? 'ok' : 'part'; };
-  let gStep = store.get('cxGuideStep', 'basics'); if (!STEPS.some((s) => s.k === gStep)) gStep = 'basics';
+  let gStep = x ? store.get('cxGuideStep', 'basics') : 'basics'; if (!STEPS.some((s) => s.k === gStep)) gStep = 'basics';
   const guideHtml = () => {
     const at = STEPS.findIndex((s) => s.k === gStep); const s = STEPS[at];
     const counted = STEPS.filter((st) => st.reqs.length); const done = counted.filter((st) => stepState(st)).length;
@@ -296,7 +366,6 @@ function cxIrPanes(root, x, getX) {
       </div>`,
     items: () => {
       const capex = ir.items.filter((i) => i.kind !== 'opex').reduce((a, i) => a + (Number(i.amount) || 0), 0);
-      const amount = Number(getX().amount) || 0;
       return `
       <div class="cx-h">Items <span class="small muted">— what the request is made of (the deck's item list, the model's asset sheet and cash-out plan)</span></div>
       <div class="kdb-scroll"><table class="log cx-grid"><thead><tr><th>Item</th><th>Kind</th><th class="num">Qty</th><th class="num">First quote</th><th class="num">Amount (${esc(cur())})</th><th>Supplier</th><th title="Validated by purchasing">✔ Purch.</th><th></th></tr></thead><tbody>
@@ -307,7 +376,7 @@ function cxIrPanes(root, x, getX) {
           <td><button type="button" class="icon" data-cxir="del-item" data-i="${i}" title="Remove">✕</button></td></tr>`).join('')}
       </tbody></table></div>
       <div class="row" style="gap:8px;margin:6px 0 12px"><button type="button" class="small" data-cxir="add-item">＋ Item</button>
-        ${ir.items.length ? `<span class="small ${Math.abs(capex - amount) > 0.5 ? 'pl-late' : 'muted'}">CAPEX items: ${esc(money(capex, cur()))}${Math.abs(capex - amount) > 0.5 ? ` — the estimated cost is ${esc(money(amount, cur()))} <button type="button" class="link small" data-cxir="use-total">use the items' total</button>` : ''}</span>` : '<span class="small muted">No items: the investment is taken as one item.</span>'}</div>
+        ${ir.items.length ? `<span class="small muted">CAPEX items: <b>${esc(money(capex, cur()))}</b> — the investment's estimated cost</span>` : '<span class="small muted">No items: the investment is taken as one item, at its estimated cost.</span>'}</div>
       <div class="cx-h">Quotes <span class="small muted">— 3 for any single asset over 10 k€; tick the one chosen</span></div>
       <table class="log cx-grid"><thead><tr><th>Supplier</th><th class="num">Price (${esc(cur())})</th><th>Description / comments</th><th>Chosen</th><th></th></tr></thead><tbody>
         ${ir.quotes.map((q, i) => `<tr><td>${inp(`quotes.${i}.supplier`)}</td><td>${inp(`quotes.${i}.price`, { type: 'number' })}</td><td>${inp(`quotes.${i}.comment`)}</td>
@@ -387,7 +456,7 @@ function cxIrPanes(root, x, getX) {
     const from = ui.coFrom || known[0] || new Date().toISOString().slice(0, 7);
     return Array.from({ length: ui.coN }, (_, k) => cxMonthAdd(from, k));
   }
-  let tab = store.get('cxIrTab', 'guide'); if (!CXIR_TABS.some(([k]) => k === tab)) tab = 'guide';
+  let tab = x ? store.get('cxIrTab', 'guide') : 'guide'; if (!CXIR_TABS.some(([k]) => k === tab)) tab = 'guide';
   const head = () => {
     const parts = status?.parts || [];
     const R = status?.results; const k = (v) => (v === null || v === undefined ? '–' : `${Math.round(v).toLocaleString('en-GB')} k${cur()}`);
@@ -421,10 +490,10 @@ function cxIrPanes(root, x, getX) {
     }, 500);
   }
   function render() {
-    const detail = store.get('cxIrDetail', 'request');
+    let detail = store.get('cxIrDetail', 'items'); if (!CXIR_TABS.some(([k]) => k === detail && k !== 'guide')) detail = 'items';
     root.innerHTML = `${head()}<div class="seg cx-irtabs"><button type="button" data-cxir-tab="guide" class="${tab === 'guide' ? 'on' : ''}">🧭 Step by step</button><button type="button" data-cxir-tab="${tab === 'guide' ? detail : tab}" class="${tab !== 'guide' ? 'on' : ''}" title="Every field, to check the result or for unusual cases">🔧 Details</button></div>
       ${tab !== 'guide' ? `<div class="cx-irsub"><span class="small muted">Every field, to check what Step by step filled in or for unusual cases:</span> <div class="seg">${CXIR_TABS.filter(([k]) => k !== 'guide').map(([k, l]) => `<button type="button" data-cxir-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>` : ''}
-      <div class="cx-irpane">${meta ? panes[tab]() : '<div class="empty small">Reading the IR templates…</div>'}</div>`;
+      <div class="cx-irpane">${meta || tab === 'guide' ? panes[tab]() : '<div class="empty small">Reading the IR templates…</div>'}</div>`;
     joinLabels?.();
     askLive();
   }
@@ -437,7 +506,8 @@ function cxIrPanes(root, x, getX) {
   };
   const LAYOUT = /^(items\.\d+\.(amount|kind|name)|freight_mode|justif|depreciation_years|cap_start|milestones\.\w+|growth\.\d+\.customer)$|\.cashout\.|^savings\./;
   const takeG = (el) => { if (el.type === 'radio' && !el.checked) return; G()[el.dataset.g] = el.type === 'checkbox' ? (el.checked ? el.value : '') : el.value; };
-  root.addEventListener('input', (e) => { const el = e.target.closest('[data-k]'); if (el) take(el); const g = e.target.closest('[data-g]'); if (g) takeG(g); });
+  const takeF = (el) => { F[el.dataset.f] = el.value; modalFormDirty = true; };
+  root.addEventListener('input', (e) => { const el = e.target.closest('[data-k]'); if (el) take(el); const g = e.target.closest('[data-g]'); if (g) takeG(g); const f = e.target.closest('[data-f]'); if (f) takeF(f); });
   root.addEventListener('change', async (e) => {
     const el = e.target;
     if (el.matches('[data-cxq]')) {
@@ -463,6 +533,7 @@ function cxIrPanes(root, x, getX) {
     if (el.id === 'cxir-cofrom') { ui.coFrom = el.value; rerender(); return; }
     if (el.id === 'cxir-con') { ui.coN = Number(el.value); rerender(); return; }
     if (el.matches('[data-g]')) { takeG(el); applyGuide(); setTimeout(rerender, 0); return; }
+    if (el.matches('[data-f]')) { takeF(el); if (tab === 'guide') applyGuide(); else derive(); if (['currency', 'status', 'planned_date', 'amount'].includes(el.dataset.f)) setTimeout(rerender, 0); return; }
     if (!el.matches('[data-k]')) return;
     take(el);
     if (tab === 'guide') { applyGuide(); setTimeout(rerender, 0); return; }
@@ -470,9 +541,9 @@ function cxIrPanes(root, x, getX) {
   });
   // keep the focus and scroll where they were across a redraw
   function rerender() {
-    const k = document.activeElement?.dataset?.k; const gk = document.activeElement?.type !== 'radio' && document.activeElement?.dataset?.g; const sc = root.closest('.modal-body, #modal-body, dialog')?.scrollTop;
+    const k = document.activeElement?.dataset?.k; const gk = document.activeElement?.type !== 'radio' && document.activeElement?.dataset?.g; const fk = document.activeElement?.dataset?.f; const sc = root.closest('.modal-body, #modal-body, dialog')?.scrollTop;
     render();
-    if (k || gk) { const el = root.querySelector(k ? `[data-k="${CSS.escape(k)}"]` : `[data-g="${CSS.escape(gk)}"]`); if (el) { el.focus(); try { el.setSelectionRange?.(el.value.length, el.value.length); } catch { /* not a text box */ } } }
+    if (k || gk || fk) { const el = root.querySelector(k ? `[data-k="${CSS.escape(k)}"]` : gk ? `[data-g="${CSS.escape(gk)}"]` : `[data-f="${CSS.escape(fk)}"]`); if (el) { el.focus(); try { el.setSelectionRange?.(el.value.length, el.value.length); } catch { /* not a text box */ } } }
     const box = root.closest('.modal-body, #modal-body, dialog'); if (box && sc !== undefined) box.scrollTop = sc;
   }
   root.addEventListener('click', (e) => {
@@ -515,7 +586,15 @@ function cxIrPanes(root, x, getX) {
   render();
   cxIrMeta().then((m) => { meta = m; render(); }).catch((err) => { meta = { model: { bus: [], error: err.message }, deck: { checklist: [], error: err.message } }; render(); });
   if (x?.id) api.get(`/capex/${x.id}/ir`).then((s) => { status = s; render(); }).catch(() => {});
-  return { value: () => ir };
+  // what's still needed to save it (the register's required fields), and where each is asked
+  const STEP_OF = { title: 'basics', category: 'basics', owner: 'basics', amount: 'basics', planned_date: 'basics', justification: 'story' };
+  function missing() {
+    derive();
+    return Object.entries(d.required || {}).filter(([k]) => !(k === 'amount' ? String(F.amount ?? '') !== '' && Number(F.amount) >= 0 : String(F[k] ?? '').trim()))
+      .map(([k, label]) => ({ k, label: k === 'justification' ? 'A reason to do it (What and why)' : k === 'category' ? 'The main reason' : label, step: STEP_OF[k] || 'basics' }));
+  }
+  const go = (k) => { tab = 'guide'; gStep = k; store.set('cxGuideStep', k); render(); root.querySelector('.cxg-body')?.scrollIntoView({ block: 'nearest' }); };
+  return { value: () => { derive(); return { ...F, ir: JSON.stringify(ir) }; }, missing, go, focus: () => root.querySelector('[data-f="title"]')?.focus() };
 }
 // 📄 a PDF's page as a PNG picture (pdf.js, served by SITHUB from its own install) → { blob, pages }
 async function cxPdfToPng(file, pageNo = 1) {

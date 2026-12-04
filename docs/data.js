@@ -43,6 +43,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'capex-one-form', date: '2026-12-04', area: 'projects', title: 'CAPEX: one guided form, each question asked once',
+    text: 'An investment and its IR pack are now one window of plain steps, so nothing is asked twice. The register\'s cost, supplier, saving, justification, description and risk follow the answers.',
+    points: ['The essentials first: what it is, who asks, what kind, the main reason, when it\'s ordered and what it costs — enough to save a draft', 'The estimated cost is the total of what\'s bought, once listed; the supplier is the chosen quote\'s', 'Approval and purchase is the last step', 'Older investments open with their answers taken from what they already had'] },
   { id: 'capex-top', date: '2026-12-04', area: 'projects', title: 'CAPEX: the top of the tree approves its own, and who can withdraw',
     text: 'Someone at the top of a management tree no longer waits for an admin: their own investment is approved as they submit it. Only the requester, whoever raised it, or an admin can withdraw one waiting for approval.',
     points: ['Raised for them by someone else, it goes to them to approve', 'Someone not in the tree at all still goes to an admin', 'Approvers no longer see a Withdraw button'] },
@@ -472,5 +475,5 @@ window.TIMELINE = {
   ],
 
   // commits per day — scripts/timeline-activity.js rewrites the line below
-  ACTIVITY: /*activity*/{"2026-09-29":5,"2026-09-30":16,"2026-10-01":6,"2026-10-02":16,"2026-10-05":15,"2026-10-06":13,"2026-10-07":2,"2026-10-08":17,"2026-10-09":5,"2026-10-12":17,"2026-10-13":3,"2026-10-14":3,"2026-10-19":7,"2026-10-20":13,"2026-10-21":13,"2026-10-22":8,"2026-10-26":9,"2026-10-27":12,"2026-10-28":20,"2026-10-29":8,"2026-10-30":3,"2026-11-02":20,"2026-11-03":10,"2026-11-04":11,"2026-11-05":8,"2026-11-10":10,"2026-11-11":19,"2026-11-12":10,"2026-11-13":12,"2026-11-16":11,"2026-11-17":14,"2026-11-18":7,"2026-11-19":3,"2026-11-20":6,"2026-11-23":22,"2026-11-24":24,"2026-11-25":17,"2026-11-26":7,"2026-11-30":9,"2026-12-01":3,"2026-12-02":3,"2026-12-03":3}/*end*/,
+  ACTIVITY: /*activity*/{"2026-09-29":5,"2026-09-30":16,"2026-10-01":6,"2026-10-02":16,"2026-10-05":15,"2026-10-06":13,"2026-10-07":2,"2026-10-08":17,"2026-10-09":5,"2026-10-12":17,"2026-10-13":3,"2026-10-14":3,"2026-10-19":7,"2026-10-20":13,"2026-10-21":13,"2026-10-22":8,"2026-10-26":9,"2026-10-27":12,"2026-10-28":20,"2026-10-29":8,"2026-10-30":3,"2026-11-02":20,"2026-11-03":10,"2026-11-04":11,"2026-11-05":8,"2026-11-10":10,"2026-11-11":19,"2026-11-12":10,"2026-11-13":12,"2026-11-16":11,"2026-11-17":14,"2026-11-18":7,"2026-11-19":3,"2026-11-20":6,"2026-11-23":22,"2026-11-24":24,"2026-11-25":17,"2026-11-26":7,"2026-11-30":9,"2026-12-01":3,"2026-12-02":3,"2026-12-03":5,"2026-12-04":2}/*end*/,
 };
