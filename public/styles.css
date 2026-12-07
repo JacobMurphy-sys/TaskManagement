@@ -3262,3 +3262,5 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .stop-who { min-width: 0; } .stop-who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stop-btn { padding: 4px 6px; line-height: 0; border-radius: 8px; } .stop-btn[disabled] { opacity: .35; }
 .stop-confirm { display: inline-flex; align-items: center; gap: 6px; }
+.acct-block-pwf { margin-top: 16px; text-align: left; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); padding-top: 14px; }
+.acct-block-pwf input { width: 100%; } .acct-block-pwf .bad { color: #c62828; } .acct-block-pwf .good { color: #238446; }

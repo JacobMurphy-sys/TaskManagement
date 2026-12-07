@@ -4671,6 +4671,7 @@ async function waitForServer() {
           assert.equal((await tim('GET', '/projects')).status, 423, 'reading too');
           const tm = (await tim('GET', '/auth/me')); assert.deepEqual([tm.status, tm.data.account.blocked.by], [200, 'Sam Smoke'], 'who they are (for the blocked screen) still answers');
           assert.equal((await admin('DELETE', `/access-blocks/${encodeURIComponent('Tim Lead')}`)).status, 403, 'only the manager who blocked it releases it — not even an admin');
+          assert.equal((await tim('POST', '/auth/password', { current: 'timl-pass-2', next: 'timl-pass-3' })).status, 200, 'blocked, they can still change their password');
           assert.equal((await sam('GET', '/access-blocks')).data[0].blocked.mine, true);
           assert.equal((await sam('DELETE', `/access-blocks/${encodeURIComponent('Tim Lead')}`)).status, 200);
           assert.equal((await tim('GET', '/projects')).status, 200, 'released: usable again');
