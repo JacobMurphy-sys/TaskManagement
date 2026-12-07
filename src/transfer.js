@@ -87,11 +87,13 @@ function importWork(db, data, { account = null, attachDir, check = false, listOw
   const written = [];
   try {
   db.tx(() => {
-    for (const r of T.notebook || []) mark('notebook', ins('notebook', r, { created_by: acc }));
+    for (const r of T.notebook || []) mark('notebook', ins('notebook', r, { created_by: acc, project_ref: null })); // (its project: once the projects are in, below)
     for (const r of T.projects || []) {
       // its number: the server's next one (PRJ-…), from the site-wide list
       mark('projects', ins('projects', r, { created_by: acc, project_code: null }));
     }
+    // a note's project: the one brought in with it (none if it wasn't)
+    for (const r of T.notebook || []) { const id = m('notebook', r.id); if (id && fresh.has(`notebook:${id}`) && r.project_ref) db.run('UPDATE main.notebook SET project_ref = ? WHERE id = ?', [m('projects', r.project_ref), id]); }
     for (const t of ['project_team', 'project_kpis', 'project_phases', 'project_costs']) for (const r of T[t] || []) { const p = m('projects', r.project_id); if (p) ins(t, r, { project_id: p }); }
     for (const r of T.meetings || []) mark('meetings', ins('meetings', r, { project_id: m('projects', r.project_id), task_id: null, created_by: acc }));
     for (const r of T.tasks || []) mark('tasks', ins('tasks', r, { owner: String(r.owner || '').trim() ? r.owner : (me || r.owner), project_id: m('projects', r.project_id), parent_id: null, next_task_id: null, phase_id: m('project_phases', r.phase_id), meeting_id: m('meetings', r.meeting_id), notebook_id: m('notebook', r.notebook_id), created_by: acc }));

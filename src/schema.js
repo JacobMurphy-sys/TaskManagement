@@ -297,6 +297,9 @@ const TABLES = {
     category    TEXT,
     priority    INTEGER NOT NULL DEFAULT 2 CHECK (priority BETWEEN 1 AND 4),
     pinned      INTEGER NOT NULL DEFAULT 0,
+    person      TEXT,     -- who it's about (a contact), to file it by person; optional
+    project_ref INTEGER REFERENCES projects(id) ON DELETE SET NULL, -- the project it's about, optional (not project_id:
+                          -- that would put the note in the project's history, which the project's team sees)
     created_by  INTEGER,  -- 🔒 the account that wrote it: only theirs
     created_at  TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,

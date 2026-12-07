@@ -305,6 +305,19 @@ async function waitForServer() {
         await call('PATCH', `/notebook/${nb.id}`, { pinned: true, priority: 4 });
         let ls = await call('GET', '/notebook');
         assert.deepEqual([ls.notes[0].id, ls.notes[0].pinned, ls.notes[0].priority, ls.categories], [nb.id, true, 4, ['Meetings']], 'pinned first');
+        { // who and which project a note is about: both optional, to file it on the Team and Projects tabs
+          assert.deepEqual([nb2.person, nb2.project_ref], [null, null], 'neither needed');
+          const np = await call('POST', '/projects', { name: 'Notebook project', problem: 'P', goals: 'G', sponsor: 'Pat Boss', leader: 'Riley Owner' });
+          let fn = await call('PATCH', `/notebook/${nb.id}`, { person: '  Sam Patel  ', project_ref: np.id });
+          assert.deepEqual([fn.person, fn.project_ref, fn.project_name, fn.project_code], ['Sam Patel', np.id, 'Notebook project', np.project_code], 'a person and a project');
+          const row = (await call('GET', '/notebook')).notes.find((x) => x.id === nb.id);
+          assert.deepEqual([row.person, row.project_ref, row.project_name, row.project_code], ['Sam Patel', np.id, 'Notebook project', np.project_code], 'on the list too');
+          await assert.rejects(call('PATCH', `/notebook/${nb.id}`, { project_ref: 999999 }), /isn't there/);
+          fn = await call('PATCH', `/notebook/${nb.id}`, { person: '', project_ref: null });
+          assert.deepEqual([fn.person, fn.project_ref], [null, null], 'and taken off again');
+          await call('PATCH', `/notebook/${nb.id}`, { project_ref: np.id }); await call('DELETE', `/projects/${np.id}`);
+          assert.equal((await call('GET', `/notebook/${nb.id}`)).project_ref, null, 'its project deleted: the note stays, with no project');
+        }
         // a task from the note: an ordinary task, in the Tasks list, linked back
         const made = (await call('POST', `/notebook/${nb.id}/tasks`, { title: 'Write the summary', priority: 3, due_at: '2031-05-02' })).made[0];
         const tk = await call('GET', `/tasks/${made.id}`);
@@ -3971,6 +3984,7 @@ async function waitForServer() {
       const xa = await call('POST', '/tasks', { project_id: xp.id, title: 'Moved parent' });
       const xb = await call('POST', '/tasks', { parent_id: xa.id, title: 'Moved child' });
       const xc = await call('POST', '/tasks', { project_id: xp.id, title: 'Moved after' });
+      await call('POST', '/notebook', { title: 'Moved note about the project', person: 'Max Manager', project_ref: xp.id });
       await call('POST', `/tasks/${xc.id}/dependencies`, { depends_on_id: xa.id });
       await call('POST', '/notes', { task_id: xb.id, body: 'A moved note' });
       const up = await fetch(`${BASE}/tasks/${xb.id}/attachments`, { method: 'POST', body: Buffer.from('moved file'), headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager', 'X-File-Name': 'moved.txt' } });
@@ -4162,6 +4176,8 @@ async function waitForServer() {
         assert.equal(parent.owner, 'Max Manager', 'a task with no owner (on one\'s own copy: one\'s own): the importer\'s');
         const proj = (await as('mgr')('GET', '/projects')).data.find((x) => x.name === 'Moved project');
         assert.ok(proj && parent.project_id === proj.id, 'in the project brought in');
+        const mn = (await as('mgr')('GET', '/notebook')).data.notes.find((x) => x.title === 'Moved note about the project');
+        assert.deepEqual([mn?.person, mn?.project_ref, mn?.project_name], ['Max Manager', proj.id, 'Moved project'], 'a note\'s person and project come along, the project as brought in');
         { // 🔢 its number: the server's next one, not the one it had on the personal copy
           let src = null; try { const raw = Buffer.isBuffer(xferFile) ? xferFile : Buffer.from(xferFile); const txt = raw[0] === 0x1f ? require('zlib').gunzipSync(raw).toString() : raw.toString(); src = JSON.parse(txt).tables.projects.find((x) => x.name === 'Moved project'); } catch { /* not readable here */ }
           assert.equal(proj.project_code, `PRJ-${String(proj.id).padStart(4, '0')}`, 'an imported project takes the next number on the server');
