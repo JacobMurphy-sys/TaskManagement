@@ -6,6 +6,17 @@
 
 const kpiState = { zoom: null };
 
+// ✎ Editing the A3 belongs to the A3 it was started on: going anywhere else (another Reporting tab, another week,
+// another page) saves what's being written and ends it first. (kpi.js is loaded before app.js, so this runs before the
+// next page is drawn.)
+function kpiStopEditing() {
+  if (!kpiState.editing) return Promise.resolve();
+  kpiState.editing = false; kpiState.editingAt = null;
+  $('#kpi-pop')?.saveIfChanged?.();
+  return typeof a3edFlush === 'function' ? a3edFlush() : Promise.resolve();
+}
+window.addEventListener('hashchange', () => { if (kpiState.editing && location.hash !== kpiState.editingAt) kpiStopEditing(); });
+
 // where a page's week or month picker sits, kept on pages without one so the tabs never move
 const KPI_PICK_SLOT = '<span class="kpi-pick kpi-pick-slot" aria-hidden="true"></span>';
 // Reporting's tabs: only the ones the account's modules include (accounts.js KPI_TABS)
@@ -143,7 +154,10 @@ async function renderKpi(arg, tab) {
     if (what === 'load-path') return kpiLoad(() => fetch('api/kpi/load-path', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TaskManager' } }), b);
     if (what === 'fit') { kpiState.zoom = null; store.set('kpiZoom', null); applyZoom(); return; }
     if (!snap) return;
-    if (what === 'edit') { kpiState.editing = !kpiState.editing; await route(); return; }
+    if (what === 'edit') {
+      if (kpiState.editing) { b.disabled = true; await kpiStopEditing(); } else { kpiState.editing = true; kpiState.editingAt = location.hash; }
+      await route(); return;
+    }
     if (what === 'copy-text') {
       try { const r = await api.post(`/kpi/edits/${snap.week}/copy`, { from: snap.text_from }); toast(`${r.copied} text box${r.copied === 1 ? '' : 'es'} filled from ${snap.text_from}`); } catch (err) { toast(err.message, 'error'); }
       await route(); return;
@@ -1255,7 +1269,9 @@ function kpiEditCell(snap, model, el, done) {
   const restore = () => { el.innerHTML = before.html; el.style.fontSize = before.size; };
   let saved = false;
   const close = () => { if (!saved) restore(); pop.remove(); document.removeEventListener('mousedown', outside, true); document.removeEventListener('keydown', keys, true); };
-  const outside = (e) => { if (!pop.contains(e.target)) close(); };
+  // a click elsewhere closes it; on a link (a tab, another page) what was typed is saved first
+  const outside = (e) => { if (pop.contains(e.target)) return; if (e.target.closest('a[href^="#"]') && ta && ta.value !== text) { saveText(); return; } close(); };
+  pop.saveIfChanged = () => { if (ta && ta.value !== text) saveText(); else close(); };
   const save = async (body) => {
     try { const edits = await api.put(`/kpi/edits/${snap.week}`, { ref, ...body }); saved = true; close(); await done(edits); } catch (err) { toast(err.message, 'error'); }
   };
@@ -1471,7 +1487,7 @@ async function renderKpiPrepare(weekArg) {
         toast(`${w} built from the source files`);
         void r;
       }
-      if (what === 'edit') { kpiState.editing = true; location.hash = `#/kpi/${snap.id}`; return; }
+      if (what === 'edit') { kpiState.editing = true; kpiState.editingAt = `#/kpi/${snap.id}`; location.hash = kpiState.editingAt; return; }
       if (what === 'carry') { busy('⏳ Carrying on…'); const r = await api.post(`/kpi/commentary/${w}/copy`, { from: snap.commentary.from_week }); toast(`Carried on from ${snap.commentary.from_week}${r.dropped?.length ? ` · ${r.dropped.length} closed or one-week topic${r.dropped.length === 1 ? '' : 's'} dropped off` : ''}`); }
       if (what === 'copy-text') { const r = await api.post(`/kpi/edits/${w}/copy`, { from: snap.text_from }); toast(`${r.copied} text box${r.copied === 1 ? '' : 'es'} filled from ${snap.text_from}`); }
       if (what === 'save' || what === 'download') { const full = await api.get(`/kpi/snapshots/${snap.id}`); await kpiExport(full, what === 'save', b); if (what === 'download') return; }
