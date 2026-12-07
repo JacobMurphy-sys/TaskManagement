@@ -4613,6 +4613,28 @@ async function waitForServer() {
           assert.equal((await admin('GET', tim)).data.profile, null, 'not the admin\'s to see');
           assert.equal((await admin('GET', '/notebook/people')).data.profiles.length, 0);
           await sam('DELETE', tim); }
+        // ⛔ stopping access: Sam, at the top of the tree, blocks Tim (straight below him); Tim's account can then do nothing
+        // but see who blocked it, until Sam releases it; Tim (who has a manager) can't stop Wendy
+        { const ta = (await admin('POST', '/accounts', { username: 'timl', person: 'Tim Lead', password: 'timl-pass-1' })).data;
+          const tim = as('timl'); await tim('POST', '/auth/login', { username: 'timl', password: 'timl-pass-1' });
+          await tim('POST', '/auth/password', { current: 'timl-pass-1', next: 'timl-pass-2' });
+          assert.deepEqual([(await sam('GET', '/auth/me')).data.account.top_manager, (await tim('GET', '/auth/me')).data.account.top_manager], [true, false], 'Sam is at the top; Tim isn\'t');
+          const ls = (await sam('GET', '/access-blocks')).data;
+          assert.deepEqual(ls.map((x) => [x.person, x.account, x.blocked]), [['Tim Lead', true, null]], 'straight below Sam: Tim, not Wendy');
+          assert.equal((await tim('POST', '/access-blocks', { person: 'Wendy Worker' })).status, 403, 'not at the top of a tree');
+          assert.equal((await sam('POST', '/access-blocks', { person: 'Wendy Worker' })).status, 400, 'only someone straight below');
+          assert.equal((await sam('POST', '/access-blocks', { person: 'tim lead' })).status, 201);
+          assert.equal((await sam('POST', '/access-blocks', { person: 'Tim Lead' })).status, 409, 'once');
+          const tw = await tim('POST', '/tasks', { title: 'While blocked' });
+          assert.deepEqual([tw.status, tw.data.blocked.by], [423, 'Sam Smoke'], 'blocked: refused, saying by whom');
+          assert.equal((await tim('GET', '/projects')).status, 423, 'reading too');
+          const tm = (await tim('GET', '/auth/me')); assert.deepEqual([tm.status, tm.data.account.blocked.by], [200, 'Sam Smoke'], 'who they are (for the blocked screen) still answers');
+          assert.equal((await admin('DELETE', `/access-blocks/${encodeURIComponent('Tim Lead')}`)).status, 403, 'only the manager who blocked it releases it — not even an admin');
+          assert.equal((await sam('GET', '/access-blocks')).data[0].blocked.mine, true);
+          assert.equal((await sam('DELETE', `/access-blocks/${encodeURIComponent('Tim Lead')}`)).status, 200);
+          assert.equal((await tim('GET', '/projects')).status, 200, 'released: usable again');
+          assert.equal((await tim('GET', '/auth/me')).data.account.blocked, null);
+          await admin('DELETE', `/accounts/${ta.id}`); }
         let seen = await ids();
         assert.deepEqual([seen.includes(tTask.id), seen.includes(wTask.id), seen.includes(wDone.id), seen.includes(oTask.id)], [true, false, false, false], 'the people reporting straight to them: their open tasks; not further down (Tim\'s, as Wendy\'s manager), nor done ones, nor anyone else\'s');
         const me = (await sam('GET', '/auth/me')).data.account;

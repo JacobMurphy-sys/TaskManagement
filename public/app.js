@@ -75,6 +75,8 @@ async function request(method, url, body) {
   }
   // signed out (the sign-in ended, or the account was turned off): back to the sign-in page
   if (res.status === 401 && data.signin && typeof renderSignIn === 'function') { renderSignIn('Please sign in again.'); throw new Error(data.error); }
+  // access stopped by a manager: the blocked screen, over everything
+  if (res.status === 423 && data.blocked && typeof acctBlocked === 'function') { acctBlocked(data.blocked); throw new Error(data.error); }
   if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
   edit?.saved(body[edit.field]);
   return data;

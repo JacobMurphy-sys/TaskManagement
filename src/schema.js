@@ -51,6 +51,16 @@ const TABLES = {
     last_seen   TEXT    NOT NULL DEFAULT (${NOW}),
     expires_at  TEXT    NOT NULL`,
 
+  // Access stopped: a person whose SITHUB is blocked by the manager at the top of their management tree (👥 People ›
+  // Stop access), until that manager releases it. Their account can't do anything meanwhile; their SITHUB shows who
+  // blocked it. by_account: the manager's account (only they release it); by_person: their name, as shown.
+  acct_blocks: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    person      TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    by_account  INTEGER NOT NULL,
+    by_person   TEXT    NOT NULL,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+
   projects: `
     id                INTEGER PRIMARY KEY AUTOINCREMENT,
     name              TEXT    NOT NULL,

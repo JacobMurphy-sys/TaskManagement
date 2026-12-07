@@ -141,7 +141,23 @@ function setupGate(req, res, next) {
 // ---- accounts and sessions ---------------------------------------------------------------------
 const enabled = () => !!db.get('SELECT 1 FROM accounts WHERE active = 1 LIMIT 1');
 const publicAccount = (a) => (a ? { id: a.id, username: a.username, person: a.person, role: a.role, must_change: !!a.must_change, active: !!a.active, last_login: a.last_login, created_at: a.created_at,
-  modules: modulesOf(a), areas: areasOf(a), modules_set: a.modules !== null && a.modules !== undefined, theme: a.theme || null, nav_order: navOrderOf(a), nav_hidden: navOrderOf({ nav_order: a.nav_hidden }) || [], rights: rightsOf(a), owner: !!a.owner, training: !!a.training, training_view: a.training ? a.training_view ?? null : undefined, see_all: a.role === 'admin' && !!a.see_all, manages: managesOf(a) } : null);
+  modules: modulesOf(a), areas: areasOf(a), modules_set: a.modules !== null && a.modules !== undefined, theme: a.theme || null, nav_order: navOrderOf(a), nav_hidden: navOrderOf({ nav_order: a.nav_hidden }) || [], rights: rightsOf(a), owner: !!a.owner, training: !!a.training, training_view: a.training ? a.training_view ?? null : undefined, see_all: a.role === 'admin' && !!a.see_all, manages: managesOf(a), top_manager: isTopManager(a), blocked: blockOf(a) } : null);
+// ⛔ Stopping access: the manager at the top of a management tree (someone's manager in the 🌳 org chart, with no manager
+// of their own) can block a person reporting straight to them. A blocked account can do nothing but see that it's blocked
+// (and by whom) and sign out, until the same manager releases it. Only with accounts on.
+const bnorm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+function orgLinks() { try { return db.all('SELECT person, manager FROM org_links'); } catch { return []; } }
+function isTopManager(a, links = orgLinks()) {
+  if (!a?.person) return false; const me = bnorm(a.person);
+  return links.some((l) => bnorm(l.manager) === me && bnorm(l.person) !== me) && !links.some((l) => bnorm(l.person) === me && l.manager && bnorm(l.manager) !== me);
+}
+function blockOf(a) {
+  if (!a?.person) return null;
+  try { const b = db.get('SELECT by_person, created_at FROM acct_blocks WHERE person = ? COLLATE NOCASE', [String(a.person).trim()]); return b ? { by: b.by_person, at: b.created_at } : null; } catch { return null; }
+}
+// what a blocked account may still ask for: who it is (to show the block), signing out
+const BLOCK_OPEN = new Set(['/health', '/auth/me', '/auth/login', '/auth/logout']);
+
 // 👔 the departments this account's person manages (ticked in the contacts)
 // 🌳 the people reporting straight to this account's person in the management tree (their names, as written there)
 function managesOf(a) {
@@ -182,6 +198,10 @@ const isLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.s
 function gate(req, res, next) {
   ensureOwner();
   req.account = accountOf(req);
+  if (req.account && enabled() && !BLOCK_OPEN.has(req.path)) {
+    const b = blockOf(req.account);
+    if (b) return res.status(423).json({ error: `Your SITHUB is blocked until ${b.by} releases it`, blocked: b });
+  }
   if (req.account || OPEN.has(req.path)) return next();
   if (!enabled()) return next();
   // the launcher's Stop on the server itself, and making the first account (only when there's none)
@@ -215,6 +235,45 @@ router.post('/auth/login', h((req, res) => {
   log.info(`${a.username} (${a.person}) signed in from ${ip}`);
   res.json({ account: publicAccount(a) });
 }));
+// ⛔ the people a top-of-tree manager can stop: those reporting straight to them, each with whether they have an account
+// and whether they're blocked (and by whom); plus anyone this manager blocked who no longer reports to them
+router.get('/access-blocks', h((req, res) => {
+  if (!enabled() || !req.account) throw bad('Needs accounts', 403);
+  const links = orgLinks();
+  if (!isTopManager(req.account, links)) throw bad('Only the manager at the top of a management tree can stop someone\'s access', 403);
+  const me = bnorm(req.account.person);
+  const blocks = db.all('SELECT person, by_account, by_person, created_at FROM acct_blocks');
+  const names = links.filter((l) => bnorm(l.manager) === me && bnorm(l.person) !== me).map((l) => l.person);
+  for (const b of blocks) if (b.by_account === req.account.id && !names.some((n) => bnorm(n) === bnorm(b.person))) names.push(b.person);
+  const accts = db.all('SELECT person FROM accounts WHERE active = 1').map((x) => bnorm(x.person));
+  res.json(names.sort((x, y) => x.localeCompare(y)).map((person) => {
+    const b = blocks.find((x) => bnorm(x.person) === bnorm(person));
+    return { person, account: accts.includes(bnorm(person)), reports: links.some((l) => bnorm(l.person) === bnorm(person) && bnorm(l.manager) === me),
+      blocked: b ? { by: b.by_person, at: b.created_at, mine: b.by_account === req.account.id } : null };
+  }));
+}));
+router.post('/access-blocks', h((req, res) => {
+  if (!enabled() || !req.account) throw bad('Needs accounts', 403);
+  const links = orgLinks();
+  if (!isTopManager(req.account, links)) throw bad('Only the manager at the top of a management tree can stop someone\'s access', 403);
+  const person = String(req.body?.person || '').trim();
+  const link = links.find((l) => bnorm(l.person) === bnorm(person) && bnorm(l.manager) === bnorm(req.account.person));
+  if (!person || !link || bnorm(person) === bnorm(req.account.person)) throw bad('Only someone reporting straight to you');
+  if (db.get('SELECT 1 FROM acct_blocks WHERE person = ? COLLATE NOCASE', [link.person])) throw bad(`${link.person} is blocked already`, 409);
+  db.run('INSERT INTO acct_blocks (person, by_account, by_person) VALUES (?, ?, ?)', [link.person, req.account.id, req.account.person]);
+  log.info(`Access stopped: ${link.person}, by ${req.account.username} (${req.account.person})`);
+  res.status(201).json({ person: link.person, blocked: true });
+}));
+router.delete('/access-blocks/:person', h((req, res) => {
+  if (!enabled() || !req.account) throw bad('Needs accounts', 403);
+  const b = db.get('SELECT * FROM acct_blocks WHERE person = ? COLLATE NOCASE', [String(req.params.person || '').trim()]);
+  if (!b) throw bad('Not blocked', 404);
+  if (b.by_account !== req.account.id) throw bad(`Only ${b.by_person}, who blocked it, can release it`, 403);
+  db.run('DELETE FROM acct_blocks WHERE id = ?', [b.id]);
+  log.info(`Access released: ${b.person}, by ${req.account.username} (${req.account.person})`);
+  res.json({ person: b.person, blocked: false });
+}));
+
 router.post('/auth/logout', h((req, res) => {
   const t = cookieToken(req);
   if (t) db.run('DELETE FROM sessions WHERE token_hash = ?', [sha(t)]);
