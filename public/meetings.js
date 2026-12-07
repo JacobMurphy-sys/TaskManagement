@@ -213,12 +213,15 @@ async function meetingEditor(id, opts = {}) {
   const groups = await ownerOptions(m.project_id);
   const where = [m.project_name && `<a href="#/project/${m.project_id}" data-action="close-modal-go">${esc(m.project_name)}</a>`,
     m.task_title && `<a href="#" data-action="open-task" data-id="${m.task_id}">re: ${esc(m.task_title)}</a>`].filter(Boolean).join(' · ');
+  // each action: its owner's task. They (and whoever it's otherwise a task of) open and tick it; every attendee
+  // follows it here: its state, % done and the updates written on it
   const actionRow = (a) => `<tr class="${a.status === 'done' ? 'done' : ''}">
-      <td><input type="checkbox" data-mt-done="${a.id}" ${a.status === 'done' ? 'checked' : ''} title="Done"></td>
-      <td><span class="t" data-action="open-task" data-id="${a.id}">${esc(a.title)}</span></td>
+      <td>${a.open === false ? '' : `<input type="checkbox" data-mt-done="${a.id}" ${a.status === 'done' ? 'checked' : ''} title="Done">`}</td>
+      <td>${a.open === false ? `<span title="${esc(a.owner ? `${a.owner}'s task: followed here` : 'Followed here')}">${esc(a.title)}</span>` : `<span class="t" data-action="open-task" data-id="${a.id}">${esc(a.title)}</span>`}
+        ${a.updates?.length ? `<details class="mt-upd"><summary class="small muted">${a.updates.length} update${a.updates.length === 1 ? '' : 's'}</summary>${a.updates.map((u) => `<div class="mt-upd-row"><span class="small muted">${esc(fmtDateTime(u.at))}${u.author ? ` · ${esc(u.author)}` : ''}</span><div>${esc(u.body)}</div></div>`).join('')}</details>` : ''}</td>
       <td>${a.owner ? esc(a.owner) : '<span class="muted">—</span>'}</td>
       <td class="nowrap">${a.due_at ? dueChip(a) : '<span class="muted">—</span>'}</td>
-      <td>${statusChip(a.status)}</td></tr>`;
+      <td class="nowrap">${statusChip(a.status)}${a.progress !== null && a.progress !== undefined && a.status !== 'done' ? ` <span class="small muted">${a.progress}%</span>` : ''}</td></tr>`;
   openModal(`
     <div class="modal-head">
       <div class="small muted">Meeting${where ? ` · ${where}` : ''}</div>

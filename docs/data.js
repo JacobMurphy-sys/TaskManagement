@@ -47,7 +47,7 @@ window.TIMELINE = {
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
     { version: '1.1', date: '2026-12-07', summary: 'CAPEX approval up the management tree and one guided form for each investment, a Maintenance register in Production, site-wide project and CAPEX numbers, and moving your own work onto the server.',
-      pins: ['capex-chain', 'capex-one-form', 'capex-top', 'universal-numbers', 'maintenance', 'move-work', 'manager-people-only', 'config-tabs', 'cpm-scenario-weeks', 'notebook-folders', 'otd-one-flow', 'whats-new', 'menu-light'],
+      pins: ['capex-chain', 'capex-one-form', 'capex-top', 'universal-numbers', 'maintenance', 'move-work', 'manager-people-only', 'config-tabs', 'cpm-scenario-weeks', 'notebook-folders', 'otd-one-flow', 'meeting-actions-owner', 'whats-new', 'menu-light'],
       also: ['A task\'s % done can be set straight from the list or the board', 'Notes exported to PDF or Word no longer mention the template they came from', 'Floating bars that no longer served a purpose are gone, and Headcount\'s hint no longer floats over the page'] },
     { version: '1.0', date: '2026-11-30', summary: 'The first numbered version on the shared server: a notebook for everyone, % done on tasks, hiding the pages you rarely use, and campaigns in Headcount.',
       pins: ['notebook', 'notebook-export', 'task-pct', 'topbar-hide', 'headcount-campaigns'],
@@ -55,6 +55,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'meeting-actions-owner', date: '2026-12-07', area: 'projects', title: 'Meeting actions: in their owner\'s task list, followed from the meeting',
+    text: 'An action agreed at a meeting now shows only in its owner\'s task list. Everyone in the meeting follows all its actions from the meeting itself, with their status and the updates written on them.',
+    points: ['The person who typed the actions no longer has everyone\'s in their own list', 'An action added under the meeting\'s task is its owner\'s, not the task owner\'s', 'Only the owner opens and ticks an action; the rest see it, its % done and its updates in the meeting', 'Managers still see their team\'s actions on People'] },
   { id: 'otd-one-flow', date: '2026-12-07', area: 'reporting', title: 'OTD: one flow, through the OTD tab',
     text: 'Every report now takes OTD from Reporting\'s OTD tab. The OTD report spreadsheet fills that tab while it\'s kept, and delays logged there are counted too, so going live with logging changes nothing else.',
     points: ['The OTD report\'s rows show on the OTD tab, marked as such and read-only', 'A week with any delay logged on the tab counts those only; its report rows are shown, not counted', 'The setting that chose between the report and the tab is gone', 'Only rows that changed are written when the report is read again'] },
