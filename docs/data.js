@@ -47,7 +47,7 @@ window.TIMELINE = {
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
     { version: '1.1', date: '2026-12-07', summary: 'CAPEX approval up the management tree and one guided form for each investment, a Maintenance register in Production, site-wide project and CAPEX numbers, and moving your own work onto the server.',
-      pins: ['capex-chain', 'capex-one-form', 'capex-top', 'universal-numbers', 'maintenance', 'move-work', 'manager-people-only', 'config-tabs', 'cpm-scenario-weeks', 'notebook-folders', 'otd-one-flow', 'meeting-actions-owner', 'editions', 'whats-new', 'menu-light'],
+      pins: ['capex-chain', 'capex-one-form', 'capex-top', 'universal-numbers', 'maintenance', 'move-work', 'manager-people-only', 'config-tabs', 'cpm-scenario-weeks', 'notebook-folders', 'otd-one-flow', 'meeting-actions-owner', 'editions', 'update-busy', 'whats-new', 'menu-light'],
       also: ['A task\'s % done can be set straight from the list or the board', 'Notes exported to PDF or Word no longer mention the template they came from', 'Floating bars that no longer served a purpose are gone, and Headcount\'s hint no longer floats over the page'] },
     { version: '1.0', date: '2026-11-30', summary: 'The first numbered version on the shared server: a notebook for everyone, % done on tasks, hiding the pages you rarely use, and campaigns in Headcount.',
       pins: ['notebook', 'notebook-export', 'task-pct', 'topbar-hide', 'headcount-campaigns'],
@@ -55,6 +55,8 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'update-busy', date: '2026-12-07', area: 'platform', title: 'Updating: no more "file is busy"',
+    text: 'The update now stops anything else running SITHUB from the folder (after asking), tries a busy pull or install once more, and says so when another update is already running instead of tripping over it.' },
   { id: 'editions', date: '2026-12-07', area: 'look', title: 'Server, Offline and Dev: told apart at a glance',
     text: 'Each copy of SITHUB now shows which one it is. The shared server keeps its purple; a computer\'s own copy is SITHUB Offline, in blue with purple, ready to pick up if the server goes down; a dev copy is deep magenta with a Dev tag.',
     points: ['The name, colours, tab title, icon and installed app all follow it', 'Worked out when SITHUB starts (shared, or the branch it is on); it can also be set in .env'] },

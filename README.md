@@ -137,13 +137,13 @@ Press `Win+R`, type `shell:startup`, and put a shortcut to **`start-hidden.vbs`*
 `start-hidden.vbs` (what the **SITHUB** shortcut runs) checks for updates when it starts the app, as above, if `CIManager-Setup.bat` is next to the app folder or in it. Or update by hand:
 
 Double-click **`update.bat`** in your clone of the repository. It:
-1. stops the running SITHUB (whether it was started hidden or with `start.bat`);
+1. stops the running SITHUB (whether it was started hidden or with `start.bat`), and offers to stop anything else running SITHUB from the folder (the planner, a copy on another port), which would keep its files busy;
 2. takes a backup of your data;
 3. runs `git pull --ff-only` and lists the new changes;
 4. runs `npm install` in case dependencies changed;
 5. starts the app again and opens it in the browser.
 
-This needs Git installed and the app running from a `git clone` of the repository. Your data is in `%LOCALAPPDATA%\CIManager`, outside the repository, so pulling never touches it (and `.env` is git-ignored). If the pull fails (for example, because you've edited a tracked file), the script says so and restarts the version you already had.
+This needs Git installed and the app running from a `git clone` of the repository. Your data is in `%LOCALAPPDATA%\CIManager`, outside the repository, so pulling never touches it (and `.env` is git-ignored). If the pull fails (for example, because you've edited a tracked file), the script says so and restarts the version you already had. A pull or install that fails because a file is busy for a moment is tried once more. Only one update runs at a time: started again while one is running (or its window is still open), it says so and stops.
 
 When an update changes how data is stored, the app upgrades your database automatically on its next start. Before any structural change it saves a copy of the database as `backups\db\pre-upgrade-<date>.db` in your data folder, and it checks every link between records afterwards; if anything doesn't add up, the upgrade is undone and nothing is changed.
 
