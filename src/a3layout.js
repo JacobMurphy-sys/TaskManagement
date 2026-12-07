@@ -218,7 +218,8 @@ function write(pkg, doc) {
   const put = new Map(); // row → [{ col, xml }]
   const merges = [];
   const clear = []; // [top, bottom, left, right]
-  for (const col of doc.columns || []) {
+  const placed = []; // where each heading and item went: { c, s, i (-1: the heading), row, rows }
+  (doc.columns || []).forEach((col, ci) => {
     const keep = (col.sections || []).filter((s) => s.fixed).map((s) => [s.top, s.top + s.rows - 1]);
     const kept = (r) => keep.some(([a, b]) => r >= a && r <= b);
     for (let r = col.top; r <= col.bottom; r++) if (!kept(r)) clear.push([r, r, col.left, col.right]);
@@ -226,7 +227,8 @@ function write(pkg, doc) {
     // nothing is written past the next kept section (or the column's last row)
     const limitAfter = (i) => (col.sections || []).slice(i).find((x) => x.fixed)?.top ?? col.bottom + 1;
     let limit = limitAfter(0);
-    const place = (shape, values = [], over = {}) => {
+    const place = (shape, values = [], over = {}, where = null) => {
+      if (where) placed.push({ ...where, row: at, rows: shape.rows });
       const covered = new Set();
       for (const [dr, dc, rs, cs] of shape.merges) for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) if (i || j) covered.add(key(dr + i, dc + j));
       const order = [];
@@ -277,13 +279,14 @@ function write(pkg, doc) {
         limit = limitAfter(col.sections.indexOf(s) + 1);
         continue;
       }
-      place(s.head, s.head.values);
-      for (const it of s.items) place(it, it.values, it.over || {});
+      const si = col.sections.indexOf(s);
+      place(s.head, s.head.values, {}, { c: ci, s: si, i: -1 });
+      s.items.forEach((it, i) => place(it, it.values, it.over || {}, { c: ci, s: si, i }));
       ends.push([s.heading, at]);
     }
     check(col.bottom + 1);
     if (at <= col.bottom) spare(col.bottom + 1);
-  }
+  });
   // clear the areas, then put the new cells in their rows (in column order) and the merges
   const inClear = (r, c) => clear.some(([a, b, l, rr]) => r >= a && r <= b && c >= l && c <= rr);
   xml = xml.replace(/<sheetData\s*\/>|<sheetData>[\s\S]*?<\/sheetData>/, () => {
@@ -303,7 +306,7 @@ function write(pkg, doc) {
   if (tags.length) xml = xml.replace(/(<\/sheetData>)/, `$1<mergeCells count="${tags.length}">${tags.join('')}</mergeCells>`);
   files[SHEET] = Buffer.from(xml, 'utf8');
   files['xl/styles.xml'] = Buffer.from(baker.xml, 'utf8');
-  return { pkg: zip(files), overflow };
+  return { pkg: zip(files), overflow, placed };
 }
 
 // ---- comparing two A3s ---------------------------------------------------------------------
@@ -342,4 +345,85 @@ function owns(doc) {
   };
 }
 
-module.exports = { read, write, compare, owns, COLUMNS };
+// The rows a doc lays out, as rectangles ({ top, bottom, left, right }): its columns but for their kept sections.
+function areas(doc) {
+  const out = [];
+  for (const c of doc.columns || []) {
+    let from = c.top;
+    for (const s of (c.sections || []).filter((x) => x.fixed).sort((a, b) => a.top - b.top)) {
+      if (s.top > from) out.push({ top: from, bottom: s.top - 1, left: c.left, right: c.right });
+      from = Math.max(from, s.top + s.rows);
+    }
+    if (from <= c.bottom) out.push({ top: from, bottom: c.bottom, left: c.left, right: c.right });
+  }
+  return out;
+}
+
+// A doc saved for a week, checked against the A3 it's laid out on (fresh: read() of it now): the same columns
+// in the same place and the same kept sections, and every shape sound (cells in its rows and its column, styles
+// the A3 has, merges that fit, values that are text or numbers). → null when fine, else what's wrong. The kept
+// sections are taken from the A3 (its figures), whatever the doc has.
+const MAX_TEXT = 5000;
+function check(doc, fresh, styleCount) {
+  if (!doc || !Array.isArray(doc.columns)) return 'Not a commentary';
+  if (doc.columns.length !== fresh.columns.length) return 'The A3\'s columns have changed';
+  for (let ci = 0; ci < doc.columns.length; ci++) {
+    const c = doc.columns[ci]; const f = fresh.columns[ci];
+    if (!c || c.id !== f.id || c.left !== f.left || c.right !== f.right || c.top !== f.top || c.bottom !== f.bottom) return `The ${f.title} column has moved on the A3`;
+    if (!Array.isArray(c.sections) || c.sections.length > 60) return 'Not a commentary';
+    const kept = (x) => x.filter((s) => s?.fixed).map((s) => `${s.heading}|${s.top}|${s.rows}`).join(';');
+    if (kept(c.sections) !== kept(f.sections)) return `The ${f.title} column's figures have moved on the A3`;
+    const width = c.right - c.left + 1;
+    const shapeOk = (x, values) => {
+      if (!x || !Number.isInteger(x.rows) || x.rows < 1 || x.rows > 60 || !Array.isArray(x.cells) || !Array.isArray(x.merges) || x.cells.length > 600 || x.merges.length > 100) return false;
+      const ok = (n, max) => Number.isInteger(n) && n >= 0 && n < max;
+      if (!x.cells.every((q) => Array.isArray(q) && ok(q[0], x.rows) && ok(q[1], width) && ok(q[2], styleCount))) return false;
+      if (!x.merges.every((m) => Array.isArray(m) && ok(m[0], x.rows) && ok(m[1], width) && Number.isInteger(m[2]) && Number.isInteger(m[3]) && m[2] >= 1 && m[3] >= 1 && m[0] + m[2] <= x.rows && m[1] + m[3] <= width && (m[2] > 1 || m[3] > 1))) return false;
+      for (let i = 0; i < x.merges.length; i++) for (let j = i + 1; j < x.merges.length; j++) {
+        const [a, b] = [x.merges[i], x.merges[j]];
+        if (a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]) return false;
+      }
+      return Array.isArray(values) && values.length <= 200 && values.every((v) => v === null || typeof v === 'number' || typeof v === 'boolean' || (typeof v === 'string' && v.length <= MAX_TEXT));
+    };
+    for (const s of c.sections) {
+      if (s.fixed) continue;
+      if (!s || typeof s.heading !== 'string' || !shapeOk(s.head, s.head?.values) || !Array.isArray(s.items) || s.items.length > 100) return 'Not a commentary';
+      for (const it of s.items) {
+        if (!it || !['topic', 'gap'].includes(it.kind) || !shapeOk(it, it.values)) return `A topic under ${s.heading} isn't laid out right`;
+        for (const [k, o] of Object.entries(it.over || {})) {
+          if (!/^\d+$/.test(k) || !o || typeof o !== 'object') return `A topic under ${s.heading} isn't laid out right`;
+          if (o.size !== undefined && !(Number(o.size) >= 6 && Number(o.size) <= 100)) return 'Font sizes are between 6 and 100 pt';
+          for (const key of ['color', 'fill']) if (o[key] !== undefined && !/^[0-9A-F]{6}$/i.test(String(o[key]))) return 'Not a colour';
+        }
+      }
+    }
+  }
+  return null;
+}
+// The doc with the kept sections as the A3 has them now (their figures), the rest as saved.
+const withKept = (doc, fresh) => ({ ...doc, columns: doc.columns.map((c, ci) => ({ ...c, sections: c.sections.map((s) => (s.fixed ? fresh.columns[ci].sections.find((f) => f.fixed && f.top === s.top) : s)) })) });
+
+// The font size of each style a doc uses, for the editor to shrink text from: { s: pt }
+function fontSizes(pkg, doc) {
+  const st = readStyles(readZip(pkg)['xl/styles.xml'].toString('utf8'));
+  const out = {};
+  for (const c of doc.columns || []) for (const s of c.sections || []) for (const x of [s.head, ...(s.items || [])]) for (const q of x?.cells || []) if (!(q[2] in out)) out[q[2]] = st.font(q[2]).sz;
+  return out;
+}
+const styleCount = (pkg) => items(readZip(pkg)['xl/styles.xml'].toString('utf8').match(/<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/)?.[1] || '', 'xf').length;
+
+// A week's view (the page's model of the A3) with the commentary's areas drawn from a laid-out A3's cells (patch:
+// { cells, styles }): the rest as it was. Its boxes are marked 'c' (edited in the commentary editor).
+function mergeView(view, patch, rects) {
+  const inA = (r, c) => rects.some((a) => r >= a.top && r <= a.bottom && c >= a.left && c <= a.right);
+  const styles = [...view.styles];
+  const styleOf = (css) => { let i = styles.indexOf(css); if (i < 0) { i = styles.length; styles.push(css); } return i; };
+  const cells = view.cells.filter((c) => !inA(c[0], c[1]))
+    .concat(patch.cells.filter((c) => inA(c[0], c[1])).map((c) => { const n = [...c]; n[3] = styleOf(patch.styles[c[3]]); return n; }));
+  const edit = { ...(view.edit || {}) };
+  for (const k of Object.keys(edit)) { const m = k.match(/^([A-Z]+)(\d+)$/); if (m && inA(Number(m[2]), colNum(m[1]))) delete edit[k]; }
+  for (const c of cells) if (inA(c[0], c[1])) edit[`${colLetters(c[1])}${c[0]}`] = 'c';
+  return { ...view, cells, styles, edit, commentary: rects };
+}
+
+module.exports = { mergeView, read, write, compare, owns, areas, check, withKept, fontSizes, styleCount, COLUMNS };

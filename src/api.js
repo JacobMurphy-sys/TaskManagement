@@ -2354,7 +2354,21 @@ router.get('/kpi/snapshots/:id', h((req, res) => {
   const notes = db.get('SELECT text, updated_at FROM kpi_notes WHERE week = ?', [r.week]);
   const model = JSON.parse(zlibSync.gunzipSync(Buffer.from(r.model, 'base64')).toString('utf8'));
   if (model.views?.a3) model.views.a3 = a3View(model.views.a3, r.week);
-  res.json({ ...kpiMeta(r), ...model, edits, text_from: textFrom,
+  // 📰 the commentary: its boxes edited in the commentary editor; laid out from what was written there, when it was
+  let commentary = null; let shownEdits = edits;
+  if (model.views?.a3?.edit) {
+    try {
+      const w = weekA3(r); const c = w.commentary();
+      const rects = a3layout.areas(c.doc);
+      if (rects.length) {
+        const patch = c.stored ? kpi.packageCells(c.laidOut().pkg, model.views.a3) : { cells: model.views.a3.cells.filter(() => true), styles: model.views.a3.styles };
+        model.views.a3 = a3layout.mergeView(model.views.a3, patch, rects);
+        if (c.stored) { const owns = a3layout.owns(c.doc); shownEdits = Object.fromEntries(Object.entries(edits).filter(([ref]) => !owns(ref))); }
+        commentary = { stored: !!c.stored, stale: c.stale, overflow: c.stored ? c.laidOut().overflow : [], updated_at: c.stored?.updated_at || null, updated_by: c.stored?.updated_by || null };
+      }
+    } catch (err) { log.warn(`The commentary of ${r.week} couldn't be read`, err.message); }
+  }
+  res.json({ ...kpiMeta(r), ...model, edits: shownEdits, commentary, text_from: textFrom,
     notes: notes ? { text: notes.text, updated_at: notes.updated_at } : null });
 }));
 
@@ -2504,7 +2518,7 @@ router.post('/kpi/edits/:week/copy', h((req, res) => {
 // install doesn't have is added; one it has too keeps whichever copy was changed last. Nothing is
 // removed. (The figures read from the source exports aren't in it: the install reads those itself.)
 const KPI_HISTORY_TABLES = {
-  kpi_edits: ['week', 'ref'], kpi_notes: ['week'], kpi_rows_added: ['week', 'row', 'col_left'],
+  kpi_edits: ['week', 'ref'], kpi_notes: ['week'], kpi_rows_added: ['week', 'row', 'col_left'], kpi_commentary: ['week'],
   kpi_manual: ['week'], kpi_overrides: ['week', 'col'],
 };
 const KPI_HISTORY_SETTINGS = /^(kpi_a3_joins|kpi_template_week|quality_target_[a-z_]+|quality_title_[a-z_]+)$/;
@@ -3048,7 +3062,8 @@ router.get('/kpi/export-preview', h((req, res) => {
 }));
 
 // A week's A3 package as laid out (the joins, then the rows added, then the joins of the added rows) and
-// what's typed on it: { laid, edits, view, writeups } — and edited(), the package with the edits written in.
+// what's typed on it: { laid, edits, kinds, writeups } — and edited(), the A3 as saved: its commentary laid out
+// from what was written in the commentary editor (when it has been), the other changes made on it written in.
 function weekA3(r) {
   const edits = kpiEdits(r.week);
   const view = snapshotA3(r.week);
@@ -3059,23 +3074,102 @@ function weekA3(r) {
   for (const j of joined) for (let c = j.left + 1; c <= j.right; c++) delete edits[`${kpi.colLettersOf(c)}${j.row}`];
   const model = JSON.parse(zlibSync.gunzipSync(Buffer.from(r.model, 'base64')).toString('utf8'));
   const kinds = model.views?.a3?.edit || {};
-  return { laid, edits, kinds: { ...kinds, ...(view?.edit || {}) }, writeups: model.writeups || [],
-    edited: () => (Object.keys(edits).length ? kpi.applyEdits(laid, edits, kinds) : laid) };
+  const w = { laid, edits, kinds: { ...kinds, ...(view?.edit || {}) }, writeups: model.writeups || [], view };
+  let cm = null;
+  w.commentary = () => (cm = cm || weekCommentary(r.week, w));
+  w.edited = () => {
+    const c = w.commentary();
+    if (!c.stored) return Object.keys(edits).length ? kpi.applyEdits(laid, edits, kinds) : laid;
+    const owns = a3layout.owns(c.doc);
+    const rest = Object.fromEntries(Object.entries(edits).filter(([ref]) => !owns(ref)));
+    const out = c.laidOut();
+    return Object.keys(rest).length ? kpi.applyEdits(out.pkg, rest, kinds) : out.pkg;
+  };
+  return w;
 }
 
-// 📰 A week's commentary as sections and topics (read from its A3 as it's edited today), and whether laying
-// it out again gives the same A3 (matches; the differences when it doesn't).
+// 📰 A week's commentary: the one written in the commentary editor (stored, as long as it still fits the A3: the
+// same columns in the same place), else read from its A3 as it's edited today. → { doc, fresh, stored, stale,
+// laidOut() } — laidOut: the doc laid out on the A3 (cached).
+function weekCommentary(week, w) {
+  const fresh = a3layout.read(w.laid, { edits: w.edits, kinds: w.kinds, writeups: w.writeups });
+  const row = db.get('SELECT * FROM kpi_commentary WHERE week = ?', [week]);
+  let doc = fresh; let stored = null; let stale = null;
+  if (row && fresh.columns.length) {
+    const d = parseJson(row.doc);
+    stale = a3layout.check(d, fresh, a3layout.styleCount(w.laid));
+    if (!stale) { doc = a3layout.withKept(d, fresh); stored = row; }
+  }
+  let out = null;
+  return { doc, fresh, stored, stale, laidOut: () => (out = out || a3layout.write(w.laid, doc)) };
+}
+// What the commentary editor works with: the doc, where each heading and topic is on the A3, the font size of
+// each style (to shrink text from), the A3's cells in the commentary's areas, and what doesn't fit.
+function commentaryReply(week, w) {
+  const c = w.commentary();
+  const out = c.laidOut();
+  const rects = a3layout.areas(c.doc);
+  const base = w.view || { rows: [], cols: [] };
+  const fromWeek = db.get('SELECT week FROM kpi_commentary WHERE week < ? ORDER BY week DESC LIMIT 1', [week])?.week || null;
+  return { week, doc: c.doc, stored: !!c.stored, from_week: fromWeek, version: c.stored?.version || 0, updated_at: c.stored?.updated_at || null, updated_by: c.stored?.updated_by || null,
+    stale: c.stale, overflow: out.overflow, placed: out.placed, areas: rects, fonts: a3layout.fontSizes(w.laid, c.doc),
+    patch: rects.length && base.rows.length ? kpi.packageCells(out.pkg, base) : { cells: [], styles: [] } };
+}
+const commentaryWeek = (raw) => { const week = editWeek(raw); return { week, r: db.get('SELECT * FROM kpi_snapshots WHERE week = ?', [week]) }; };
 router.get('/kpi/commentary/:week', h((req, res) => {
-  const week = editWeek(req.params.week);
-  const r = db.get('SELECT * FROM kpi_snapshots WHERE week = ?', [week]);
+  const { week, r } = commentaryWeek(req.params.week);
   const w = weekA3(r);
-  const doc = a3layout.read(w.laid, { edits: w.edits, kinds: w.kinds, writeups: w.writeups });
-  const out = a3layout.write(w.laid, doc);
-  // the changes made elsewhere on the A3 (figures' colours, arrows, faces) written in after it, as they are today
-  const owns = a3layout.owns(doc);
-  const rest = Object.fromEntries(Object.entries(w.edits).filter(([ref]) => !owns(ref)));
-  const differences = a3layout.compare(w.edited(), Object.keys(rest).length ? kpi.applyEdits(out.pkg, rest, w.kinds) : out.pkg);
-  res.json({ week, doc, matches: !differences.length && !out.overflow.length, differences: differences.slice(0, 50), overflow: out.overflow });
+  const reply = commentaryReply(week, w);
+  // not written in the editor yet: whether laying it out gives the A3 as it's saved today
+  if (!reply.stored) {
+    const owns = a3layout.owns(reply.doc);
+    const rest = Object.fromEntries(Object.entries(w.edits).filter(([ref]) => !owns(ref)));
+    const out = w.commentary().laidOut().pkg;
+    const differences = a3layout.compare(w.edited(), Object.keys(rest).length ? kpi.applyEdits(out, rest, w.kinds) : out);
+    Object.assign(reply, { matches: !differences.length && !reply.overflow.length, differences: differences.slice(0, 50) });
+  }
+  res.json(reply);
+}));
+// Saves the week's commentary ({ doc, version }: the version it was read at; 409 when someone saved since).
+router.put('/kpi/commentary/:week', h((req, res) => {
+  const { week, r } = commentaryWeek(req.params.week);
+  const w = weekA3(r);
+  const fresh = w.commentary().fresh;
+  if (!fresh.columns.length) throw new HttpError(400, `This A3 has no commentary columns to write in${fresh.errors ? ` (${fresh.errors.join('; ')})` : ''}`);
+  const doc = req.body?.doc;
+  const bad = a3layout.check(doc, fresh, a3layout.styleCount(w.laid));
+  if (bad) throw new HttpError(400, bad);
+  const old = db.get('SELECT * FROM kpi_commentary WHERE week = ?', [week]);
+  if (old && Number(req.body.version) !== old.version) throw new HttpError(409, `${old.updated_by || 'Someone'} changed ${week}'s commentary since you opened it — open it again to see theirs`);
+  const json = JSON.stringify({ version: 1, columns: doc.columns });
+  if (json.length > 2000000) throw new HttpError(400, 'That commentary is too big');
+  const fields = { doc: json, updated_by: whoIs(req), updated_at: nowIso() };
+  if (old) updateRow('kpi_commentary', old.id, { ...fields, version: old.version + 1 }); else insertRow('kpi_commentary', { week, ...fields });
+  res.json(commentaryReply(week, weekA3(r)));
+}));
+// Back to the A3 as it was before the commentary editor (its typed text and added rows as they were).
+router.delete('/kpi/commentary/:week', h((req, res) => {
+  const { week } = commentaryWeek(req.params.week);
+  db.run('DELETE FROM kpi_commentary WHERE week = ?', [week]);
+  res.json({});
+}));
+// Starts a week's commentary from another week's (from): its sections as written there — when both A3s have the
+// same columns in the same place. The figures stay this week's.
+router.post('/kpi/commentary/:week/copy', h((req, res) => {
+  const { week, r } = commentaryWeek(req.params.week);
+  const from = String(req.body?.from || '').trim().toUpperCase();
+  const fr = db.get('SELECT * FROM kpi_snapshots WHERE week = ?', [from]);
+  if (!fr || from === week) throw notFound('Week to start from');
+  const src = weekA3(fr).commentary();
+  const w = weekA3(r);
+  const fresh = w.commentary().fresh;
+  const doc = a3layout.withKept(src.doc, fresh);
+  const bad = a3layout.check(doc, fresh, a3layout.styleCount(w.laid));
+  if (bad) throw new HttpError(400, `${from}'s commentary doesn't fit ${week}'s A3: ${bad}`);
+  const old = db.get('SELECT * FROM kpi_commentary WHERE week = ?', [week]);
+  const fields = { doc: JSON.stringify({ version: 1, columns: doc.columns }), updated_by: whoIs(req), updated_at: nowIso() };
+  if (old) updateRow('kpi_commentary', old.id, { ...fields, version: old.version + 1 }); else insertRow('kpi_commentary', { week, ...fields });
+  res.json(commentaryReply(week, weekA3(r)));
 }));
 
 // The disconnected A3: chart pictures come from the page (PNG, base64). With save,

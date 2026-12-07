@@ -3116,3 +3116,33 @@ a.button:not(.primary) { display: inline-block; background: var(--panel); border
 /* a meeting's action: its updates, opened under it */
 .mt-upd { margin-top: 2px; } .mt-upd > summary { cursor: pointer; }
 .mt-upd-row { border-left: 2px solid var(--border); padding: 2px 0 2px 8px; margin: 4px 0; white-space: pre-wrap; }
+
+/* 📰 the A3's commentary editor (a3edit.js): a form beside the A3 */
+.a3ed-layout { display: grid; grid-template-columns: minmax(360px, 460px) minmax(0, 1fr); gap: 12px; align-items: start; }
+.a3ed-layout > .kpi-sheet-wrap { min-width: 0; }
+.a3ed { position: sticky; top: 52px; max-height: calc(100vh - 70px); overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 1000px) { .a3ed-layout { grid-template-columns: 1fr; } .a3ed { position: static; max-height: none; } }
+.a3ed-head, .a3ed-colhead, .a3ed-row, .a3ed-add, .a3ed-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.a3ed-head .spacer, .a3ed-colhead .spacer, .a3ed-row .spacer { flex: 1; }
+.a3ed-colhead { position: sticky; top: -10px; background: var(--panel); z-index: 2; padding: 6px 0 4px; border-bottom: 2px solid var(--brand-2); }
+.a3ed-colhead h3 { margin: 0; font-size: 15px; }
+.a3ed-meter { font-size: 12px; color: var(--muted); } .a3ed-meter.over { color: var(--danger); font-weight: 600; }
+.a3ed-col { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.a3ed-sec { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); }
+.a3ed-sec > summary { cursor: pointer; padding: 6px 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.a3ed-sec.kept > summary { cursor: default; opacity: .8; }
+.a3ed-ok { color: var(--ok); }
+.a3ed-items { display: flex; flex-direction: column; gap: 4px; padding: 0 8px; }
+.a3ed-item { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 5px 6px; display: flex; flex-direction: column; gap: 4px; }
+.a3ed-item.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.a3ed-item.dragging { opacity: .5; } .a3ed-item.drop { border-top: 3px solid var(--accent); }
+.a3ed-gap { flex-direction: row; align-items: center; gap: 6px; padding: 2px 6px; background: transparent; border-style: dashed; }
+.a3ed-gap .spacer { flex: 1; }
+.a3ed-handle { cursor: grab; color: var(--muted); user-select: none; padding: 0 2px; }
+.a3ed-tools { display: inline-flex; gap: 0; } .a3ed-tools .icon { padding: 1px 5px; font-size: 12px; }
+.a3ed-label { flex: 1 1 140px; display: flex; flex-direction: column; } .a3ed-label input { font-weight: 600; width: 100%; }
+.a3ed-text { display: flex; flex-direction: column; } .a3ed-text textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }
+.a3ed-fit { font-size: 11px; } .a3ed-fit.shrunk { color: var(--muted); } .a3ed-fit.over { color: var(--danger); font-weight: 600; }
+.a3ed-add { padding: 6px 8px 8px; }
+.kpi-editing .xc.ed-cm:hover { cursor: text; }
+.kpi-editing .xc.a3ed-on { outline: 3px solid var(--accent); outline-offset: -2px; z-index: 3; }

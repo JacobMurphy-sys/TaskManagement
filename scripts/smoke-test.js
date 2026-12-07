@@ -1537,17 +1537,7 @@ async function waitForServer() {
       {
         const L = require('../src/a3layout'); const K = require('../src/kpi');
         const fx = require('./fixtures/a3-commentary.json');
-        const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        const fonts = ['<font><sz val="11"/><name val="Calibri"/></font>', ...fx.styles.map((st) => `<font>${st.b ? '<b/>' : ''}${st.u ? '<u/>' : ''}<sz val="${st.sz}"/>${st.color ? `<color rgb="FF${st.color}"/>` : ''}<name val="${esc(st.font)}"/></font>`)];
-        const xfs = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>', ...fx.styles.map((st, i) => `<xf numFmtId="0" fontId="${i + 1}" fillId="0" borderId="0" xfId="0" applyFont="1"${st.h || st.v || st.wrap ? ` applyAlignment="1"><alignment${st.h ? ` horizontal="${st.h}"` : ''}${st.v ? ` vertical="${st.v}"` : ''}${st.wrap ? ' wrapText="1"' : ''}/></xf>` : '/>'}`)];
-        const stylesXml = `<?xml version="1.0"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs></styleSheet>`;
-        const byRow = new Map();
-        for (const [ref, st, v] of [['A6', 0, 98.5], ['B7', 0, 'a figure on the left'], ...fx.cells]) { const r = Number(ref.match(/\d+$/)[0]); if (!byRow.has(r)) byRow.set(r, []); byRow.get(r).push([ref, st, v]); }
-        const colOf = (ref) => [...ref.match(/^[A-Z]+/)[0]].reduce((t, ch) => t * 26 + ch.charCodeAt(0) - 64, 0);
-        const cellX = ([ref, st, v]) => (v === null || v === '' ? `<c r="${ref}"${st ? ` s="${st}"` : ''}/>` : typeof v === 'number' ? `<c r="${ref}"${st ? ` s="${st}"` : ''}><v>${v}</v></c>` : `<c r="${ref}"${st ? ` s="${st}"` : ''} t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`);
-        const rowsXml = [...new Set([...Object.keys(fx.rows).map(Number), ...byRow.keys()])].sort((p, q) => p - q)
-          .map((r) => `<row r="${r}"${fx.rows[r] ? ` ht="${fx.rows[r]}" customHeight="1"` : ''}>${(byRow.get(r) || []).sort((p, q) => colOf(p[0]) - colOf(q[0])).map(cellX).join('')}</row>`).join('');
-        const sheetXml = `<?xml version="1.0"?><worksheet ${'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'}><sheetData>${rowsXml}</sheetData><mergeCells count="${fx.merges.length + 1}"><mergeCell ref="A1:C2"/>${fx.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells></worksheet>`;
+        const { sheetXml, stylesXml } = require('./fixtures/a3-book').parts();
         const a3 = mkZip({ 'xl/worksheets/sheet1.xml': x(sheetXml), 'xl/styles.xml': x(stylesXml) });
         // the counts under Customer Complaints are worked out, the rest typed
         const kinds = Object.fromEntries(fx.cells.map(([ref]) => [ref, /^(Z|AA|AB)[89]$/.test(ref) ? '' : 't']));
@@ -1710,6 +1700,47 @@ async function waitForServer() {
         const cm = await call('GET', '/kpi/commentary/W2639');
         assert.deepEqual([cm.week, cm.doc.columns, cm.doc.errors.length, cm.matches], ['W2639', [], 2, true], 'said, and the A3 as it is');
         await assert.rejects(call('GET', '/kpi/commentary/W2101'), /not found/i);
+      }
+      { // 📰 the commentary editor: a week whose A3 has the commentary columns (made-up text), written as topics and saved
+        const { workbook } = require('./fixtures/a3-book');
+        for (const w of ['W2640', 'W2641']) assert.equal((await loadKpi(workbook(w, 'Oct'), `CI ${w}.xlsx`)).status, 201);
+        const c0 = await call('GET', '/kpi/commentary/W2640');
+        assert.deepEqual([c0.stored, c0.version, c0.matches, c0.doc.columns.map((c) => c.sections.filter((x) => x.fixed).map((x) => x.heading))], [false, 0, true, [['Customer Complaints:'], []]],
+          'read from the A3, the complaint counts (worked out) kept as they are');
+        assert.deepEqual([c0.areas, c0.placed.find((p) => p.c === 1 && p.s === 5 && p.i === -1).row], [[{ top: 12, bottom: 40, left: 25, right: 29 }, { top: 7, bottom: 40, left: 31, right: 35 }], 27]);
+        const doc = JSON.parse(JSON.stringify(c0.doc));
+        const proj = doc.columns[1].sections[5].items;
+        proj[1].values[1] = 'Written in the editor';
+        proj.splice(2, 0, { ...JSON.parse(JSON.stringify(proj[1])), values: ['New one', 'Just started'] });
+        proj.pop(); // the blank row at its end makes room
+        const c1 = await call('PUT', '/kpi/commentary/W2640', { doc, version: 0 });
+        assert.deepEqual([c1.stored, c1.version, c1.overflow], [true, 1, []], 'saved');
+        const snapId = (await call('GET', '/kpi/snapshots')).find((x) => x.week === 'W2640').id;
+        const sv = await call('GET', `/kpi/snapshots/${snapId}`);
+        const at = (r, c) => sv.views.a3.cells.find((x) => x[0] === r && x[1] === c)?.[2];
+        assert.deepEqual([sv.commentary.stored, at(29, 32), at(30, 31), at(30, 32), at(31, 31), at(36, 31), at(8, 26)], [true, 'Written in the editor', 'New one', 'Just started', 'Item 6', 'Visitors', '0'], 'the A3 laid out from it, the figures as they are');
+        assert.equal(sv.views.a3.edit.AF30, 'c', 'its boxes edited in the commentary editor');
+        await assert.rejects(call('PUT', '/kpi/commentary/W2640', { doc, version: 0 }), /changed W2640's commentary since you opened it/, 'not over someone else\'s save');
+        const bad = JSON.parse(JSON.stringify(doc)); bad.columns[1].sections[5].items[1].cells[0][2] = 99999;
+        await assert.rejects(call('PUT', '/kpi/commentary/W2640', { doc: bad, version: 1 }), /isn't laid out right/, 'a style the A3 hasn\'t');
+        const moved = JSON.parse(JSON.stringify(doc)); moved.columns[0].left = 24;
+        await assert.rejects(call('PUT', '/kpi/commentary/W2640', { doc: moved, version: 1 }), /column has moved/);
+        const kept = JSON.parse(JSON.stringify(doc)); kept.columns[0].sections[0].top = 9;
+        await assert.rejects(call('PUT', '/kpi/commentary/W2640', { doc: kept, version: 1 }), /figures have moved/, 'the figures stay where they are');
+        // the saved A3: as laid out, figures and all
+        const ex = await fetch(`${BASE}/kpi/snapshots/${snapId}/export`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TaskManager' }, body: '{}' });
+        const sheet1 = rz(Buffer.from(await ex.arrayBuffer()))['xl/worksheets/sheet1.xml'].toString();
+        assert.ok(/<c r="AF30"[^>]*><is><t[^>]*>Just started</.test(sheet1) && /<mergeCell ref="AF30:AI30"\/>/.test(sheet1) && /<c r="Z8"[^>]*><v>0<\/v>/.test(sheet1), 'the saved A3 laid out from it');
+        // another week started from it; and back to the A3 as it was
+        const cp = await call('POST', '/kpi/commentary/W2641/copy', { from: 'W2640' });
+        assert.deepEqual([cp.stored, cp.doc.columns[1].sections[5].items[2].values], [true, ['New one', 'Just started']], 'started from W2640\'s');
+        assert.equal((await call('GET', '/kpi/commentary/W2641')).from_week, 'W2640');
+        await call('DELETE', '/kpi/commentary/W2641');
+        assert.deepEqual([(await call('GET', '/kpi/commentary/W2641')).stored], [false], 'back to the A3 as it was');
+        assert.ok((await call('GET', '/kpi/history')).tables.kpi_commentary.some((x) => x.week === 'W2640'), 'moved with the reporting history');
+        await call('DELETE', '/kpi/commentary/W2640');
+        for (const w of ['W2640', 'W2641']) await call('DELETE', `/kpi/snapshots/${(await call('GET', '/kpi/snapshots')).find((x) => x.week === w).id}`);
+        assert.equal((await loadKpi(wbFile, 'CI Hub.xlsm')).status, 201, 'the template back as it was for what follows');
       }
       assert.deepEqual((await call('GET', `/kpi/snapshots/${wk.id}`)).edits.B1, { text: null, color: 'FFC000' });
       const edX = rz(Buffer.from(await (await fetch(`${BASE}/kpi/snapshots/${wk.id}/export`, { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TaskManager' } })).arrayBuffer()));

@@ -500,6 +500,19 @@ const TABLES = {
     UNIQUE (week, ref)`,
 
   // Notes kept with a reporting week (shown under its A3; not in the saved file).
+  // 📰 A week's A3 commentary as sections and topics (src/a3layout.js's doc, JSON), once written in the commentary
+  // editor: the A3's Compliance and Executive Summary columns are laid out from it. version counts the saves (two
+  // editors don't overwrite each other unseen). Not in the audit log: it's saved as it's typed.
+  kpi_commentary: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    week        TEXT    NOT NULL COLLATE NOCASE,
+    doc         TEXT    NOT NULL,
+    version     INTEGER NOT NULL DEFAULT 1,
+    updated_by  TEXT,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    UNIQUE (week)`,
+
   kpi_notes: `
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     week        TEXT    NOT NULL COLLATE NOCASE,

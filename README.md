@@ -274,6 +274,16 @@ Past weeks stay in the list, so any earlier A3 can be viewed or saved again.
 
 **Notes.** Under each week's A3 is a notes box for anything to remember about that week — follow-ups, what was said in the review, what to change next time. It saves as you type, stays with the week (backed up and in the activity log) and isn't part of the saved A3.
 
+**Writing the commentary.** In **✎ Edit A3**, the A3's two commentary columns, **Compliance** and **Executive Summary**, are written in a form on the left, with the A3 beside it, zoomed to them. The form shows them as SITHUB reads them from the A3: each section under its heading (Internal Incidents, Human Resources, Investment Requests, Projects, Visitors…) and its **topics**, each a label and its text (*Production:* and its box, *a project* and its update).
+- **Type in the form:** what you type is on the A3 as you type, and saved as you go. Click a box of the commentary on the A3 to go to its topic.
+- **Add, remove, move:** **+ Add a topic** adds one laid out like the section's others. **✕** removes one. Drag **≡**, or use **↑ ↓**, to move one within its section. **⇕+ / ⇕−** make it a row taller or shorter.
+- **Room on the A3:** the rows are shared with the figures on the left, so each column has a fixed number. A topic taken out leaves blank rows at the end of its section, and a topic added (or made taller) takes them, first from its own section, then from the others. So the sections below stay where they are. Each column shows how many rows are used, and a section that runs past the end of its column is marked, with how many rows too many.
+- **Text fits its box:** text that's too long gets smaller, down to 12pt. If it still doesn't fit, the form says so under it: shorten it, or make the topic taller.
+- **The figures stay as worked out:** the complaint counts and the complaints written up from Salesforce, under *Customer Complaints*, are kept as they are, and the figures' colours, arrows and faces are still set by clicking them on the A3.
+- **⇩ Start from (last week)** fills the week's commentary with the last earlier week's written in the editor; **Back to the A3 as it was** forgets what was written here.
+
+The commentary is kept with the week (also after Rebuild) and the saved A3 is laid out from it, in the template's own boxes and styles. A week that hasn't been written in the editor yet shows its A3's own text, as before.
+
 **Editing the A3.** **✎ Edit A3** (on the A3 tab; its row stays at the top while you scroll, so **Done editing** is always in reach) lets you change a week's A3 by hand:
 
 **Text fits its box.** A typed box on the A3 has a fixed size: its rows and columns, font, colour and wrapping. When what you type is more than fits, the text gets smaller instead, in half points, until it fits the box. The box's size, place and style stay as they were. It happens as you type, in place on the A3, and under the text box the editor says *✓ Fits at the box's own 16pt*, *Made smaller to fit: 13.5pt*, or *⚠ Too long for the box even at 6pt* (shorten it, or it's cut off). The size is saved with the text, shown on the A3 and written into the saved A3, so Excel shows the same. Putting back the workbook's text puts back its size too. It's measured with the fonts on your PC; Excel's narrower Aptos Narrow usually leaves a little room to spare.
