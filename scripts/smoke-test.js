@@ -1540,6 +1540,20 @@ async function waitForServer() {
     assert.equal(up2.status, 400, 'a non-backup file is refused');
     assert.match((await up2.json()).error, /not a SITHUB backup/);
 
+    // ---- 🎨 which SITHUB this is: the server, a computer's own copy (SITHUB Offline) or a dev copy, each in its colours
+    {
+      const { detect } = require('../src/edition');
+      const on = (b) => () => b;
+      assert.deepEqual([detect({ env: {}, shared: true, onBranch: on('dev') }), detect({ env: {}, shared: false, onBranch: on('main') }), detect({ env: {}, shared: false, onBranch: on(null) }),
+        detect({ env: {}, shared: false, onBranch: on('server') }), detect({ env: {}, shared: false, onBranch: on('dev') }), detect({ env: {}, shared: false, onBranch: on('claude/some-work') }),
+        detect({ env: { SITHUB_EDITION: 'Offline' }, shared: true, onBranch: on('dev') }), detect({ env: { SITHUB_EDITION: 'nonsense' }, shared: false, onBranch: on('main') })],
+        ['server', 'offline', 'offline', 'server', 'dev', 'dev', 'offline', 'offline'], 'shared → server; main or not a git copy → Offline; other branches → Dev; .env says it outright');
+      const health = await (await fetch(`${BASE}/health`)).json();
+      const ej = await (await fetch(BASE.replace(/\/api$/, '/edition.js'))).text();
+      assert.ok(['server', 'offline', 'dev'].includes(health.edition) && ej.includes(`dataset.edition="${health.edition}"`), 'the page told which it is before it draws');
+      if (health.edition !== 'server') assert.match(await (await fetch(BASE.replace(/\/api$/, '/manifest.webmanifest'))).text(), /"theme_color":"#(2c3e9e|a0025c)"/, 'installed in its own colours');
+    }
+
     // ---- Weekly KPIs: a small workbook like the CI one (A3 + Database, a cross-sheet
     // conditional format, a chart), loaded, viewed and exported as a disconnected A3
     {
@@ -3969,7 +3983,7 @@ async function waitForServer() {
           const remote = (method, url, body) => fetch(`http://${lan.address}:3997/api${url}`, { method, headers: { 'X-Requested-With': 'TaskManager', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
           assert.equal((await remote('POST', '/shutdown')).status, 403, 'a shared planner can\'t be switched off from another computer');
           const h2 = await (await remote('GET', '/health')).json();
-          assert.deepEqual([h2.shared, h2.local], [true, false]);
+          assert.deepEqual([h2.shared, h2.local, h2.edition], [true, false, 'server'], 'a shared copy is the server edition, whatever its branch');
           assert.equal((await remote('POST', '/backups/restore')).status, 403, 'nor restored from another computer');
         }
         assert.equal((await (await fetch('http://127.0.0.1:3997/api/health')).json()).local, true, 'on the server itself');

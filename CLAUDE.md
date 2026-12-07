@@ -76,7 +76,7 @@ The smoke test checks the numbers match and every named pin exists.
   into new work. `scripts/emoji-check.js` (run by `npm test`) fails on any emoji beyond `scripts/emoji-baseline.json`;
   code comments don't count. After removing emoji, or for a new top-bar icon, run `node scripts/emoji-check.js --update`.
 - Don't commit company data or paths: `cimanager-defaults.json` and example files stay local.
-- Display name is SITHUB; internal names (the `CIManager` folder, `cimanager-*.json`,
+- Display name is SITHUB (SITHUB Offline for a computer's own copy from `main`, SITHUB + a Dev tag on `dev`: `src/edition.js`, each in its own colours; the server keeps the original ones); internal names (the `CIManager` folder, `cimanager-*.json`,
   `CIManager-Setup.bat`) are kept so existing installs keep working.
 - Keep the README in step with user-visible changes.
 - When telling the user about a change you pushed, end with how it takes effect:

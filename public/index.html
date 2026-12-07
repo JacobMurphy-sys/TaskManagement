@@ -12,6 +12,8 @@
   <link rel="apple-touch-icon" href="sithub-192.png">
   <meta name="theme-color" content="#430099">
   <link rel="stylesheet" href="styles.css">
+  <!-- which SITHUB this is (the server, a computer's own Offline copy, or Dev): its name and colours -->
+  <script src="edition.js"></script>
   <script>
     // Apply a chosen light/dark theme before the page draws (no flash).
     try { const t = JSON.parse(localStorage.getItem('theme')); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) { /* storage unavailable */ }
@@ -31,7 +33,7 @@
     <header id="topbar">
       <button class="menu-toggle" data-action="toggle-sidebar" aria-label="Sidebar" title="Hide the sidebar ( [ )">☰</button>
       <!-- the name, the date and the time: always in view, also with the sidebar hidden -->
-      <a class="top-brand" href="#/dashboard" title="SITHUB — Home"><span class="brand"><img src="favicon.svg" alt="" class="brand-ico">SITHUB</span><span id="clock"></span></a>
+      <a class="top-brand" href="#/dashboard" title="SITHUB — Home"><span class="brand"><img src="favicon.svg" alt="" class="brand-ico"><span class="brand-name">SITHUB</span></span><span id="clock"></span></a>
       <nav id="topnav">
         <a href="#/dashboard" data-nav="dashboard" title="Home"><span class="ico">🏠</span><span class="lbl"> Home</span></a>
         <a href="#/tasks" data-nav="tasks" title="Tasks"><span class="ico">✅</span><span class="lbl"> Tasks</span></a>
