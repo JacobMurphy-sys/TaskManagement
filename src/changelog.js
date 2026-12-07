@@ -39,7 +39,7 @@ function email(version = current()) {
     lines.push('');
   }
   if (r.also.length) { lines.push('Also:'); for (const a of r.also) lines.push(`• ${a}`); lines.push(''); }
-  lines.push('To see the changes, refresh SITHUB in your browser (Ctrl+F5). The SITHUB Guide in the Library has the step-by-step instructions, and 💬 in the top bar reaches us with any questions or problems.');
+  lines.push('To see the changes, refresh SITHUB in your browser (Ctrl+F5). The SITHUB Guide in the Library has the step-by-step instructions, and Report a bug or ask for something (the speech bubble in the top bar) reaches us with any questions or problems.');
   return { version: r.version, subject, text: lines.join('\n') };
 }
 // the same, as simple HTML (for pasting into Outlook with its formatting)
@@ -51,7 +51,7 @@ function emailHtml(version = current()) {
 <p style="color:#430099;font-weight:bold;margin-bottom:4px">What's new</p><ul style="margin-top:0">
 ${r.items.map((it) => `<li style="margin-bottom:6px"><b>${e(it.title)}</b>: ${e(it.text)}${it.points.length ? `<ul>${it.points.map((p) => `<li>${e(p)}</li>`).join('')}</ul>` : ''}</li>`).join('\n')}
 </ul>${r.also.length ? `<p style="color:#430099;font-weight:bold;margin-bottom:4px">Also</p><ul style="margin-top:0">${r.also.map((a) => `<li>${e(a)}</li>`).join('')}</ul>` : ''}
-<p>To see the changes, refresh SITHUB in your browser (Ctrl+F5). The SITHUB Guide in the Library has the step-by-step instructions, and 💬 in the top bar reaches us with any questions or problems.</p></div>`;
+<p>To see the changes, refresh SITHUB in your browser (Ctrl+F5). The SITHUB Guide in the Library has the step-by-step instructions, and Report a bug or ask for something (the speech bubble in the top bar) reaches us with any questions or problems.</p></div>`;
 }
 
 module.exports = { releases, current, email, emailHtml, longDate };

@@ -3539,7 +3539,7 @@ window.addEventListener('hashchange', route);
   setInterval(tickClock, 15000);
   updateNotifyButton();
   try { const hl = await api.get('/health'); state.mode = hl.mode || 'full'; state.shared = !!hl.shared; state.local = hl.local !== false; state.version = hl.version || null; } catch { state.mode = 'full'; }
-  if (state.version) { const b = $('#wn-menu'); if (b) b.textContent = `📦 What's new (${state.version})`; }
+  if (state.version) { const b = $('#wn-menu'); if (b) b.textContent = `What's new (${state.version})`; }
   // the shared server: switched off on the server itself only
   if (state.shared && !state.local) $$('.stop-server').forEach((b) => { b.previousElementSibling?.tagName === 'HR' && b.previousElementSibling.remove(); b.remove(); });
   // 👤 with accounts on: signed in, or the sign-in page instead of the app

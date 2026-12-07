@@ -977,7 +977,7 @@ const maintFields = (body, cur) => { try { return maint.fieldsOf(body || {}, cur
 // 🔔 a new owner is told, by ✉, unless they gave it to themselves
 function maintTellOwner(x, req, before = null) {
   if (!x.owner || (before && sameP(before.owner || '', x.owner)) || (req.account && sameP(req.account.person, x.owner))) return;
-  try { db.run('INSERT INTO messages (to_person, kind, title, body, from_person, topic, link) VALUES (?, ?, ?, ?, ?, ?, ?)', [x.owner, 'message', `🔧 Maintenance issue for you: ${x.ref}`,
+  try { db.run('INSERT INTO messages (to_person, kind, title, body, from_person, topic, link) VALUES (?, ?, ?, ?, ?, ?, ?)', [x.owner, 'message', `Maintenance issue for you: ${x.ref}`,
     `${req.account?.person || 'Someone'} gave you ${x.ref}${x.machine ? ` on ${x.machine}` : ''}: ${String(x.description).split('\n')[0].slice(0, 200)}`, req.account?.person || 'SITHUB', `maint-${x.id}`, `#/maint/${x.id}`]); } catch (err) { log.warn('🔧 message', err.message); }
 }
 // the issues (open first, then by priority and target), the machines to pick from and the choices

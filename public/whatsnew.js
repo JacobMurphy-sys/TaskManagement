@@ -17,7 +17,7 @@ async function whatsNew(version = null) {
       ${it.points.length ? `<ul class="small muted">${it.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>
     ${r.also.length ? `<div class="cx-sec">Also</div><ul class="wn-also">${r.also.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
     <div class="row" style="margin-top:12px;gap:8px"><span class="small muted">To announce it: paste into an email (the subject is copied first, on its own line).</span><span class="spacer"></span>
-      <button type="button" data-wn-copy="text">Copy as plain text</button><button type="button" class="primary" data-wn-copy="html">📋 Copy for email</button></div>`, { wide: true });
+      <button type="button" data-wn-copy="text">Copy as plain text</button><button type="button" class="primary" data-wn-copy="html">Copy for email</button></div>`, { wide: true });
   $('#modal-body').onclick = async (e) => {
     const v = e.target.closest('[data-wn]'); if (v) { whatsNew(v.dataset.wn); return; }
     const c = e.target.closest('[data-wn-copy]'); if (!c) return;

@@ -20,7 +20,7 @@ async function renderMaintenance() {
   const qs = () => new URLSearchParams({ status: f.show, ...(f.machine ? { machine: f.machine } : {}), ...(f.q ? { q: f.q } : {}) }).toString();
   const row = (x) => `<tr data-mt="${x.id}" class="${late(x) ? 'mt-late' : ''}">
       <td><span class="mt-ref">${esc(x.ref)}</span><div class="mt-mach">${esc(x.machine || '—')}</div>${x.area ? `<div class="small muted">${esc(x.area)}</div>` : ''}</td>
-      <td><b class="mt-desc">${esc(String(x.description).split('\n')[0])}</b>${x.impact ? `<div class="small muted mt-clip">${esc(x.impact)}</div>` : ''}${x.next_action && x.status !== 'closed' ? `<div class="small mt-clip">▶ ${esc(x.next_action)}</div>` : ''}</td>
+      <td><b class="mt-desc">${esc(String(x.description).split('\n')[0])}</b>${x.impact ? `<div class="small muted mt-clip">${esc(x.impact)}</div>` : ''}${x.next_action && x.status !== 'closed' ? `<div class="small mt-clip">Next: ${esc(x.next_action)}</div>` : ''}</td>
       <td><span class="pill prio-${x.priority}">${esc(d.priorities[x.priority])}</span></td>
       <td>${x.owner ? `${personDot(x.owner)} ${esc(x.owner)}` : '<span class="muted">Unassigned</span>'}</td>
       <td class="nowrap">${nextDate(x) ? `<span class="${late(x) ? 'pl-late' : ''}">${esc(fmtDate(nextDate(x)))}</span>${x.target_date && nextDate(x) !== x.target_date ? '<div class="small muted">next action</div>' : ''}` : '<span class="muted">No date</span>'}
@@ -32,7 +32,7 @@ async function renderMaintenance() {
     <div class="kanban-tools"><h1 style="margin:0">Production</h1>${plHalvesHtml('maint')}</div>
     <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 10px"><div><h2 style="margin:0">Maintenance issues</h2>
       <div class="small muted">Machine condition, recovery, root cause and prevention in one register. Use the issue ID on the paper form.</div></div>
-      <span class="spacer"></span><a class="button" href="api/prod/maint/export.xlsx?${qs()}" download title="These issues, every field">⬇ Excel</a><a class="button" href="api/prod/maint/list.pdf?${qs()}" target="_blank" title="These issues as a list to print">📄 PDF</a>
+      <span class="spacer"></span><a class="button" href="api/prod/maint/export.xlsx?${qs()}" download title="These issues, every field">Excel</a><a class="button" href="api/prod/maint/list.pdf?${qs()}" target="_blank" title="These issues as a list to print">PDF</a>
       <button class="primary" id="mt-new">＋ New issue</button></div>
     <div class="kdb-tiles">
       ${[['Open issues', open.length, 'var(--brand-2)', ''], ['Temporary fix / restored', count((x) => x.restored_date), 'var(--ok)', 'production restored, cause still open'], ['Root cause to investigate', count((x) => !String(x.root_cause || '').trim()), 'var(--warn)', ''],
