@@ -2364,6 +2364,7 @@ router.post('/ideas/:id/escalate', h((req, res) => {
 // ------------------------------------------------------------------ weekly KPIs
 
 const kpi = require('./kpi');
+const a3layout = require('./a3layout');
 const zlibSync = require('zlib');
 const kpiMeta = (r) => ({ id: r.id, week: r.week, year: r.year, month: r.month, source_name: r.source_name, source_modified: r.source_modified,
   loaded_at: r.updated_at, exported_at: r.exported_at, exported_to: r.exported_to, origin: r.origin === 'ci' ? 'ci' : 'excel' });
@@ -3095,6 +3096,37 @@ router.get('/kpi/export-preview', h((req, res) => {
   res.json(weeks.map((week) => ({ week, path: kpi.exportTarget(set, week)?.path || null })));
 }));
 
+// A week's A3 package as laid out (the joins, then the rows added, then the joins of the added rows) and
+// what's typed on it: { laid, edits, view, writeups } — and edited(), the package with the edits written in.
+function weekA3(r) {
+  const edits = kpiEdits(r.week);
+  const view = snapshotA3(r.week);
+  const joined = view?.joins || [];
+  let laid = kpi.joinsToPackage(Buffer.from(r.pkg, 'base64'), kpi.withJoins(snapshotA3Raw(r), kpiJoins())?.joins);
+  laid = kpi.joinsToPackage(kpi.addRowsToPackage(laid, addedRows(r.week)), joined);
+  // what was typed in a box before it was joined into the one on its left isn't written (it'd be hidden)
+  for (const j of joined) for (let c = j.left + 1; c <= j.right; c++) delete edits[`${kpi.colLettersOf(c)}${j.row}`];
+  const model = JSON.parse(zlibSync.gunzipSync(Buffer.from(r.model, 'base64')).toString('utf8'));
+  const kinds = model.views?.a3?.edit || {};
+  return { laid, edits, kinds: { ...kinds, ...(view?.edit || {}) }, writeups: model.writeups || [],
+    edited: () => (Object.keys(edits).length ? kpi.applyEdits(laid, edits, kinds) : laid) };
+}
+
+// 📰 A week's commentary as sections and topics (read from its A3 as it's edited today), and whether laying
+// it out again gives the same A3 (matches; the differences when it doesn't).
+router.get('/kpi/commentary/:week', h((req, res) => {
+  const week = editWeek(req.params.week);
+  const r = db.get('SELECT * FROM kpi_snapshots WHERE week = ?', [week]);
+  const w = weekA3(r);
+  const doc = a3layout.read(w.laid, { edits: w.edits, kinds: w.kinds, writeups: w.writeups });
+  const out = a3layout.write(w.laid, doc);
+  // the changes made elsewhere on the A3 (figures' colours, arrows, faces) written in after it, as they are today
+  const owns = a3layout.owns(doc);
+  const rest = Object.fromEntries(Object.entries(w.edits).filter(([ref]) => !owns(ref)));
+  const differences = a3layout.compare(w.edited(), Object.keys(rest).length ? kpi.applyEdits(out.pkg, rest, w.kinds) : out.pkg);
+  res.json({ week, doc, matches: !differences.length && !out.overflow.length, differences: differences.slice(0, 50), overflow: out.overflow });
+}));
+
 // The disconnected A3: chart pictures come from the page (PNG, base64). With save,
 // it's also written to the export folder for the week.
 router.post('/kpi/snapshots/:id/export', h((req, res) => {
@@ -3105,18 +3137,7 @@ router.post('/kpi/snapshots/:id/export', h((req, res) => {
     const m = String(data || '').match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/);
     if (m) images[index] = Buffer.from(m[1], 'base64');
   }
-  const edits = kpiEdits(r.week);
-  // the joins first (an added row copies its list's last row, merges and all), then the added rows'
-  const joined = snapshotA3(r.week)?.joins || [];
-  let pkg = kpi.joinsToPackage(Buffer.from(r.pkg, 'base64'), kpi.withJoins(snapshotA3Raw(r), kpiJoins())?.joins);
-  pkg = kpi.joinsToPackage(kpi.addRowsToPackage(pkg, addedRows(r.week)), joined);
-  // what was typed in a box before it was joined into the one on its left isn't written (it'd be hidden)
-  for (const j of joined) for (let c = j.left + 1; c <= j.right; c++) delete edits[`${kpi.colLettersOf(c)}${j.row}`];
-  if (Object.keys(edits).length) {
-    const model = JSON.parse(zlibSync.gunzipSync(Buffer.from(r.model, 'base64')).toString('utf8'));
-    pkg = kpi.applyEdits(pkg, edits, model.views?.a3?.edit || {});
-  }
-  const file = kpi.exportA3(pkg, images);
+  const file = kpi.exportA3(weekA3(r).edited(), images);
   const set = getSettings();
   const target = kpi.exportTarget(set, r.week);
   const name = target?.name || kpi.exportTarget({ ...set, kpi_export_dir: '.' }, r.week).name;

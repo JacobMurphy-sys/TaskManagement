@@ -1,0 +1,345 @@
+'use strict';
+// 📰 The A3's commentary (the Compliance and Executive Summary columns) as sections and topics, and the
+// layout that puts them back on the sheet in the template's own cells, styles and merged boxes.
+//
+//   read(pkg, opts)   the saved A3 (its one sheet) → a doc: each column's sections, each section its heading
+//                     and its items (topics and spare rows), each item its shape (cells, styles and merges,
+//                     relative to where it sits) and what's written in it
+//   write(pkg, doc)   the doc laid out down each column, row by row, into the A3 → { pkg, overflow }
+//   compare(a, b)     two A3s cell by cell (value and style, resolved) and merge by merge → the differences
+//
+// Nothing outside the columns' areas is touched: the figures, charts and pictures stay as they are. A
+// section with something worked out in it (the complaint counts, the complaints written up from
+// Salesforce) is kept where it is, as it is; the others flow around it.
+
+const { readZip, zip, xmlEsc } = require('./xlsx');
+const { attr, decode, colLetters, colNum, items, textOf } = require('./xlsxread');
+
+const SHEET = 'xl/worksheets/sheet1.xml';
+// Each column of commentary starts at its first heading.
+const COLUMNS = [
+  { id: 'compliance', title: 'Compliance', first: /^customer complaints\b/i },
+  { id: 'summary', title: 'Executive Summary', first: /^gm confidence\b/i },
+];
+const key = (row, col) => `${row},${col}`;
+
+// ---- reading the sheet ---------------------------------------------------------------------
+
+function parseSheet(xml, shared = []) {
+  const data = xml.match(/<sheetData\s*\/>|<sheetData>([\s\S]*?)<\/sheetData>/);
+  const rows = new Map(); const cells = new Map();
+  for (const rowXml of items(data?.[1] || '', 'row')) {
+    const open = rowXml.match(/^<row\b[^>]*?(?=\/?>)/)[0];
+    const r = Number(attr(`${open}>`, 'r'));
+    const list = [];
+    for (const cx of items(rowXml.replace(/^<row\b[^>]*>/, ''), 'c')) {
+      const head = cx.match(/^<c\b[^>]*?(?=\/?>)/)[0];
+      const ref = attr(`${head}>`, 'r');
+      const col = colNum(ref.match(/^[A-Z]+/)[0]);
+      const t = attr(`${head}>`, 't'); const s = Number(attr(`${head}>`, 's') || 0);
+      const v = cx.match(/<v>([\s\S]*?)<\/v>/)?.[1];
+      let value = '';
+      let type = 's';
+      if (t === 'inlineStr') value = textOf(cx.match(/<is>([\s\S]*?)<\/is>/)?.[1]);
+      else if (t === 's') value = shared[Number(v)] ?? '';
+      else if (t === 'str' || t === 'e') value = decode(v ?? '');
+      else if (t === 'b') { value = v === '1'; type = 'b'; } else if (v !== undefined) { value = Number(v); type = 'n'; }
+      const c = { row: r, col, ref, s, value, type, xml: cx };
+      list.push(c); cells.set(key(r, col), c);
+    }
+    rows.set(r, { open, cells: list });
+  }
+  const merges = [...xml.matchAll(/<mergeCell ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"\s*\/>/g)]
+    .map((m) => ({ top: Number(m[2]), bottom: Number(m[4]), left: colNum(m[1]), right: colNum(m[3]) }));
+  return { rows, cells, merges };
+}
+
+function readStyles(stylesXml) {
+  const section = (tag) => stylesXml.match(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`))?.[1] || '';
+  const xfs = items(section('cellXfs'), 'xf'); const fonts = items(section('fonts'), 'font');
+  const fills = items(section('fills'), 'fill'); const borders = items(section('borders'), 'border');
+  const font = (s) => {
+    const f = fonts[Number(attr(xfs[s] || '', 'fontId') || 0)] || '';
+    const u = f.match(/<u\b[^>]*\/>/);
+    return { sz: Number(attr(f.match(/<sz\b[^>]*\/>/)?.[0], 'val') || 11), b: /<b\s*\/>|<b val="(1|true)"\s*\/>/.test(f), u: !!u && attr(u[0], 'val') !== 'none' };
+  };
+  // a style as what it is (its font, fill and border written out), not its number: two A3s whose styles
+  // were added in a different order still compare the same
+  const resolved = (s) => {
+    const xf = xfs[s] || xfs[0] || '';
+    return xf.replace(/\sfontId="(\d+)"/, (m, i) => ` font="${fonts[Number(i)] || ''}"`).replace(/\sfillId="(\d+)"/, (m, i) => ` fill="${fills[Number(i)] || ''}"`)
+      .replace(/\sborderId="(\d+)"/, (m, i) => ` border="${borders[Number(i)] || ''}"`).replace(/\sapply\w+="[^"]*"/g, '');
+  };
+  return { font, resolved };
+}
+
+const sheetOf = (files) => {
+  const sst = [...(files['xl/sharedStrings.xml']?.toString('utf8') || '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => textOf(m[1].replace(/<rPh\b[\s\S]*?<\/rPh>/g, '')));
+  return parseSheet(files[SHEET].toString('utf8'), sst);
+};
+
+// ---- sheet → doc ---------------------------------------------------------------------------
+
+const filled = (v) => v !== null && v !== undefined && v !== '';
+// The cells of rows top..bottom, columns left..right, as a shape: { rows, cells: [[dr, dc, s]], merges: [[dr, dc, rows, cols]] }
+// and its slots (the boxes that can hold text: each merge's first cell and each cell not in a merge), in order.
+function shapeOf(sheet, top, bottom, left, right) {
+  const cells = []; const merges = [];
+  for (let r = top; r <= bottom; r++) for (const c of sheet.rows.get(r)?.cells || []) if (c.col >= left && c.col <= right) cells.push([r - top, c.col - left, c.s]);
+  for (const m of sheet.merges) if (m.top >= top && m.bottom <= bottom && m.left >= left && m.right <= right) merges.push([m.top - top, m.left - left, m.bottom - m.top + 1, m.right - m.left + 1]);
+  merges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const covered = new Set();
+  for (const [dr, dc, rs, cs] of merges) for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) if (i || j) covered.add(key(dr + i, dc + j));
+  const slots = [];
+  for (const [dr, dc] of cells) if (!covered.has(key(dr, dc))) slots.push([dr, dc]);
+  for (const [dr, dc] of merges) if (!slots.some(([a, b]) => a === dr && b === dc)) slots.push([dr, dc]);
+  slots.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return { rows: bottom - top + 1, cells, merges, slots };
+}
+const span = (shape, [dr, dc]) => { const m = shape.merges.find((x) => x[0] === dr && x[1] === dc); return m ? { rows: m[2], cols: m[3] } : { rows: 1, cols: 1 }; };
+
+// opts: edits { REF: { text, color, size } } (what was typed on the week, over the sheet's own text), kinds
+// { REF: 't' | 'tf' | … } (what can be typed: a cell with a value it doesn't list as typed is worked out),
+// writeups [REF] (written up by SITHUB), columns (to find them by other headings).
+function read(pkg, opts = {}) {
+  const files = readZip(pkg);
+  const sheet = sheetOf(files);
+  const styles = readStyles(files['xl/styles.xml']?.toString('utf8') || '');
+  const edits = opts.edits || {}; const kinds = opts.kinds || null; const writeups = new Set(opts.writeups || []);
+  const isHeading = (c) => c && filled(c.value) && typeof c.value === 'string' && (() => { const f = styles.font(c.s); return f.u && f.sz >= 14; })();
+  const inMerge = (row, col) => sheet.merges.find((m) => row >= m.top && row <= m.bottom && col >= m.left && col <= m.right);
+  const headText = (c) => String(c.value).trim();
+  const columns = []; const errors = [];
+  for (const spec of opts.columns || COLUMNS) {
+    const first = [...sheet.cells.values()].filter((c) => isHeading(c) && spec.first.test(headText(c))).sort((a, b) => a.row - b.row || a.col - b.col)[0];
+    if (!first) { errors.push(`The A3 has no "${spec.title}" column (no heading like ${spec.first.source.replace(/^\^|\\b$/g, '')})`); continue; }
+    const top = first.row; const left = first.col;
+    // its width: the columns next to it with something in them (from its first heading down), up to the first empty one
+    const used = new Set();
+    for (const c of sheet.cells.values()) if (c.row >= top && filled(c.value)) used.add(c.col);
+    for (const m of sheet.merges) if (m.bottom >= top) for (let col = m.left; col <= m.right; col++) used.add(col);
+    let right = left;
+    while (used.has(right + 1) && !columns.some((x) => x.left === right + 1)) right++;
+    let bottom = top;
+    for (const c of sheet.cells.values()) if (c.col >= left && c.col <= right && c.row >= top && filled(c.value)) bottom = Math.max(bottom, c.row);
+    for (const m of sheet.merges) if (m.left >= left && m.right <= right && m.top >= top) bottom = Math.max(bottom, m.bottom);
+    if (sheet.merges.some((m) => m.top <= bottom && m.bottom >= top && m.left <= right && m.right >= left && (m.left < left || m.right > right || m.top < top))) {
+      errors.push(`A merged box crosses the edge of the ${spec.title} column`); continue;
+    }
+    // bands: the rows split wherever no box spans the line between them
+    const breaks = [];
+    for (let r = top; r < bottom; r++) if (!sheet.merges.some((m) => m.left >= left && m.right <= right && m.top <= r && m.bottom > r)) breaks.push(r);
+    const bands = []; let from = top;
+    for (const r of [...breaks, bottom]) { bands.push([from, r]); from = r + 1; }
+    const sections = []; let cur = null;
+    const item = (a, b) => {
+      const shape = shapeOf(sheet, a, b, left, right);
+      const values = []; const over = {};
+      shape.slots.forEach(([dr, dc], i) => {
+        const c = sheet.cells.get(key(a + dr, left + dc));
+        const ref = `${colLetters(left + dc)}${a + dr}`;
+        const e = edits[ref];
+        let v = c ? c.value : '';
+        if (e && e.text !== null && e.text !== undefined) {
+          const n = Number(String(e.text).trim());
+          v = c?.type === 'n' && String(e.text).trim() !== '' && Number.isFinite(n) ? n : String(e.text);
+          if (e.size) over[i] = { ...(over[i] || {}), size: e.size };
+        }
+        if (e?.color) over[i] = { ...(over[i] || {}), [(kinds?.[ref] || '').includes('b') ? 'fill' : 'color']: e.color };
+        values.push(v);
+      });
+      const out = { kind: shape.merges.length || values.some(filled) ? 'topic' : 'gap', rows: shape.rows, cells: shape.cells, merges: shape.merges, values };
+      // which box is its label and which its text: the text the widest box (two columns or more), the label
+      // the box in the column's first cell when that's another one (Projects: name → update)
+      const wide = shape.slots.map((sl, k) => [k, span(shape, sl).cols]).filter(([, w]) => w > 1).sort((x, y) => y[1] - x[1] || x[0] - y[0])[0];
+      if (wide && out.kind === 'topic') out.text = wide[0];
+      if (out.kind === 'topic' && shape.slots[0] && shape.slots[0][1] === 0 && out.text !== 0) out.label = 0;
+      if (Object.keys(over).length) out.over = over;
+      // worked out (a figure) or written up by SITHUB: kept as it is, where it is
+      const fixed = shape.slots.some(([dr, dc], i) => {
+        const ref = `${colLetters(left + dc)}${a + dr}`;
+        return writeups.has(ref) || (kinds && filled(values[i]) && !(kinds[ref] || '').includes('t'));
+      });
+      // only a label, one row, in the column's first cell (Headcount:)
+      const labelOnly = shape.rows === 1 && values.filter(filled).length === 1 && filled(values[0]) && shape.slots[0][1] === 0 && span(shape, shape.slots[0]).cols === 1;
+      return { out, fixed, labelOnly };
+    };
+    for (let i = 0; i < bands.length; i++) {
+      const [a, b] = bands[i];
+      const head = sheet.cells.get(key(a, left));
+      if (isHeading(head) && a === b) {
+        const shape = shapeOf(sheet, a, b, left, right);
+        cur = { heading: headText(head), top: a, head: { rows: 1, cells: shape.cells, merges: shape.merges, values: shape.slots.map(([dr, dc]) => sheet.cells.get(key(a + dr, left + dc))?.value ?? '') }, items: [] };
+        sections.push(cur);
+        continue;
+      }
+      let it = item(a, b);
+      // a label on a row of its own over a wide box (Headcount: …): one topic, the label above its text
+      if (it.labelOnly && i + 1 < bands.length) {
+        const [c2, d2] = bands[i + 1];
+        const next = shapeOf(sheet, c2, d2, left, right);
+        const nextHead = sheet.cells.get(key(c2, left));
+        const s0 = next.slots[0];
+        if (!isHeading(nextHead) && s0 && s0[0] === 0 && s0[1] === 0 && span(next, s0).cols > 1 && next.slots.every(([dr, dc]) => (dr === 0 && dc === 0) || !filled(sheet.cells.get(key(c2 + dr, left + dc))?.value))) {
+          it = item(a, d2); i++;
+        }
+      }
+      if (it.fixed && cur) cur.fixed = true;
+      cur.items.push(it.out);
+    }
+    for (const s of sections) { if (!s.fixed) delete s.top; else s.rows = 1 + s.items.reduce((t, x) => t + x.rows, 0); }
+    // a spare row as the column draws it: the first one-row gap, else nothing (no cells)
+    const gap = sections.flatMap((s) => s.items).find((x) => x.kind === 'gap' && x.rows === 1);
+    columns.push({ id: spec.id, title: spec.title, left, right, top, bottom, spare: gap ? { cells: gap.cells } : { cells: [] }, sections });
+  }
+  return { version: 1, columns, ...(errors.length ? { errors } : {}) };
+}
+
+// ---- doc → sheet ---------------------------------------------------------------------------
+
+const cellXml = (ref, s, v) => {
+  const sAttr = s ? ` s="${s}"` : '';
+  if (!filled(v)) return `<c r="${ref}"${sAttr}/>`;
+  if (typeof v === 'number') return `<c r="${ref}"${sAttr}><v>${v}</v></c>`;
+  if (typeof v === 'boolean') return `<c r="${ref}"${sAttr} t="b"><v>${v ? 1 : 0}</v></c>`;
+  return `<c r="${ref}"${sAttr} t="inlineStr"><is><t xml:space="preserve">${xmlEsc(String(v))}</t></is></c>`;
+};
+
+// The doc laid out on the A3: each column cleared (but for its kept sections) and filled again from its
+// first row down, a section's heading and then its items, spare rows after. → { pkg, overflow: [{ column,
+// section, rows }] } — what didn't fit (it isn't written; the editor says so before saving).
+function write(pkg, doc) {
+  const { makeStyleBaker } = require('./kpi');
+  const files = readZip(pkg);
+  let xml = files[SHEET].toString('utf8');
+  const sheet = sheetOf(files);
+  const baker = makeStyleBaker(files['xl/styles.xml'].toString('utf8'));
+  const overflow = [];
+  const put = new Map(); // row → [{ col, xml }]
+  const merges = [];
+  const clear = []; // [top, bottom, left, right]
+  for (const col of doc.columns || []) {
+    const keep = (col.sections || []).filter((s) => s.fixed).map((s) => [s.top, s.top + s.rows - 1]);
+    const kept = (r) => keep.some(([a, b]) => r >= a && r <= b);
+    for (let r = col.top; r <= col.bottom; r++) if (!kept(r)) clear.push([r, r, col.left, col.right]);
+    let at = col.top;
+    // nothing is written past the next kept section (or the column's last row)
+    const limitAfter = (i) => (col.sections || []).slice(i).find((x) => x.fixed)?.top ?? col.bottom + 1;
+    let limit = limitAfter(0);
+    const place = (shape, values = [], over = {}) => {
+      const covered = new Set();
+      for (const [dr, dc, rs, cs] of shape.merges) for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) if (i || j) covered.add(key(dr + i, dc + j));
+      const order = [];
+      for (const [dr, dc] of shape.cells) if (!covered.has(key(dr, dc))) order.push([dr, dc]);
+      for (const [dr, dc] of shape.merges) if (!order.some(([a, b]) => a === dr && b === dc)) order.push([dr, dc]);
+      order.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const valueAt = new Map(order.map(([dr, dc], i) => [key(dr, dc), i]));
+      const fits = (dr) => at + dr < limit;
+      const written = new Set();
+      for (const [dr, dc, s0] of shape.cells) {
+        if (!fits(dr)) continue;
+        const i = valueAt.get(key(dr, dc));
+        let s = s0;
+        const o = i === undefined ? null : over[i];
+        const v = i === undefined ? '' : values[i];
+        if (o?.color) s = baker.bake(s, { font: { color: o.color } });
+        if (o?.fill) s = baker.bake(s, { fill: { color: o.fill } });
+        if (o?.size && filled(v)) s = baker.bake(s, { font: { sz: o.size } });
+        const row = at + dr;
+        if (!put.has(row)) put.set(row, []);
+        put.get(row).push({ col: col.left + dc, xml: cellXml(`${colLetters(col.left + dc)}${row}`, s, v) });
+        written.add(key(dr, dc));
+      }
+      // text in a box the shape has no cell for (the sheet had none there): written all the same
+      order.forEach(([dr, dc], i) => {
+        if (written.has(key(dr, dc)) || !filled(values[i]) || !fits(dr)) return;
+        const row = at + dr;
+        if (!put.has(row)) put.set(row, []);
+        put.get(row).push({ col: col.left + dc, xml: cellXml(`${colLetters(col.left + dc)}${row}`, 0, values[i]) });
+      });
+      for (const [dr, dc, rs, cs] of shape.merges) if (fits(dr + rs - 1)) merges.push(`${colLetters(col.left + dc)}${at + dr}:${colLetters(col.left + dc + cs - 1)}${at + dr + rs - 1}`);
+      at += shape.rows;
+    };
+    const spare = (to) => { while (at < Math.min(to, limit)) place({ rows: 1, cells: col.spare?.cells || [], merges: [] }); };
+    // the sections between two kept ones (or the column's ends) must fit there: what doesn't is reported
+    // as the first section that runs past, and how many rows too many there are
+    let ends = [];
+    const check = (limit) => {
+      const past = ends.find(([, end]) => end > limit);
+      if (past) overflow.push({ column: col.id, section: past[0], rows: at - limit });
+      ends = [];
+    };
+    for (const s of col.sections || []) {
+      if (s.fixed) {
+        check(s.top);
+        spare(s.top);
+        at = s.top + s.rows;
+        limit = limitAfter(col.sections.indexOf(s) + 1);
+        continue;
+      }
+      place(s.head, s.head.values);
+      for (const it of s.items) place(it, it.values, it.over || {});
+      ends.push([s.heading, at]);
+    }
+    check(col.bottom + 1);
+    if (at <= col.bottom) spare(col.bottom + 1);
+  }
+  // clear the areas, then put the new cells in their rows (in column order) and the merges
+  const inClear = (r, c) => clear.some(([a, b, l, rr]) => r >= a && r <= b && c >= l && c <= rr);
+  xml = xml.replace(/<sheetData\s*\/>|<sheetData>[\s\S]*?<\/sheetData>/, () => {
+    const rowsOut = [];
+    const all = new Set([...sheet.rows.keys(), ...put.keys()]);
+    for (const r of [...all].sort((a, b) => a - b)) {
+      const row = sheet.rows.get(r);
+      const list = (row?.cells || []).filter((c) => !inClear(r, c.col)).map((c) => ({ col: c.col, xml: c.xml })).concat(put.get(r) || []).sort((a, b) => a.col - b.col);
+      const open = row ? row.open.replace(/\sspans="[^"]*"/, '') : `<row r="${r}"`;
+      rowsOut.push(list.length ? `${open}>${list.map((c) => c.xml).join('')}</row>` : `${open}/>`);
+    }
+    return `<sheetData>${rowsOut.join('')}</sheetData>`;
+  });
+  const keptMerges = sheet.merges.filter((m) => !inClear(m.top, m.left));
+  const tags = [...keptMerges.map((m) => `${colLetters(m.left)}${m.top}:${colLetters(m.right)}${m.bottom}`), ...merges].map((m) => `<mergeCell ref="${m}"/>`);
+  xml = xml.replace(/<mergeCells\b[^>]*>[\s\S]*?<\/mergeCells>|<mergeCells\b[^>]*\/>/, '');
+  if (tags.length) xml = xml.replace(/(<\/sheetData>)/, `$1<mergeCells count="${tags.length}">${tags.join('')}</mergeCells>`);
+  files[SHEET] = Buffer.from(xml, 'utf8');
+  files['xl/styles.xml'] = Buffer.from(baker.xml, 'utf8');
+  return { pkg: zip(files), overflow };
+}
+
+// ---- comparing two A3s ---------------------------------------------------------------------
+
+// Every cell (its value and its style, written out) and every merge of two A3s → the differences, [] when
+// they're the same. Optionally only within an area ({ top, bottom, left, right }).
+function compare(a, b, area = null) {
+  const side = (pkg) => {
+    const files = readZip(pkg);
+    const sheet = sheetOf(files);
+    const st = readStyles(files['xl/styles.xml'].toString('utf8'));
+    const inArea = (r, c) => !area || (r >= area.top && r <= area.bottom && c >= area.left && c <= area.right);
+    const cells = new Map();
+    for (const c of sheet.cells.values()) if (inArea(c.row, c.col)) cells.set(c.ref, `${JSON.stringify(c.value)} ${st.resolved(c.s)}`);
+    const merges = new Set(sheet.merges.filter((m) => inArea(m.top, m.left)).map((m) => `${colLetters(m.left)}${m.top}:${colLetters(m.right)}${m.bottom}`));
+    return { cells, merges };
+  };
+  const A = side(a); const B = side(b);
+  const out = [];
+  for (const [ref, v] of A.cells) if (B.cells.get(ref) !== v) out.push({ ref, was: v, now: B.cells.get(ref) ?? null });
+  for (const [ref, v] of B.cells) if (!A.cells.has(ref)) out.push({ ref, was: null, now: v });
+  for (const m of A.merges) if (!B.merges.has(m)) out.push({ merge: m, was: true, now: false });
+  for (const m of B.merges) if (!A.merges.has(m)) out.push({ merge: m, was: false, now: true });
+  return out;
+}
+
+// Which cells a doc lays out (its columns, but for the kept sections): owns('Z15') → true. Changes made on
+// the A3 elsewhere (a figure's colour, its trend arrow, a face) stay cell edits, written in after the layout.
+function owns(doc) {
+  return (ref) => {
+    const m = String(ref || '').toUpperCase().match(/^([A-Z]+)(\d+)$/);
+    if (!m) return false;
+    const row = Number(m[2]); const col = colNum(m[1]);
+    return (doc.columns || []).some((c) => col >= c.left && col <= c.right && row >= c.top && row <= c.bottom
+      && !(c.sections || []).some((s) => s.fixed && row >= s.top && row < s.top + s.rows));
+  };
+}
+
+module.exports = { read, write, compare, owns, COLUMNS };
