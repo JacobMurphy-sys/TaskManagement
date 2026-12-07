@@ -191,6 +191,9 @@ function a3edTake(r) {
 }
 
 const a3edKey = (c, s, i) => `${c}.${s}.${i}`;
+// the parts in the order the report reads: the volume story (under the volume chart, on the left) first, then Compliance
+// and the Executive Summary → [[column, its index in the doc]]
+const a3edOrder = (cols) => cols.map((c, i) => [c, i]).sort((a, b) => (a[0].id === 'volume' ? 0 : 1) - (b[0].id === 'volume' ? 0 : 1) || a[1] - b[1]);
 function a3edItemHtml(col, ci, s, si, it, i) {
   const key = a3edKey(ci, si, i);
   const tools = `<span class="a3ed-tools">
@@ -236,7 +239,7 @@ function a3edRender() {
     ${a3ed.stale ? `<div class="kpi-action notice small">The commentary saved for this week no longer fits its A3 (${esc(a3ed.stale)}), so it's shown as the A3 has it. Saving replaces it.</div>` : ''}
     <div class="a3ed-actions">${a3ed.from_week ? `<button type="button" class="small${a3ed.stored ? '' : ' primary'}" data-a3="copy" title="Start this week from ${esc(a3ed.from_week)}'s topics: the open ones carry on (closed ones and those for that week only drop off); the figures stay this week's">⇩ Carry on from ${esc(a3ed.from_week)}</button>` : ''}
       ${a3ed.stored ? '<button type="button" class="small link danger" data-a3="reset" title="Forget what was written here: back to the A3\'s own text and the changes made on it by hand">Back to the A3 as it was</button>' : ''}</div>
-    ${doc.columns.map((col, ci) => {
+    ${a3edOrder(doc.columns).map(([col, ci]) => {
       const used = a3edUsed(col); const room = a3edRoom(col);
       const blank = col.sections.filter((s) => !s.fixed).reduce((t, s) => t + s.items.filter((x) => x.kind === 'gap').reduce((u, x) => u + x.rows, 0), 0);
       return `<section class="a3ed-col"><div class="a3ed-colhead"><h3>${esc(col.title)}</h3><span class="spacer"></span>
