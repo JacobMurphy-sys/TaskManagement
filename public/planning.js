@@ -50,7 +50,7 @@ function plHalvesHtml(half, mode = store.get('planMode', 'fifo')) {
   const tab = (k, label, extra = '') => `<div class="pl-half ${half === k ? 'on' : ''}"><button type="button" data-pl-half="${k}">${label}</button>${extra}</div>`;
   return `<div class="pl-halves">
     ${tab('perso', 'Perso', half === 'perso' ? `<select id="pl-mode" title="The order the work orders are taken in — ${esc(PL_MODES.map(([, l, w]) => `${l}: ${w}`).join(' · '))}">${PL_MODES.map(([k, l]) => `<option value="${k}" ${mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select>` : '')}
-    ${tab('otto', 'Matching')}${tab('disp', 'Dispatch')}${tab('insights', 'Insights')}${tab('maint', '🔧 Maintenance')}
+    ${tab('otto', 'Matching')}${tab('disp', 'Dispatch')}${tab('insights', 'Insights')}${tab('maint', 'Maintenance')}
     <div class="pl-half pl-half-cfg admin-only ${half === 'config' ? 'on' : ''}"><button type="button" data-pl-half="config" title="Sources, planning rules, machines, speeds, OEE and automatic plans">Config</button></div></div>`;
 }
 

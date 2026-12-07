@@ -1,7 +1,7 @@
 # SITHUB — notes for working in this repository
 
 SITHUB (formerly CI Manager) is a Node/Express + SQLite app, run locally or as one shared server
-with accounts. `npm test` runs the smoke test (`scripts/smoke-test.js`); run it before every commit
+with accounts. `npm test` runs the emoji check and the smoke test (`scripts/smoke-test.js`); run it before every commit
 and don't pipe it in a way that hides its exit code.
 
 ## Keep the project timeline up to date (docs/)
@@ -70,6 +70,11 @@ The smoke test checks the numbers match and every named pin exists.
 
 ## House rules
 
+- **No new emoji, except on the top bar.** Nothing people see gets an emoji: not tab or page names, headings, buttons,
+  labels, markers, messages, toasts, exports, emails or the timeline's text. Use words instead (*Excel*, *PDF*, *Next:*,
+  *What's new*). The one exception is a page's icon on the top bar. The ones already there stay, but don't copy them
+  into new work. `scripts/emoji-check.js` (run by `npm test`) fails on any emoji beyond `scripts/emoji-baseline.json`;
+  code comments don't count. After removing emoji, or for a new top-bar icon, run `node scripts/emoji-check.js --update`.
 - Don't commit company data or paths: `cimanager-defaults.json` and example files stay local.
 - Display name is SITHUB; internal names (the `CIManager` folder, `cimanager-*.json`,
   `CIManager-Setup.bat`) are kept so existing installs keep working.
