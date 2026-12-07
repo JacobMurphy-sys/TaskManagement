@@ -3154,7 +3154,7 @@ function weekCommentary(week, w) {
   const row = db.get('SELECT * FROM kpi_commentary WHERE week = ?', [week]);
   let doc = fresh; let stored = null; let stale = null;
   if (row && fresh.columns.length) {
-    const d = parseJson(row.doc);
+    const d = a3layout.withColumns(parseJson(row.doc), fresh);
     stale = a3layout.check(d, fresh, a3layout.styleCount(w.laid));
     if (!stale) { doc = a3layout.withKept(d, fresh); stored = row; }
   }
@@ -3223,7 +3223,7 @@ router.put('/kpi/commentary/:week', h((req, res) => {
   const w = weekA3(r);
   const fresh = w.commentary().fresh;
   if (!fresh.columns.length) throw new HttpError(400, `This A3 has no commentary columns to write in${fresh.errors ? ` (${fresh.errors.join('; ')})` : ''}`);
-  const doc = req.body?.doc;
+  const doc = a3layout.withColumns(req.body?.doc, fresh);
   const bad = a3layout.check(doc, fresh, a3layout.styleCount(w.laid));
   if (bad) throw new HttpError(400, bad);
   a3layout.stamp(doc, week);
@@ -3261,6 +3261,7 @@ router.post('/kpi/commentary/:week/copy', h((req, res) => {
   const src = weekA3(fr).commentary();
   const w = weekA3(r);
   const fresh = w.commentary().fresh;
+  src.doc = a3layout.withColumns(src.doc, fresh);
   const moved = a3layout.check(src.doc, fresh, a3layout.styleCount(w.laid));
   if (moved) throw new HttpError(400, `${from}'s commentary doesn't fit ${week}'s A3: ${moved}`);
   // its open topics carried on (closed ones and those for that week only drop off)
