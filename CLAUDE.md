@@ -32,6 +32,20 @@ that broke something else, a bug that came back, a misunderstanding, a name that
 add a short, good-humoured entry: `{ date, title, text, lesson }`. Light-hearted, never at anyone's
 expense, nothing company-internal.
 
+## Update numbers and What's new (every release to the server)
+
+Each release to the `server` branch is an **update** with its own number (1.1, 1.2, …; a big change of how SITHUB
+works can start 2.0). With every release:
+
+1. Add an entry at the top of `RELEASES` in `docs/data.js`: `{ version, date, summary, pins: [...], also: [...] }` —
+   `pins` names the `PINS` (by id) that went out in it (the pins dated since the last update that are on `server`;
+   dev-only work such as SIM stays out), `also` the smaller visible changes, a line each. Plain words, as for pins.
+2. Set `version` in `package.json` (and the two own entries at the top of `package-lock.json`) to `<update>.0`.
+3. Give the user the announcement: `node scripts/changelog.js` prints the email (subject and body) to paste.
+
+In SITHUB, ⋯ › What's new shows every update with **Copy for email**, and people see a note once after an update.
+The smoke test checks the numbers match and every named pin exists.
+
 ## Branches: dev and live
 
 - **`main` is live**: the shared server installs from it and pulls it every night, and the timeline publishes from

@@ -1454,6 +1454,19 @@ async function waitForServer() {
     const bare = await fetch(`${BASE}/backups`, { method: 'POST' });
     assert.equal(bare.status, 403, 'request without X-Requested-With refused');
     assert.equal((await call('GET', '/health')).app, 'taskmanager');
+    { // 📦 What's new: the updates released, from docs/data.js › RELEASES, and the email announcing one
+      const cl = await call('GET', '/changelog'); const latest = cl.releases[0];
+      assert.ok(cl.version && latest.version === cl.version && latest.items.length && latest.items.every((i) => i.title && i.text), 'the latest update, its changes spelled out');
+      assert.equal((await call('GET', '/health')).version, cl.version, 'the version in /health');
+      assert.ok(require('../package.json').version.startsWith(`${cl.version}.`), `package.json's version follows the latest update (${cl.version})`);
+      global.window = {}; eval(require('fs').readFileSync(require('path').join(__dirname, '..', 'docs', 'data.js'), 'utf8'));
+      const pinIds = new Set(global.window.TIMELINE.PINS.map((p) => p.id)); const versions = global.window.TIMELINE.RELEASES.map((r) => r.version);
+      assert.deepEqual(global.window.TIMELINE.RELEASES.flatMap((r) => r.pins).filter((id) => !pinIds.has(id)), [], 'every update names pins that exist');
+      assert.equal(new Set(versions).size, versions.length, 'each update number used once'); delete global.window;
+      const em = await call('GET', `/changelog/${cl.version}/email`);
+      assert.ok(em.subject.startsWith(`SITHUB update ${cl.version}`) && em.text.includes(latest.items[0].title) && em.html.includes('<ul'), 'the email: subject, text and formatted');
+      await assert.rejects(call('GET', '/changelog/0.0/email'), /404|not found/i);
+    }
 
     // Deleting a project cascades and is audited.
     await call('DELETE', `/projects/${p.id}`);
@@ -3340,6 +3353,7 @@ async function waitForServer() {
         save(v1, new Date(2026, 9, 6, 15, 0));
         await call('GET', '/plan');
         assert.equal((await call('GET', '/plan')).source.status, 'ok');
+        // (the history below is dated October 2026: a year's window keeps it in view until October 2027)
         let hs = await call('GET', '/plan/history');
         const base = hs.reads;
         assert.equal(hs.recent.length, 0, 'linking another file: jobs only in the old one aren\'t counted as done');
@@ -3347,13 +3361,13 @@ async function waitForServer() {
         await call('GET', '/plan');
         save([], new Date(2026, 9, 6, 18, 0)); // a failed (empty) export: ignored
         await call('GET', '/plan');
-        hs = await call('GET', '/plan/history?days=60');
+        hs = await call('GET', '/plan/history?days=366');
         const done = Object.fromEntries(hs.recent.map((j) => [j.wo, j.late_minutes]));
         assert.deepEqual(done, { CAAAS26100601: 60, CBBBS26100602: 60 }, 'done when gone from the next export, an hour after the 16:00 cut-off');
         assert.equal(hs.reads, base + 1, 'the empty export isn\'t recorded');
         save(v1, new Date(2026, 9, 6, 19, 0)); // one comes back: open again
         await call('GET', '/plan');
-        hs = await call('GET', '/plan/history?days=60');
+        hs = await call('GET', '/plan/history?days=366');
         assert.equal(hs.recent.length, 0, 'jobs back in the export are open again');
         save(v1, new Date(2026, 9, 6, 18, 30)); // an older copy: ignored
         await call('GET', '/plan');
@@ -3371,14 +3385,14 @@ async function waitForServer() {
           assert.equal(tu.rows, 2);
           save([r('CDDDS26100604', '0001', 'A1', 10, 'Oct 12 2026 ', 'Low', 'Ready To Be Started', 'DHL', '17:00')], new Date(2026, 9, 8, 12, 0)); // read again 41 h later
           await call('GET', '/plan');
-          hs = await call('GET', '/plan/history?days=60');
+          hs = await call('GET', '/plan/history?days=366');
           // with a timing report, Perso's history comes from it alone — the same on every PC, whatever each one recorded
           assert.equal(hs.from, 'runs');
           const day7 = hs.daily.find((d) => d.date === '2026-10-07');
           assert.ok(day7 && day7.cards === 100 && day7.on_time_cards === 100, `every row's cards (60 + 40), on the day the run ended; on time: by the due date in the report — got ${day7?.cards}`);
           const again = await fetch(`${BASE}/prod/upload?source=perso`, { method: 'POST', body: tx, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager', 'X-File-Name': 'runs.xlsx' } }).then((x) => x.json());
           assert.deepEqual([again.added, again.replaced], [0, 2], 'read again: the same rows replace themselves, nothing doubled');
-          assert.equal((await call('GET', '/plan/history?days=60')).daily.find((d) => d.date === '2026-10-07').cards, 100);
+          assert.equal((await call('GET', '/plan/history?days=366')).daily.find((d) => d.date === '2026-10-07').cards, 100);
           assert.deepEqual(hs.recent.map((x) => [x.wo, x.per, x.qty, x.late_days]), [['CAAAS26100601', '0001', 100, 0]], 'a job finished when its runs reach its quantity');
           assert.ok(!hs.daily.some((d) => d.date === '2026-10-08' && d.cards), 'nothing put on the day the export was read again');
           const bl = (await call('GET', '/plan')).backlog;
@@ -3395,17 +3409,17 @@ async function waitForServer() {
           await call('PATCH', '/settings', { kpi_perso_data: pdF });
           const pr = await call('POST', '/prod/read', { source: 'pdata' });
           assert.deepEqual([pr.status, pr.rows], ['read', 5]);
-          let ph = await call('GET', '/plan/history?days=60');
+          let ph = await call('GET', '/plan/history?days=366');
           const pday = (d) => ph.daily.find((x) => x.date === d);
           assert.deepEqual([ph.report, pday('2026-10-07').cards, pday('2026-10-07').on_time_cards, pday('2026-10-08').cards], ['data', 570, 520, 10], 'Qty Persoed by Production Date, every row; on time by the due date');
           assert.ok(ph.recent.some((j) => j.wo === 'CEEES26100701' && j.qty === 500 && j.late_days === 0), 'a job finished across two machines');
           assert.deepEqual(ph.check.find((c) => c.day === '2026-10-07'), { day: '2026-10-07', all_rows: 570, remakes: 20, not_live: 0, m_jobs: 0, waste: 0 }, 'the breakdown to compare with Power BI');
           await call('PATCH', '/settings', { kpi_pdata_remakes: '0', kpi_pdata_live: '1' });
-          ph = await call('GET', '/plan/history?days=60');
+          ph = await call('GET', '/plan/history?days=366');
           assert.deepEqual([pday('2026-10-07').cards, pday('2026-10-08')?.cards || 0], [550, 0], 'remakes and non-LIVE left out when set so');
           assert.equal((await call('GET', '/plan')).backlog.pace_from, 'runs');
           await call('PATCH', '/settings', { kpi_perso_data: '', kpi_pdata_remakes: '1', kpi_pdata_live: '0' });
-          assert.equal((await call('GET', '/plan/history?days=60')).report, 'timing', 'unlinked: back to the timing report');
+          assert.equal((await call('GET', '/plan/history?days=366')).report, 'timing', 'unlinked: back to the timing report');
         }
         // Matching's and 🚚 Dispatch's own history, from their own tables
         for (const half of ['otto', 'disp']) { const oh = await call('GET', `/plan/history?half=${half}`); assert.equal(oh.half, half); assert.equal(oh.daily.length, 14); assert.ok(Array.isArray(oh.recent)); }

@@ -962,6 +962,13 @@ const capexStamp = () => new Date().toLocaleString('en-GB', { day: 'numeric', mo
 const capexItems = (q) => db.all(`${CAPEX_SELECT} ORDER BY c.planned_date, c.id`).filter((x) => (!q.ids || String(q.ids).split(',').map(Number).includes(x.id))
   && (!q.status || (q.status === 'open' ? capex.OPEN.includes(x.status) : x.status === q.status)));
 const sendFile = (res, buf, type, name) => { res.setHeader('Content-Type', type); res.setHeader('Content-Disposition', `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '')}"; filename*=UTF-8''${encodeURIComponent(name)}`); res.send(buf); };
+// ------------------------------------------------------------------ 📦 What's new: the updates released, and their email
+router.get('/changelog', h((req, res) => { const cl = require('./changelog'); res.json({ version: cl.current(), releases: cl.releases() }); }));
+router.get('/changelog/:version/email', h((req, res) => {
+  const cl = require('./changelog'); const e = cl.email(req.params.version); if (!e) throw notFound('Update');
+  res.json({ ...e, html: cl.emailHtml(req.params.version) });
+}));
+
 // ------------------------------------------------------------------ 🔧 Production › Maintenance: machine issues
 const maint = require('./maintenance');
 const MAINT_SELECT = 'SELECT m.*, p.name AS project_name FROM maint_issues m LEFT JOIN projects p ON p.id = m.project_id';
@@ -4129,7 +4136,7 @@ router.get('/plan/learn.xlsx', h((req, res) => {
   res.send(buildXlsx(sheets));
 }));
 router.get('/plan/history', h((req, res) => {
-  res.json(planHistory.summary({ days: Math.min(60, Math.max(7, Number(req.query.days) || 14)), half: String(req.query.half || 'perso') }));
+  res.json(planHistory.summary({ days: Math.min(366, Math.max(7, Number(req.query.days) || 14)), half: String(req.query.half || 'perso') }));
 }));
 
 // A copy of the export, to try it out before linking the file itself.

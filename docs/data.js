@@ -42,7 +42,20 @@ window.TIMELINE = {
       text: 'Reporting grows beyond the weekly report: Quality, EHS and Operations, each a one-screen dashboard by month.' },
   ],
 
+  // 📦 The updates released to the shared server, newest first: an update number, the date it went out, the pins it
+  // brought (by id) and smaller changes in a line each. SITHUB shows them under ⋯ › What's new (with the text for
+  // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
+  RELEASES: [
+    { version: '1.1', date: '2026-12-07', summary: 'A notebook for everyone, CAPEX approval up the management tree, a Maintenance register in Production, and moving your own work onto the server.',
+      pins: ['notebook', 'notebook-export', 'move-work', 'capex-chain', 'capex-one-form', 'capex-top', 'universal-numbers', 'maintenance', 'manager-people-only', 'task-pct',
+        'topbar-hide', 'config-tabs', 'cpm-scenario-weeks', 'headcount-campaigns', 'whats-new', 'menu-light'],
+      also: ['Restart shows what it will start with first, and the update log is easier to read', 'No more random sign-outs on the server', 'Floating bars that no longer served a purpose are gone'] },
+  ],
+
   PINS: [
+  { id: 'whats-new', date: '2026-12-07', area: 'platform', title: 'Update numbers and What\'s new',
+    text: 'SITHUB now has an update number for each release to the server, and ⋯ › What\'s new lists what each update brought. After an update, everyone sees a short note pointing to it.',
+    points: ['The update number is shown in the ⋯ menu', 'Copy for email: the update number and the list of changes, ready to paste into an announcement', 'Every earlier update is kept, to look back on'] },
   { id: 'universal-numbers', date: '2026-12-04', area: 'projects', title: 'Universal numbers for projects and investments',
     text: 'Project IDs (PRJ-0001) and CAPEX numbers come from one list for the whole site: the next number each time, whoever makes it and whatever they can see, so no two are ever the same.',
     points: ['Numbers are given by SITHUB and can\'t be typed or changed', 'New projects on the shared server now always get their number straight away', 'Project IDs typed by hand before were given their site-wide number once; the old one is in the activity log', 'Who can see a project or investment is unchanged'] },

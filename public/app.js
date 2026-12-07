@@ -3004,6 +3004,7 @@ const actions = {
   'change-password': () => acctPasswordDialog(false),
   'sign-out': async () => { await api.post('/auth/logout', {}); location.reload(); },
   'see-all': () => toggleSeeAll(),
+  'whats-new': () => whatsNew(),
   'stop-server': async () => {
     if (!confirm('Stop SITHUB? Reminders won\'t pop up until you start it again.')) return;
     await api.post('/shutdown');
@@ -3538,12 +3539,14 @@ window.addEventListener('hashchange', route);
   tickClock();
   setInterval(tickClock, 15000);
   updateNotifyButton();
-  try { const hl = await api.get('/health'); state.mode = hl.mode || 'full'; state.shared = !!hl.shared; state.local = hl.local !== false; } catch { state.mode = 'full'; }
+  try { const hl = await api.get('/health'); state.mode = hl.mode || 'full'; state.shared = !!hl.shared; state.local = hl.local !== false; state.version = hl.version || null; } catch { state.mode = 'full'; }
+  if (state.version) { const b = $('#wn-menu'); if (b) b.textContent = `📦 What's new (${state.version})`; }
   // the shared server: switched off on the server itself only
   if (state.shared && !state.local) $$('.stop-server').forEach((b) => { b.previousElementSibling?.tagName === 'HR' && b.previousElementSibling.remove(); b.remove(); });
   // 👤 with accounts on: signed in, or the sign-in page instead of the app
   if (!(await acctInit())) return;
   applyNavOrder(); // signed in: the account's own order
+  whatsNewNotice(state.version); // 📦 updated since this browser last looked: say so, once
   mailWire(); // ✉ messages to you
   if (state.mode === 'planner') {
     // SITHUB Planner: Planning on its own, shared by several people
