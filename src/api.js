@@ -1543,16 +1543,29 @@ router.delete('/tasks/:id', h((req, res) => {
 const MEETING_FIELDS = ['title', 'held_at', 'location', 'attendees', 'notes', 'duration_min'];
 const MEETING_SELECT = `
   SELECT m.*, p.name AS project_name, t.title AS task_title,
-    (SELECT count(*) FROM tasks a WHERE a.meeting_id = m.id) AS action_count,
-    (SELECT count(*) FROM tasks a WHERE a.meeting_id = m.id AND a.status = 'done') AS actions_done
+    (SELECT count(*) FROM main.tasks a WHERE a.meeting_id = m.id) AS action_count,
+    (SELECT count(*) FROM main.tasks a WHERE a.meeting_id = m.id AND a.status = 'done') AS actions_done
   FROM meetings m LEFT JOIN projects p ON p.id = m.project_id LEFT JOIN tasks t ON t.id = m.task_id`;
 const meetingList = (where, params = [], order = 'm.held_at DESC, m.id DESC') =>
   db.all(`${MEETING_SELECT} WHERE ${where} ORDER BY ${order}`, params);
 
+// 📅 the actions agreed at a meeting, for everyone who sees the meeting: each one's owner, state and updates (its notes),
+// whoever owns it. Only its owners (and those it's otherwise theirs: shared, on their project) have it as a task to
+// open and change (open: true); the rest follow it here.
+function meetingActions(meetingId) {
+  const vis = db.visibleNow(); const canOpen = (id) => !vis || vis.tasks.has(id);
+  const list = db.all(`SELECT t.id, t.title, t.owner, t.status, t.priority, t.due_at, t.progress, t.waiting_on, t.completed_at, t.created_at, t.updated_at, t.project_id, t.parent_id
+    FROM main.tasks t WHERE t.meeting_id = ? ORDER BY t.created_at, t.id`, [meetingId]);
+  if (!list.length) return [];
+  const notes = db.all(`SELECT n.id, n.task_id, n.body, a.person AS author, n.created_at FROM main.notes n LEFT JOIN main.accounts a ON a.id = n.created_by WHERE n.task_id IN (${list.map(() => '?').join(',')}) ORDER BY n.created_at, n.id`, list.map((t) => t.id));
+  return list.map((t) => ({ ...normTask({ ...t, subtask_count: 0, subtask_done: 0, note_count: 0, attachment_count: 0 }), open: canOpen(t.id),
+    updates: notes.filter((n) => n.task_id === t.id).map((n) => ({ id: n.id, body: n.body, author: n.author || null, at: n.created_at })) }));
+}
+
 function getMeeting(id) {
   const m = db.get(`${MEETING_SELECT} WHERE m.id = ?`, [id]);
   if (!m) throw notFound('Meeting');
-  return { ...m, actions: tasks('WHERE t.meeting_id = ? ORDER BY t.created_at, t.id', [m.id]),
+  return { ...m, actions: meetingActions(m.id),
     attachments: db.all('SELECT * FROM attachments WHERE meeting_id = ? ORDER BY created_at, id', [m.id]),
     // 📓 your Notebook notes linked to it (only yours: db.js's views)
     notebook: db.all("SELECT n.id, n.title, n.category, n.updated_at FROM notebook_links l JOIN notebook n ON n.id = l.note_id WHERE l.kind = 'meeting' AND l.ref_id = ? ORDER BY n.updated_at DESC", [m.id]) };
@@ -1621,7 +1634,8 @@ router.post('/meetings/:id/actions', h((req, res) => {
     due_at: extra.due_at ?? toDueIso(q.due_at), description: `Agreed at the meeting "${m.title}" on ${when}.`,
     sort_order: nextSortOrder(projectId),
   });
-  res.status(201).json(tasks('WHERE t.id = ?', [task.id])[0]);
+  // as the meeting shows it (an action for someone else is theirs: its maker follows it from the meeting)
+  res.status(201).json(tasks('WHERE t.id = ?', [task.id])[0] || meetingActions(m.id).find((x) => x.id === task.id) || { id: task.id });
 }));
 
 // ------------------------------------------------------------------ attachments

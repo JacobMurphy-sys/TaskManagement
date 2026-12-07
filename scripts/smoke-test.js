@@ -4300,6 +4300,23 @@ async function waitForServer() {
         assert.deepEqual(await cal(admin), ['Boss one-to-one', 'Boss with Sam', 'Project review'], 'the admin\'s: not Sam\'s own');
         assert.deepEqual([(await sam('GET', `/meetings/${bossM.id}`)).status, (await sam('PATCH', `/meetings/${bossM.id}`, { title: 'x' })).status, (await sam('DELETE', `/meetings/${bossM.id}`)).status,
           (await sam('GET', `/meetings/${withSam.id}`)).status], [404, 404, 404, 200], 'someone else\'s meeting: not opened, changed or removed');
+        { // 📅 actions agreed at a meeting: in their owner's task list only; every attendee follows them from the meeting
+          const acts = {};
+          for (const [k, o] of [['boss', 'Pat Boss'], ['sam', 'Sam Smoke'], ['else', 'Someone Else']]) acts[k] = (await admin('POST', `/meetings/${withSam.id}/actions`, { title: `Meeting action ${k}`, owner: o })).data;
+          const titles = async (who) => (await who('GET', '/tasks')).data.filter((t) => /^Meeting action /.test(t.title)).map((t) => t.title).sort();
+          assert.deepEqual([await titles(admin), await titles(sam)], [['Meeting action boss'], ['Meeting action sam']], 'each in its owner\'s list only, not its maker\'s');
+          await sam('POST', '/notes', { task_id: acts.sam.id, body: 'Half done' });
+          const fol = (await admin('GET', `/meetings/${withSam.id}`)).data.actions;
+          assert.deepEqual(fol.map((x) => [x.title, x.open]), [['Meeting action boss', true], ['Meeting action sam', false], ['Meeting action else', false]], 'the meeting lists every action; only one\'s own opens');
+          assert.deepEqual([fol[1].updates.map((u) => [u.body, u.author]), (await admin('GET', `/tasks/${acts.sam.id}`)).status], [[['Half done', 'Sam Smoke']], 404], 'its updates followed from the meeting, the task itself not opened');
+          assert.deepEqual((await sam('GET', `/meetings/${withSam.id}`)).data.actions.map((x) => x.open), [false, true, false], 'the same for an attendee');
+          const onTask = (await sam('POST', '/tasks', { title: 'Sam task with a meeting' })).data;
+          const tm = (await sam('POST', '/meetings', { title: 'On Sam task', held_at: when, task_id: onTask.id, attendees: 'Sam Smoke, Pat Boss' })).data;
+          const sub = (await sam('POST', `/meetings/${tm.id}/actions`, { title: 'Meeting action under a task', owner: 'Pat Boss' })).data;
+          assert.deepEqual([(await sam('GET', `/tasks/${onTask.id}`)).data.subtasks?.some((x) => x.id === sub.id) ?? false, (await titles(admin)).includes('Meeting action under a task')], [false, true],
+            'an action under the meeting\'s task: its owner\'s, not the task owner\'s');
+          for (const t of [acts.boss, sub, onTask]) await admin('DELETE', `/tasks/${t.id}`).catch(() => {});
+        }
         // 📈 Forecast: its own module, and an upload link that needs no account
         {
           const { buildXlsx } = require('../src/xlsx');

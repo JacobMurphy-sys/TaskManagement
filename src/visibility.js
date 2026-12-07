@@ -12,6 +12,9 @@
 //    overview reads them by id, as a summary that doesn't open).
 //  - quick notes and reminders: only its own (db.js's views, by created_by).
 //  - 📅 meetings (the calendar): one it made, one its person is an attendee of, or one on a task or project it sees.
+//    The actions agreed at a meeting (tasks with meeting_id) are its owners' tasks: whoever added them doesn't see them
+//    as theirs, and one added under the meeting's task doesn't come with that task. Everyone who sees the meeting
+//    follows its actions from the meeting itself (api.js's getMeeting: a summary with their updates).
 //  - 💶 CAPEX: one it made, requested (its owner) or sponsors, and one it's in the approval chain of: any manager above
 //    the requester in the 🌳 tree (they approve it in turn), or an approver of it before (capex_steps); a request waiting
 //    for an admin (no one above the requester): every admin.
@@ -42,17 +45,20 @@ function compute(c, viewer) {
   // those are their own managers')
   const below = directReportsOf(q('SELECT person, manager FROM main.org_links'), me);
   const inMyTeam = (owner) => below.size > 0 && namesIn(owner).some((n) => below.has(n));
-  const rows = q('SELECT id, parent_id, project_id, owner, status, created_by FROM main.tasks');
+  const rows = q('SELECT id, parent_id, project_id, owner, status, created_by, meeting_id FROM main.tasks');
+  const byId = new Map(rows.map((t) => [t.id, t]));
+  // 📅 an action agreed at a meeting that someone else owns: not theirs by having typed it, nor by owning the task above
+  const othersAction = (t) => !!t.meeting_id && !mine(t.owner) && !shared.task.has(t.id) && !(t.project_id && projects.has(t.project_id));
   const kids = new Map(); for (const t of rows) if (t.parent_id) { if (!kids.has(t.parent_id)) kids.set(t.parent_id, []); kids.get(t.parent_id).push(t.id); }
   const full = new Set(); const visible = new Set(); const teamOnly = new Set(); // seen only as the owner's manager
   for (const t of rows) {
-    if (madeByMe(t.created_by) || shared.task.has(t.id) || (t.project_id && projects.has(t.project_id)) || (!t.parent_id && mine(t.owner))) full.add(t.id);
+    if ((madeByMe(t.created_by) && !othersAction(t)) || shared.task.has(t.id) || (t.project_id && projects.has(t.project_id)) || (!t.parent_id && mine(t.owner))) full.add(t.id);
     else if (mine(t.owner)) visible.add(t.id); // a subtask of theirs: on its own
     else if (t.status !== 'done' && inMyTeam(t.owner)) teamOnly.add(t.id); // 🌳 open, and someone below them owns it: on People only
   }
   // a task seen in full brings all its subtasks, however deep
   const stack = [...full];
-  while (stack.length) { const id = stack.pop(); for (const k of kids.get(id) || []) if (!full.has(k)) { full.add(k); stack.push(k); } }
+  while (stack.length) { const id = stack.pop(); for (const k of kids.get(id) || []) if (!full.has(k) && !othersAction(byId.get(k))) { full.add(k); stack.push(k); } }
   for (const id of full) visible.add(id);
   for (const id of visible) teamOnly.delete(id); // (seen anyway: theirs, shared, on their project)
   // 💶 CAPEX: one it made, one its person requested or sponsors, one it approves (above the requester in the tree, or an
