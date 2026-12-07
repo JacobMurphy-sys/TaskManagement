@@ -1946,6 +1946,7 @@ async function waitForServer() {
         const fw = await call('GET', '/plan/find/wo/CAESS26033101');
         assert.deepEqual(fw.remakes.map((r) => [r.reason, r.qty, r.item]), [['EncodingErr', 4, '2121723']], 'the work order window shows its remakes');
         assert.equal((await call('GET', '/plan/find/item/2121724')).remakes[0].wo, 'CBNPS26033102', '…and the card window');
+        assert.ok(Array.isArray(fw.perso_jobs), 'the work order window has a Perso row per PER');
         await call('PATCH', '/settings', { kpi_scrap_from: 'remakes' });
         cc = await call('GET', '/kpi/calc?year=2026');
         assert.deepEqual([cc.scrap_from, cc.weeks.find((w) => w.week === 'W2614_1').scrap], ['remakes', 2], 'machine rejections when chosen');
@@ -3700,6 +3701,11 @@ async function waitForServer() {
       assert.ok(sug.some((x) => x.kind === 'wo'), 'work orders suggested from the runs');
       const woInfo = await call('GET', `/plan/find/wo/${encodeURIComponent(job1)}`);
       assert.ok(woInfo.found && woInfo.perso.runs >= 1 && woInfo.runs.length >= 1, 'the work order\'s runs');
+      // Perso, a row per PER: every perso run counted once, each row that ran with its production date and machine
+      const pj = woInfo.perso_jobs;
+      assert.equal(pj.reduce((t, x) => t + x.ran + x.remade, 0), woInfo.perso.cards, 'the PERs add up to the cards run');
+      assert.equal(pj.reduce((t, x) => t + x.runs, 0), woInfo.perso.runs);
+      assert.ok(pj.filter((x) => x.runs).every((x) => x.produced && x.machines.length && /^\d+$|PER/i.test(String(x.per))), 'when and where it ran');
       // how many of each card: estimated from the runs when no lines are known — shares of what ran, adding up
       const made = woInfo.makeup;
       assert.ok(['export', 'recorded', 'runs'].includes(made.basis) && made.cards.length, 'the cards in it');

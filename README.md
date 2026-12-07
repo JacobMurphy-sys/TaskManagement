@@ -506,6 +506,7 @@ The Perso tab turns the open perso work orders export (`OpenPersoWorkorders_PerA
       - **as recorded** once it's gone: each version of the export now keeps every job's cards and how many (from this version on, and carried in *Export setup + history*);
       - **≈ estimated** from the production runs for older work orders, as each card's share of the cards run (remakes left out) applied to the work order's recorded total. Shares are used rather than the sums because a card run on several stations counts more than once. With no total recorded, the estimate is simply the cards run.
     - its lines (each card, with its kind from the card database);
+    - **Perso**, a row per PER (as Matching has a row per job): its cards (AX), how many items, its state, the **production date** (when it ran, or *planned* when the plan on the page has it starting) and the **machine** it ran on (or is planned on); remade cards are shown next to the count;
     - its Matching jobs;
     - its **plan history** (first seen, started, done, against the deadline);
     - every **production run**, perso and Matching, with totals.

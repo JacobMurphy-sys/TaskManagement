@@ -141,6 +141,7 @@ function pfWoHtml(d) {
       ${d.open.map((l) => `<tr><td>${esc(l.per)}</td><td>${pfItemLink(l.article)}</td><td class="small">${l.card ? `${esc(l.card.name || '')} <span class="muted">${pfKind(l.card)}</span>` : '<span class="muted">not in the card database</span>'}</td>
         <td class="num">${pfN(l.qty)}</td><td class="small">${esc(l.status || '')}</td><td class="small">${esc(l.due || '')}</td><td class="small">${esc(l.group || '')}</td></tr>`).join('')}
     </tbody></table></div>` : ''}
+    ${pfPersoHtml(d, jobs)}
     ${d.matching.length ? `<h3 class="pl-h">Matching</h3><div class="kdb-scroll"><table class="log pll-t"><thead><tr><th>Job</th><th class="num">Items</th><th>Status</th><th>Plan date</th><th>Machine</th></tr></thead><tbody>
       ${d.matching.map((m) => `<tr><td>${esc(m.name)}</td><td class="num">${pfN(m.qty)}</td><td class="small">${m.done ? '✔ ' : ''}${esc(m.status || '')}</td><td class="small">${esc(m.due || '')}</td><td class="small">${esc(m.machine || '—')}</td></tr>`).join('')}
     </tbody></table></div>` : ''}
@@ -156,6 +157,24 @@ function pfWoHtml(d) {
     ${P.runs || O.runs ? `<div class="kdb-tiles">${pfTile('Perso runs', pfN(P.runs), P.machines.join(', '))}${pfTile('Cards run', pfN(P.cards), P.remade ? `${pfN(P.remade)} remade` : '')}${pfTile('Time', P.minutes ? fmtSpan(P.minutes) : '—', P.per_hour ? `${pfN(P.per_hour)} cards/h` : '')}
       ${pfTile('First → last', P.first ? esc(fmtShortDate(P.first)) : '—', P.last ? `to ${esc(fmtDateTime(P.last))}` : '')}${O.runs ? pfTile('Matching runs', pfN(O.runs), `${pfN(O.cards)} items · ${O.minutes ? fmtSpan(O.minutes) : '—'}`) : ''}</div>` : ''}
     ${pfRunsTable(d.runs)}`;
+}
+
+// Perso, a row per PER, as Matching has a row per job: its cards, how many, its state, when it was produced (else when
+// the plan on the page has it starting) and on which machine(s)
+function pfPersoHtml(d, jobs) {
+  const rows = d.perso_jobs || []; if (!rows.length) return '';
+  const num = (s) => { const m = String(s ?? '').match(/(\d+)\s*$/); return m ? String(Number(m[1])) : String(s); };
+  const planned = (p) => jobs.find((j) => num(j.per || String(j.key).split('/').pop()) === num(p.per));
+  const day = (iso) => esc(fmtShortDate(iso)) + (String(iso).length > 10 ? ` <span class="muted">${esc(String(iso).slice(11, 16))}</span>` : '');
+  return `<h3 class="pl-h">Perso <span class="muted small">${rows.length} PER${rows.length === 1 ? '' : 's'}</span></h3><div class="kdb-scroll pf-scroll"><table class="log pll-t"><thead><tr><th>PER</th><th>Card (AX)</th><th class="num">Items</th><th>Status</th><th>Production date</th><th>Machine</th></tr></thead><tbody>
+    ${rows.map((p) => { const j = !p.produced ? planned(p) : null;
+      const when = p.produced ? `${day(p.produced)}${p.produced_to && p.produced_to.slice(0, 10) !== p.produced.slice(0, 10) ? ` → ${esc(fmtShortDate(p.produced_to))}` : ''}`
+        : j?.start_at ? `<span class="muted" title="When the plan on the page has it starting">planned ${day(j.start_at)}</span>` : '<span class="muted">not run yet</span>';
+      const mach = p.machines.length ? p.machines.join(', ') : j ? ((j.machines || []).join(', ') || j.machine_planned || '') : '';
+      return `<tr><td><b>${esc(p.per)}</b></td><td class="small">${p.articles.map(pfItemLink).join(', ') || '—'}</td>
+        <td class="num">${pfN(p.qty)}${p.runs && p.ran !== p.qty ? ` <span class="small muted" title="Cards run in the Production runs, remakes apart">${pfN(p.ran)} run</span>` : ''}${p.remade ? ` <span class="small pl-late">${pfN(p.remade)} remade</span>` : ''}</td>
+        <td class="small">${esc(p.status || '')}</td><td class="small">${when}</td><td class="small">${esc(mach || '—')}${!p.machines.length && mach ? ' <span class="muted">(planned)</span>' : ''}</td></tr>`; }).join('')}
+  </tbody></table></div>`;
 }
 
 function pfItemHtml(d) {
