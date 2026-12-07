@@ -20,10 +20,12 @@ async function renderNotebook(id) {
   const f = store.get('nbFilter', { q: '', cat: '', prio: '' });
   const [list, note] = await Promise.all([api.get('/notebook'), id ? api.get(`/notebook/${id}`).catch(() => null) : null, nbTemplates(), nbPeople()]);
   const shown = list.notes.filter((n) => (!f.cat || n.category === f.cat) && (!f.prio || String(n.priority) === f.prio)
-    && (!f.q || `${n.title} ${n.snippet} ${n.category || ''}`.toLowerCase().includes(f.q.toLowerCase())));
+    && (!f.q || `${n.title} ${n.snippet} ${n.category || ''} ${n.person || ''} ${n.project_name || ''} ${n.project_code || ''}`.toLowerCase().includes(f.q.toLowerCase())));
+  // Notes: the list; Team and Projects: the same notes in folders, by person or by project (a note without one: last)
+  const tab = ['notes', 'team', 'projects'].includes(store.get('nbTab', 'notes')) ? store.get('nbTab', 'notes') : 'notes';
   const item = (n) => `<a class="nb-item ${note && note.id === n.id ? 'on' : ''}" href="#/notebook/${n.id}">
       <div class="nb-item-top"><b>${esc(n.title)}</b><span class="spacer"></span>${n.pinned ? '<span class="nb-tag">Pinned</span>' : ''}${n.priority !== 2 ? prioPill(n.priority) : ''}</div>
-      <div class="nb-item-sub small muted">${n.category ? `<span class="nb-cat">${esc(n.category)}</span>` : ''}<span>${esc(fmtDateTime(n.updated_at))}</span>${n.tasks_total ? `<span title="Tasks made from it: open / all">Tasks ${n.tasks_open}/${n.tasks_total}</span>` : ''}${n.links ? `<span>${n.links} link${n.links === 1 ? '' : 's'}</span>` : ''}</div>
+      <div class="nb-item-sub small muted">${n.category ? `<span class="nb-cat">${esc(n.category)}</span>` : ''}${n.person && tab !== 'team' ? `<span class="nb-who">${esc(n.person)}</span>` : ''}${n.project_ref && tab !== 'projects' ? `<span class="nb-proj">${esc(n.project_code || n.project_name || 'Project')}</span>` : ''}<span>${esc(fmtDateTime(n.updated_at))}</span>${n.tasks_total ? `<span title="Tasks made from it: open / all">Tasks ${n.tasks_open}/${n.tasks_total}</span>` : ''}${n.links ? `<span>${n.links} link${n.links === 1 ? '' : 's'}</span>` : ''}</div>
       ${n.snippet ? `<div class="nb-item-snip small">${esc(n.snippet)}</div>` : ''}</a>`;
   main().innerHTML = `<div class="nb">
     <aside class="nb-side card">
@@ -31,7 +33,8 @@ async function renderNotebook(id) {
       <input type="search" id="nb-q" placeholder="Search your notes…" value="${esc(f.q)}" style="width:100%;margin:8px 0 6px">
       <div class="row" style="gap:6px"><select id="nb-cat" title="Category"><option value="">All categories</option>${list.categories.map((c) => `<option ${c === f.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
         <select id="nb-prio" title="Priority"><option value="">Any priority</option>${[4, 3, 2, 1].map((p) => `<option value="${p}" ${String(p) === f.prio ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select></div>
-      <div class="nb-list">${shown.map(item).join('') || `<div class="empty small">${list.notes.length ? 'No note matches.' : 'No notes yet — ＋ New note, from a template or blank.'}</div>`}</div>
+      <div class="seg nb-tabs" role="tablist">${[['notes', 'Notes'], ['team', 'Team'], ['projects', 'Projects']].map(([k, l]) => `<button type="button" role="tab" data-nb-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="nb-list">${(tab === 'notes' ? shown.map(item).join('') : nbFolders(shown, tab, note, item)) || `<div class="empty small">${list.notes.length ? 'No note matches.' : 'No notes yet — ＋ New note, from a template or blank.'}</div>`}</div>
       <p class="small muted" style="margin:6px 0 0">Only you see your notes.</p>
     </aside>
     <section class="nb-main">${note ? nbEditor(note, list.categories) : `<div class="card empty">${id ? 'That note isn\'t there (or isn\'t yours).' : 'Pick a note, or make one: ＋ New note.'}</div>`}</section></div>`;
@@ -39,8 +42,26 @@ async function renderNotebook(id) {
   $('#nb-q').oninput = (e) => { clearTimeout(nbSearchTimer); const v = e.target.value; nbSearchTimer = setTimeout(() => { if ($('#nb-q')?.value === v) { store.set('nbFilter', { ...store.get('nbFilter', f), q: v }); renderNotebook(id).then(() => { const q = $('#nb-q'); q.focus(); q.setSelectionRange(v.length, v.length); }); } }, 250); };
   $('#nb-cat').onchange = (e) => setF('cat', e.target.value); $('#nb-prio').onchange = (e) => setF('prio', e.target.value);
   $('#nb-new').onclick = nbNewDialog;
+  $$('[data-nb-tab]').forEach((b) => { b.onclick = () => { store.set('nbTab', b.dataset.nbTab); renderNotebook(id); }; });
+  // a folder opened or closed: remembered
+  $$('.nb-folder').forEach((d) => { d.addEventListener('toggle', () => { const open = new Set(store.get('nbOpen', [])); if (d.open) open.add(d.dataset.key); else open.delete(d.dataset.key); store.set('nbOpen', [...open]); }); });
   $('#nb-export').onclick = () => nbExportDialog(list.notes, note ? [note.id] : []);
   if (note) nbWire(note);
+}
+
+// Team / Projects: the notes in a folder each, by person or by project, A to Z (those without one in a last folder).
+// A folder stays as it was left open or closed; the one holding the open note is open.
+function nbFolders(notes, tab, open, item) {
+  const keyOf = (n) => (tab === 'team' ? (n.person ? `p:${n.person.toLowerCase()}` : '') : (n.project_ref ? `j:${n.project_ref}` : ''));
+  const groups = new Map();
+  for (const n of notes) { const k = keyOf(n); if (!groups.has(k)) groups.set(k, { key: k, label: tab === 'team' ? n.person : (n.project_name || 'A project you can no longer see'), code: tab === 'projects' ? n.project_code : '', notes: [] }); groups.get(k).notes.push(n); }
+  const none = groups.get(''); groups.delete('');
+  const list = [...groups.values()].sort((a, b) => String(a.label).localeCompare(String(b.label)));
+  if (none) list.push({ ...none, label: tab === 'team' ? 'No person' : 'No project', none: true });
+  const was = new Set(store.get('nbOpen', []));
+  return list.map((g) => { const fk = `${tab}:${g.key || 'none'}`; const isOpen = was.has(fk) || (open && g.notes.some((n) => n.id === open.id));
+    return `<details class="nb-folder ${g.none ? 'none' : ''}" data-key="${esc(fk)}" ${isOpen ? 'open' : ''}><summary>${tab === 'team' && !g.none ? personDot(g.label) : ''}<b>${esc(g.label)}</b>${g.code ? ` <span class="small muted">${esc(g.code)}</span>` : ''}<span class="spacer"></span><span class="nb-count">${g.notes.length}</span></summary>
+      <div class="nb-folder-in">${g.notes.map(item).join('')}</div></details>`; }).join('');
 }
 
 // ---- the form: a field each, as its template has them ----------------------------------------------------------
@@ -83,6 +104,8 @@ function nbEditor(n, categories) {
       <span class="nb-tplname">${esc(tpl.label)}</span>
       <label class="row" style="gap:4px">Priority <select id="nb-prio-f">${[4, 3, 2, 1].map((p) => `<option value="${p}" ${p === n.priority ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select></label>
       <label class="row" style="gap:4px">Category <input type="text" id="nb-cat-f" list="nb-cats" value="${esc(n.category || '')}" placeholder="e.g. Meetings" style="width:150px"></label><datalist id="nb-cats">${[...new Set([...categories, ...(NB_TPLS || []).map((t) => t.category).filter(Boolean)])].map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+      <div class="row nb-whowhat" style="gap:4px;align-items:center">Person <div id="nb-person-f" class="nb-person" title="Who it's about: files it under them on the Team tab (optional)"></div></div>
+      <label class="row" style="gap:4px" title="The project it's about: files it under it on the Projects tab (optional). The note stays yours only.">Project <select id="nb-proj-f" style="max-width:220px"><option value="">None</option>${(state.projects || []).map((p) => `<option value="${p.id}" ${p.id === n.project_ref ? 'selected' : ''}>${esc(p.project_code ? `${p.project_code} ${p.name}` : p.name)}</option>`).join('')}${n.project_ref && !(state.projects || []).some((p) => p.id === n.project_ref) ? `<option value="${n.project_ref}" selected>${esc(n.project_name || 'A project you can no longer see')}</option>` : ''}</select></label>
       <span class="muted">Made ${esc(fmtDateTime(n.created_at))}</span></div>
     <div class="nb-form" id="nb-form">${tpl.fields.map((fd) => nbField(fd, n.answers[fd.key], n)).join('')}</div>
     </div>
@@ -126,6 +149,8 @@ function nbWire(n) {
   $('#nb-prio-f').onchange = (e) => save({ priority: Number(e.target.value) }, true);
   $('#nb-cat-f').onchange = (e) => save({ category: e.target.value }, true);
   $('#nb-pin').onclick = () => save({ pinned: !n.pinned }, true);
+  $('#nb-proj-f').onchange = (e) => save({ project_ref: e.target.value ? Number(e.target.value) : null }, true);
+  ownerPicker($('#nb-person-f'), { value: n.person || '', groups: NB_PEOPLE || [], placeholder: 'Who it\'s about…', bookTitle: 'Who is this note about?', single: true, onChange: (v) => save({ person: v || null }, true) });
   $('#nb-del').onclick = async () => { if (!confirm(`Delete “${n.title}”? The tasks made from it stay in your Tasks list.`)) return; try { await api.del(`/notebook/${n.id}`); toast('Note deleted'); location.hash = '#/notebook'; } catch (err) { toast(err.message, 'error'); } };
   $('#nb-copy').onclick = async () => { await flush(); try { await navigator.clipboard.writeText(`${n.title}\n\n${n.body || ''}`); toast('Copied as text'); } catch { toast('Couldn\'t copy here', 'error'); } };
   // the form: saved as you type; rows added, removed, ticked

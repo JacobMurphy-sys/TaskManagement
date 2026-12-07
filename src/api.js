@@ -1869,7 +1869,7 @@ function tasksFromNote(body, projectId, parentId) {
 // category and a pin; linked to other notes, tasks and meetings; and tasks made from it (tasks.notebook_id), which are
 // ordinary tasks in the Tasks list, linked back to the note.
 const NBT = require('./nbtemplates');
-const NB_FIELDS = ['title', 'template', 'category', 'priority', 'pinned', 'fields'];
+const NB_FIELDS = ['title', 'template', 'category', 'priority', 'pinned', 'fields', 'person', 'project_ref'];
 // a note's answers: as kept, or (a note from before the forms: its text) in Blank's one box
 const nbAnswers = (n) => { let f = null; try { f = n.fields ? JSON.parse(n.fields) : null; } catch { f = null; } return NBT.clean(n.fields ? n.template : 'blank', f || { notes: n.body || '' }); };
 const nbTemplateKey = (n) => (n.fields ? NBT.templateOf(n.template).key : 'blank');
@@ -1881,6 +1881,9 @@ function nbFields(body, creating, existing = null) {
   if ('category' in f) f.category = String(f.category || '').trim().slice(0, 60) || null;
   if ('priority' in f) { const p = Number(f.priority); if (![1, 2, 3, 4].includes(p)) throw new HttpError(400, 'Priority is 1 to 4'); f.priority = p; }
   if ('pinned' in f) f.pinned = f.pinned ? 1 : 0;
+  // who and which project it's about (both optional): a contact's name; a project this account can see
+  if ('person' in f) f.person = String(f.person || '').split(',')[0].trim().slice(0, 120) || null;
+  if ('project_ref' in f) { f.project_ref = f.project_ref ? Number(f.project_ref) : null; if (f.project_ref && !db.get('SELECT 1 FROM projects WHERE id = ?', [f.project_ref])) throw new HttpError(400, 'That project isn\'t there (or you can\'t see it)'); }
   // the answers: a new note starts from the template's (with any given, e.g. a meeting's date and attendees); a change
   // replaces them; the body follows, as their plain text
   if (creating || 'fields' in f) {
@@ -1908,7 +1911,8 @@ router.get('/notebook/export', h(async (req, res) => {
     word ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/pdf', `${name}.${word ? 'docx' : 'pdf'}`);
 }));
 router.get('/notebook', h((req, res) => {
-  const notes = db.all(`SELECT n.id, n.title, n.body, n.template, n.category, n.priority, n.pinned, n.created_at, n.updated_at,
+  const notes = db.all(`SELECT n.id, n.title, n.body, n.template, n.category, n.priority, n.pinned, n.person, n.project_ref, n.created_at, n.updated_at,
+      (SELECT name FROM projects p WHERE p.id = n.project_ref) AS project_name, (SELECT project_code FROM projects p WHERE p.id = n.project_ref) AS project_code,
       (SELECT count(*) FROM tasks t WHERE t.notebook_id = n.id) AS tasks_total, (SELECT count(*) FROM tasks t WHERE t.notebook_id = n.id AND t.status <> 'done') AS tasks_open,
       (SELECT count(*) FROM notebook_links l WHERE l.note_id = n.id) AS links
     FROM notebook n ORDER BY n.pinned DESC, n.updated_at DESC, n.id DESC`).map(({ body, ...n }) => ({ ...n, pinned: !!n.pinned, snippet: nbSnippet(body) }));
@@ -1926,7 +1930,8 @@ function nbFull(n) {
   const backlinks = db.all("SELECT n.id, n.title FROM notebook_links l JOIN notebook n ON n.id = l.note_id WHERE l.kind = 'note' AND l.ref_id = ? ORDER BY n.title", [n.id]);
   const made = tasks('WHERE t.notebook_id = ? ORDER BY t.status = \'done\', t.due_at IS NULL, t.due_at, t.id', [n.id]);
   const { fields, ...rest } = n;
-  return { ...rest, template: nbTemplateKey(n), answers: nbAnswers(n), pinned: !!n.pinned, links, backlinks, tasks: made };
+  const proj = n.project_ref ? db.get('SELECT name, project_code FROM projects WHERE id = ?', [n.project_ref]) : null;
+  return { ...rest, template: nbTemplateKey(n), answers: nbAnswers(n), pinned: !!n.pinned, links, backlinks, tasks: made, project_name: proj?.name || null, project_code: proj?.project_code || null };
 }
 router.get('/notebook/:id', h((req, res) => res.json(nbFull(nbGet(req.params.id)))));
 router.post('/notebook', h((req, res) => { const n = insertRow('notebook', nbFields(req.body, true)); res.status(201).json(nbFull(n)); }));
