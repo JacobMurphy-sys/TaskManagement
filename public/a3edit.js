@@ -593,17 +593,29 @@ function a3edFocus(key, scroll = true) {
 function a3edMark(scroll = false) {
   $$('#kpi-sheet .a3ed-on').forEach((x) => x.classList.remove('a3ed-on'));
   if (!a3ed.focus || !a3ed.doc) return;
-  let first = null;
-  for (const b of a3edBoxes(a3ed.focus)) { const el = $(`#kpi-sheet [data-cell="${b.row}:${b.col}"]`); if (el) { el.classList.add('a3ed-on'); first = first || el; } }
-  if (scroll && first) a3edCentre(first);
+  const els = [];
+  for (const b of a3edBoxes(a3ed.focus)) { const el = $(`#kpi-sheet [data-cell="${b.row}:${b.col}"]`); if (el) { el.classList.add('a3ed-on'); els.push(el); } }
+  if (scroll && els.length) a3edCentre(els[0], els);
 }
-// the A3 scrolled so a cell is in the middle of what's shown (page and A3 both)
-function a3edCentre(el) { el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' }); }
+// the A3 scrolled so a cell is in the middle of what's shown: up and down (page and A3), and across. The A3 scrolls
+// sideways in its own box, so the boxes given (a topic's, or a heading's row across its column) are centred in it, or
+// their left edge shown when they're wider than the box.
+function a3edCentre(el, span = [el]) {
+  el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
+  const wrap = el.closest('#kpi-wrap'); if (!wrap || wrap.scrollWidth <= wrap.clientWidth) return;
+  const rs = span.map((x) => x.getBoundingClientRect()); const w = wrap.getBoundingClientRect();
+  const L = Math.min(...rs.map((r) => r.left)); const R = Math.max(...rs.map((r) => r.right));
+  const at = wrap.scrollLeft + (L - w.left - wrap.clientLeft);
+  const left = R - L <= wrap.clientWidth ? at - (wrap.clientWidth - (R - L)) / 2 : at - 16;
+  wrap.scrollTo({ left: Math.max(0, Math.min(wrap.scrollWidth - wrap.clientWidth, Math.round(left))), behavior: 'smooth' });
+}
 // a heading or topic as placed ({ c, row }): the A3 brought to it
 function a3edShow(p) {
   if (!p) return;
   const el = $(`#kpi-sheet [data-cell="${p.row}:${a3ed.doc.columns[p.c].left}"]`) || $$('#kpi-sheet [data-cell]').find((x) => { const [r, c] = x.dataset.cell.split(':').map(Number); return r === p.row && c >= a3ed.doc.columns[p.c].left && c <= a3ed.doc.columns[p.c].right; });
-  if (el) { a3edCentre(el); el.classList.add('a3ed-flash'); setTimeout(() => el.classList.remove('a3ed-flash'), 900); }
+  const col = a3ed.doc.columns[p.c];
+  const row = $$('#kpi-sheet [data-cell]').filter((x) => { const [r, c] = x.dataset.cell.split(':').map(Number); return r === p.row && c >= col.left && c <= col.right; });
+  if (el) { a3edCentre(el, row.length ? row : [el]); el.classList.add('a3ed-flash'); setTimeout(() => el.classList.remove('a3ed-flash'), 900); }
 }
 
 // a topic's history: what it said each week it was on the A3
