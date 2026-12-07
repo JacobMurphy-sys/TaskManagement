@@ -3238,6 +3238,13 @@ router.put('/kpi/commentary/:week', h((req, res) => {
   if (old) updateRow('kpi_commentary', old.id, { ...fields, version: old.version + 1 }); else insertRow('kpi_commentary', { week, ...fields });
   res.json(commentaryReply(week, weekA3(r)));
 }));
+// 💡 Suggestions for the week's commentary (Delays, Scraps, Volumes), from the OTD tab, goods consumption and the
+// volumes read: offered in the commentary editor, never written in by themselves (src/a3suggest.js).
+router.get('/kpi/suggestions/:week', h((req, res) => {
+  const week = String(req.params.week).trim().toUpperCase();
+  if (!kpiData.WEEK_RE.test(week)) throw new HttpError(400, 'Not a week code');
+  res.json({ week, suggestions: require('./a3suggest').suggestions(week) });
+}));
 // Back to the A3 as it was before the commentary editor (its typed text and added rows as they were).
 router.delete('/kpi/commentary/:week', h((req, res) => {
   const { week } = commentaryWeek(req.params.week);

@@ -1936,6 +1936,12 @@ async function waitForServer() {
         assert.deepEqual(dc.by_reason.map((x) => x.name), ['EncodingErr — Encoding error', 'PrintErr — Print error']);
         assert.deepEqual(dc.by_customer.map((x) => x.reasons.map((y) => [y.name, y.qty])), [[['EncodingErr — Encoding error', 4]], [['PrintErr — Print error', 2]]], 'each customer\'s reason codes');
         assert.deepEqual([dc.by_customer[0].items[0].label, dc.by_customer[0].wos[0].name], ['Amex Gold', 'CAESS26033101']);
+        // 💡 suggested for the A3's Scraps: the week's remakes, as the A3 writes them
+        const sgs = (await call('GET', '/kpi/suggestions/W2614_1')).suggestions;
+        assert.deepEqual(sgs.find((x) => x.id === 'scraps').text.split('\n'), [sgs.find((x) => x.id === 'scraps').text.split('\n')[0], 'AES - 4 Encoding error', 'BNP - 2 Print error'], 'Scraps: customer - cards reason');
+        assert.match(sgs.find((x) => x.id === 'scraps').text, /^6 cards remade \(3\.85% of cards used\)/);
+        assert.deepEqual([sgs.map((x) => x.id), sgs.every((x) => !x.error), Array.isArray(sgs.find((x) => x.id === 'projects').items), sgs.find((x) => x.id === 'investments').section],
+          [['delays', 'scraps', 'volumes', 'investments', 'projects'], true, true, 'Investment Requests'], 'Delays, Scraps, Volumes, Investment Requests and Projects');
         assert.deepEqual([dc.by_item[0].name, dc.by_item[0].label, dc.by_wo[0].name, dc.list.length], ['2121723', 'Amex Gold', 'CAESS26033101', 2]);
         const fw = await call('GET', '/plan/find/wo/CAESS26033101');
         assert.deepEqual(fw.remakes.map((r) => [r.reason, r.qty, r.item]), [['EncodingErr', 4, '2121723']], 'the work order window shows its remakes');
@@ -2114,6 +2120,7 @@ async function waitForServer() {
         assert.deepEqual((await call('GET', `/kpi/calc/otd?week=${wk}`)).map((r) => [r.customer, r.qty, r.type, r.reason]), [['BKA', 1000, 'Internal', 'Machine Issues']], 'a delay logged on the tab is counted straight away');
         await call('PATCH', `/kpi/otd/${en.id}`, { qty: 700 });
         assert.equal((await call('GET', `/kpi/calc/otd?week=${wk}`))[0].qty, 700, 'and changed with it');
+        assert.equal((await call('GET', `/kpi/suggestions/${wk}`)).suggestions.find((x) => x.id === 'delays').text, '700 cards late (700 internal, 0 external)\nBKA - 700 internal: Machine Issues', '💡 suggested for the A3\'s Delays');
         // the OTD report's rows are on the tab, read-only
         let rp = await call('GET', '/kpi/otd?week=W2614_2');
         const repRows = rp.entries.filter((e) => e.origin === 'report');
