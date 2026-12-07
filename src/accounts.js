@@ -55,7 +55,6 @@ const keysOf = (list) => new Set((Array.isArray(list) ? list : String(list || ''
 // and a rule open to several areas lets in an account with any of them
 const MODULE_API = [
   [/^\/kpi\/(quality|ehs)(\/|$)/, ['quality']], // 🧪 Quality and ⛑ EHS
-  [/^\/kpi\/otd-from$/, ['kpi_sources']], // where OTD is counted from: Sources
   [/^\/kpi\/otd(\/|$)/, ['otd']], // 🚚 OTD (Despatch)
   [/^\/kpi\/calc(\/import|\/weekends)?$/, ['kpi', 'kpi_sources']], // the source files: Database and Sources both show them
 [/^\/vault(\/|$)/, ['kpi', 'quality', 'otd', 'kpi_sources']], // 🗄 the report vault: anyone with a Reporting tab
