@@ -372,6 +372,25 @@ async function waitForServer() {
         full = await call('POST', `/notebook/${nb.id}/links`, { kind: 'meeting', ref_id: mt.id });
         assert.deepEqual(full.links.map((l) => l.kind).sort(), ['meeting', 'note', 'task']);
         assert.deepEqual((await call('GET', `/meetings/${mt.id}`)).notebook.map((x) => x.id), [nb.id], 'the meeting lists the notes linked to it');
+        // 👤 a person's overview (Team): SITHUB's facts, what's kept about them, their notes
+        { const P = `/notebook/person/${encodeURIComponent('Pat Person')}`;
+          let pv = await call('GET', P);
+          assert.deepEqual([pv.person, pv.profile, pv.sithub.in_contacts, pv.sithub.open_tasks], ['Pat Person', null, false, 0], 'nothing kept yet');
+          const tk = await call('POST', '/tasks', { title: 'Pat\'s job', owner: 'Pat Person', due_at: '2020-01-01' });
+          const pn = await call('POST', '/notebook', { title: '1:1 with Pat', template: 'oneone', person: 'Pat Person' });
+          pv = await call('PUT', P, { department: ' Quality ', role: '', fields: { objectives: [{ text: 'Cut scrap', due: '2031-03-31', status: 'on_track' }, { text: 'Learn the laser', status: 'nonsense' }],
+            todos: [{ text: 'Book the course', task_id: tk.id }, { text: 'Ask about leave', done: true, task_id: 999999 }], start_date: '2024-02-01', review_date: '2031-01-15', about: 'Keen', bogus: 1 } });
+          assert.deepEqual([pv.profile.department, pv.profile.role, pv.profile.fields.objectives.map((o) => o.status), pv.profile.fields.todos.map((t) => t.task_id), pv.profile.fields.review_date, pv.profile.fields.bogus],
+            ['Quality', null, ['on_track', 'not_started'], [tk.id, null], '2031-01-15', undefined], 'kept: statuses checked, a task that isn\'t there dropped, unknown fields dropped');
+          assert.deepEqual([pv.sithub.open_tasks, pv.sithub.overdue_tasks, pv.notes.map((n) => n.id)], [1, 1, [pn.id]], 'their open work and their notes');
+          await call('PATCH', `/tasks/${tk.id}`, { status: 'done' });
+          pv = await call('GET', `/notebook/person/${encodeURIComponent('pat person')}`);
+          assert.deepEqual([pv.person, pv.profile.fields.todos[0].done, pv.profile.fields.todos[0].task_status], ['Pat Person', true, 'done'], 'any case; its task done: the to-do done');
+          await assert.rejects(call('PUT', P, { fields: { start_date: '1 Feb' } }), /YYYY-MM-DD/);
+          assert.ok((await call('GET', '/notebook/people')).profiles.some((x) => x.person === 'Pat Person'), 'listed as kept');
+          await call('DELETE', P); pv = await call('GET', P);
+          assert.deepEqual([pv.profile, pv.notes.length], [null, 1], 'the overview gone, the notes stay');
+          await call('DELETE', `/notebook/${pn.id}`); await call('DELETE', `/tasks/${tk.id}`); }
         const sr = await call('GET', `/search?q=${encodeURIComponent('Volumes')}`); // (none yet)
         assert.deepEqual(sr.notebook, []);
         const sr2 = await call('GET', `/search?q=${encodeURIComponent('minutes')}`);
@@ -4579,6 +4598,15 @@ async function waitForServer() {
         const org = (await admin('GET', '/org')).data;
         assert.deepEqual(['Sam Smoke', 'Tim Lead', 'Wendy Worker'].map((n) => org.links.find((l) => l.person === n)?.manager ?? '(top)'), ['(top)', 'Sam Smoke', 'Tim Lead'], 'the tree');
         assert.equal((await admin('PUT', `/org/${encodeURIComponent('Sam Smoke')}`, { manager: 'Wendy Worker' })).status, 400, 'no loops: Sam can\'t report to someone below him');
+        // 👤 the Notebook's Team: Sam's people (reporting straight to him); an overview kept is Sam's alone
+        { const ppl = (await sam('GET', '/notebook/people')).data;
+          assert.deepEqual([ppl.me, ppl.reports], ['Sam Smoke', ['Tim Lead']], 'Sam\'s team: Tim, not Wendy below him');
+          const tim = `/notebook/person/${encodeURIComponent('Tim Lead')}`;
+          assert.deepEqual([(await sam('GET', tim)).data.sithub.reports_to_me, (await sam('GET', tim)).data.sithub.reports], [true, ['Wendy Worker']]);
+          await sam('PUT', tim, { fields: { objectives: [{ text: 'Lead the line' }] } });
+          assert.equal((await admin('GET', tim)).data.profile, null, 'not the admin\'s to see');
+          assert.equal((await admin('GET', '/notebook/people')).data.profiles.length, 0);
+          await sam('DELETE', tim); }
         let seen = await ids();
         assert.deepEqual([seen.includes(tTask.id), seen.includes(wTask.id), seen.includes(wDone.id), seen.includes(oTask.id)], [true, false, false, false], 'the people reporting straight to them: their open tasks; not further down (Tim\'s, as Wendy\'s manager), nor done ones, nor anyone else\'s');
         const me = (await sam('GET', '/auth/me')).data.account;

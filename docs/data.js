@@ -47,7 +47,7 @@ window.TIMELINE = {
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
     { version: '1.1', date: '2026-12-07', summary: 'CAPEX approval up the management tree and one guided form for each investment, a Maintenance register in Production, site-wide project and CAPEX numbers, and moving your own work onto the server.',
-      pins: ['capex-chain', 'capex-one-form', 'capex-top', 'universal-numbers', 'maintenance', 'move-work', 'manager-people-only', 'config-tabs', 'cpm-scenario-weeks', 'notebook-folders', 'otd-one-flow', 'meeting-actions-owner', 'editions', 'update-busy', 'a3-commentary', 'a3-week-to-week', 'projects-for-members', 'a3-suggestions', 'complaints-from-salesforce', 'a3-one-way', 'whats-new', 'menu-light'],
+      pins: ['capex-chain', 'capex-one-form', 'capex-top', 'universal-numbers', 'maintenance', 'move-work', 'manager-people-only', 'config-tabs', 'cpm-scenario-weeks', 'notebook-folders', 'otd-one-flow', 'meeting-actions-owner', 'editions', 'update-busy', 'a3-commentary', 'a3-week-to-week', 'projects-for-members', 'a3-suggestions', 'complaints-from-salesforce', 'a3-one-way', 'notebook-person', 'whats-new', 'menu-light'],
       also: ['A task\'s % done can be set straight from the list or the board', 'Notes exported to PDF or Word no longer mention the template they came from', 'Floating bars that no longer served a purpose are gone, and Headcount\'s hint no longer floats over the page'] },
     { version: '1.0', date: '2026-11-30', summary: 'The first numbered version on the shared server: a notebook for everyone, % done on tasks, hiding the pages you rarely use, and campaigns in Headcount.',
       pins: ['notebook', 'notebook-export', 'task-pct', 'topbar-hide', 'headcount-campaigns'],
@@ -55,6 +55,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'notebook-person', date: '2026-12-07', area: 'knowledge', title: 'Notebook: an overview of each of your people',
+    text: 'In the Notebook\'s Team tab, clicking a person\'s name opens their overview: what SITHUB knows of them, and what you keep as their manager, saved as you type and seen only by you.',
+    points: ['Department, role, manager and open tasks from SITHUB; your own department and role when those don\'t fit', 'Objectives with a due date and how they\'re going', 'To-dos with them, which can become tasks', 'Start date, next review, notes about them', 'The people reporting to you are listed even before you write anything'] },
   { id: 'a3-one-way', date: '2026-12-07', area: 'reporting', title: 'A3: one way to write it',
     text: 'The old cell-by-cell text tools are retired: adding rows, joining boxes and copying last week\'s text are done in the commentary form now. Weeks written the old way were saved as topics, checked to come out exactly as before.',
     points: ['The complaints written up from Salesforce are corrected in the form too, with Fill again from Salesforce', 'Figures (colours, arrows, faces) are still set on the A3, with Undo figure changes', 'Nothing about past weeks or their saved A3s changes'] },
