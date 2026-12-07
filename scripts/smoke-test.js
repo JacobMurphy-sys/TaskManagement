@@ -1518,6 +1518,73 @@ async function waitForServer() {
       assert.equal(evaluate('1/0', ectx).error, '#DIV/0!');
 
       const x = (s) => Buffer.from(s, 'utf8');
+      // 📰 the A3's commentary as sections and topics, laid out again in the template's cells: a made-up A3 with the
+      // layout of a real one (its Compliance and Executive Summary columns; placeholder text)
+      {
+        const L = require('../src/a3layout'); const K = require('../src/kpi');
+        const fx = require('./fixtures/a3-commentary.json');
+        const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const fonts = ['<font><sz val="11"/><name val="Calibri"/></font>', ...fx.styles.map((st) => `<font>${st.b ? '<b/>' : ''}${st.u ? '<u/>' : ''}<sz val="${st.sz}"/>${st.color ? `<color rgb="FF${st.color}"/>` : ''}<name val="${esc(st.font)}"/></font>`)];
+        const xfs = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>', ...fx.styles.map((st, i) => `<xf numFmtId="0" fontId="${i + 1}" fillId="0" borderId="0" xfId="0" applyFont="1"${st.h || st.v || st.wrap ? ` applyAlignment="1"><alignment${st.h ? ` horizontal="${st.h}"` : ''}${st.v ? ` vertical="${st.v}"` : ''}${st.wrap ? ' wrapText="1"' : ''}/></xf>` : '/>'}`)];
+        const stylesXml = `<?xml version="1.0"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs></styleSheet>`;
+        const byRow = new Map();
+        for (const [ref, st, v] of [['A6', 0, 98.5], ['B7', 0, 'a figure on the left'], ...fx.cells]) { const r = Number(ref.match(/\d+$/)[0]); if (!byRow.has(r)) byRow.set(r, []); byRow.get(r).push([ref, st, v]); }
+        const colOf = (ref) => [...ref.match(/^[A-Z]+/)[0]].reduce((t, ch) => t * 26 + ch.charCodeAt(0) - 64, 0);
+        const cellX = ([ref, st, v]) => (v === null || v === '' ? `<c r="${ref}"${st ? ` s="${st}"` : ''}/>` : typeof v === 'number' ? `<c r="${ref}"${st ? ` s="${st}"` : ''}><v>${v}</v></c>` : `<c r="${ref}"${st ? ` s="${st}"` : ''} t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`);
+        const rowsXml = [...new Set([...Object.keys(fx.rows).map(Number), ...byRow.keys()])].sort((p, q) => p - q)
+          .map((r) => `<row r="${r}"${fx.rows[r] ? ` ht="${fx.rows[r]}" customHeight="1"` : ''}>${(byRow.get(r) || []).sort((p, q) => colOf(p[0]) - colOf(q[0])).map(cellX).join('')}</row>`).join('');
+        const sheetXml = `<?xml version="1.0"?><worksheet ${'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'}><sheetData>${rowsXml}</sheetData><mergeCells count="${fx.merges.length + 1}"><mergeCell ref="A1:C2"/>${fx.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells></worksheet>`;
+        const a3 = mkZip({ 'xl/worksheets/sheet1.xml': x(sheetXml), 'xl/styles.xml': x(stylesXml) });
+        // the counts under Customer Complaints are worked out, the rest typed
+        const kinds = Object.fromEntries(fx.cells.map(([ref]) => [ref, /^(Z|AA|AB)[89]$/.test(ref) ? '' : 't']));
+        const doc = L.read(a3, { kinds });
+        assert.equal(doc.errors, undefined);
+        const [comp, sum] = doc.columns;
+        assert.deepEqual([comp.title, comp.left, comp.right, comp.top, comp.bottom, sum.title, sum.left, sum.right, sum.top, sum.bottom], ['Compliance', 25, 29, 7, 40, 'Executive Summary', 31, 35, 7, 40], 'the two columns found by their first headings');
+        assert.deepEqual(comp.sections.map((x) => [x.heading, !!x.fixed]), [['Customer Complaints:', true], ['Internal Incidents', false], ['Human Resources', false]], 'the section with figures kept where it is');
+        assert.deepEqual(sum.sections.map((x) => x.heading), ['GM Confidence:', 'Volumes / Quantities', 'Escalations / Issues', 'Investment Requests', 'Achievements', 'Projects', 'Visitors']);
+        const label = (it) => (it.label === undefined ? null : it.values[it.label]); const text = (it) => (it.text === undefined ? null : it.values[it.text]);
+        assert.deepEqual(comp.sections[1].items.map((it) => [label(it), it.rows]), [['Delays:', 2], ['Scraps:', 2], ['Security:', 3], ['IT:', 1], ['Production:', 5], ['Audits:', 3]], 'Internal Incidents: a label and its box each');
+        const hr = comp.sections[2].items;
+        assert.deepEqual(hr.map((it) => [label(it), it.rows]), [['Health & Safety:', 1], ['Facilities', 2], ['Headcount:', 3], ['Recruitment:', 3], ['Joined:', 1], ['Left:', 1]], 'a label over its box is one topic (Headcount:)');
+        assert.equal(text(hr[2]), 'Text 17');
+        const proj = sum.sections[5].items;
+        assert.deepEqual(proj.map((it) => [it.kind, label(it), it.rows]), [['gap', null, 1], ['topic', 'Item 5', 1], ['topic', 'Item 6', 1], ['topic', 'Item 7', 1], ['topic', 'Item 8', 2], ['topic', 'Item 9', 1], ['gap', null, 1]], 'Projects: name → update, one taller, spare rows');
+        // laid out again: the same A3, cell by cell (value and style) and merge by merge
+        const same = L.write(a3, doc);
+        assert.deepEqual([L.compare(a3, same.pkg), same.overflow], [[], []], 'the A3 laid out again from its topics is the same');
+        // what was typed on a week (text, shrunk to fit) and boxes joined: the same as the A3 saved today
+        const edits = { Z15: { text: 'Scraps this week', color: null, size: 14 }, AF20: { text: 'On hold', color: null }, AE8: { text: 'Steady' }, Z8: { text: '2' } };
+        const joined = K.joinsToPackage(a3, [{ row: 40, left: 26, right: 29 }]);
+        const doc2 = L.read(joined, { kinds, edits });
+        const owns = L.owns(doc2);
+        assert.deepEqual(['Z15', 'AE8', 'Z8', 'Y6', 'A6', 'AF40'].map(owns), [true, true, false, false, false, true], 'the commentary\'s cells, not the figures\'');
+        const rest = Object.fromEntries(Object.entries(edits).filter(([ref]) => !owns(ref)));
+        assert.deepEqual(L.compare(K.applyEdits(joined, edits, kinds), K.applyEdits(L.write(joined, doc2).pkg, rest, kinds)), [], 'typed text, a font size and a join: as the A3 is saved today');
+        assert.deepEqual([text(doc2.columns[0].sections[1].items[1]), doc2.columns[0].sections[1].items[1].over, doc2.columns[0].sections[2].items[5].merges], ['Scraps this week', { 1: { size: 14 } }, [[0, 1, 1, 4]]]);
+        // topics moved, added and removed: the rest of the column moves to suit, nothing else on the sheet does
+        const d3 = JSON.parse(JSON.stringify(doc));
+        const pj = d3.columns[1].sections[5].items;
+        pj.splice(2, 0, { ...JSON.parse(JSON.stringify(pj[1])), values: ['New project', 'Just started'] }); // a new topic after Item 5
+        pj.splice(4, 1); // Item 7 gone
+        [pj[3], pj[4]] = [pj[4], pj[3]]; // Item 8 (two rows) before Item 6
+        const out = L.write(a3, d3);
+        const cellsOf = (pkg) => { const t = require('../src/xlsx').readZip(pkg)['xl/worksheets/sheet1.xml'].toString(); return (ref) => (t.match(new RegExp(`<c r="${ref}"[^>]*?(?:/>|>([\\s\\S]*?)</c>)`)) || [])[1]?.replace(/<[^>]+>/g, '') ?? null; };
+        const at = cellsOf(out.pkg);
+        assert.deepEqual(['AE29', 'AE30', 'AF30', 'AE31', 'AE33', 'AE34', 'AE36', 'AE37'].map(at), ['Item 5', 'New project', 'Just started', 'Item 8', 'Item 6', 'Item 9', 'Visitors', 'Item 10'], 'moved and added, the rows below as they were');
+        assert.match(require('../src/xlsx').readZip(out.pkg)['xl/worksheets/sheet1.xml'].toString(), /<mergeCell ref="AF31:AI32"\/>/, 'the taller topic keeps its box, where it now is');
+        assert.deepEqual(L.compare(a3, out.pkg).filter((d) => !/^A[E-I]\d+$|^AE|^AF/.test(d.ref || d.merge)), [], 'the Compliance column and the left of the sheet untouched');
+        // too much for the column: said, and not written over the rows below
+        const d4 = JSON.parse(JSON.stringify(doc));
+        d4.columns[1].sections[3].items.push(...[1, 2, 3].map(() => JSON.parse(JSON.stringify(d4.columns[1].sections[3].items[0]))));
+        assert.deepEqual(L.write(a3, d4).overflow, [{ column: 'summary', section: 'Visitors', rows: 3 }], 'what runs past the end of the column');
+        const d5 = JSON.parse(JSON.stringify(doc));
+        d5.columns[0].sections[0].items[0].values[1] = 99; // a figure as it was when the doc was read
+        d5.columns[0].sections[1].items.push(JSON.parse(JSON.stringify(d5.columns[0].sections[1].items[3])));
+        const o5 = L.write(a3, d5);
+        assert.deepEqual([o5.overflow, cellsOf(o5.pkg)('Y40'), cellsOf(o5.pkg)('Z8')], [[{ column: 'compliance', section: 'Human Resources', rows: 1 }], 'Joined:', '0'],
+          'a row too many: said, and the last row left out; the figures as the A3 has them, not as the doc does');
+      }
       // ⇔ joining boxes the template left separate (a line of a list not merged in Excel)
       {
         const kj = require('../src/kpi');
@@ -1625,6 +1692,11 @@ async function waitForServer() {
       await assert.rejects(call('POST', '/kpi/joins/W2639', { ref: 'A2' }), /one-row text boxes/, 'a worked-out box isn\'t joined');
       await assert.rejects(call('POST', '/kpi/joins/W2639', { ref: 'B2' }), /no box to its right/);
       await assert.rejects(call('DELETE', '/kpi/joins/B2'), /not found/i);
+      { // 📰 the week's commentary read from its A3: this small one has no Compliance / Executive Summary columns, and nothing changes
+        const cm = await call('GET', '/kpi/commentary/W2639');
+        assert.deepEqual([cm.week, cm.doc.columns, cm.doc.errors.length, cm.matches], ['W2639', [], 2, true], 'said, and the A3 as it is');
+        await assert.rejects(call('GET', '/kpi/commentary/W2101'), /not found/i);
+      }
       assert.deepEqual((await call('GET', `/kpi/snapshots/${wk.id}`)).edits.B1, { text: null, color: 'FFC000' });
       const edX = rz(Buffer.from(await (await fetch(`${BASE}/kpi/snapshots/${wk.id}/export`, { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TaskManager' } })).arrayBuffer()));
       const edXml = edX['xl/worksheets/sheet1.xml'].toString(); const edSt = edX['xl/styles.xml'].toString();
