@@ -97,7 +97,7 @@ const a3edGiveGaps = (col, si, n) => { for (let i = 0; i < n; i++) col.sections[
 async function a3edOpen(snap, model, repaint) {
   const host = $('#a3ed');
   if (!host) return;
-  a3ed.snap = snap; a3ed.model = model; a3ed.repaint = repaint;
+  a3ed.snap = snap; a3ed.model = model; a3ed.repaint = repaint; a3ed.left = false; a3ed.dirty = false;
   host.innerHTML = '<div class="muted small" style="padding:12px">Reading the commentary…</div>';
   try { a3edTake(await api.get(`/kpi/commentary/${snap.week}`)); } catch (err) { host.innerHTML = `<div class="kpi-action notice">${esc(err.message)}</div>`; return; }
   a3edRender();
@@ -270,9 +270,16 @@ function a3edSave(delay = 700) {
   a3ed.dirty = true; a3ed.seq++;
   clearTimeout(a3ed.timer);
   const st = $('#a3ed-state'); if (st) st.textContent = 'not saved yet';
-  a3ed.timer = setTimeout(async () => {
+  a3ed.timer = setTimeout(a3edSaveNow, delay);
+}
+// (the save itself: what's written sent now; the A3 beside it updated from the reply, while the editor is still open)
+async function a3edSaveNow() {
+  {
+    clearTimeout(a3ed.timer);
     if (a3ed.saving) { a3ed.again = true; return; }
+    if (!a3ed.dirty) return;
     a3ed.saving = true;
+    let done; a3ed.saved = new Promise((r) => { done = r; });
     const seq = a3ed.seq;
     if ($('#a3ed-state')) $('#a3ed-state').textContent = 'saving…';
     try {
@@ -288,12 +295,23 @@ function a3edSave(delay = 700) {
     } catch (err) {
       toast(err.message, 'error');
       if ($('#a3ed-state')) $('#a3ed-state').textContent = 'not saved';
-      if (/changed .* since you opened it/.test(err.message)) { a3ed.dirty = false; await route(); }
+      if (/changed .* since you opened it/.test(err.message)) { a3ed.dirty = false; if (!a3ed.left) await route(); }
     } finally {
       a3ed.saving = false;
-      if (a3ed.again) { a3ed.again = false; a3edSave(0); }
+      if (a3ed.again) { a3ed.again = false; a3ed.dirty = true; await a3edSaveNow(); }
+      done();
     }
-  }, delay);
+  }
+}
+
+// Leaving the editor (Done editing, another tab, week or page): what's not saved yet is saved now, and the editor lets
+// go of the page (a reply coming back after doesn't touch the next one). → a promise, settled once it's saved.
+async function a3edFlush() {
+  a3ed.left = true; a3ed.repaint = null; a3ed.model = null; a3ed.focus = null;
+  $('#a3ed-hist')?.remove();
+  clearTimeout(a3ed.timer);
+  if (a3ed.saving) await a3ed.saved;
+  if (a3ed.dirty) await a3edSaveNow();
 }
 
 // a structural change: the form drawn again and saved straight away (the A3 follows when it's back)

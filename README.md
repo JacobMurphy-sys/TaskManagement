@@ -286,7 +286,7 @@ Past weeks stay in the list, so any earlier A3 can be viewed or saved again.
 
 The commentary is kept with the week (also after Rebuild) and the saved A3 is laid out from it, in the template's own boxes and styles. A week that hasn't been written in the editor yet shows its A3's own text, as before.
 
-**Editing the A3.** **✎ Edit A3** (on the A3 tab; its row stays at the top while you scroll, so **Done editing** is always in reach) lets you change a week's A3 by hand:
+**Editing the A3.** **✎ Edit A3** (on the A3 tab; its row stays at the top while you scroll, so **Done editing** is always in reach) lets you change a week's A3 by hand. Going to another tab, week or page while editing saves what you were writing (in the commentary form or a box's pop-up) and ends editing, as **Done editing** does:
 
 **Text fits its box.** A typed box on the A3 has a fixed size: its rows and columns, font, colour and wrapping. When what you type is more than fits, the text gets smaller instead, in half points, until it fits the box. The box's size, place and style stay as they were. It happens as you type, in place on the A3, and under the text box the editor says *✓ Fits at the box's own 16pt*, *Made smaller to fit: 13.5pt*, or *⚠ Too long for the box even at 6pt* (shorten it, or it's cut off). The size is saved with the text, shown on the A3 and written into the saved A3, so Excel shows the same. Putting back the workbook's text puts back its size too. It's measured with the fonts on your PC; Excel's narrower Aptos Narrow usually leaves a little room to spare.
 
