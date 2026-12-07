@@ -183,7 +183,7 @@ async function acctPoll() {
 // The manager at the top of a management tree can stop the access of someone reporting straight to them (👥 People ›
 // Stop access). That person's SITHUB then shows this, over everything, and can't be closed: it's there again after a
 // refresh or the next sign-in, until the same manager releases it (checked every 20 seconds; the server refuses
-// everything else meanwhile). Signing out is still possible.
+// everything else meanwhile). Signing out and changing the password are still possible.
 const STOP_SVG = (size = 18) => `<svg class="stop-ico" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><polygon points="7,1 17,1 23,7 23,17 17,23 7,23 1,17 1,7" fill="#c62828" stroke="#fff" stroke-width="1.5"/><rect x="5.5" y="10.5" width="13" height="3" rx="0.6" fill="#fff"/></svg>`;
 let acctBlockTimer = null;
 function acctBlocked(b) {
@@ -198,12 +198,33 @@ function acctBlocked(b) {
     <h1>Your SITHUB is blocked</h1>
     <p>Your activity in SITHUB has been stopped until it is released by <b>${esc(b.by)}</b>.</p>
     <p class="small muted">Since ${esc(fmtDateTime(b.at))}. Only ${esc(b.by)} can release it; this screen goes by itself once they have.</p>
-    <div class="row" style="justify-content:center;gap:8px"><button type="button" id="acct-block-check">Check again</button><button type="button" id="acct-block-out">Sign out</button></div></div>`;
+    <div class="row" style="justify-content:center;gap:8px"><button type="button" id="acct-block-check">Check again</button><button type="button" id="acct-block-pw">Change password</button><button type="button" id="acct-block-out">Sign out</button></div>
+    <form id="acct-block-pwf" class="acct-block-pwf" hidden>
+      <label class="f">Current password<input type="password" name="current" autocomplete="current-password" required></label>
+      <label class="f">New password<input type="password" name="next" autocomplete="new-password" required></label>
+      <label class="f">New password again<input type="password" name="again" autocomplete="new-password" required></label>
+      <div class="small" id="acct-block-pwmsg"></div>
+      <div class="row" style="justify-content:center;gap:8px"><button type="submit" class="primary">Save the new password</button><button type="button" id="acct-block-pwno">Cancel</button></div>
+    </form></div>`;
   // nothing else on the page can be reached; other pop-ups closed
   for (const x of document.querySelectorAll('dialog[open]')) if (x !== d) x.close();
   for (const x of document.body.children) if (x !== d) x.inert = true;
   if (!d.open) d.showModal();
   d.querySelector('#acct-block-check').onclick = () => acctBlockCheck(true);
+  // changing the password: in the screen itself (the rest of SITHUB can't be reached)
+  const pwf = d.querySelector('#acct-block-pwf'); const msg = d.querySelector('#acct-block-pwmsg');
+  d.querySelector('#acct-block-pw').onclick = () => { pwf.hidden = false; msg.textContent = ''; pwf.current.focus(); };
+  d.querySelector('#acct-block-pwno').onclick = () => { pwf.reset(); pwf.hidden = true; };
+  pwf.onsubmit = async (e) => {
+    e.preventDefault(); msg.className = 'small';
+    if (pwf.next.value !== pwf.again.value) { msg.textContent = 'The two new passwords aren\'t the same.'; msg.classList.add('bad'); return; }
+    try {
+      const r = await fetch('api/auth/password', { method: 'POST', headers: { 'X-Requested-With': 'TaskManager', 'Content-Type': 'application/json' }, body: JSON.stringify({ current: pwf.current.value, next: pwf.next.value }) });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) { msg.textContent = out.error || 'Not changed'; msg.classList.add('bad'); return; }
+      pwf.reset(); msg.textContent = 'Password changed.'; msg.classList.add('good');
+    } catch (err) { msg.textContent = err.message; msg.classList.add('bad'); }
+  };
   d.querySelector('#acct-block-out').onclick = async () => { try { await fetch('api/auth/logout', { method: 'POST', headers: { 'X-Requested-With': 'TaskManager', 'Content-Type': 'application/json' }, body: '{}' }); } catch { /* signed out anyway */ } location.reload(); };
   clearInterval(acctBlockTimer); acctBlockTimer = setInterval(() => acctBlockCheck(false), 20000);
 }
