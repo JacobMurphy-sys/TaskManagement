@@ -1310,7 +1310,9 @@ body:has(.savebar:not([hidden])) .pf-bar { bottom: 76px; }
 body:has(#pf-bar:not([hidden])) #main { padding-bottom: 76px; } /* room to scroll past the search bar */
 
 /* 🧩 modules: what an account doesn't have is hidden */
-body.nomod-projects #sidebar .side-head, body.nomod-projects #project-list, body.nomod-projects #sidebar .show-archived { display: none; }
+/* without Management: the projects the account is on are still listed (none: no list), but no + New */
+body.nomod-projects.no-own-projects #sidebar .side-head, body.nomod-projects.no-own-projects #project-list, body.nomod-projects.no-own-projects #sidebar .show-archived { display: none; }
+body.nomod-projects [data-action="new-project"] { display: none !important; }
 .mod-ticks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .mod-ticks label { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; cursor: pointer; }
 .acct-mods { flex-basis: 100%; }
