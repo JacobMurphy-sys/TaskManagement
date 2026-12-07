@@ -47,6 +47,21 @@
     color-scheme: dark;
 }
 
+/* 🎨 which SITHUB this is, at a glance (src/edition.js): the shared server keeps the colours above; a computer's own
+   copy (SITHUB Offline) has them the other way round, blue first; a dev copy is deep magenta, with a Dev tag */
+:root[data-edition="offline"] { --brand: #2c3e9e; --brand-2: #8a5ad6; --accent: #2c3e9e; --accent-2: #8a5ad6; --accent-soft: #e8ebfa; --btn: #2c3e9e; }
+:root[data-edition="dev"] { --brand: #a0025c; --brand-2: #e0559f; --accent: #a0025c; --accent-2: #e0559f; --accent-soft: #fbe7f1; --btn: #a0025c; }
+@media (prefers-color-scheme: dark) {
+  :root[data-edition="offline"]:not([data-theme="light"]) { --brand: #1a2566; --brand-2: #8a5ad6; --accent: #a3b0f5; --accent-2: #8a5ad6; --accent-soft: #232a52; --btn: #3a4fc7; }
+  :root[data-edition="dev"]:not([data-theme="light"]) { --brand: #6b0240; --brand-2: #d2468f; --accent: #f28dc3; --accent-2: #d2468f; --accent-soft: #3d1a2e; --btn: #b3156e; }
+}
+:root[data-edition="offline"][data-theme="dark"] { --brand: #1a2566; --brand-2: #8a5ad6; --accent: #a3b0f5; --accent-2: #8a5ad6; --accent-soft: #232a52; --btn: #3a4fc7; }
+:root[data-edition="dev"][data-theme="dark"] { --brand: #6b0240; --brand-2: #d2468f; --accent: #f28dc3; --accent-2: #d2468f; --accent-soft: #3d1a2e; --btn: #b3156e; }
+.edition-word { font-weight: 400; opacity: .85; }
+.edition-tag { display: inline-block; font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; line-height: 1;
+  padding: 3px 6px; border-radius: 6px; vertical-align: 2px; background: var(--brand); color: #fff; }
+#topbar .top-brand .edition-tag { font-size: .62rem; background: #fff; color: var(--brand); }
+
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body {

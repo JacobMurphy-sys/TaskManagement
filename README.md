@@ -54,6 +54,18 @@ Also included: a **dashboard** in two parts, **Projects** (headline counts plus 
 
 ---
 
+### Which SITHUB is this? (Server, Offline, Dev)
+
+Each copy shows at a glance which one it is:
+
+| | Name | Colours | Which copies |
+|---|---|---|---|
+| **The server** | SITHUB | purple, with periwinkle | the shared copy everyone uses over the network |
+| **Offline** | SITHUB Offline | the other way round: blue, with purple | a computer's own copy from `main` (the live version). Part of the server's fallback: if the server is down, a local copy picks up where it left off |
+| **Dev** | SITHUB with a **Dev** tag | deep magenta | a copy on `dev` (or any other work branch), where new things are tried first |
+
+It's worked out when SITHUB starts: a copy reachable from other computers is the server, otherwise the branch it's on decides (`main`, or not a git copy: Offline). `SITHUB_EDITION=server`, `offline` or `dev` in `.env` says it outright. The tab's title, the icon and the installed app follow it.
+
 ### Names in 1.0
 
 The top bar's tabs were renamed for 1.0 (the addresses behind them are unchanged, so bookmarks still work):
@@ -826,6 +838,7 @@ In DBeaver: *Database → New Database Connection → SQLite*, and pick `%LOCALA
 | `BACKUP_KEEP_ALL_HOURS` | all of `BACKUP_KEEP_DAYS` | Keep every backup from the last this many hours, then only the last one of each day (e.g. `48`: two-hourly for 2 days, then daily) |
 | `BACKUP_COMPRESS` | `1` | Compress backups (gzip); `0` keeps plain files |
 | `LOG_DIR` | `DATA_DIR\logs` | Daily log files |
+| `SITHUB_EDITION` | worked out | `server`, `offline` or `dev`: which SITHUB this copy shows itself as (its name and colours). See *Which SITHUB is this?* |
 
 ## 6. Project layout
 

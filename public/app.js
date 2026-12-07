@@ -8,6 +8,13 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// 🎨 which SITHUB this is (edition.js, from the server): SITHUB on the shared server, SITHUB Offline on a computer's own
+// copy, SITHUB with a Dev tag on a dev copy — named so, and in its own colours (styles.css, [data-edition])
+const EDITION = window.SITHUB_EDITION || { id: 'server', name: 'SITHUB', tag: null };
+const appName = () => (EDITION.tag ? `${EDITION.name} ${EDITION.tag}` : EDITION.name);
+const brandName = () => `${esc(EDITION.name).replace(/ (\S+)$/, ' <span class="edition-word">$1</span>')}${EDITION.tag ? ` <span class="edition-tag">${esc(EDITION.tag)}</span>` : ''}`;
+document.addEventListener('DOMContentLoaded', () => { for (const el of document.querySelectorAll('.brand-name')) el.innerHTML = brandName(); document.title = appName(); const tb = document.querySelector('.top-brand'); if (tb) tb.title = `${appName()} — Home`; });
+
 
 const PRIORITY = { 1: 'Low', 2: 'Medium', 3: 'High', 4: 'Critical' };
 const STATUS = { todo: 'To do', in_progress: 'In progress', blocked: 'Blocked', on_hold: 'On hold', done: 'Done' };
@@ -3474,7 +3481,7 @@ async function pollAlerts() {
   const count = a.due_tasks.filter((t) => new Date(t.due_at) < new Date()).length + a.reminders.length;
   $('#bell-count').hidden = !count;
   $('#bell-count').textContent = count;
-  document.title = count ? `(${count}) SITHUB` : 'SITHUB';
+  document.title = count ? `(${count}) ${appName()}` : appName();
 }
 
 // 🔔 the bell: a list of what's pending — reminders due, overdue tasks, tasks due today — to open or deal with
