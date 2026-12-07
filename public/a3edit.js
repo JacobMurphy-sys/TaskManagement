@@ -9,7 +9,7 @@
 // The labels that are always there (Config) can't be removed or renamed.
 
 const A3ED_MIN_PT = 12;
-const a3ed = { week: null, doc: null, version: 0, placed: [], fonts: {}, areas: [], overflow: [], fit: {}, focus: null, timer: null, saving: false, again: false, seq: 0, dirty: false };
+const a3ed = { touched: new Set(), week: null, doc: null, version: 0, placed: [], fonts: {}, areas: [], overflow: [], fit: {}, focus: null, timer: null, saving: false, again: false, seq: 0, dirty: false };
 
 // a shape's boxes that hold text, in order (as src/a3layout.js's shapeOf): each merge's first cell and each cell not in one
 function a3edSlots(x) {
@@ -40,11 +40,19 @@ const a3edHidden = (id) => { try { return (JSON.parse(localStorage.getItem('a3ed
 function a3edHide(id) {
   try { const all = JSON.parse(localStorage.getItem('a3edSuggHidden') || '{}'); all[a3ed.week] = [...new Set([...(all[a3ed.week] || []), id])]; for (const w of Object.keys(all)) if (w < a3ed.week.slice(0, 3)) delete all[w]; localStorage.setItem('a3edSuggHidden', JSON.stringify(all)); } catch { /* storage unavailable */ }
 }
-function a3edSuggFor(s, it) {
-  if (it.kind !== 'topic' || it.text === undefined) return null;
-  return (a3ed.sugg || []).find((x) => !x.items && a3edNorm(x.section) === a3edNorm(s.heading) && !a3edHidden(x.id)
-    && (x.label ? a3edNorm(x.label) === a3edNorm(a3edLabelOf(it)) : s.items.find((y) => y.kind === 'topic' && y.text !== undefined) === it)) || null;
+// (its topic: the section and label it names; on an A3 without that topic, its alternative, e.g. the week's volume
+// under Volumes / Quantities where there's no volume story)
+function a3edSuggTarget(sec, label, s, it) {
+  return a3edNorm(sec) === a3edNorm(s.heading) && (label ? a3edNorm(label) === a3edNorm(a3edLabelOf(it)) : s.items.find((y) => y.kind === 'topic' && y.text !== undefined) === it);
 }
+function a3edSuggsFor(s, it) {
+  if (it.kind !== 'topic' || it.text === undefined) return [];
+  const all = a3ed.doc.columns.flatMap((c) => c.sections.filter((x) => !x.fixed).flatMap((x) => x.items.map((y) => [x, y])));
+  return (a3ed.sugg || []).filter((x) => !x.items && x.lines?.length && !a3edHidden(x.id) && (a3edSuggTarget(x.section, x.label, s, it)
+    || (x.alt && !all.some(([ss, yy]) => yy.kind === 'topic' && yy.text !== undefined && a3edSuggTarget(x.section, x.label, ss, yy)) && a3edSuggTarget(x.alt.section, x.alt.label, s, it))));
+}
+// a line already in the box (written as it is, whatever the spaces)
+const a3edHasLine = (text, line) => String(text ?? '').split(/\n/).some((l) => a3edSameText(l, line));
 const a3edSuggList = (s) => (a3ed.sugg || []).find((x) => x.items && a3edNorm(x.section) === a3edNorm(s.heading) && !a3edHidden(x.id)) || null;
 const a3edSameText = (a, b) => String(a ?? '').replace(/\s+/g, ' ').trim() === String(b ?? '').replace(/\s+/g, ' ').trim();
 
@@ -56,6 +64,7 @@ function a3edNewTopic(ci, si, { label = null, text = null, status = 'new' } = {}
   if (!like) { toast('There\'s no topic to lay a new one out like', 'error'); return null; }
   const it = a3edClone(like); it.values = it.values.map(() => ''); delete it.over;
   Object.assign(it, { id: a3edId(), status, since: a3ed.week, updated: a3ed.week });
+  it.values.forEach((_, k) => a3ed.touched.add(`${it.id}:${k}`));
   if (label !== null && it.label !== undefined) it.values[it.label] = label;
   if (text !== null && it.text !== undefined) it.values[it.text] = text;
   const got = a3edTakeGaps(col, si, it.rows);
@@ -128,7 +137,7 @@ const a3edGiveGaps = (col, si, n) => { for (let i = 0; i < n; i++) col.sections[
 async function a3edOpen(snap, model, repaint) {
   const host = $('#a3ed');
   if (!host) return;
-  a3ed.snap = snap; a3ed.model = model; a3ed.repaint = repaint; a3ed.left = false; a3ed.dirty = false;
+  a3ed.snap = snap; a3ed.model = model; a3ed.repaint = repaint; a3ed.left = false; a3ed.dirty = false; a3ed.touched = new Set();
   host.innerHTML = '<div class="muted small" style="padding:12px">Reading the commentary…</div>';
   try { a3edTake(await api.get(`/kpi/commentary/${snap.week}`)); } catch (err) { host.innerHTML = `<div class="kpi-action notice">${esc(err.message)}</div>`; return; }
   // 💡 what SITHUB suggests for the week (offered under its topic or section; never written in by itself)
@@ -205,16 +214,11 @@ function a3edItemHtml(col, ci, s, si, it, i) {
     : `<select class="a3ed-status" data-a3s title="What happens to it next week">${A3ED_STATUS.map(([v, l, t]) => `<option value="${v}" ${it.status === v ? 'selected' : ''} title="${t}">${l}</option>`).join('')}</select>`;
   return `<div class="a3ed-item${a3ed.focus === key ? ' on' : ''}${stale ? ' stale' : ''}${it.status === 'closed' || it.status === 'once' ? ' ending' : ''}" data-key="${key}" draggable="true">
       <div class="a3ed-row"><span class="a3ed-handle" title="Drag to move">≡</span>${label || (text ? '' : slot(0, 'label', 'Label'))}<span class="spacer"></span><span class="small muted">${it.rows} row${it.rows === 1 ? '' : 's'}</span>${fixed ? tools.replace('data-a3="remove"', 'data-a3="remove" disabled') : tools}</div>
-      ${text}${(() => {
-        const sg = a3edSuggFor(s, it);
-        if (!sg || a3edSameText(it.values[it.text], sg.text)) return '';
-        const cur = String(it.values[it.text] ?? '').trim();
-        return `<div class="a3ed-sugg"><div class="a3ed-sugg-head small"><b>Suggested</b> <span class="muted">${esc(sg.source)}</span><span class="spacer"></span>
-          <button type="button" class="small primary" data-a3="sugg-use" title="Put it in the box${cur ? ', in place of what\'s there' : ''}">${cur ? 'Use it instead' : 'Use it'}</button>
-          ${cur ? '<button type="button" class="small" data-a3="sugg-add" title="Add it under what\'s there">Add to it</button>' : ''}
+      ${text}${a3edSuggsFor(s, it).map((sg) => `<div class="a3ed-sugg"><div class="a3ed-sugg-head small"><b>Suggested</b> <span class="muted">${esc(sg.source)}${a3edNorm(sg.section) === a3edNorm(s.heading) ? '' : ` (for ${esc(sg.title)})`}</span><span class="spacer"></span>
           <button type="button" class="icon" data-a3="sugg-hide" data-sid="${esc(sg.id)}" title="Not for this week">✕</button></div>
-          <div class="a3ed-sugg-text">${esc(sg.text)}</div></div>`;
-      })()}
+          ${sg.lines.map((line, k) => `<div class="a3ed-sugg-row"><span class="a3ed-sugg-text">${esc(line)}</span>${a3edHasLine(it.values[it.text], line)
+            ? '<span class="small a3ed-ok" title="It\'s in the box">in the box</span>'
+            : `<button type="button" class="small" data-a3="sugg-line" data-sid="${esc(sg.id)}" data-line="${k}" title="Add this line to the box (under what's there)">+ Add</button>`}</div>`).join('')}</div>`).join('')}
       <div class="a3ed-meta small">${status}
         ${stale ? `<span class="a3ed-stale" title="Carried on from ${esc(it.updated)} and not written since">Not updated since ${esc(it.updated)}</span><button type="button" class="small" data-a3="same" title="Nothing new: keep it as it is for ${esc(a3ed.week)}">No change ✓</button>` : ''}
         <span class="spacer"></span>${it.id && it.since && String(it.since).toUpperCase() !== a3ed.week ? `<button type="button" class="link small" data-a3="history" title="What it said each week">since ${esc(it.since)} · history</button>` : ''}</div></div>`;
@@ -294,6 +298,8 @@ function a3edRefit(all, key = null) {
       const cell = m.cells.find((x) => x[0] === b.row && x[1] === b.col);
       // a box that doesn't wrap (a label) runs on into the empty cells beside it, as in Excel: left as it is
       if (cell && !(m.styles[cell[3]] || '').includes('pre-wrap')) continue;
+      // only text written here (or given a size before) is fitted: the A3's own is left as the template has it
+      if (!a3ed.touched.has(`${it.id}:${b.slot}`) && !it.over?.[b.slot]?.size) continue;
       if (!cell || typeof v !== 'string' || !v) { if (it.over?.[b.slot]?.size) { delete it.over[b.slot].size; changed = true; } continue; }
       const base = a3ed.fonts[b.s] || 11;
       const f = kpiFitText(m, [b.row, b.col, v, cell[3], b.rs, b.cs], v, base);
@@ -380,6 +386,7 @@ function a3edInput(e) {
   const { it } = a3edAt(key);
   if (it.kind === 'topic' && it.updated !== a3ed.week) { it.updated = a3ed.week; const card = t.closest('.a3ed-item'); card.classList.remove('stale'); card.querySelector('.a3ed-stale')?.remove(); card.querySelector('[data-a3="same"]')?.remove(); }
   const old = it.values[Number(t.dataset.slot)];
+  a3ed.touched.add(`${it.id}:${t.dataset.slot}`);
   it.values[Number(t.dataset.slot)] = typeof old === 'number' && t.value.trim() !== '' && Number.isFinite(Number(t.value)) ? Number(t.value) : t.value;
   if (t.tagName === 'TEXTAREA') { t.rows = Math.min(8, Math.max(2, t.value.split('\n').length + 1)); }
   a3edRefit(false, key);
@@ -432,7 +439,7 @@ async function a3edClick(e) {
     const x = a3edSuggList(sec)?.items[Number(b.dataset.i)];
     if (!x) return;
     const have = sec.items.find((y) => y.kind === 'topic' && a3edNorm(a3edLabelOf(y)) === a3edNorm(x.label));
-    if (have) { if (have.text !== undefined) have.values[have.text] = x.text; have.updated = a3ed.week; a3ed.focus = a3edKey(ci, si, sec.items.indexOf(have)); } else {
+    if (have) { if (have.text !== undefined) { have.values[have.text] = x.text; a3ed.touched.add(`${have.id}:${have.text}`); } have.updated = a3ed.week; a3ed.focus = a3edKey(ci, si, sec.items.indexOf(have)); } else {
       const it = a3edNewTopic(ci, si, { label: x.label, text: x.text });
       if (!it) return;
       a3ed.focus = a3edKey(ci, si, sec.items.indexOf(it));
@@ -442,10 +449,12 @@ async function a3edClick(e) {
   const key = b.closest('[data-key]')?.dataset.key;
   if (!key) return;
   const { c, s: si, i, col, sec, it } = a3edAt(key);
-  if (what === 'sugg-use' || what === 'sugg-add') {
-    const sg = a3edSuggFor(sec, it); if (!sg) return;
-    const cur = String(it.values[it.text] ?? '').trim();
-    it.values[it.text] = what === 'sugg-add' && cur ? `${cur}\n${sg.text}` : sg.text;
+  if (what === 'sugg-line') {
+    const sg = a3edSuggsFor(sec, it).find((x) => x.id === b.dataset.sid); const line = sg?.lines[Number(b.dataset.line)];
+    if (!line) return;
+    const cur = String(it.values[it.text] ?? '').replace(/\s+$/, '');
+    if (!a3edHasLine(cur, line)) it.values[it.text] = cur ? `${cur}\n${line}` : line;
+    a3ed.touched.add(`${it.id}:${it.text}`);
     it.updated = a3ed.week; a3ed.focus = key;
     a3edChanged(); return;
   }

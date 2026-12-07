@@ -3169,3 +3169,4 @@ a.button:not(.primary) { display: inline-block; background: var(--panel); border
 .a3ed-sugg-text { white-space: pre-wrap; font-size: 13px; }
 .a3ed-sugg-list { margin: 0 8px 6px; }
 .a3ed-sugg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; border-top: 1px solid var(--border); padding-top: 3px; }
+.a3ed-sugg-row > button { white-space: nowrap; flex: none; } .a3ed-sugg-row > .a3ed-ok { white-space: nowrap; flex: none; }

@@ -6,8 +6,9 @@
 //   Volumes    shipped and persoed against the week before and the last four, and the month so far at its pace
 //   Investment Requests  the investments in CAPEX that are going (submitted, approved, ordered…), with where each is
 //   Projects   the active projects (those the account sees), each with its next action
-// Each: { id, section, label (the topic it's for; null: the section's text box), title, source, text } — or, for a
-// list, { …, items: [{ label, text }] }: each a topic to add, or to bring up to date where the A3 has it already.
+// Each: { id, section, label (the topic it's for; null: the section's text box), alt (where it goes on an A3 without
+// that topic), title, source, lines, text (the lines together) } — each line added on its own — or, for a list,
+// { …, items: [{ label, text }] }: each a topic to add, or to bring up to date where the A3 has it already.
 // The text is short, to fit the A3's box, in the A3's own way of writing ("BEO - 251 Operator remake").
 
 const kpiData = require('./kpidata');
@@ -40,8 +41,8 @@ function delays(week) {
   const rows = kpiData.otdRows(week);
   const total = rows.reduce((t, r) => t + (r.qty || 0), 0);
   const by = (t) => rows.filter((r) => String(r.type || '').toLowerCase() === t).reduce((s, r) => s + (r.qty || 0), 0);
-  let text;
-  if (!rows.length) text = 'No late deliveries.';
+  let lines;
+  if (!rows.length) lines = ['No late deliveries.'];
   else {
     const groups = new Map();
     for (const r of rows) {
@@ -49,11 +50,12 @@ function delays(week) {
       groups.set(k, (groups.get(k) || 0) + (r.qty || 0));
     }
     const list = [...groups.entries()].map(([k, qty]) => { const [customer, type, reason] = k.split('|'); return { customer, type, reason, qty }; }).sort((a, b) => b.qty - a.qty);
-    const lines = list.slice(0, 3).map((g) => `${g.customer} - ${n0(g.qty)} ${g.type}${g.reason ? `: ${g.reason}` : ''}`);
-    if (list.length > 3) lines.push(`+ ${list.length - 3} more (${n0(list.slice(3).reduce((t, g) => t + g.qty, 0))} cards)`);
-    text = [`${n0(total)} cards late (${n0(by('internal'))} internal, ${n0(by('external'))} external)`, ...lines].join('\n');
+    // each late delivery (by customer, internal or external, and reason), the biggest first
+    lines = [`${n0(total)} cards late (${n0(by('internal'))} internal, ${n0(by('external'))} external)`,
+      ...list.slice(0, 8).map((g) => `${g.customer} - ${n0(g.qty)} ${g.type}${g.reason ? `: ${g.reason}` : ''}`)];
+    if (list.length > 8) lines.push(`+ ${list.length - 8} more (${n0(list.slice(8).reduce((t, g) => t + g.qty, 0))} cards)`);
   }
-  return { id: 'delays', section: 'Internal Incidents', label: 'Delays', title: 'Delays', source: 'from the OTD tab', text, count: rows.length };
+  return { id: 'delays', section: 'Internal Incidents', label: 'Delays', title: 'Delays', source: 'from the OTD tab', lines, text: lines.join('\n'), count: rows.length };
 }
 
 // ♻ Scraps: the week's remakes, against the week before, then the customers with the most
@@ -62,24 +64,27 @@ function scraps(week, ctx) {
   const total = d.total || 0;
   const prevWeek = ctx && ctx.i > 0 ? ctx.weeks[ctx.i - 1] : null;
   const prev = prevWeek ? (prevWeek.scrap || 0) : null;
-  let text;
-  if (!total) text = 'No remakes booked.';
+  let lines;
+  if (!total) lines = ['No remakes booked.'];
   else {
     const reasonOf = (x) => { const r = x.reasons?.[0]?.name; return r ? String(r).split(' — ').pop() : ''; };
     const head = `${n0(total)} cards remade${d.rate !== null && d.rate !== undefined ? ` (${String(d.rate).replace(/\.?0+$/, '')}% of cards used)` : ''}${prev !== null ? `, ${n0(prev)} in ${shortWeek(prevWeek.week)}` : ''}`;
-    const lines = (d.by_customer || []).slice(0, 3).map((x) => `${x.name} - ${n0(x.qty)}${reasonOf(x) ? ` ${reasonOf(x)}` : ''}`);
-    text = [head, ...lines].join('\n');
+    lines = [head, ...(d.by_customer || []).slice(0, 8).map((x) => `${x.name} - ${n0(x.qty)}${reasonOf(x) ? ` ${reasonOf(x)}` : ''}`)];
   }
   return { id: 'scraps', section: 'Internal Incidents', label: 'Scraps', title: 'Scraps',
-    source: d.from === 'consumption' ? 'from the goods consumption report' : 'from the machine rejections (goods consumption isn\'t read)', text, count: total };
+    source: d.from === 'consumption' ? 'from the goods consumption report' : 'from the machine rejections (goods consumption isn\'t read)', lines, text: lines.join('\n'), count: total };
 }
 
 // 📦 Volumes: the week against the week before and the last four; the month so far, and at that pace
 function volumes(week, ctx) {
-  if (!ctx) return { id: 'volumes', section: 'Volumes / Quantities', label: null, title: 'Volumes', source: 'from the shipped and perso exports', text: 'No volumes read for this week.', count: 0 };
+  const VOL = 'Comments / Story of the Volume Evolution'; const ALT = { section: 'Volumes / Quantities', label: null };
+  const pair = (week, month) => [
+    { id: 'volume-week', section: VOL, label: 'Week volume', alt: ALT, title: 'Week volume', source: 'from the shipped and perso exports', lines: week, text: week.join('\n') },
+    { id: 'volume-month', section: VOL, label: 'MTD volume', alt: ALT, title: 'MTD volume', source: 'from the shipped exports', lines: month, text: month.join('\n') }];
+  if (!ctx) return pair(['No volumes read for this week.'], []);
   const { weeks, i, days } = ctx; const w = weeks[i];
   const has = (x) => x && ((x.shipped_total || 0) > 0 || (x.perso_total || 0) > 0);
-  if (!has(w)) return { id: 'volumes', section: 'Volumes / Quantities', label: null, title: 'Volumes', source: 'from the shipped and perso exports', text: 'No volumes read for this week.', count: 0 };
+  if (!has(w)) return pair(['No volumes read for this week.'], []);
   const prev = i > 0 && has(weeks[i - 1]) ? weeks[i - 1] : null;
   const last4 = weeks.slice(Math.max(0, i - 4), i).filter(has);
   // compared a working day at a time (a split week has fewer days), said so when the weeks aren't alike
@@ -92,6 +97,7 @@ function volumes(week, ctx) {
     return `${label} ${kU(w[k] || 0)}${days(w) < 5 ? ` in ${days(w)} day${days(w) === 1 ? '' : 's'}` : ''}${parts.length ? ` (${parts.join(', ')}${uneven ? ', a day at a time' : ''})` : ''}`;
   };
   const lines = [`${line('Shipped', 'shipped_total')}.`, `${line('Persoed', 'perso_total')}.`];
+  const month = [];
   // the month so far: its weeks up to this one, at that pace for all of them, against the month before
   const inMonth = weeks.filter((x) => x.month === w.month);
   const done = inMonth.filter((x) => weeks.indexOf(x) <= i);
@@ -102,9 +108,9 @@ function volumes(week, ctx) {
   if (done.length < inMonth.length) {
     const dDone = done.reduce((t, x) => t + days(x), 0); const dAll = inMonth.reduce((t, x) => t + days(x), 0);
     const pace = (mtd / dDone) * dAll;
-    lines.push(`${monthName(w.month)} so far: ${kU(mtd)} shipped in ${dDone} of ${dAll} working days; at this pace ~${kU(pace)}${lastMonth ? ` (${monthName(before[0].month)}: ${kU(lastMonth)}, ${signed(pct(pace, lastMonth))})` : ''}.`);
-  } else lines.push(`${monthName(w.month)}: ${kU(mtd)} shipped${lastMonth ? ` (${monthName(before[0].month)}: ${kU(lastMonth)}, ${signed(pct(mtd, lastMonth))})` : ''}.`);
-  return { id: 'volumes', section: 'Volumes / Quantities', label: null, title: 'Volumes', source: 'from the shipped and perso exports', text: lines.join('\n'), count: w.shipped_total || 0 };
+    month.push(`${monthName(w.month)} so far: ${kU(mtd)} shipped in ${dDone} of ${dAll} working days; at this pace ~${kU(pace)}${lastMonth ? ` (${monthName(before[0].month)}: ${kU(lastMonth)}, ${signed(pct(pace, lastMonth))})` : ''}.`);
+  } else month.push(`${monthName(w.month)}: ${kU(mtd)} shipped${lastMonth ? ` (${monthName(before[0].month)}: ${kU(lastMonth)}, ${signed(pct(mtd, lastMonth))})` : ''}.`);
+  return pair(lines, month);
 }
 
 // 💶 Investment Requests: the investments going through CAPEX (those the account sees), where each one is
@@ -149,7 +155,7 @@ function suggestions(week) {
   const ctx = weekContext(week);
   const out = [];
   for (const f of [delays, (wk) => scraps(wk, ctx), (wk) => volumes(wk, ctx), investments, projects]) {
-    try { out.push(f(week)); } catch (err) { out.push({ id: f.name || 'suggestion', error: err.message }); }
+    try { out.push(...[].concat(f(week))); } catch (err) { out.push({ id: f.name || 'suggestion', error: err.message }); }
   }
   return out;
 }

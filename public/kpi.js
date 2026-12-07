@@ -223,7 +223,8 @@ async function renderKpi(arg, tab) {
     const y0 = Math.min(...used.map((c) => model.y[c[0] - 1]), ...model.images.map((i) => i.y), ...model.charts.map((c) => c.y), Infinity);
     const ox = Number.isFinite(x0) ? Math.max(0, x0 - 4) : 0; const oy = Number.isFinite(y0) ? Math.max(0, y0 - 4) : 0;
     // writing the commentary: zoomed to its columns (the rest of the A3 scrolled to on the left)
-    const cmLeft = a3edOn && model.commentary?.length ? model.x[Math.min(...model.commentary.map((a) => a.left)) - 1] : null;
+    const cmMain = (model.commentary || []).filter((a) => a.id !== 'volume'); // (the volume story, on the left, is scrolled to)
+    const cmLeft = a3edOn && cmMain.length ? model.x[Math.min(...cmMain.map((a) => a.left)) - 1] : null;
     const fit = Math.max(0.25, Math.min(1.5, (wrap.clientWidth - 24) / Math.max(1, model.x[model.x.length - 1] - (cmLeft !== null ? Math.max(ox, cmLeft - 8) : ox))));
     const z = view === 'database' ? (kpiState.zoom ?? 1) : (kpiState.zoom ?? fit);
     // the scaled sheet's box takes only the room it's drawn in (no empty scroll area beside or below it)

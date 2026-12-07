@@ -1547,6 +1547,11 @@ async function waitForServer() {
         assert.deepEqual([comp.title, comp.left, comp.right, comp.top, comp.bottom, sum.title, sum.left, sum.right, sum.top, sum.bottom], ['Compliance', 25, 29, 7, 40, 'Executive Summary', 31, 35, 7, 40], 'the two columns found by their first headings');
         assert.deepEqual(comp.sections.map((x) => [x.heading, !!x.fixed]), [['Customer Complaints:', true], ['Internal Incidents', false], ['Human Resources', false]], 'the section with figures kept where it is');
         assert.deepEqual(sum.sections.map((x) => x.heading), ['GM Confidence:', 'Volumes / Quantities', 'Escalations / Issues', 'Investment Requests', 'Achievements', 'Projects', 'Visitors']);
+        // the volume story on the left (Week volume / MTD volume): a third part, found by its title
+        const vol = doc.columns[2];
+        assert.deepEqual([vol.id, vol.left, vol.right, vol.top, vol.bottom, vol.sections.map((x) => x.heading), vol.sections[0].items.map((it) => [it.values[it.label].trim(), it.rows])],
+          ['volume', 2, 14, 36, 40, ['Comments / Story of the Volume Evolution'], [['Week volume:', 2], ['MTD volume:', 2]]], 'the volume story: Week volume and MTD volume');
+        assert.deepEqual(L.withColumns({ columns: doc.columns.slice(0, 2) }, doc).columns.map((c) => c.id), ['compliance', 'summary', 'volume'], 'a doc saved before it was read gets it');
         const label = (it) => (it.label === undefined ? null : it.values[it.label]); const text = (it) => (it.text === undefined ? null : it.values[it.text]);
         assert.deepEqual(comp.sections[1].items.map((it) => [label(it), it.rows]), [['Delays:', 2], ['Scraps:', 2], ['Security:', 3], ['IT:', 1], ['Production:', 5], ['Audits:', 3]], 'Internal Incidents: a label and its box each');
         const hr = comp.sections[2].items;
@@ -1586,7 +1591,7 @@ async function waitForServer() {
           const { doc: nx, dropped } = L.carry(dw, doc, { from: 'W2648', week: 'W2649' });
           assert.deepEqual([dropped.map((x) => x.label), nx.columns[1].sections[5].items.map((x) => x.kind), nx.columns[1].sections[5].items[2].status, nx.columns[0].sections[1].items[0].status],
             [['Item 6'], ['gap', 'topic', 'topic', 'topic', 'topic', 'gap', 'gap'], 'ongoing', 'ongoing'], 'carried on; a label that\'s always there carries on whatever its status');
-          assert.deepEqual([L.check(nx, doc, 25), L.write(a3, nx).overflow, L.summary(nx, 'W2649').not_updated > 0], [null, [], true]);
+          assert.deepEqual([L.check(nx, doc, L.styleCount(a3)), L.write(a3, nx).overflow, L.summary(nx, 'W2649').not_updated > 0], [null, [], true]);
         }
         // too much for the column: said, and not written over the rows below
         const d4 = JSON.parse(JSON.stringify(doc));
@@ -1715,9 +1720,9 @@ async function waitForServer() {
         const { workbook } = require('./fixtures/a3-book');
         for (const w of ['W2640', 'W2641']) assert.equal((await loadKpi(workbook(w, 'Oct'), `CI ${w}.xlsx`)).status, 201);
         const c0 = await call('GET', '/kpi/commentary/W2640');
-        assert.deepEqual([c0.stored, c0.version, c0.matches, c0.doc.columns.map((c) => c.sections.filter((x) => x.fixed).map((x) => x.heading))], [false, 0, true, [['Customer Complaints:'], []]],
+        assert.deepEqual([c0.stored, c0.version, c0.matches, c0.doc.columns.map((c) => c.sections.filter((x) => x.fixed).map((x) => x.heading))], [false, 0, true, [['Customer Complaints:'], [], []]],
           'read from the A3, the complaint counts (worked out) kept as they are');
-        assert.deepEqual([c0.areas, c0.placed.find((p) => p.c === 1 && p.s === 5 && p.i === -1).row], [[{ top: 12, bottom: 40, left: 25, right: 29 }, { top: 7, bottom: 40, left: 31, right: 35 }], 27]);
+        assert.deepEqual([c0.areas, c0.placed.find((p) => p.c === 1 && p.s === 5 && p.i === -1).row], [[{ top: 12, bottom: 40, left: 25, right: 29, id: 'compliance' }, { top: 7, bottom: 40, left: 31, right: 35, id: 'summary' }, { top: 36, bottom: 40, left: 2, right: 14, id: 'volume' }], 27]);
         const doc = JSON.parse(JSON.stringify(c0.doc));
         const proj = doc.columns[1].sections[5].items;
         proj[1].values[1] = 'Written in the editor';
@@ -1900,7 +1905,8 @@ async function waitForServer() {
         assert.deepEqual(sgs.find((x) => x.id === 'scraps').text.split('\n'), [sgs.find((x) => x.id === 'scraps').text.split('\n')[0], 'AES - 4 Encoding error', 'BNP - 2 Print error'], 'Scraps: customer - cards reason');
         assert.match(sgs.find((x) => x.id === 'scraps').text, /^6 cards remade \(3\.85% of cards used\)/);
         assert.deepEqual([sgs.map((x) => x.id), sgs.every((x) => !x.error), Array.isArray(sgs.find((x) => x.id === 'projects').items), sgs.find((x) => x.id === 'investments').section],
-          [['delays', 'scraps', 'volumes', 'investments', 'projects'], true, true, 'Investment Requests'], 'Delays, Scraps, Volumes, Investment Requests and Projects');
+          [['delays', 'scraps', 'volume-week', 'volume-month', 'investments', 'projects'], true, true, 'Investment Requests'], 'Delays, Scraps, Week and MTD volume, Investment Requests and Projects');
+        assert.deepEqual([sgs.find((x) => x.id === 'scraps').lines.length, sgs.find((x) => x.id === 'volume-week').label, sgs.find((x) => x.id === 'volume-week').alt.section], [3, 'Week volume', 'Volumes / Quantities'], 'each line on its own; the volume story, else Volumes / Quantities');
         assert.deepEqual([dc.by_item[0].name, dc.by_item[0].label, dc.by_wo[0].name, dc.list.length], ['2121723', 'Amex Gold', 'CAESS26033101', 2]);
         const fw = await call('GET', '/plan/find/wo/CAESS26033101');
         assert.deepEqual(fw.remakes.map((r) => [r.reason, r.qty, r.item]), [['EncodingErr', 4, '2121723']], 'the work order window shows its remakes');

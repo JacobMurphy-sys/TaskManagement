@@ -17,9 +17,11 @@ const { attr, decode, colLetters, colNum, items, textOf } = require('./xlsxread'
 
 const SHEET = 'xl/worksheets/sheet1.xml';
 // Each column of commentary starts at its first heading.
+// (loose: found by its title's words whatever its style, its title row the one heading; optional: an A3 may not have it)
 const COLUMNS = [
   { id: 'compliance', title: 'Compliance', first: /^customer complaints\b/i },
   { id: 'summary', title: 'Executive Summary', first: /^gm confidence\b/i },
+  { id: 'volume', title: 'Volume story', first: /^comments\s*\/\s*story of the volume/i, loose: true, optional: true },
 ];
 const key = (row, col) => `${row},${col}`;
 
@@ -111,7 +113,8 @@ function read(pkg, opts = {}) {
   const headText = (c) => String(c.value).trim();
   const columns = []; const errors = [];
   for (const spec of opts.columns || COLUMNS) {
-    const first = [...sheet.cells.values()].filter((c) => isHeading(c) && spec.first.test(headText(c))).sort((a, b) => a.row - b.row || a.col - b.col)[0];
+    const first = [...sheet.cells.values()].filter((c) => (spec.loose ? typeof c.value === 'string' : isHeading(c)) && spec.first.test(headText(c))).sort((a, b) => a.row - b.row || a.col - b.col)[0];
+    if (!first && spec.optional) continue;
     if (!first) { errors.push(`The A3 has no "${spec.title}" column (no heading like ${spec.first.source.replace(/^\^|\\b$/g, '')})`); continue; }
     const top = first.row; const left = first.col;
     // its width: the columns next to it with something in them (from its first heading down), up to the first empty one
@@ -167,7 +170,7 @@ function read(pkg, opts = {}) {
     for (let i = 0; i < bands.length; i++) {
       const [a, b] = bands[i];
       const head = sheet.cells.get(key(a, left));
-      if (isHeading(head) && a === b) {
+      if ((isHeading(head) || (spec.loose && a === top)) && a === b) {
         const shape = shapeOf(sheet, a, b, left, right);
         cur = { heading: headText(head), top: a, head: { rows: 1, cells: shape.cells, merges: shape.merges, values: shape.slots.map(([dr, dc]) => sheet.cells.get(key(a + dr, left + dc))?.value ?? '') }, items: [] };
         sections.push(cur);
@@ -351,10 +354,10 @@ function areas(doc) {
   for (const c of doc.columns || []) {
     let from = c.top;
     for (const s of (c.sections || []).filter((x) => x.fixed).sort((a, b) => a.top - b.top)) {
-      if (s.top > from) out.push({ top: from, bottom: s.top - 1, left: c.left, right: c.right });
+      if (s.top > from) out.push({ top: from, bottom: s.top - 1, left: c.left, right: c.right, id: c.id });
       from = Math.max(from, s.top + s.rows);
     }
-    if (from <= c.bottom) out.push({ top: from, bottom: c.bottom, left: c.left, right: c.right });
+    if (from <= c.bottom) out.push({ top: from, bottom: c.bottom, left: c.left, right: c.right, id: c.id });
   }
   return out;
 }
@@ -366,7 +369,7 @@ function areas(doc) {
 const MAX_TEXT = 5000;
 function check(doc, fresh, styleCount) {
   if (!doc || !Array.isArray(doc.columns)) return 'Not a commentary';
-  if (doc.columns.length !== fresh.columns.length) return 'The A3\'s columns have changed';
+  if (doc.columns.length !== fresh.columns.length || doc.columns.some((c, i) => c?.id !== fresh.columns[i].id)) return 'The A3\'s columns have changed';
   for (let ci = 0; ci < doc.columns.length; ci++) {
     const c = doc.columns[ci]; const f = fresh.columns[ci];
     if (!c || c.id !== f.id || c.left !== f.left || c.right !== f.right || c.top !== f.top || c.bottom !== f.bottom) return `The ${f.title} column has moved on the A3`;
@@ -401,6 +404,12 @@ function check(doc, fresh, styleCount) {
     }
   }
   return null;
+}
+// A doc saved before the A3's columns were all read (e.g. the volume story, read since): the parts it hasn't, as the A3
+// has them now, in their place → the doc (unchanged when it has them all)
+function withColumns(doc, fresh) {
+  if (!doc || !Array.isArray(doc.columns) || !fresh.columns.some((f) => !doc.columns.some((c) => c?.id === f.id))) return doc;
+  return { ...doc, columns: fresh.columns.map((f) => doc.columns.find((c) => c?.id === f.id) || JSON.parse(JSON.stringify(f))) };
 }
 // The doc with the kept sections as the A3 has them now (their figures), the rest as saved.
 const withKept = (doc, fresh) => ({ ...doc, columns: doc.columns.map((c, ci) => ({ ...c, sections: c.sections.map((s) => (s.fixed ? fresh.columns[ci].sections.find((f) => f.fixed && f.top === s.top) : s)) })) });
@@ -516,4 +525,4 @@ function missingFixed(before, after, labels) {
   return out;
 }
 
-module.exports = { STATUSES, DEFAULT_LABELS, normLabel, stamp, carry, summary, missingFixed, topics, labelOf, mergeView, read, write, compare, owns, areas, check, withKept, fontSizes, styleCount, COLUMNS };
+module.exports = { withColumns, STATUSES, DEFAULT_LABELS, normLabel, stamp, carry, summary, missingFixed, topics, labelOf, mergeView, read, write, compare, owns, areas, check, withKept, fontSizes, styleCount, COLUMNS };
