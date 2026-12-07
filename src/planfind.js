@@ -101,6 +101,28 @@ function makeup(wo, { open, history, perso, cards }) {
   return { basis, total, history_total: histTotal || null, cards: out };
 }
 
+// Perso, a row per PER (like Matching's per job): its cards (AX) and how many, its state, when it was produced and on
+// which machine(s) — from the open work orders export, the plan history and the ⏱ perso runs (a run's job is
+// "<WO>PER0001"; a PER is "0001"; matched on the number).
+const perNo = (s) => { const t = String(s ?? '').trim(); const m = t.match(/PER\s*0*(\d+)\s*$/i) || t.match(/^0*(\d+)$/); return m ? m[1] : t.toUpperCase(); };
+function persoJobs({ open, history, perso }) {
+  const by = new Map();
+  const at = (per, label) => by.get(perNo(per)) || by.set(perNo(per), { per: label, qty: 0, open_qty: 0, hist_qty: null, ran: 0, remade: 0, runs: 0, articles: new Set(), status: null, open: false, due: null, done_at: null, started_at: null, first: null, last: null, machines: new Set() }).get(perNo(per));
+  for (const l of open) { const x = at(l.per, l.per); x.open = true; x.open_qty += l.qty || 0; if (l.article) x.articles.add(l.article); x.status = x.status || l.status || null; x.due = x.due || l.due || null; }
+  for (const h of history) { const x = at(h.per || h.key, h.per || h.key); x.hist_qty = h.qty; x.done_at = h.done_at || x.done_at; x.started_at = h.started_at || x.started_at; x.due = x.due || h.due || null; }
+  for (const r of perso) {
+    const m = String(r.job || '').match(/PER\s*(\d+)\s*$/i); const x = at(m ? m[1] : r.job, m ? m[1] : r.job);
+    x.runs++; if (r.remake) x.remade += r.qty || 0; else x.ran += r.qty || 0;
+    if (r.item) x.articles.add(r.item); if (r.machine) x.machines.add(r.machine);
+    if (!x.first || r.start_at < x.first) x.first = r.start_at; const end = r.end_at || r.start_at; if (!x.last || end > x.last) x.last = end;
+  }
+  return [...by.values()].map((x) => ({
+    per: x.per, qty: x.open ? x.open_qty : x.hist_qty ?? x.ran, ran: x.ran, remade: x.remade, runs: x.runs, articles: [...x.articles],
+    status: x.open ? x.status : x.done_at ? 'Done' : x.runs ? 'Ran' : x.status, open: x.open, done: !x.open && !!(x.done_at || x.runs), due: x.due,
+    produced: x.first, produced_to: x.last, machines: [...x.machines],
+  })).sort((a, b) => String(a.per).localeCompare(String(b.per), undefined, { numeric: true }));
+}
+
 /** Everything about a work order. ctx as suggest(). */
 function workorder(woIn, { lines = [], otto = [], disp = [], cards = null } = {}) {
   const wo = String(woIn || '').trim().toUpperCase();
@@ -119,7 +141,7 @@ function workorder(woIn, { lines = [], otto = [], disp = [], cards = null } = {}
   const dispatch = disp.filter((j) => String(j.wo).toUpperCase() === wo).map((j) => ({ name: j.name, qty: j.qty, status: j.status, due: j.due, done: !!j.done, prio: j.prio, live: j.live, group: j.group }));
   const remakes = consumptionRemakes("upper(json_extract(extra, '$.wo')) = ?", [wo]);
   const found = open.length || matching.length || dispatch.length || history.length || runs.length || remakes.length;
-  return { wo, found: !!found, customer, customer_name: cust, open, matching, dispatch, history, runs: runs.map(runRow), remakes,
+  return { wo, found: !!found, customer, customer_name: cust, open, matching, dispatch, history, runs: runs.map(runRow), remakes, perso_jobs: persoJobs({ open, history, perso }),
     makeup: makeup(wo, { open, history, perso, cards }),
     perso: totals(perso), otto: totals(matchRuns), items: [...new Set([...open.map((l) => l.article), ...perso.map((r) => r.item)].filter(Boolean))] };
 }
@@ -159,4 +181,4 @@ function item(axIn, { lines = [], cards = null, model = null, predict = null } =
     jobs: [...new Set(runs.map((r) => planning.woOfName(r.job)))].slice(-30).reverse() };
 }
 
-module.exports = { suggest, workorder, item };
+module.exports = { perNo, persoJobs, suggest, workorder, item };
