@@ -182,6 +182,7 @@ function a3edTake(r) {
     const edit = { ...m.edit };
     for (const k of Object.keys(edit)) if (edit[k] === 'c') delete edit[k];
     for (const c of cells) if (inA(c[0], c[1])) edit[xlRef(c[0], c[1])] = 'c';
+    for (const col of (a3ed.dirty ? a3ed.doc : r.doc)?.columns || []) for (const s of col.sections || []) for (const it of s.items || []) if (it.writeup) edit[it.writeup.ref] = 'c';
     Object.assign(m, { cells, styles, edit });
     // what was typed in those boxes by hand before is in the commentary now
     if (r.stored && a3ed.snap?.edits) for (const ref of Object.keys(a3ed.snap.edits)) { const mm = ref.match(/^([A-Z]+)(\d+)$/); const col = [...mm[1]].reduce((t, ch) => t * 26 + ch.charCodeAt(0) - 64, 0); if (inA(Number(mm[2]), col)) delete a3ed.snap.edits[ref]; }
@@ -241,7 +242,19 @@ function a3edRender() {
       return `<section class="a3ed-col"><div class="a3ed-colhead"><h3>${esc(col.title)}</h3><span class="spacer"></span>
           <span class="a3ed-meter${used > room ? ' over' : ''}" title="Rows written (headings and topics) and blank, of the rows this column has">${used - blank} of ${room} rows used${blank ? ` · ${blank} blank` : ''}${used > room ? ` · ${used - room} too many` : ''}</span></div>
         ${col.sections.map((s, si) => {
-          if (s.fixed) return `<details class="a3ed-sec kept"><summary><b>${esc(s.heading)}</b> <span class="small muted">figures, kept as worked out</span></summary></details>`;
+          if (s.fixed) {
+            const wus = s.items.filter((it) => it.writeup);
+            if (!wus.length) return `<details class="a3ed-sec kept"><summary><b>${esc(s.heading)}</b> <span class="small muted">figures, kept as worked out</span></summary></details>`;
+            // 📝 the complaints written up from Salesforce: corrected here (the counts beside them stay worked out)
+            return `<details class="a3ed-sec" open><summary><b>${esc(s.heading)}</b> <span class="small muted">counts kept as worked out</span></summary><div class="a3ed-items">${wus.map((it) => {
+              const ref = it.writeup.ref; const v = it.values[it.writeup.slot] ?? ''; const changed = a3ed.snap?.edits?.[ref]?.text !== null && a3ed.snap?.edits?.[ref]?.text !== undefined;
+              const f = a3ed.wuFit?.[ref];
+              return `<div class="a3ed-item a3ed-wu${a3ed.focus === `wu:${ref}` ? ' on' : ''}" data-wu="${esc(ref)}"><div class="a3ed-row"><b>Written up from Salesforce</b><span class="spacer"></span><span class="small muted">${changed ? 'changed here' : 'as the export has it'}</span></div>
+                <label class="a3ed-text"><textarea data-wu-text rows="${Math.min(8, Math.max(2, String(v).split('\n').length + 1))}" placeholder="No complaints opened this week">${esc(v)}</textarea>
+                ${f && !f.fits ? `<span class="a3ed-fit over">Too long for its box, even at ${A3ED_MIN_PT}pt: shorten it</span>` : f && f.size < f.base ? `<span class="a3ed-fit shrunk">Made smaller to fit: ${f.size}pt</span>` : ''}</label>
+                <div class="a3ed-meta small"><button type="button" class="small" data-a3="wu-refill" ${changed ? '' : 'disabled'} title="Put back what the Salesforce export says (the cases opened this week)">↻ Fill again from Salesforce</button></div></div>`;
+            }).join('')}</div></details>`;
+          }
           const topics = s.items.filter((x) => x.kind === 'topic').length;
           const notUpd = s.items.filter((x) => x.kind === 'topic' && x.updated && String(x.updated).toUpperCase() !== a3ed.week && x.values.some(a3edFilled)).length;
           const missing = a3edFixedLabels(s.heading).filter((l) => !s.items.some((x) => x.kind === 'topic' && a3edNorm(a3edLabelOf(x)) === a3edNorm(l)));
@@ -332,6 +345,49 @@ function a3edSave(delay = 700) {
   const st = $('#a3ed-state'); if (st) st.textContent = 'not saved yet';
   a3ed.timer = setTimeout(a3edSaveNow, delay);
 }
+// 📝 the complaints written up: fitted to their box (as the commentary, down to 12pt) and saved as a change on the A3
+function a3edWuFind(ref) {
+  for (const c of a3ed.doc?.columns || []) for (const s of c.sections || []) for (const it of s.items || []) if (it.writeup?.ref === ref) return it;
+  return null;
+}
+function a3edWuInput(t) {
+  const ref = t.closest('[data-wu]').dataset.wu; const it = a3edWuFind(ref);
+  if (!it) return;
+  it.values[it.writeup.slot] = t.value;
+  t.rows = Math.min(8, Math.max(2, t.value.split('\n').length + 1));
+  const m = a3ed.model; const cell = m?.cells.find((x) => xlRef(x[0], x[1]) === ref);
+  let size = null;
+  if (cell && t.value) {
+    const [dr, dc] = a3edSlots(it)[it.writeup.slot]; const base = a3ed.fonts[it.cells.find((q) => q[0] === dr && q[1] === dc)?.[2]] || 11;
+    const f = kpiFitText(m, [cell[0], cell[1], t.value, cell[3], cell[4], cell[5]], t.value, base);
+    const sz = Math.max(Math.min(base, A3ED_MIN_PT), f.size);
+    a3ed.wuFit = { ...(a3ed.wuFit || {}), [ref]: { size: sz, base, fits: f.fits && f.size >= Math.min(base, A3ED_MIN_PT) } };
+    if (sz < base) size = sz;
+    const el = $(`#kpi-sheet [data-cell="${cell[0]}:${cell[1]}"]`);
+    if (el) { const span = el.querySelector('span'); if (span) span.textContent = t.value; else el.innerHTML = `<span>${esc(t.value)}</span>`; el.style.fontSize = size ? `${size}pt` : ''; }
+  }
+  const label = t.closest('label'); label.querySelector('.a3ed-fit')?.remove();
+  const f = a3ed.wuFit?.[ref];
+  if (f && !f.fits) label.insertAdjacentHTML('beforeend', `<span class="a3ed-fit over">Too long for its box, even at ${A3ED_MIN_PT}pt: shorten it</span>`);
+  else if (f && f.size < f.base) label.insertAdjacentHTML('beforeend', `<span class="a3ed-fit shrunk">Made smaller to fit: ${f.size}pt</span>`);
+  clearTimeout(a3ed.wuTimer);
+  if ($('#a3ed-state')) $('#a3ed-state').textContent = 'not saved yet';
+  a3ed.wuPending = { ref, text: t.value, size };
+  a3ed.wuTimer = setTimeout(a3edWuSave, 700);
+}
+async function a3edWuSave() {
+  clearTimeout(a3ed.wuTimer);
+  const p = a3ed.wuPending; if (!p) return;
+  a3ed.wuPending = null;
+  try {
+    const edits = await api.put(`/kpi/edits/${a3ed.week}`, { ref: p.ref, text: p.text, size: p.size });
+    if (a3ed.snap) a3ed.snap.edits = edits;
+    if ($('#a3ed-state')) $('#a3ed-state').textContent = 'saved';
+    const card = $(`#a3ed [data-wu="${p.ref}"]`);
+    if (card) { const st = card.querySelector('.a3ed-row .muted'); if (st) st.textContent = 'changed here'; const rb = card.querySelector('[data-a3="wu-refill"]'); if (rb) rb.disabled = false; }
+  } catch (err) { toast(err.message, 'error'); }
+}
+
 // (the save itself: what's written sent now; the A3 beside it updated from the reply, while the editor is still open)
 async function a3edSaveNow() {
   {
@@ -370,6 +426,7 @@ async function a3edFlush() {
   a3ed.left = true; a3ed.repaint = null; a3ed.model = null; a3ed.focus = null;
   $('#a3ed-hist')?.remove();
   clearTimeout(a3ed.timer);
+  await a3edWuSave();
   if (a3ed.saving) await a3ed.saved;
   if (a3ed.dirty) await a3edSaveNow();
 }
@@ -378,6 +435,8 @@ async function a3edFlush() {
 function a3edChanged() { a3edRender(); a3edSave(0); }
 
 function a3edInput(e) {
+  const wt = e.target.closest('[data-wu-text]');
+  if (wt) { a3edWuInput(wt); return; }
   const st = e.target.closest('[data-a3s]');
   if (st) { const { it } = a3edAt(st.closest('[data-key]').dataset.key); it.status = st.value; a3edRender(); a3edSave(0); return; }
   const t = e.target.closest('[data-slot]');
@@ -429,6 +488,18 @@ async function a3edClick(e) {
     a3ed.focus = a3edKey(ci, si, s.items.indexOf(it));
     a3edChanged();
     setTimeout(() => $(`#a3ed [data-key="${a3ed.focus}"] ${b.dataset.label ? 'textarea' : '[data-slot]'}`)?.focus(), 30);
+    return;
+  }
+  if (what === 'wu-refill') {
+    const ref = b.closest('[data-wu]').dataset.wu;
+    if (!confirm('Put back the complaints as the Salesforce export writes them up? What was changed here goes.')) return;
+    try {
+      clearTimeout(a3ed.wuTimer); a3ed.wuPending = null;
+      const edits = await api.put(`/kpi/edits/${a3ed.week}`, { ref, text: null });
+      if (a3ed.snap) a3ed.snap.edits = edits;
+      delete a3ed.wuFit?.[ref];
+      a3edTake(await api.get(`/kpi/commentary/${a3ed.week}`)); a3edRender(); a3ed.repaint?.();
+    } catch (err) { toast(err.message, 'error'); }
     return;
   }
   // 💡 a suggestion: hidden for the week, or a list's item added (or its topic brought up to date)
@@ -556,6 +627,13 @@ async function a3edHistory(it, btn) {
 function a3edFromSheet(row, col) {
   const doc = a3ed.doc;
   if (!doc) return false;
+  // the complaints written up
+  if (a3edWuFind(xlRef(row, col))) {
+    const el = $(`#a3ed [data-wu="${xlRef(row, col)}"]`);
+    $$('#a3ed .a3ed-item.on').forEach((x) => x.classList.remove('on')); el?.classList.add('on');
+    if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => $('textarea', el)?.focus({ preventScroll: true }), 250); }
+    return true;
+  }
   const p = a3ed.placed.find((x) => { const c = doc.columns[x.c]; return row >= x.row && row < x.row + x.rows && col >= c.left && col <= c.right; });
   if (!p) return false;
   const key = a3edKey(p.c, p.s, p.i < 0 ? 0 : p.i);

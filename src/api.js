@@ -2412,6 +2412,18 @@ router.get('/kpi/snapshots/:id', h((req, res) => {
       if (rects.length) {
         const patch = c.stored ? kpi.packageCells(c.laidOut().pkg, model.views.a3) : { cells: model.views.a3.cells.filter(() => true), styles: model.views.a3.styles };
         model.views.a3 = a3layout.mergeView(model.views.a3, patch, rects);
+        // 📝 the complaints written up: their box drawn even when empty (a week with none), to be written in
+        const wus = c.doc.columns.flatMap((col) => col.sections.flatMap((s) => s.items.filter((it) => it.writeup).map((it) => it.writeup.ref)));
+        const v = model.views.a3;
+        const missing = wus.filter((ref) => !v.cells.some((x) => `${kpi.colLettersOf(x[1])}${x[0]}` === ref));
+        if (missing.length) {
+          const pc = kpi.packageCells(w.laid, v, new Set(missing));
+          for (const cell of pc.cells.filter((x) => missing.includes(`${kpi.colLettersOf(x[1])}${x[0]}`))) {
+            let si = v.styles.indexOf(pc.styles[cell[3]]); if (si < 0) { si = v.styles.length; v.styles.push(pc.styles[cell[3]]); }
+            v.cells.push([...cell.slice(0, 3), si, ...cell.slice(4)]);
+          }
+        }
+        for (const ref of wus) v.edit[ref] = 'c';
         if (c.stored) { const owns = a3layout.owns(c.doc); shownEdits = Object.fromEntries(Object.entries(edits).filter(([ref]) => !owns(ref))); }
         commentary = { stored: !!c.stored, stale: c.stale, overflow: c.stored ? c.laidOut().overflow : [], updated_at: c.stored?.updated_at || null, updated_by: c.stored?.updated_by || null };
       }
@@ -2496,69 +2508,38 @@ router.delete('/kpi/edits/:week', h((req, res) => {
   for (const e of db.all('SELECT id FROM kpi_edits WHERE week = ?', [week])) db.run('DELETE FROM kpi_edits WHERE id = ?', [e.id]);
   res.json({});
 }));
-// ➕ Adds a row under the list the box (ref) is in, laid out as its last row — when the row under it is free.
-router.post('/kpi/rows/:week', h((req, res) => {
-  const week = editWeek(req.params.week);
-  const a3 = snapshotA3(week);
-  if (!a3?.edit) throw new HttpError(400, 'Load this week again to edit it');
-  const t = kpi.addRowTarget(a3, req.body.ref);
-  if (t.error) throw new HttpError(400, t.error);
-  insertRow('kpi_rows_added', { week, ...t });
-  res.status(201).json({ ...t, ref: `${kpi.colLettersOf(t.col_left)}${t.row}` });
-}));
-// ⇔ Joins a box (ref) with the next one to its right, on the A3 of every week (the template's layout).
-router.post('/kpi/joins/:week', h((req, res) => {
-  const week = editWeek(req.params.week);
-  const a3 = snapshotA3(week);
-  if (!a3?.edit) throw new HttpError(400, 'Load this week again to edit it');
-  const t = kpi.joinTarget(a3, req.body.ref, Number(req.body.to) || null);
-  if (t.error) throw new HttpError(400, t.error);
-  setSetting('kpi_a3_joins', JSON.stringify([...kpiJoins().filter((j) => !t.replaces.includes(String(j).toUpperCase())), t.join]));
-  res.json({ join: t.join });
-}));
-// Splits a joined box (ref: its first cell) back into the template's own boxes.
-router.delete('/kpi/joins/:ref', h((req, res) => {
-  const ref = String(req.params.ref).toUpperCase();
-  const left = kpiJoins().filter((j) => String(j).toUpperCase().split(':')[0] !== ref);
-  if (left.length === kpiJoins().length) throw notFound('Joined box');
-  setSetting('kpi_a3_joins', JSON.stringify(left));
-  res.json({});
-}));
-// Removes an added row (the row and its first column), and anything typed in it.
-router.delete('/kpi/rows/:week/:row/:left', h((req, res) => {
-  const week = editWeek(req.params.week);
-  const a = db.get('SELECT * FROM kpi_rows_added WHERE week = ? AND row = ? AND col_left = ?', [week, Number(req.params.row), Number(req.params.left)]);
-  if (!a) throw notFound('Added row');
-  for (let c = a.col_left; c <= a.col_right; c++) db.run('DELETE FROM kpi_edits WHERE week = ? AND ref = ?', [week, `${kpi.colLettersOf(c)}${a.row}`]);
-  db.run('DELETE FROM kpi_rows_added WHERE id = ?', [a.id]);
-  res.json({ edits: kpiEdits(week) });
-}));
+// (Phase 5 of the A3 revision: adding rows to a list, joining boxes and copying another week's text by hand are gone —
+// the commentary editor does them. What was done with them is still read: kpi_rows_added and the kpi_a3_joins setting
+// lay out the weeks that used them, and the commentary saved for those weeks has them.)
 
-// Starts a week's typed text from another week's (boxes this week hasn't changed yet).
-router.post('/kpi/edits/:week/copy', h((req, res) => {
-  const week = editWeek(req.params.week);
-  const from = String(req.body.from || '').trim().toUpperCase();
-  const mine = kpiEdits(week);
-  // boxes the week writes up for itself (the complaints) aren't carried over from another week
-  const snapRow = db.get('SELECT model FROM kpi_snapshots WHERE week = ?', [week]);
-  let own = [];
-  try { own = snapRow ? JSON.parse(zlibSync.gunzipSync(Buffer.from(snapRow.model, 'base64')).toString('utf8')).writeups || [] : []; } catch { own = []; }
-  // the rows added to lists that week come along (where this week has room for them)
-  for (const a of addedRows(from)) {
-    if (db.get('SELECT id FROM kpi_rows_added WHERE week = ? AND row = ? AND col_left = ?', [week, a.row, a.col_left])) continue;
-    const view = snapshotA3(week);
-    const t = view ? kpi.addRowTarget(view, `${kpi.colLettersOf(a.col_left)}${a.src_row}`) : { error: true };
-    if (!t.error && t.row === a.row) insertRow('kpi_rows_added', { week, ...t });
+// 📰 Weeks whose commentary was written with the old tools (text typed in its boxes, rows added) and never opened in
+// the commentary editor: their commentary saved as topics, once — only where laying it out again gives the same A3.
+// → { converted: [weeks], skipped: [{ week, why }] }. Run when SITHUB starts (and by POST /kpi/commentary-convert).
+function convertOldCommentary() {
+  const out = { converted: [], skipped: [] };
+  for (const r of db.all('SELECT * FROM kpi_snapshots WHERE week NOT IN (SELECT week FROM kpi_commentary) ORDER BY week')) {
+    try {
+      const w = weekA3(r);
+      const c = w.commentary();
+      if (!c.doc.columns.length) continue;
+      const owns = a3layout.owns(c.doc);
+      if (!Object.keys(w.edits).some(owns) && !addedRows(r.week).length) continue; // nothing written with the old tools
+      const before = w.edited();
+      const rest = Object.fromEntries(Object.entries(w.edits).filter(([ref]) => !owns(ref)));
+      const laid = c.laidOut().pkg;
+      const diff = a3layout.compare(before, Object.keys(rest).length ? kpi.applyEdits(laid, rest, w.kinds) : laid);
+      if (diff.length || c.laidOut().overflow.length) { out.skipped.push({ week: r.week, why: diff.length ? `${diff.length} difference${diff.length === 1 ? '' : 's'}` : 'too long for its column' }); continue; }
+      const doc = a3layout.stamp(JSON.parse(JSON.stringify(c.doc)), r.week);
+      for (const t of a3layout.topics(doc)) t.it.updated = t.it.updated || r.week;
+      insertRow('kpi_commentary', { week: r.week, doc: JSON.stringify({ version: 1, columns: doc.columns }), updated_by: 'SITHUB (from the old editor)', updated_at: nowIso() });
+      out.converted.push(r.week);
+    } catch (err) { out.skipped.push({ week: r.week, why: err.message }); }
   }
-  let n = 0;
-  for (const e of db.all('SELECT ref, text, size FROM kpi_edits WHERE week = ? AND text IS NOT NULL', [from])) {
-    const ref = e.ref.toUpperCase();
-    if (own.includes(ref)) continue;
-    if (mine[ref]?.text !== null && mine[ref]?.text !== undefined) continue;
-    setKpiEdit(week, ref, { text: e.text, size: e.size ?? null }); n++;
-  }
-  res.json({ copied: n, edits: kpiEdits(week) });
-}));
+  if (out.converted.length || out.skipped.length) log.info('A3 commentary written with the old tools, saved as topics', out);
+  return out;
+}
+router.post('/kpi/commentary-convert', h((req, res) => res.json(convertOldCommentary())));
+setTimeout(() => { try { db.asSystem(() => convertOldCommentary()); } catch (err) { log.warn('Converting the old A3 commentary', err.message); } }, 4000).unref();
 
 // 📦 Reporting history: every week's report as it was (the A3 and Database of each week, loaded or
 // built), what was typed and coloured on them, rows added, notes, the figures typed in or adjusted
@@ -2625,7 +2606,8 @@ function mergeKpiHistory(b) {
   log.info('Reporting history imported', out);
   return out;
 }
-router.post('/kpi/history', express.json({ limit: '1gb' }), h((req, res) => res.json(mergeKpiHistory(req.body))));
+// (weeks brought in with commentary written the old way are saved as topics straight away)
+router.post('/kpi/history', express.json({ limit: '1gb' }), h((req, res) => { const r = mergeKpiHistory(req.body); convertOldCommentary(); res.json(r); }));
 
 router.delete('/kpi/snapshots/:id', h((req, res) => {
   if (!db.run('DELETE FROM kpi_snapshots WHERE id = ?', [req.params.id]).changes) throw notFound('Week');
