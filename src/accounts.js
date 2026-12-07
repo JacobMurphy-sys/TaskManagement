@@ -155,8 +155,8 @@ function blockOf(a) {
   if (!a?.person) return null;
   try { const b = db.get('SELECT by_person, created_at FROM acct_blocks WHERE person = ? COLLATE NOCASE', [String(a.person).trim()]); return b ? { by: b.by_person, at: b.created_at } : null; } catch { return null; }
 }
-// what a blocked account may still ask for: who it is (to show the block), signing out, changing its password
-const BLOCK_OPEN = new Set(['/health', '/auth/me', '/auth/login', '/auth/logout', '/auth/password']);
+// what a blocked account may still ask for: who it is (to show the block), signing out
+const BLOCK_OPEN = new Set(['/health', '/auth/me', '/auth/login', '/auth/logout']);
 
 // 👔 the departments this account's person manages (ticked in the contacts)
 // 🌳 the people reporting straight to this account's person in the management tree (their names, as written there)
