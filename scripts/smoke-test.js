@@ -4162,6 +4162,11 @@ async function waitForServer() {
         assert.equal(parent.owner, 'Max Manager', 'a task with no owner (on one\'s own copy: one\'s own): the importer\'s');
         const proj = (await as('mgr')('GET', '/projects')).data.find((x) => x.name === 'Moved project');
         assert.ok(proj && parent.project_id === proj.id, 'in the project brought in');
+        { // 🔢 its number: the server's next one, not the one it had on the personal copy
+          let src = null; try { const raw = Buffer.isBuffer(xferFile) ? xferFile : Buffer.from(xferFile); const txt = raw[0] === 0x1f ? require('zlib').gunzipSync(raw).toString() : raw.toString(); src = JSON.parse(txt).tables.projects.find((x) => x.name === 'Moved project'); } catch { /* not readable here */ }
+          assert.equal(proj.project_code, `PRJ-${String(proj.id).padStart(4, '0')}`, 'an imported project takes the next number on the server');
+          if (src?.project_code) assert.ok(src.project_code !== proj.project_code || src.id === proj.id, `not its old number (${src.project_code} on the personal copy, ${proj.project_code} here)`);
+        }
         const cd = (await as('mgr')('GET', `/tasks/${child.id}`)).data;
         assert.ok(cd.notes.some((n) => n.body === 'A moved note'), 'the note');
         const att = cd.attachments.find((x) => x.name === 'moved.txt'); assert.ok(att, 'the file');
