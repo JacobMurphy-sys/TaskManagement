@@ -152,6 +152,8 @@ function read(pkg, opts = {}) {
         values.push(v);
       });
       const out = { kind: shape.merges.length || values.some(filled) ? 'topic' : 'gap', rows: shape.rows, cells: shape.cells, merges: shape.merges, values };
+      // 📝 the complaints written up from Salesforce: corrected in the editor (a change on the A3, as a figure's)
+      shape.slots.forEach(([dr, dc], i) => { const ref = `${colLetters(left + dc)}${a + dr}`; if (writeups.has(ref)) out.writeup = { ref, slot: i }; });
       // which box is its label and which its text: the text the widest box (two columns or more), the label
       // the box in the column's first cell when that's another one (Projects: name → update)
       const wide = shape.slots.map((sl, k) => [k, span(shape, sl).cols]).filter(([, w]) => w > 1).sort((x, y) => y[1] - x[1] || x[0] - y[0])[0];

@@ -1559,6 +1559,8 @@ async function waitForServer() {
         assert.equal(text(hr[2]), 'Text 17');
         const proj = sum.sections[5].items;
         assert.deepEqual(proj.map((it) => [it.kind, label(it), it.rows]), [['gap', null, 1], ['topic', 'Item 5', 1], ['topic', 'Item 6', 1], ['topic', 'Item 7', 1], ['topic', 'Item 8', 2], ['topic', 'Item 9', 1], ['gap', null, 1]], 'Projects: name → update, one taller, spare rows');
+        // 📝 the complaints written up from Salesforce, in the kept section: marked, to be corrected in the editor
+        assert.deepEqual(L.read(a3, { kinds, writeups: ['Y10'] }).columns[0].sections[0].items.map((it) => it.writeup?.ref || null), [null, null, 'Y10'], 'the write-up marked on its item');
         // laid out again: the same A3, cell by cell (value and style) and merge by merge
         const same = L.write(a3, doc);
         assert.deepEqual([L.compare(a3, same.pkg), same.overflow], [[], []], 'the A3 laid out again from its topics is the same');
@@ -1708,9 +1710,8 @@ async function waitForServer() {
       await assert.rejects(call('PUT', '/kpi/edits/W2639', { ref: 'B1', color: 'purple' }), /green, yellow or red/);
       await assert.rejects(call('PUT', '/kpi/edits/W2639', { ref: 'nope', text: 'x' }), /cell reference/);
       await assert.rejects(call('PUT', '/kpi/edits/W2601', { ref: 'B1', text: 'x' }), /not found/i);
-      await assert.rejects(call('POST', '/kpi/joins/W2639', { ref: 'A2' }), /one-row text boxes/, 'a worked-out box isn\'t joined');
-      await assert.rejects(call('POST', '/kpi/joins/W2639', { ref: 'B2' }), /no box to its right/);
-      await assert.rejects(call('DELETE', '/kpi/joins/B2'), /not found/i);
+      // (phase 5: rows added, boxes joined and another week's text copied by hand are gone — the commentary editor does them)
+      for (const [m, u] of [['POST', '/kpi/joins/W2639'], ['DELETE', '/kpi/joins/B2'], ['POST', '/kpi/rows/W2639'], ['POST', '/kpi/edits/W2639/copy']]) assert.equal((await fetch(BASE + u, { method: m, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TaskManager' }, body: '{"ref":"B2"}' })).status, 404, `${m} ${u} gone`);
       { // 📰 the week's commentary read from its A3: this small one has no Compliance / Executive Summary columns, and nothing changes
         const cm = await call('GET', '/kpi/commentary/W2639');
         assert.deepEqual([cm.week, cm.doc.columns, cm.doc.errors.length, cm.matches], ['W2639', [], 2, true], 'said, and the A3 as it is');
@@ -1719,6 +1720,15 @@ async function waitForServer() {
       { // 📰 the commentary editor: a week whose A3 has the commentary columns (made-up text), written as topics and saved
         const { workbook } = require('./fixtures/a3-book');
         for (const w of ['W2640', 'W2641']) assert.equal((await loadKpi(workbook(w, 'Oct'), `CI ${w}.xlsx`)).status, 201);
+        // phase 5: a week whose commentary was typed the old way (in its boxes) is saved as topics, once, as it shows
+        await call('PUT', '/kpi/edits/W2641', { ref: 'Z15', text: 'Written the old way' });
+        await call('PUT', '/kpi/edits/W2641', { ref: 'AE6', text: 'x' }); // (outside the commentary: not a reason)
+        const cv = await call('POST', '/kpi/commentary-convert');
+        assert.deepEqual([cv.converted.includes('W2641'), cv.converted.includes('W2640'), cv.skipped], [true, false, []], 'only the week written the old way, and only when it comes out the same');
+        const g41 = await call('GET', '/kpi/commentary/W2641');
+        assert.deepEqual([g41.stored, g41.doc.columns[0].sections[1].items[1].values[1], g41.updated_by], [true, 'Written the old way', 'SITHUB (from the old editor)']);
+        assert.deepEqual((await call('POST', '/kpi/commentary-convert')).converted, [], 'once');
+        await call('DELETE', '/kpi/commentary/W2641'); await call('DELETE', '/kpi/edits/W2641');
         const c0 = await call('GET', '/kpi/commentary/W2640');
         assert.deepEqual([c0.stored, c0.version, c0.matches, c0.doc.columns.map((c) => c.sections.filter((x) => x.fixed).map((x) => x.heading))], [false, 0, true, [['Customer Complaints:'], [], []]],
           'read from the A3, the complaint counts (worked out) kept as they are');

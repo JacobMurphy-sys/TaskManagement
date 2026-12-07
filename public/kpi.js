@@ -87,8 +87,7 @@ async function renderKpi(arg, tab) {
         </div>
       ${view === 'a3' && kpiState.editing ? `<div class="kc-note kpi-edit-bar">✎ <b>Editing ${esc(snap.week)}</b> — ${snap.commentary ? 'write the commentary in the form on the left (click its boxes on the A3 to go to them); click' : 'click a text box to change it,'} a coloured figure to set it green, yellow or red, or a trend arrow to pick ▲ ▬ ▼ (each with its colour).
           Changes are kept with this week (also after Rebuild) and go into the saved A3. <span class="kpi-ed-key">Changed by hand</span>
-          ${snap.text_from && !snap.commentary?.stored ? `<button class="small" data-kpi="copy-text" title="Fill this week's text boxes with the text typed for ${esc(snap.text_from)}">⇩ Start from ${esc(snap.text_from)}'s text</button>` : ''}
-          ${Object.keys(snap.edits || {}).length ? '<button class="small link danger" data-kpi="reset-edits">Undo all changes</button>' : ''}
+          ${Object.keys(snap.edits || {}).length ? `<button class="small link danger" data-kpi="reset-edits" title="The figures' colours, arrows and faces${snap.commentary ? ', and corrections to the complaints written up' : ' and typed text'}, back as worked out">Undo ${snap.commentary ? 'figure changes' : 'all changes'}</button>` : ''}
           <a class="button small" href="#/kpi/prepare/${esc(snap.week)}" title="Back to the week's steps">▶ Back to Prepare the week</a></div>` : ''}
       ${view === 'database' ? dbHtml : `${a3edOn ? '<div class="a3ed-layout"><aside id="a3ed" class="card a3ed"></aside>' : ''}<div class="kpi-sheet-wrap card" id="kpi-wrap"><div id="kpi-sizer"><div id="kpi-sheet"></div></div></div>${a3edOn ? '</div>' : ''}
         <div class="card kpi-notes"><div class="row"><h3>Notes — ${esc(snap.week)}</h3><span class="small muted">kept with this week, not in the saved A3</span><span class="spacer"></span><span class="small muted" id="kpi-notes-state">${snap.notes ? `saved ${esc(fmtDateTime(snap.notes.updated_at))}` : ''}</span></div>
@@ -158,12 +157,8 @@ async function renderKpi(arg, tab) {
       if (kpiState.editing) { b.disabled = true; await kpiStopEditing(); } else { kpiState.editing = true; kpiState.editingAt = location.hash; }
       await route(); return;
     }
-    if (what === 'copy-text') {
-      try { const r = await api.post(`/kpi/edits/${snap.week}/copy`, { from: snap.text_from }); toast(`${r.copied} text box${r.copied === 1 ? '' : 'es'} filled from ${snap.text_from}`); } catch (err) { toast(err.message, 'error'); }
-      await route(); return;
-    }
     if (what === 'reset-edits') {
-      if (!confirm(`Undo every change made by hand on ${snap.week}'s A3? Its text and colours go back to what the workbook and the formulas give.`)) return;
+      if (!confirm(`Undo the changes made by hand on ${snap.week}'s A3 — ${snap.commentary ? 'the figures\' colours, arrows and faces, and corrections to the complaints written up' : 'its text and colours'}? They go back to what the workbook and the formulas give.${snap.commentary ? ' (The commentary stays: its form has "Back to the A3 as it was".)' : ''}`)) return;
       try { await api.del(`/kpi/edits/${snap.week}`); toast('Changes undone'); } catch (err) { toast(err.message, 'error'); }
       await route(); return;
     }
@@ -1220,21 +1215,6 @@ function kpiEditCell(snap, model, el, done) {
       <button type="button" data-symbol="" class="${cur.text ? '' : 'on'}" title="As the workbook's formula gives it">Automatic</button></div>`
     : /[fb]/.test(kind) ? `<div class="kpi-swatches">${KPI_COLOURS.map(([name, hex, label]) => `<button type="button" data-colour="${name}" class="${cur.color === hex ? 'on' : ''}" title="${label}"><i style="background:#${hex}"></i>${label}</button>`).join('')}
       <button type="button" data-colour="" class="${cur.color ? '' : 'on'}" title="As the conditional format colours it">Automatic</button></div>` : ''}
-    ${kind.includes('t') && !face ? (() => {
-      const [r, c] = el.dataset.cell.split(':').map(Number);
-      const added = (model.added || []).find((a) => a.row === r && c >= a.left && c <= a.right);
-      // ⇔ joining: the next text box to the right in this row, and whether this box is a join
-      const joined = (model.joins || []).find((j) => j.row === r && j.left === c);
-      const next = cell && cell[4] === 1 && model.cells.filter((x) => x[0] === r && x[1] >= c + cell[5]).sort((a, b) => a[1] - b[1])[0];
-      const canJoin = next && next[4] === 1 && (model.edit[xlRef(r, next[1])] || '').includes('t');
-      // the row above (or below) has one wider box starting here: join to match it in one go
-      const like = canJoin && [r - 1, r + 1].map((rr) => model.cells.find((x) => x[0] === rr && x[1] === c && x[4] === 1 && x[5] > cell[5])).find(Boolean);
-      return `<div class="row small kpi-rows">${added ? `<span class="muted">➕ A row added to this list</span><button class="small link" data-pop="row-remove" data-row="${added.row}" data-left="${added.left}">🗑 Remove this row</button>`
-        : '<button class="small" data-pop="row-add" title="A new row under this list, laid out like its last row, in the free row below it">➕ Add a row to this list</button>'}
-        ${like ? `<button class="small" data-pop="join" data-to="${c + like[5] - 1}" title="Join the boxes up to where the box ${like[0] < r ? 'above' : 'below'} ends (merged cells), on the A3 of every week">⇥ Join to match the row ${like[0] < r ? 'above' : 'below'}</button>` : ''}
-        ${canJoin ? '<button class="small" data-pop="join" title="Make this box and the one to its right one box (merged cells), on the A3 of every week">⇥ Join with the box to the right</button>' : ''}
-        ${joined ? '<button class="small link" data-pop="split" title="Back to the separate boxes the template has">⇹ Split into its boxes again</button>' : ''}</div>`;
-    })() : ''}
     <div class="row">${kind.includes('t') ? '<button class="primary small" data-pop="save">Save</button>' : ''}
       ${cur.text !== null && cur.text !== undefined ? '<button class="small link" data-pop="revert" title="Put back the workbook\'s text">Put back the original text</button>' : ''}
       <span class="spacer"></span><button class="small" data-pop="close">${kind.includes('t') ? 'Cancel' : 'Close'}</button></div>`;
@@ -1302,46 +1282,6 @@ function kpiEditCell(snap, model, el, done) {
     if (b.dataset.pop === 'close') close();
     if (b.dataset.pop === 'save') saveText();
     if (b.dataset.pop === 'revert') save({ text: null, size: null });
-    if (b.dataset.pop === 'join' || b.dataset.pop === 'split') {
-      (async () => {
-        try {
-          if (ta && ta.value !== text) await api.put(`/kpi/edits/${snap.week}`, { ref, text: ta.value === original ? null : ta.value, size: sizeFor(ta.value === original ? null : ta.value) });
-          if (b.dataset.pop === 'join') {
-            // the box being joined in: its text goes (a merged cell shows only the first one's)
-            const [r, c] = el.dataset.cell.split(':').map(Number);
-            const to = Number(b.dataset.to) || c + cell[5];
-            const lost = model.cells.filter((x) => x[0] === r && x[1] >= c + cell[5] && x[1] <= to)
-              .map((x) => snap.edits?.[xlRef(r, x[1])]?.text ?? x[2]).filter(Boolean);
-            if (lost.length && !confirm(`The box${lost.length > 1 ? 'es' : ''} being joined in ha${lost.length > 1 ? 've' : 's'} text ("${String(lost[0]).slice(0, 60)}"). Joined, only this box's text is kept. Join anyway?`)) return;
-            await api.post(`/kpi/joins/${snap.week}`, { ref, ...(b.dataset.to ? { to: Number(b.dataset.to) } : {}) });
-            toast('Boxes joined — on the A3 of every week');
-          } else {
-            await api.del(`/kpi/joins/${ref}`);
-            toast('Split into its boxes again');
-          }
-          kpiState.openRef = ref;
-          saved = true; close(); await route();
-        } catch (err) { toast(err.message, 'error'); }
-      })();
-    }
-    if (b.dataset.pop === 'row-add' || b.dataset.pop === 'row-remove') {
-      (async () => {
-        try {
-          // what's been typed in this box so far is kept first
-          if (ta && ta.value !== text) await api.put(`/kpi/edits/${snap.week}`, { ref, text: ta.value === original ? null : ta.value, size: sizeFor(ta.value === original ? null : ta.value) });
-          if (b.dataset.pop === 'row-add') {
-            const r = await api.post(`/kpi/rows/${snap.week}`, { ref });
-            kpiState.openRef = r.ref;
-            toast(`Row ${r.row} added to the list`);
-          } else {
-            if (!confirm('Remove this added row, and what\'s typed in it?')) return;
-            await api.del(`/kpi/rows/${snap.week}/${b.dataset.row}/${b.dataset.left}`);
-            toast('Row removed');
-          }
-          saved = true; close(); await route();
-        } catch (err) { toast(err.message, 'error'); }
-      })();
-    }
   });
 }
 
@@ -1361,7 +1301,7 @@ function kpiNotices(snap) {
       if (hasText) info.push(`Typed text: changed for this week; boxes not changed are the workbook's, from ${esc(from)}.`);
       else if (!kpiState.editing) {
         actions.push({ text: `The text boxes (executive summary, comments…) still show ${esc(from)}'s text.`,
-          buttons: `<button class="small" data-kpi="edit">✎ Update the text</button>${snap.text_from ? `<button class="small" data-kpi="copy-text" title="Fill the text boxes with what was typed for ${esc(snap.text_from)}">⇩ Use ${esc(snap.text_from)}'s text</button>` : ''}` });
+          buttons: `<button class="small" data-kpi="edit">✎ Update the text</button>` });
       }
     } else if (f.part === 'forecast') {
       actions.push({ text: esc(f.text), buttons: '<a class="button small" href="#/kpi/sources">Set the forecast files</a>' });
@@ -1451,7 +1391,7 @@ async function renderKpiPrepare(weekArg) {
     ? step(5, 'Executive summary and comments', 'done', `${snap.text_edited} box${snap.text_edited === 1 ? '' : 'es'} written for ${esc(w)}`, '', `<button data-kp="edit">✎ Edit the A3</button>`)
     : step(5, 'Executive summary and comments', 'todo', snap.origin === 'ci' ? `still ${esc(snap.template_week || 'the template')}'s text` : 'as in Excel',
       `<div class="small muted">Click a text box on the A3 to change it; trend arrows and coloured figures can be adjusted there too.</div>`,
-      `<button class="primary" data-kp="edit">✎ Edit the A3</button>${snap.text_from ? `<button data-kp="copy-text">⇩ Start from ${esc(snap.text_from)}'s text</button>` : ''}`);
+      `<button class="primary" data-kp="edit">✎ Edit the A3</button>`);
 
   // 6. save
   const s6 = !snap ? step(6, 'Save the A3', 'wait', 'after building', '')
@@ -1487,7 +1427,6 @@ async function renderKpiPrepare(weekArg) {
       }
       if (what === 'edit') { kpiState.editing = true; kpiState.editingAt = `#/kpi/${snap.id}`; location.hash = kpiState.editingAt; return; }
       if (what === 'carry') { busy('⏳ Carrying on…'); const r = await api.post(`/kpi/commentary/${w}/copy`, { from: snap.commentary.from_week }); toast(`Carried on from ${snap.commentary.from_week}${r.dropped?.length ? ` · ${r.dropped.length} closed or one-week topic${r.dropped.length === 1 ? '' : 's'} dropped off` : ''}`); }
-      if (what === 'copy-text') { const r = await api.post(`/kpi/edits/${w}/copy`, { from: snap.text_from }); toast(`${r.copied} text box${r.copied === 1 ? '' : 'es'} filled from ${snap.text_from}`); }
       if (what === 'save' || what === 'download') { const full = await api.get(`/kpi/snapshots/${snap.id}`); await kpiExport(full, what === 'save', b); if (what === 'download') return; }
     } catch (err) { toast(err.message, 'error'); }
     renderKpiPrepare(w);
