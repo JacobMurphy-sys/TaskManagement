@@ -34,7 +34,7 @@ async function renderNotebook(id) {
       <div class="row" style="gap:6px"><select id="nb-cat" title="Category"><option value="">All categories</option>${list.categories.map((c) => `<option ${c === f.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
         <select id="nb-prio" title="Priority"><option value="">Any priority</option>${[4, 3, 2, 1].map((p) => `<option value="${p}" ${String(p) === f.prio ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select></div>
       <div class="seg nb-tabs" role="tablist">${[['notes', 'Notes'], ['team', 'Team'], ['projects', 'Projects']].map(([k, l]) => `<button type="button" role="tab" data-nb-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <div class="nb-list">${(tab === 'notes' ? shown.map(item).join('') : nbFolders(shown, tab, note, item)) || `<div class="empty small">${list.notes.length ? 'No note matches.' : 'No notes yet — ＋ New note, from a template or blank.'}</div>`}</div>
+      <div class="nb-list">${(tab === 'notes' ? shown.map(item).join('') : nbFolders(shown, tab, note, item, !!String(f.q || '').trim())) || `<div class="empty small">${list.notes.length ? 'No note matches.' : 'No notes yet — ＋ New note, from a template or blank.'}</div>`}</div>
       <p class="small muted" style="margin:6px 0 0">Only you see your notes.</p>
     </aside>
     <section class="nb-main">${note ? nbEditor(note, list.categories) : `<div class="card empty">${id ? 'That note isn\'t there (or isn\'t yours).' : 'Pick a note, or make one: ＋ New note.'}</div>`}</section></div>`;
@@ -43,23 +43,27 @@ async function renderNotebook(id) {
   $('#nb-cat').onchange = (e) => setF('cat', e.target.value); $('#nb-prio').onchange = (e) => setF('prio', e.target.value);
   $('#nb-new').onclick = nbNewDialog;
   $$('[data-nb-tab]').forEach((b) => { b.onclick = () => { store.set('nbTab', b.dataset.nbTab); renderNotebook(id); }; });
-  // a folder opened or closed: remembered
-  $$('.nb-folder').forEach((d) => { d.addEventListener('toggle', () => { const open = new Set(store.get('nbOpen', [])); if (d.open) open.add(d.dataset.key); else open.delete(d.dataset.key); store.set('nbOpen', [...open]); }); });
+  // a folder opened or closed: kept so while you're in the Notebook (it starts closed again next time)
+  $$('.nb-folder').forEach((d) => { d.addEventListener('toggle', () => { if (d.open) nbOpenNow.add(d.dataset.key); else nbOpenNow.delete(d.dataset.key); }); });
   $('#nb-export').onclick = () => nbExportDialog(list.notes, note ? [note.id] : []);
   if (note) nbWire(note);
 }
 
 // Team / Projects: the notes in a folder each, by person or by project, A to Z (those without one in a last folder).
-// A folder stays as it was left open or closed; the one holding the open note is open.
-function nbFolders(notes, tab, open, item) {
+// The folders start closed: each is opened by hand, and stays open while you're in the Notebook (opening a note, saving,
+// changing a filter). Coming back to the Notebook from elsewhere, they're all closed again. While searching, the folders
+// with a match are open (or the matches would be hidden).
+const nbOpenNow = new Set();
+try { store.set('nbOpen', null); } catch { /* storage unavailable */ } // (they used to be remembered)
+window.addEventListener('hashchange', (e) => { if (!/#\/notebook(\/|$)/.test(new URL(e.oldURL).hash)) nbOpenNow.clear(); });
+function nbFolders(notes, tab, open, item, searching = false) {
   const keyOf = (n) => (tab === 'team' ? (n.person ? `p:${n.person.toLowerCase()}` : '') : (n.project_ref ? `j:${n.project_ref}` : ''));
   const groups = new Map();
   for (const n of notes) { const k = keyOf(n); if (!groups.has(k)) groups.set(k, { key: k, label: tab === 'team' ? n.person : (n.project_name || 'A project you can no longer see'), code: tab === 'projects' ? n.project_code : '', notes: [] }); groups.get(k).notes.push(n); }
   const none = groups.get(''); groups.delete('');
   const list = [...groups.values()].sort((a, b) => String(a.label).localeCompare(String(b.label)));
   if (none) list.push({ ...none, label: tab === 'team' ? 'No person' : 'No project', none: true });
-  const was = new Set(store.get('nbOpen', []));
-  return list.map((g) => { const fk = `${tab}:${g.key || 'none'}`; const isOpen = was.has(fk) || (open && g.notes.some((n) => n.id === open.id));
+  return list.map((g) => { const fk = `${tab}:${g.key || 'none'}`; const isOpen = searching || nbOpenNow.has(fk);
     return `<details class="nb-folder ${g.none ? 'none' : ''}" data-key="${esc(fk)}" ${isOpen ? 'open' : ''}><summary>${tab === 'team' && !g.none ? personDot(g.label) : ''}<b>${esc(g.label)}</b>${g.code ? ` <span class="small muted">${esc(g.code)}</span>` : ''}<span class="spacer"></span><span class="nb-count">${g.notes.length}</span></summary>
       <div class="nb-folder-in">${g.notes.map(item).join('')}</div></details>`; }).join('');
 }
