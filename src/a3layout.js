@@ -390,6 +390,8 @@ function check(doc, fresh, styleCount) {
       if (!s || typeof s.heading !== 'string' || !shapeOk(s.head, s.head?.values) || !Array.isArray(s.items) || s.items.length > 100) return 'Not a commentary';
       for (const it of s.items) {
         if (!it || !['topic', 'gap'].includes(it.kind) || !shapeOk(it, it.values)) return `A topic under ${s.heading} isn't laid out right`;
+        if ((it.id !== undefined && !/^[\w-]{1,40}$/.test(String(it.id))) || (it.status !== undefined && !STATUSES.includes(it.status))
+          || ['since', 'updated'].some((k) => it[k] !== undefined && it[k] !== null && !/^W\d{4}(_\d)?$/i.test(String(it[k])))) return `A topic under ${s.heading} has an odd status`;
         for (const [k, o] of Object.entries(it.over || {})) {
           if (!/^\d+$/.test(k) || !o || typeof o !== 'object') return `A topic under ${s.heading} isn't laid out right`;
           if (o.size !== undefined && !(Number(o.size) >= 6 && Number(o.size) <= 100)) return 'Font sizes are between 6 and 100 pt';
@@ -426,4 +428,92 @@ function mergeView(view, patch, rects) {
   return { ...view, cells, styles, edit, commentary: rects };
 }
 
-module.exports = { mergeView, read, write, compare, owns, areas, check, withKept, fontSizes, styleCount, COLUMNS };
+// ---- week to week -------------------------------------------------------------------------
+//
+// Each topic has an id (the same from week to week, so its history can be followed), a status — new (first written
+// this week), ongoing, closed (shown this week, gone the next) or once (this week only: gone the next) — the week it
+// was first written (since) and the week it was last written or confirmed unchanged (updated).
+const STATUSES = ['new', 'ongoing', 'closed', 'once'];
+// The labels that are always there (set on Config): their topics can't be removed and always carry on, e.g.
+// { 'Internal Incidents': ['Delays', …] }. Matched without case, spaces or a closing colon.
+const DEFAULT_LABELS = { 'Internal Incidents': ['Delays', 'Scraps', 'Security', 'IT', 'Production', 'Audits'], 'Human Resources': ['Health & Safety', 'Headcount', 'Recruitment', 'Joined', 'Left'] };
+const normLabel = (t) => String(t ?? '').replace(/\s+/g, ' ').trim().replace(/\s*:$/, '').toLowerCase();
+const labelOf = (it) => (it.label === undefined ? '' : it.values?.[it.label]);
+const fixedIn = (labels, heading) => { const k = Object.keys(labels || {}).find((h) => normLabel(h) === normLabel(heading)); return new Set((k ? labels[k] : []).map(normLabel)); };
+const isFixed = (labels, heading, it) => it.kind === 'topic' && fixedIn(labels, heading).has(normLabel(labelOf(it)));
+const topics = (doc) => (doc.columns || []).flatMap((c) => (c.sections || []).filter((s) => !s.fixed).flatMap((s) => s.items.filter((it) => it.kind === 'topic').map((it) => ({ it, s, c }))));
+
+// Topics without an id or status get one (read from an A3, or added before they had them): ongoing, from this week.
+function stamp(doc, week) {
+  for (const { it } of topics(doc)) {
+    if (!it.id) it.id = require('crypto').randomBytes(5).toString('hex');
+    if (!it.status) it.status = 'ongoing';
+    if (!it.since) it.since = week;
+  }
+  return doc;
+}
+
+// A shape's text boxes in order (shapeOf's slots, for a doc's own shapes)
+function slotsOf(x) {
+  const covered = new Set();
+  for (const [dr, dc, rs, cs] of x.merges) for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) if (i || j) covered.add(key(dr + i, dc + j));
+  const slots = [];
+  for (const [dr, dc] of x.cells) if (!covered.has(key(dr, dc))) slots.push([dr, dc]);
+  for (const [dr, dc] of x.merges) if (!slots.some(([a, b]) => a === dr && b === dc)) slots.push([dr, dc]);
+  return slots.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+const gapOf = (col) => { const g = { kind: 'gap', rows: 1, cells: JSON.parse(JSON.stringify(col.spare?.cells || [])), merges: [], values: [] }; g.values = slotsOf(g).map(() => ''); return g; };
+
+// A week's commentary started from the week before's (prev): its topics carried on, but those closed or for that week
+// only, which drop off (blank rows in their place at the end of their section, so the rest stays put); new ones are
+// ongoing now. Topics keep their id, since and updated (so what hasn't been written this week shows). The labels that
+// are always there always carry on. The kept sections (figures) are this week's. → { doc, dropped } or { error }.
+function carry(prev, fresh, { from, week, labels = DEFAULT_LABELS }) {
+  const doc = withKept(JSON.parse(JSON.stringify(prev)), fresh);
+  stamp(doc, from);
+  const dropped = [];
+  for (const col of doc.columns) {
+    for (const s of col.sections) {
+      if (s.fixed) continue;
+      let freed = 0;
+      s.items = s.items.filter((it) => {
+        if (it.kind !== 'topic' || isFixed(labels, s.heading, it) || !['closed', 'once'].includes(it.status)) return true;
+        freed += it.rows; dropped.push({ section: s.heading, label: labelOf(it) || null, status: it.status });
+        return false;
+      });
+      for (let i = 0; i < freed; i++) s.items.push(gapOf(col));
+      for (const it of s.items) {
+        if (it.kind !== 'topic') continue;
+        if (it.status === 'new' || isFixed(labels, s.heading, it)) it.status = 'ongoing';
+        if (!it.updated) it.updated = from;
+      }
+    }
+  }
+  return { doc, dropped };
+}
+
+// What the week's commentary looks like, section by section (for Prepare the week): { sections: [{ column, heading,
+// topics, not_updated, state: 'done' | 'carried' | 'empty' }], not_updated }
+function summary(doc, week) {
+  const out = [];
+  for (const c of doc.columns || []) for (const s of c.sections || []) {
+    if (s.fixed) continue;
+    const list = s.items.filter((it) => it.kind === 'topic' && it.values.some(filled));
+    const stale = list.filter((it) => it.updated && String(it.updated).toUpperCase() !== week).length;
+    out.push({ column: c.title, heading: s.heading, topics: list.length, not_updated: stale, state: !list.length ? 'empty' : stale ? 'carried' : 'done' });
+  }
+  return { sections: out, not_updated: out.reduce((t, x) => t + x.not_updated, 0) };
+}
+
+// A doc's fixed-label topics that another doc (the new one) no longer has → [label]
+function missingFixed(before, after, labels) {
+  const out = [];
+  (before.columns || []).forEach((c, ci) => (c.sections || []).forEach((s, si) => {
+    if (s.fixed) return;
+    const now = after.columns?.[ci]?.sections?.[si];
+    for (const it of s.items) if (isFixed(labels, s.heading, it) && !(now?.items || []).some((x) => x.kind === 'topic' && normLabel(labelOf(x)) === normLabel(labelOf(it)))) out.push(labelOf(it));
+  }));
+  return out;
+}
+
+module.exports = { STATUSES, DEFAULT_LABELS, normLabel, stamp, carry, summary, missingFixed, topics, labelOf, mergeView, read, write, compare, owns, areas, check, withKept, fontSizes, styleCount, COLUMNS };

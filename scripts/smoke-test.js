@@ -1619,6 +1619,16 @@ async function waitForServer() {
         assert.deepEqual(['AE29', 'AE30', 'AF30', 'AE31', 'AE33', 'AE34', 'AE36', 'AE37'].map(at), ['Item 5', 'New project', 'Just started', 'Item 8', 'Item 6', 'Item 9', 'Visitors', 'Item 10'], 'moved and added, the rows below as they were');
         assert.match(require('../src/xlsx').readZip(out.pkg)['xl/worksheets/sheet1.xml'].toString(), /<mergeCell ref="AF31:AI32"\/>/, 'the taller topic keeps its box, where it now is');
         assert.deepEqual(L.compare(a3, out.pkg).filter((d) => !/^A[E-I]\d+$|^AE|^AF/.test(d.ref || d.merge)), [], 'the Compliance column and the left of the sheet untouched');
+        // week to week: the next week carries on the open topics; closed and one-week ones drop off (blank rows in their place)
+        {
+          const dw = L.stamp(JSON.parse(JSON.stringify(doc)), 'W2648');
+          const pj = dw.columns[1].sections[5].items;
+          pj[2].status = 'once'; pj[3].status = 'new'; dw.columns[0].sections[1].items[0].status = 'closed'; // Delays is always there
+          const { doc: nx, dropped } = L.carry(dw, doc, { from: 'W2648', week: 'W2649' });
+          assert.deepEqual([dropped.map((x) => x.label), nx.columns[1].sections[5].items.map((x) => x.kind), nx.columns[1].sections[5].items[2].status, nx.columns[0].sections[1].items[0].status],
+            [['Item 6'], ['gap', 'topic', 'topic', 'topic', 'topic', 'gap', 'gap'], 'ongoing', 'ongoing'], 'carried on; a label that\'s always there carries on whatever its status');
+          assert.deepEqual([L.check(nx, doc, 25), L.write(a3, nx).overflow, L.summary(nx, 'W2649').not_updated > 0], [null, [], true]);
+        }
         // too much for the column: said, and not written over the rows below
         const d4 = JSON.parse(JSON.stringify(doc));
         d4.columns[1].sections[3].items.push(...[1, 2, 3].map(() => JSON.parse(JSON.stringify(d4.columns[1].sections[3].items[0]))));
@@ -1772,9 +1782,30 @@ async function waitForServer() {
         const ex = await fetch(`${BASE}/kpi/snapshots/${snapId}/export`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TaskManager' }, body: '{}' });
         const sheet1 = rz(Buffer.from(await ex.arrayBuffer()))['xl/worksheets/sheet1.xml'].toString();
         assert.ok(/<c r="AF30"[^>]*><is><t[^>]*>Just started</.test(sheet1) && /<mergeCell ref="AF30:AI30"\/>/.test(sheet1) && /<c r="Z8"[^>]*><v>0<\/v>/.test(sheet1), 'the saved A3 laid out from it');
-        // another week started from it; and back to the A3 as it was
+        // week to week: each topic an id and a status; the next week carries on the open ones
+        const d1 = c1.doc;
+        const t1 = d1.columns[1].sections[5].items[1];
+        assert.deepEqual([typeof t1.id, t1.status, t1.since], ['string', 'ongoing', 'W2640'], 'topics given an id, a status and their first week');
+        d1.columns[1].sections[5].items[3].status = 'closed'; // Item 6: closed this week
+        d1.columns[1].sections[6].items[0].status = 'once'; // Item 10 (a visitor): this week only
+        d1.columns[1].sections[5].items[2].status = 'new';
+        t1.updated = 'W2640';
+        const c2 = await call('PUT', '/kpi/commentary/W2640', { doc: d1, version: 1 });
         const cp = await call('POST', '/kpi/commentary/W2641/copy', { from: 'W2640' });
-        assert.deepEqual([cp.stored, cp.doc.columns[1].sections[5].items[2].values], [true, ['New one', 'Just started']], 'started from W2640\'s');
+        const pj2 = cp.doc.columns[1].sections[5].items;
+        assert.deepEqual([cp.stored, cp.dropped.map((x) => [x.label, x.status]), pj2.filter((x) => x.kind === 'topic').map((x) => x.values[0]), pj2.slice(-1)[0].kind],
+          [true, [['Item 6', 'closed'], ['Item 10', 'once']], ['Item 5', 'New one', 'Item 7', 'Item 8', 'Item 9'], 'gap'], 'closed and one-week topics drop off, a blank row in their place');
+        assert.deepEqual([pj2[1].id, pj2[1].updated, pj2[2].status, pj2[2].values], [t1.id, 'W2640', 'ongoing', ['New one', 'Just started']], 'the same topic, from the week it was last written; new ones ongoing now');
+        assert.deepEqual(cp.doc.columns[1].sections.map((x) => x.items.reduce((t, y) => t + y.rows, 0)), c2.doc.columns[1].sections.map((x) => x.items.reduce((t, y) => t + y.rows, 0)), 'every section keeps its rows: nothing below moves');
+        const prep = await call('GET', '/kpi/prepare?week=W2641');
+        assert.deepEqual([prep.snap.commentary.stored, prep.snap.commentary.sections.find((x) => x.heading === 'Projects').state, prep.snap.commentary.not_updated > 0], [true, 'carried', true], 'Prepare the week: what hasn\'t been written this week');
+        assert.deepEqual((await call('GET', `/kpi/commentary-topic/${t1.id}`)).map((x) => [x.week, x.text, x.updated]), [['W2640', 'Written in the editor', 'W2640'], ['W2641', 'Written in the editor', 'W2640']], 'a topic\'s history, week by week');
+        // the labels always there (Config) aren't removed
+        const noDelays = JSON.parse(JSON.stringify(cp.doc)); noDelays.columns[0].sections[1].items.shift();
+        await assert.rejects(call('PUT', '/kpi/commentary/W2641', { doc: noDelays, version: cp.version }), /“Delays:” is always on the A3/);
+        assert.deepEqual((await call('PUT', '/kpi/a3-labels', { labels: { 'Internal Incidents': ['Scraps:', ' IT ', ''] } })).labels, { 'Internal Incidents': ['Scraps', 'IT'] });
+        assert.equal((await call('PUT', '/kpi/commentary/W2641', { doc: noDelays, version: cp.version })).version, cp.version + 1, 'once it isn\'t one, it can go');
+        assert.deepEqual((await call('PUT', '/kpi/a3-labels', { labels: null })).labels['Human Resources'].slice(0, 2), ['Health & Safety', 'Headcount'], 'back to the defaults');
         assert.equal((await call('GET', '/kpi/commentary/W2641')).from_week, 'W2640');
         await call('DELETE', '/kpi/commentary/W2641');
         assert.deepEqual([(await call('GET', '/kpi/commentary/W2641')).stored], [false], 'back to the A3 as it was');
