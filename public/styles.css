@@ -1351,8 +1351,10 @@ body.not-admin .pll-switch button { display: none !important; }
 .pl-half select { margin: 0 6px 0 -6px; padding: 3px 6px; font-size: 13px; width: auto; border-radius: 6px; }
 .pl-tiles-row { display: flex; align-items: stretch; gap: 12px; margin-bottom: 10px; }
 .pl-tiles-row > .kdb-tiles { flex: 1; margin-bottom: 0; }
-.pl-generate { margin-left: auto; align-self: stretch; min-width: 200px; font-size: 18px; font-weight: 600; padding: 10px 24px; border-radius: 10px; }
-@media (max-width: 900px) { .pl-tiles-row { flex-direction: column; } .pl-generate { margin-left: 0; } }
+/* Production's header, the same on Perso and Matching: the export's name and time shortened (… , the whole on hover)
+   rather than the row wrapping; Generate plan an ordinary primary button in it */
+.kanban-tools .pl-src { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 900px) { .pl-tiles-row { flex-direction: column; } }
 
 /* the path taken through an Explode window, in its title */
 .pllx .modal-head h2 { font-size: 20px; line-height: 1.35; }
@@ -3170,3 +3172,4 @@ a.button:not(.primary) { display: inline-block; background: var(--panel); border
 .a3ed-sugg-list { margin: 0 8px 6px; }
 .a3ed-sugg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; border-top: 1px solid var(--border); padding-top: 3px; }
 .a3ed-sugg-row > button { white-space: nowrap; flex: none; } .a3ed-sugg-row > .a3ed-ok { white-space: nowrap; flex: none; }
+@media (min-width: 901px) { .kanban-tools:has(> .pl-src) { flex-wrap: nowrap; } .kanban-tools:has(> .pl-src) > :not(.pl-src):not(.spacer) { flex-shrink: 0; } }
