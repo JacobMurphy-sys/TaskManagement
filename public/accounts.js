@@ -30,6 +30,9 @@ document.addEventListener('DOMContentLoaded', () => pwEyes());
 const MOD_OF_VIEW = { team: 'team', capex: 'capex', kanban: 'projects', project: 'projects', ideas: 'ideas', idea: 'ideas', planning: 'planning', cpm: 'cpm', sim: 'sim', cards: 'planning', forecast: 'forecast', report: 'report', contacts: 'contacts' };
 // areas (projects, kpi, ideas, planning, report, contacts), each part of a module (Management: projects and kpi)
 const modOk = (area) => !ACCT.account || (ACCT.account.areas || []).includes(area);
+// 🗂 projects: with Management, all of them (that the account sees); without it, still the ones it's on (leads, sponsors,
+// is on the team of, made or was invited to: the only projects it sees anyway), but not the board or making new ones
+const projOk = () => modOk('projects') || (typeof state !== 'undefined' && state.projects.length > 0);
 // Reporting's tabs, each with the area (module) it needs: the Weekly SC Report, Database and Operations (Prod
 // Management), Quality and EHS (Quality), Sources (Admin). Reporting is in the top bar for any of them.
 const KPI_TABS = [['a3', 'Weekly SC Report', 'kpi', '#/kpi'], ['database', 'Database', 'kpi', '#/kpi/0/database'], ['operations', 'Operations', 'kpi', '#/kpi/operations'], ['otd', 'OTD', 'otd', '#/kpi/otd'], ['quality', 'Quality', 'quality', '#/kpi/quality'],

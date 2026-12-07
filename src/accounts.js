@@ -37,7 +37,7 @@ const passwordProblem = (pw) => (String(pw || '').length < 8 ? 'Passwords need a
 // is Projects and Reporting.
 const MODULES = [
   { key: 'basic', label: 'Basic pack', icon: '📋', what: 'Home, Tasks, Calendar, Notebook, Library, My work, quick notes and search', always: true, areas: [] },
-  { key: 'management', label: 'Management', icon: '🗂', what: 'Projects (the board, project pages and charters, the projects list in the sidebar), People (each person\'s open work and next action) and CAPEX (planned investments)', areas: ['projects', 'team', 'capex'] },
+  { key: 'management', label: 'Management', icon: '🗂', what: 'Projects (the board, every project page and charter it sees, the projects list in the sidebar; without it, the projects you\'re on still open), People (each person\'s open work and next action) and CAPEX (planned investments)', areas: ['projects', 'team', 'capex'] },
   { key: 'ci', label: 'Continuous Improvement', icon: '💡', what: 'Ideas: the ideas, their notes and the pipeline', areas: ['ideas'] },
   { key: 'production', label: 'Prod Management', icon: '🏭', what: 'SIM (the daily briefing\'s KPIs); Production: perso, Matching, Insights (Learned, D+ due out, Timing), Maintenance (machine issues) and search; Capacity planning (forecasts, flex, scenarios); Reporting\'s Weekly SC Report (the A3), its Database, Operations and ▶ Prepare this week', areas: ['planning', 'cpm', 'kpi', 'sim'] },
   { key: 'quality', label: 'Quality', icon: '🛡', what: 'Reporting\'s Quality (customer complaints, from the Salesforce export) and EHS (safety concern forms), month by month', areas: ['quality'] },

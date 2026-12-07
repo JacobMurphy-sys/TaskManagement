@@ -47,7 +47,7 @@ window.TIMELINE = {
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
     { version: '1.1', date: '2026-12-07', summary: 'CAPEX approval up the management tree and one guided form for each investment, a Maintenance register in Production, site-wide project and CAPEX numbers, and moving your own work onto the server.',
-      pins: ['capex-chain', 'capex-one-form', 'capex-top', 'universal-numbers', 'maintenance', 'move-work', 'manager-people-only', 'config-tabs', 'cpm-scenario-weeks', 'notebook-folders', 'otd-one-flow', 'meeting-actions-owner', 'editions', 'update-busy', 'a3-commentary', 'a3-week-to-week', 'whats-new', 'menu-light'],
+      pins: ['capex-chain', 'capex-one-form', 'capex-top', 'universal-numbers', 'maintenance', 'move-work', 'manager-people-only', 'config-tabs', 'cpm-scenario-weeks', 'notebook-folders', 'otd-one-flow', 'meeting-actions-owner', 'editions', 'update-busy', 'a3-commentary', 'a3-week-to-week', 'projects-for-members', 'whats-new', 'menu-light'],
       also: ['A task\'s % done can be set straight from the list or the board', 'Notes exported to PDF or Word no longer mention the template they came from', 'Floating bars that no longer served a purpose are gone, and Headcount\'s hint no longer floats over the page'] },
     { version: '1.0', date: '2026-11-30', summary: 'The first numbered version on the shared server: a notebook for everyone, % done on tasks, hiding the pages you rarely use, and campaigns in Headcount.',
       pins: ['notebook', 'notebook-export', 'task-pct', 'topbar-hide', 'headcount-campaigns'],
@@ -55,6 +55,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'projects-for-members', date: '2026-12-07', area: 'projects', title: 'Your projects open without the Management module',
+    text: 'Someone on a project, as its leader, sponsor, a team member or invited, can now open it and work on it whether or not their account has the Management module. Management still brings the projects board, new projects, People and CAPEX.',
+    points: ['The projects you are on, in the sidebar, on Home and in search', 'Projects you are not on stay out of sight, as before'] },
   { id: 'a3-week-to-week', date: '2026-12-07', area: 'reporting', title: 'A3 commentary: topics carried on from week to week',
     text: 'A new week\'s A3 commentary starts from last week\'s open topics: closed and one-week ones drop off by themselves, and anything carried on but not written since says so until it is updated or ticked as unchanged.',
     points: ['Each topic New, Ongoing, Closed or This week only', 'Not updated since W48, with a No change tick', 'Each topic keeps its week-by-week history', 'Labels always there (Delays, Scraps…) set on Config, never removed', 'A Commentary step in Prepare the week, section by section', 'Clicking a section or topic in the form brings the A3 beside it to it'] },

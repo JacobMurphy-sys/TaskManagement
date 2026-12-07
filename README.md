@@ -701,7 +701,7 @@ On the server PC, the **SITHUB** shortcut starts the server the same way (throug
   - **Basic pack**, always included: Home, Tasks, Calendar, Library, My work, quick notes and search.
   - **Forecast:** the forecasts sent in and the upload link (see Forecast). Given to every account that had Management when it arrived.
   - **To tick:**
-    - **Management:** Projects (the board, project pages and charters, the projects list in the sidebar), People and CAPEX.
+    - **Management:** Projects (the board, project pages and charters, the projects list in the sidebar), People and CAPEX. **Without it**, someone on a project (its leader, its sponsor, on its team, invited to it or who made it) still opens that project's page and charter, finds it in the sidebar, on Home and in search, and works on it as anyone on it does; what they don't get is the Projects board, making new projects, the Excel export, People and CAPEX.
     - **Continuous Improvement:** Ideas.
     - **Prod Management:** Production, including Insights and its Timing; Capacity planning; and Reporting's **Weekly SC Report** (the A3), its **Database**, **Operations** and ▶ Prepare this week.
     - **Despatch:** Reporting's **OTD**: logging late deliveries against the planner's work orders.

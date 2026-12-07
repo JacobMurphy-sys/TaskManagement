@@ -408,6 +408,8 @@ async function loadProjects() {
 }
 
 function renderSidebar() {
+  // 🗂 without Management, the sidebar lists the projects the account is on (none: it isn't shown)
+  document.body.classList.toggle('no-own-projects', !state.projects.length && !$('#show-archived')?.checked);
   const current = state.view === 'project' ? String(state.projectId) : null;
   $('#project-list').innerHTML = state.projects.map((p) => {
     const pct = p.task_count ? Math.round((p.done_count / p.task_count) * 100) : 0;
@@ -457,7 +459,8 @@ async function route() {
   // 🔧 a maintenance issue (#/maint/12, e.g. from a ✉ message): Production › Maintenance, with it open
   if (view === 'maint') { store.set('planHalf', 'maint'); maintOpenId = rest[0] || null; location.replace('#/planning'); view = 'planning'; rest = []; }
   const mod = MOD_OF_VIEW[view];
-  if (mod && !modOk(mod)) { toast(`Your account doesn't include ${ACCT.modules.find((m) => (m.areas || []).includes(mod))?.label || mod} — ask an admin`, 'error'); location.replace('#/dashboard'); view = 'dashboard'; rest = []; }
+  // (a project's own page: anyone on the project, Management or not; the server says no to the others)
+  if (mod && !modOk(mod) && view !== 'project') { toast(`Your account doesn't include ${ACCT.modules.find((m) => (m.areas || []).includes(mod))?.label || mod} — ask an admin`, 'error'); location.replace('#/dashboard'); view = 'dashboard'; rest = []; }
   state.view = view;
   state.projectId = view === 'project' ? rest[0] : null;
   renderSidebar();
@@ -695,9 +698,9 @@ async function renderDashboard() {
         ${p.due_at ? `<span class="ck-due ${p.health.key === 'risk' && dayDiff(p.due_at) < 0 ? 'bad' : ''}" title="Project due ${esc(fmtDate(p.due_at))}">${esc(fmtShortDate(p.due_at))}</span>` : ''}
         <span class="ck-next" title="${esc(p.next_action || autoText(p.next_auto) || '')}">${phaseLine(p) ? `<span class="ck-phase">${phaseLine(p)}</span> · ` : ''}${p.next_action ? `▶ ${esc(p.next_action)}` : p.next_auto ? `<span class="muted">▶ ${esc(autoText(p.next_auto))} <i>auto</i></span>` : '<span class="muted">No next action</span>'}</span></div></li>`;
   };
-  const projPanel = !modOk('projects') ? '' : panel('ck-projects', `Projects${who ? ` <span class="ck-sub">${esc(who)}</span>` : ''}`,
+  const projPanel = !projOk() ? '' : panel('ck-projects', `Projects${who ? ` <span class="ck-sub">${esc(who)}</span>` : ''}`,
     ongoing.length ? `<ul class="ck-plist">${ongoing.map(projRow).join('')}</ul>` : empty('No ongoing projects. <button class="link" data-action="new-project">Create one</button>'),
-    { count: ongoing.length, tools: '<a class="small" href="#/kanban" title="Health: ⚠ at risk (overdue tasks or past its due date) · ◐ watch (blocked, or due within 7 days) · ✓ on track">Board →</a>', cls: 'ck-projects' });
+    { count: ongoing.length, tools: modOk('projects') ? '<a class="small" href="#/kanban" title="Health: ⚠ at risk (overdue tasks or past its due date) · ◐ watch (blocked, or due within 7 days) · ✓ on track">Board →</a>' : '', cls: 'ck-projects' });
   const qn = d.quick_notes || [];
   const qnPanel = panel('dash-quick-notes', 'Quick notes', qn.length ? `<ul class="ck-list ck-qn">${qn.map((n) => `<li class="ck-qrow">
       <div class="ck-qtext"><b title="Written ${esc(fmtDateTime(n.created_at))}">${esc(n.title || 'Quick note')}</b><span>${esc(n.body)}</span></div>
@@ -714,13 +717,13 @@ async function renderDashboard() {
       <div class="ck-nbody">${linkify(n.body)}</div></li>`).join('')}</ul>` : empty('No notes yet'), { count: d.recent_notes.length });
 
   main().classList.add('cockpit-main');
-  main().innerHTML = `<div class="cockpit ${modOk('projects') ? '' : 'no-projects'}">
+  main().innerHTML = `<div class="cockpit ${projOk() ? '' : 'no-projects'}">
     <div class="ck-head">
       <h1>Home</h1>
       <label class="person-pick" title="One person's tasks, projects and focus — for a 1:1 or a review">${who ? personDot(who) : '👤'}<select id="home-person"><option value="">Everyone</option>${ACCT.account?.person ? `<option value="${esc(ACCT.account.person)}" ${sameName(who, ACCT.account.person) ? 'selected' : ''}>Me (${esc(ACCT.account.person)})</option>` : ''}${everyone.filter((n) => !ACCT.account?.person || !sameName(n, ACCT.account.person)).map((n) => `<option ${sameName(n, who) ? 'selected' : ''}>${esc(n)}</option>`).join('')}${who && !everyone.some((n) => sameName(n, who)) ? `<option selected>${esc(who)}</option>` : ''}</select></label>
       <div class="ck-kpis">
-        ${modOk('projects') ? chip('', '🗂', active.length, `active${onHold ? ` · ${onHold} on hold` : ''}`, 'projects', [onHold && `${onHold} on hold`, recentlyDone && `${recentlyDone} completed this month`].filter(Boolean).join(' · ') || 'Active projects') : ''}
-        ${modOk('projects') ? chip(atRisk ? 'bad' : '', '⚠', atRisk, 'at risk', 'projects', 'Projects with overdue work or past their due date') : ''}
+        ${projOk() ? chip('', '🗂', active.length, `active${onHold ? ` · ${onHold} on hold` : ''}`, 'projects', [onHold && `${onHold} on hold`, recentlyDone && `${recentlyDone} completed this month`].filter(Boolean).join(' · ') || 'Active projects') : ''}
+        ${projOk() ? chip(atRisk ? 'bad' : '', '⚠', atRisk, 'at risk', 'projects', 'Projects with overdue work or past their due date') : ''}
         ${chip(d.overdue.length ? 'bad' : '', '⏰', d.overdue.length, 'overdue', 'overdue', 'Overdue tasks')}
         ${chip(d.today.length ? 'warn' : '', '📅', d.today.length + d.week.length, `due 7d${d.today.length ? ` · ${d.today.length} today` : ''}`, d.today.length ? 'today' : 'week', 'Due in the next 7 days')}
         ${chip(d.blocked.length ? 'bad' : '', '⛔', d.blocked.length, 'blocked', 'blocked', 'Blocked tasks')}
@@ -2256,7 +2259,7 @@ async function renderSearch(q) {
     <div class="grid dash">
       ${modOk('planning') ? card('Production <span class="muted small">— work orders and cards</span>', r.production, `<ul class="mini">${r.production.map((x) => `<li style="display:block">
         <a href="#" data-search-find="${x.kind}:${esc(x.key)}">${x.kind === 'wo' ? '📦' : '💳'} <b>${esc(x.label)}</b></a>${x.open ? ' <span class="pf-open">open</span>' : ''} <div class="small muted">${esc(x.sub || '')}</div></li>`).join('')}</ul>`) : ''}
-      ${modOk('projects') ? card('Projects', r.projects, `<ul class="mini">${r.projects.map((p) => `<li><a href="#/project/${p.id}">${esc(p.name)}</a> <span class="small muted">${PSTATUS[p.status]}</span></li>`).join('')}</ul>`) : ''}
+      ${projOk() ? card('Projects', r.projects, `<ul class="mini">${r.projects.map((p) => `<li><a href="#/project/${p.id}">${esc(p.name)}</a> <span class="small muted">${PSTATUS[p.status]}</span></li>`).join('')}</ul>`) : ''}
       ${card('Tasks', r.tasks, `<ul class="mini">${r.tasks.map(miniTask).join('')}</ul>`)}
       ${card('Notebook <span class="muted small">— your own notes</span>', r.notebook || [], `<ul class="mini">${(r.notebook || []).map((n) => `<li style="display:block">
         <a href="#/notebook/${n.id}"><b>${esc(n.title)}</b></a> <span class="small muted">${[n.category, fmtDateTime(n.updated_at)].filter(Boolean).map(esc).join(' · ')}</span>${n.priority !== 2 ? ` ${prioPill(n.priority)}` : ''}
