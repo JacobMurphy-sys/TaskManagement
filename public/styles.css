@@ -49,8 +49,8 @@
 
 /* 🎨 which SITHUB this is, at a glance (src/edition.js): the shared server keeps the colours above; a computer's own
    copy (SITHUB Offline) has them the other way round, blue first; a dev copy is deep magenta, with a Dev tag */
-:root[data-edition="offline"] { --brand: #2c3e9e; --brand-2: #8a5ad6; --accent: #2c3e9e; --accent-2: #8a5ad6; --accent-soft: #e8ebfa; --btn: #2c3e9e; }
-:root[data-edition="dev"] { --brand: #a0025c; --brand-2: #e0559f; --accent: #a0025c; --accent-2: #e0559f; --accent-soft: #fbe7f1; --btn: #a0025c; }
+:root[data-edition="offline"] { --btn-hover: #3a4fc7; --brand: #2c3e9e; --brand-2: #8a5ad6; --accent: #2c3e9e; --accent-2: #8a5ad6; --accent-soft: #e8ebfa; --btn: #2c3e9e; }
+:root[data-edition="dev"] { --btn-hover: #bd1574; --brand: #a0025c; --brand-2: #e0559f; --accent: #a0025c; --accent-2: #e0559f; --accent-soft: #fbe7f1; --btn: #a0025c; }
 @media (prefers-color-scheme: dark) {
   :root[data-edition="offline"]:not([data-theme="light"]) { --brand: #1a2566; --brand-2: #8a5ad6; --accent: #a3b0f5; --accent-2: #8a5ad6; --accent-soft: #232a52; --btn: #3a4fc7; }
   :root[data-edition="dev"]:not([data-theme="light"]) { --brand: #6b0240; --brand-2: #d2468f; --accent: #f28dc3; --accent-2: #d2468f; --accent-soft: #3d1a2e; --btn: #b3156e; }
@@ -89,7 +89,7 @@ button {
 }
 button:hover { border-color: var(--accent); }
 button.primary, a.button.primary { background: var(--btn, var(--brand)); border-color: var(--btn, var(--brand)); color: #fff; }
-button.primary:hover, a.button.primary:hover { background: #5a1bc0; border-color: #5a1bc0; }
+button.primary:hover, a.button.primary:hover { background: var(--btn-hover, #5a1bc0); border-color: var(--btn-hover, #5a1bc0); }
 button.danger { color: var(--danger); }
 button.link { border: 0; background: none; color: var(--accent); padding: 2px 4px; }
 button.icon { border: 0; background: none; padding: 2px 5px; color: var(--muted); }
@@ -376,7 +376,7 @@ summary.button:hover { border-color: var(--accent); }
 label.button { display: inline-block; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 5px 11px; white-space: nowrap; }
 label.button:hover { border-color: var(--accent); }
 a.button.primary, label.button.primary, a.button.primary { background: var(--btn, var(--brand)); border-color: var(--btn, var(--brand)); color: #fff; }
-button.primary:hover, a.button.primary:hover { background: #5a1bc0; border-color: #5a1bc0; }
+button.primary:hover, a.button.primary:hover { background: var(--btn-hover, #5a1bc0); border-color: var(--btn-hover, #5a1bc0); }
 
 /* ---------- waiting on, links */
 .chip.waiting { color: var(--p3); font-weight: 600; }
@@ -3146,3 +3146,18 @@ a.button:not(.primary) { display: inline-block; background: var(--panel); border
 .a3ed-add { padding: 6px 8px 8px; }
 .kpi-editing .xc.ed-cm:hover { cursor: text; }
 .kpi-editing .xc.a3ed-on { outline: 3px solid var(--accent); outline-offset: -2px; z-index: 3; }
+/* 📰 week to week: a topic's status, not updated since, history */
+.a3ed-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.a3ed-meta .spacer { flex: 1; }
+.a3ed-status { width: auto; font-size: 12px; padding: 1px 4px; }
+.a3ed-stale { color: var(--warn); font-weight: 600; }
+.a3ed-item.stale { border-left: 3px solid var(--warn); }
+.a3ed-item.ending { opacity: .8; } .a3ed-item.ending .a3ed-status { color: var(--muted); font-style: italic; }
+.a3ed-hist { max-height: 60vh; overflow: auto; }
+.a3ed-hrow { border-left: 2px solid var(--border); padding: 2px 0 4px 8px; white-space: pre-wrap; }
+.kpi-editing .xc.a3ed-flash { outline: 3px solid var(--warn); outline-offset: -2px; z-index: 3; }
+.kp-cm { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px 12px; margin-bottom: 6px; }
+.kp-cm > div { display: flex; justify-content: space-between; gap: 6px; align-items: center; font-size: 13px; }
+.kc-lab-row { display: grid; grid-template-columns: minmax(140px, 220px) 1fr auto; gap: 6px; margin-bottom: 4px; align-items: center; }
+.a3ed-sec > summary { list-style: none; } .a3ed-sec > summary::-webkit-details-marker { display: none; }
+.a3ed-fold { padding: 0 4px; font-size: 12px; transition: transform .15s; } .a3ed-sec:not([open]) .a3ed-fold { transform: rotate(-90deg); }

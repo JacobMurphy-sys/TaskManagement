@@ -2521,7 +2521,7 @@ const KPI_HISTORY_TABLES = {
   kpi_edits: ['week', 'ref'], kpi_notes: ['week'], kpi_rows_added: ['week', 'row', 'col_left'], kpi_commentary: ['week'],
   kpi_manual: ['week'], kpi_overrides: ['week', 'col'],
 };
-const KPI_HISTORY_SETTINGS = /^(kpi_a3_joins|kpi_template_week|quality_target_[a-z_]+|quality_title_[a-z_]+)$/;
+const KPI_HISTORY_SETTINGS = /^(kpi_a3_joins|kpi_a3_labels|kpi_template_week|quality_target_[a-z_]+|quality_title_[a-z_]+)$/;
 router.get('/kpi/history', h((req, res) => {
   const tables = Object.fromEntries(Object.keys(KPI_HISTORY_TABLES).map((t) => [t, db.all(`SELECT * FROM ${t} ORDER BY id`).map(({ id, ...rest }) => rest)]));
   const settings = Object.fromEntries(db.all('SELECT key, value FROM settings').filter((r) => KPI_HISTORY_SETTINGS.test(r.key) && r.value !== null && r.value !== '').map((r) => [r.key, r.value]));
@@ -2968,6 +2968,15 @@ router.get('/kpi/prepare', h((req, res) => {
       text_from: textEdited ? null : db.get('SELECT week FROM kpi_edits WHERE text IS NOT NULL AND week < ? ORDER BY week DESC LIMIT 1', [week])?.week || null,
       saved_current: !!r.exported_at && r.exported_at >= changed,
     };
+    // 📰 the commentary, section by section: written, carried on and not updated yet, or empty
+    try {
+      const c = weekA3(r).commentary();
+      if (c.doc.columns.length) {
+        const cr = db.get('SELECT updated_at FROM kpi_commentary WHERE week = ?', [week]);
+        snap.commentary = { stored: !!c.stored, from_week: db.get('SELECT week FROM kpi_commentary WHERE week < ? ORDER BY week DESC LIMIT 1', [week])?.week || null, ...a3layout.summary(c.doc, week) };
+        if (cr && r.exported_at && cr.updated_at > r.exported_at) snap.saved_current = false;
+      }
+    } catch (err) { log.warn(`The commentary of ${week} couldn't be read`, err.message); }
   }
   const target = kpi.exportTarget(getSettings(), week);
   res.json({
@@ -3111,10 +3120,39 @@ function commentaryReply(week, w) {
   const rects = a3layout.areas(c.doc);
   const base = w.view || { rows: [], cols: [] };
   const fromWeek = db.get('SELECT week FROM kpi_commentary WHERE week < ? ORDER BY week DESC LIMIT 1', [week])?.week || null;
-  return { week, doc: c.doc, stored: !!c.stored, from_week: fromWeek, version: c.stored?.version || 0, updated_at: c.stored?.updated_at || null, updated_by: c.stored?.updated_by || null,
+  return { week, doc: c.doc, stored: !!c.stored, from_week: fromWeek, labels: a3Labels(), version: c.stored?.version || 0, updated_at: c.stored?.updated_at || null, updated_by: c.stored?.updated_by || null,
     stale: c.stale, overflow: out.overflow, placed: out.placed, areas: rects, fonts: a3layout.fontSizes(w.laid, c.doc),
     patch: rects.length && base.rows.length ? kpi.packageCells(out.pkg, base) : { cells: [], styles: [] } };
 }
+// 📰 The labels always on the A3's commentary (Config): { section heading: [label] }
+const a3Labels = () => { const v = parseJson(getSetting('kpi_a3_labels')); return v && typeof v === 'object' && !Array.isArray(v) ? v : a3layout.DEFAULT_LABELS; };
+router.get('/kpi/a3-labels', h((req, res) => res.json({ labels: a3Labels(), default: a3layout.DEFAULT_LABELS, can_edit: !accounts.enabled() || accounts.hasRight(req, 'setup') })));
+router.put('/kpi/a3-labels', h((req, res) => {
+  if (accounts.enabled() && !accounts.hasRight(req, 'setup')) throw new HttpError(403, 'Changing the A3\'s fixed labels needs the “Change the setup” right');
+  const v = req.body?.labels;
+  if (v === null) { db.run("DELETE FROM settings WHERE key = 'kpi_a3_labels'"); return res.json({ labels: a3Labels() }); }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new HttpError(400, 'Labels per section, please');
+  const clean = {};
+  for (const [heading, list] of Object.entries(v)) {
+    const hd = String(heading).trim().slice(0, 80);
+    if (!hd || !Array.isArray(list)) continue;
+    const ls = [...new Set(list.map((x) => String(x).trim().replace(/\s*:$/, '').slice(0, 80)).filter(Boolean))].slice(0, 30);
+    if (ls.length) clean[hd] = ls;
+  }
+  setSetting('kpi_a3_labels', JSON.stringify(clean));
+  res.json({ labels: a3Labels() });
+}));
+// 📰 A topic's history: each week's commentary it's in (by its id), oldest first → [{ week, status, label, text, updated }]
+router.get('/kpi/commentary-topic/:id', h((req, res) => {
+  const id = String(req.params.id);
+  const out = [];
+  for (const row of db.all('SELECT week, doc FROM kpi_commentary ORDER BY week')) {
+    const d = parseJson(row.doc);
+    const t = d && a3layout.topics(d).find((x) => x.it.id === id);
+    if (t) out.push({ week: row.week, section: t.s.heading, status: t.it.status || null, label: a3layout.labelOf(t.it) || null, text: t.it.text === undefined ? null : t.it.values[t.it.text], updated: t.it.updated || null });
+  }
+  res.json(out);
+}));
 const commentaryWeek = (raw) => { const week = editWeek(raw); return { week, r: db.get('SELECT * FROM kpi_snapshots WHERE week = ?', [week]) }; };
 router.get('/kpi/commentary/:week', h((req, res) => {
   const { week, r } = commentaryWeek(req.params.week);
@@ -3139,6 +3177,10 @@ router.put('/kpi/commentary/:week', h((req, res) => {
   const doc = req.body?.doc;
   const bad = a3layout.check(doc, fresh, a3layout.styleCount(w.laid));
   if (bad) throw new HttpError(400, bad);
+  a3layout.stamp(doc, week);
+  // the labels always there stay (Config)
+  const gone = a3layout.missingFixed(w.commentary().doc, doc, a3Labels());
+  if (gone.length) throw new HttpError(400, `${gone.map((l) => `“${String(l).trim()}”`).join(', ')} ${gone.length === 1 ? 'is' : 'are'} always on the A3 (the fixed labels on Config), so ${gone.length === 1 ? 'it stays' : 'they stay'}: clear ${gone.length === 1 ? 'its' : 'their'} text instead`);
   const old = db.get('SELECT * FROM kpi_commentary WHERE week = ?', [week]);
   if (old && Number(req.body.version) !== old.version) throw new HttpError(409, `${old.updated_by || 'Someone'} changed ${week}'s commentary since you opened it — open it again to see theirs`);
   const json = JSON.stringify({ version: 1, columns: doc.columns });
@@ -3163,13 +3205,16 @@ router.post('/kpi/commentary/:week/copy', h((req, res) => {
   const src = weekA3(fr).commentary();
   const w = weekA3(r);
   const fresh = w.commentary().fresh;
-  const doc = a3layout.withKept(src.doc, fresh);
+  const moved = a3layout.check(src.doc, fresh, a3layout.styleCount(w.laid));
+  if (moved) throw new HttpError(400, `${from}'s commentary doesn't fit ${week}'s A3: ${moved}`);
+  // its open topics carried on (closed ones and those for that week only drop off)
+  const { doc, dropped } = a3layout.carry(src.doc, fresh, { from, week, labels: a3Labels() });
   const bad = a3layout.check(doc, fresh, a3layout.styleCount(w.laid));
   if (bad) throw new HttpError(400, `${from}'s commentary doesn't fit ${week}'s A3: ${bad}`);
   const old = db.get('SELECT * FROM kpi_commentary WHERE week = ?', [week]);
   const fields = { doc: JSON.stringify({ version: 1, columns: doc.columns }), updated_by: whoIs(req), updated_at: nowIso() };
   if (old) updateRow('kpi_commentary', old.id, { ...fields, version: old.version + 1 }); else insertRow('kpi_commentary', { week, ...fields });
-  res.json(commentaryReply(week, weekA3(r)));
+  res.json({ ...commentaryReply(week, weekA3(r)), dropped });
 }));
 
 // The disconnected A3: chart pictures come from the page (PNG, base64). With save,
