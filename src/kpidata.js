@@ -458,6 +458,12 @@ function weeklyVolumes(year) {
   const otd = new Map(db.all(`SELECT week, SUM(CASE WHEN lower(type) = 'internal' THEN qty ELSE 0 END) AS internal,
       SUM(CASE WHEN lower(type) = 'external' THEN qty ELSE 0 END) AS external FROM kpi_rows WHERE source = 'otd' GROUP BY week`).map((r) => [r.week, r]));
   const manual = new Map(db.all('SELECT * FROM kpi_manual').map((r) => [r.week.toUpperCase(), r]));
+  // 📝 customer complaints: the cases opened in the week, by severity, from the Salesforce export once it's been read
+  // (a week with none: 0). Counts typed in by hand are only for an install that doesn't read the export.
+  const sf = db.get("SELECT 1 AS x FROM kpi_sources WHERE source = 'salesforce'") ? new Map() : null;
+  if (sf) for (const r of db.all("SELECT week, lower(trim(type)) AS sev, count(*) AS n FROM kpi_rows WHERE source = 'salesforce' GROUP BY week, sev")) {
+    if (!sf.has(r.week)) sf.set(r.week, {}); sf.get(r.week)[r.sev] = r.n;
+  }
   const adjust = new Map();
   for (const r of db.all('SELECT * FROM kpi_overrides WHERE week LIKE ?', [`W${String(year).slice(2)}%`])) {
     const wk = r.week.toUpperCase(); if (!adjust.has(wk)) adjust.set(wk, new Map()); adjust.get(wk).set(r.col, r);
@@ -468,7 +474,7 @@ function weeklyVolumes(year) {
     const m = manual.get(w.week) || {};
     // hours from the Protime counts when typed (worked out again, so a change of rule applies to every week)
     w.hours = m.protime ? hoursFromProtime(JSON.parse(m.protime)) ?? m.hours ?? null : m.hours ?? null; w.contract = m.contract ?? null; w.temps = m.temps ?? null;
-    w.cc_critical = m.cc_critical ?? null; w.cc_major = m.cc_major ?? null; w.cc_minor = m.cc_minor ?? null;
+    if (sf) { const c = sf.get(w.week) || {}; w.cc_critical = c.critical || 0; w.cc_major = c.major || 0; w.cc_minor = c.minor || 0; w.cc_from = 'salesforce'; } else { w.cc_critical = m.cc_critical ?? null; w.cc_major = m.cc_major ?? null; w.cc_minor = m.cc_minor ?? null; w.cc_from = 'typed'; }
     w.protime = m.protime ? JSON.parse(m.protime) : null;
     derive(w);
     // ✎ figures adjusted by hand: the inputs first, then everything worked out from them again,

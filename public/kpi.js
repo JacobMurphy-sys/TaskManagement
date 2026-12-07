@@ -919,11 +919,7 @@ function kpiWeekForm(w) {
         <div class="row"><label class="f">Contract<input type="number" step="1" min="0" name="contract" value="${esc(v(w.contract))}"></label>
           <label class="f">Temps<input type="number" step="1" min="0" name="temps" value="${esc(v(w.temps))}"></label></div>
       </fieldset>
-      <fieldset class="kw-set"><legend>Customer complaints opened this week <span class="muted small">— left blank counts as 0</span></legend>
-        <div class="row"><label class="f">Critical<input type="number" step="1" min="0" name="cc_critical" value="${esc(v(w.cc_critical))}"></label>
-          <label class="f">Major<input type="number" step="1" min="0" name="cc_major" value="${esc(v(w.cc_major))}"></label>
-          <label class="f">Minor<input type="number" step="1" min="0" name="cc_minor" value="${esc(v(w.cc_minor))}"></label></div>
-      </fieldset>
+      <p class="small muted">Customer complaints aren't typed in: they're the cases opened in the week in the Salesforce export (Config).</p>
       <div class="row"><div class="spacer"></div><button type="button" onclick="closeModal()">Cancel</button><button class="primary" type="submit">Save</button></div>
     </form>`);
   const form = $('#kpi-week-form');
@@ -938,8 +934,7 @@ function kpiWeekForm(w) {
   calcHours();
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const body = { protime: days.map((_, i) => form[`pt${i}`].value), contract: form.contract.value, temps: form.temps.value,
-      cc_critical: form.cc_critical.value, cc_major: form.cc_major.value, cc_minor: form.cc_minor.value };
+    const body = { protime: days.map((_, i) => form[`pt${i}`].value), contract: form.contract.value, temps: form.temps.value };
     if (!body.protime.some((x) => x !== '')) body.hours = form.hours.value;
     try {
       await api.put(`/kpi/manual/${encodeURIComponent(w.week)}`, body);
@@ -1016,9 +1011,10 @@ async function kpiFigureDetail(col, week, calc) {
             <p class="small muted">Each person present works a 7.5 h shift, plus 7.5 h for the full-time support staff on each weekday with anyone present.</p>`
           : `<p class="muted">${t.hours !== null && t.hours !== undefined ? 'Typed in as a total — no Protime counts for this week.' : 'Nothing typed in for this week yet.'}</p>`}${when}`;
       } else if (/^cc_|^complaints$/.test(col)) {
+        const typed = w.cc_from === 'typed';
         body = `${head(`${n(w[col])} <span class="small muted">complaint${w[col] === 1 ? '' : 's'}</span>`)}
-          <table class="log small kfd"><tbody><tr><td>Critical</td><td class="num"><b>${n(t.cc_critical)}</b></td></tr><tr><td>Major</td><td class="num"><b>${n(t.cc_major)}</b></td></tr><tr><td>Minor</td><td class="num"><b>${n(t.cc_minor)}</b></td></tr></tbody></table>
-          ${when || '<p class="small muted">Nothing typed in for this week (counted as 0).</p>'}
+          <table class="log small kfd"><tbody><tr><td>Critical</td><td class="num"><b>${n(w.cc_critical)}</b></td></tr><tr><td>Major</td><td class="num"><b>${n(w.cc_major)}</b></td></tr><tr><td>Minor</td><td class="num"><b>${n(w.cc_minor)}</b></td></tr></tbody></table>
+          <p class="small muted">${typed ? `The Salesforce export isn't read, so these are the counts typed in before${when ? '' : ' (none: counted as 0)'}. <a href="#/kpi/sources">Link the export on Config</a> to count the cases instead.` : 'The cases opened in the week, by severity, from the Salesforce export.'}</p>
           ${kpiCasesHtml(d, col, w)}`;
       } else {
         body = `${head(`${n(w[col], 2)}`)}<table class="log small kfd"><tbody><tr><td>Contract</td><td class="num"><b>${n(t.contract)}</b></td></tr><tr><td>Temps</td><td class="num"><b>${n(t.temps)}</b></td></tr></tbody></table>${when || '<p class="small muted">Nothing typed in for this week yet.</p>'}`;
@@ -1412,12 +1408,13 @@ async function renderKpiPrepare(weekArg) {
   // 2. typed in
   const has = (k) => m[k] !== null && m[k] !== undefined;
   const missing = [!has('hours') && 'working hours', !(has('contract') || has('temps')) && 'headcount'].filter(Boolean);
-  const noComplaints = !(has('cc_critical') || has('cc_major') || has('cc_minor'));
+  // 📝 complaints: counted from the Salesforce export (not typed in)
+  const ccFrom = f.cc_from === 'salesforce';
   const s2 = step(2, `Typed in for ${esc(w)}`, missing.length ? 'todo' : 'done', missing.length ? `${missing.join(', ')} to fill in` : 'filled in',
     `<div class="kp-figs">
       <div><span>Working hours</span><b>${has('hours') ? kpiFmt('hours', m.hours) : '—'}</b>${m.protime ? '<small>from Protime</small>' : ''}</div>
       <div><span>Headcount</span><b>${has('contract') || has('temps') ? `${m.contract ?? 0} + ${m.temps ?? 0}` : '—'}</b><small>contract + temps</small></div>
-      <div><span>Complaints</span><b>${m.cc_critical ?? 0} / ${m.cc_major ?? 0} / ${m.cc_minor ?? 0}</b><small>${noComplaints ? 'none entered — counted as 0' : 'critical / major / minor'}</small></div></div>`,
+      <div><span>Complaints</span><b>${ccFrom ? `${f.cc_critical ?? 0} / ${f.cc_major ?? 0} / ${f.cc_minor ?? 0}` : '—'}</b><small>${ccFrom ? 'critical / major / minor, from Salesforce' : '<a href="#/kpi/sources">link the Salesforce export</a>'}</small></div></div>`,
     `<button class="${missing.length ? 'primary' : ''}" data-kp="manual">✎ ${missing.length ? 'Fill in' : 'Change'}</button>`);
 
   // 3. the week at a glance

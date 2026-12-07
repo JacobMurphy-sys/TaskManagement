@@ -47,7 +47,7 @@ window.TIMELINE = {
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
     { version: '1.1', date: '2026-12-07', summary: 'CAPEX approval up the management tree and one guided form for each investment, a Maintenance register in Production, site-wide project and CAPEX numbers, and moving your own work onto the server.',
-      pins: ['capex-chain', 'capex-one-form', 'capex-top', 'universal-numbers', 'maintenance', 'move-work', 'manager-people-only', 'config-tabs', 'cpm-scenario-weeks', 'notebook-folders', 'otd-one-flow', 'meeting-actions-owner', 'editions', 'update-busy', 'a3-commentary', 'a3-week-to-week', 'projects-for-members', 'a3-suggestions', 'whats-new', 'menu-light'],
+      pins: ['capex-chain', 'capex-one-form', 'capex-top', 'universal-numbers', 'maintenance', 'move-work', 'manager-people-only', 'config-tabs', 'cpm-scenario-weeks', 'notebook-folders', 'otd-one-flow', 'meeting-actions-owner', 'editions', 'update-busy', 'a3-commentary', 'a3-week-to-week', 'projects-for-members', 'a3-suggestions', 'complaints-from-salesforce', 'whats-new', 'menu-light'],
       also: ['A task\'s % done can be set straight from the list or the board', 'Notes exported to PDF or Word no longer mention the template they came from', 'Floating bars that no longer served a purpose are gone, and Headcount\'s hint no longer floats over the page'] },
     { version: '1.0', date: '2026-11-30', summary: 'The first numbered version on the shared server: a notebook for everyone, % done on tasks, hiding the pages you rarely use, and campaigns in Headcount.',
       pins: ['notebook', 'notebook-export', 'task-pct', 'topbar-hide', 'headcount-campaigns'],
@@ -55,6 +55,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'complaints-from-salesforce', date: '2026-12-07', area: 'reporting', title: 'Complaint counts from the Salesforce export, not typed in',
+    text: 'Each week\'s customer complaint counts (critical, major, minor) on the A3 and in the KPIs are now the cases opened that week in the Salesforce export. They are no longer typed in when preparing the week.',
+    points: ['Prepare the week shows them beside hours and headcount, from Salesforce', 'Counts typed in before are only used where the export is not read'] },
   { id: 'a3-suggestions', date: '2026-12-07', area: 'reporting', title: 'A3 commentary: suggestions from what SITHUB knows',
     text: 'The commentary editor now suggests text for the week from SITHUB\'s own figures: delays from the OTD tab, scrap from goods consumption, the volume trend, investments from CAPEX and the active projects. They are offered, never written in by themselves.',
     points: ['Delays: the week\'s late deliveries, biggest first, internal or external, with the reason', 'Scraps: remakes and their share of cards used, the customers with the most and why', 'Volumes: shipped and persoed against last week and the last four, the month so far and where it\'s heading', 'Investment Requests and Projects: add one as a topic, or bring its topic up to date', 'Use it, add it to what\'s there, or hide it for the week'] },

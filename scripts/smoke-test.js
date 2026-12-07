@@ -2169,7 +2169,8 @@ async function waitForServer() {
       assert.equal(wkOf('W2615').complaints, 0, 'no complaints typed in → 0');
       await call('PUT', '/kpi/manual/W2614_2', { cc_major: '' });
       calc = await call('GET', '/kpi/calc?year=2026');
-      assert.deepEqual([wkOf('W2614_2').complaints, wkOf('W2614_2').cpms], [0, 0], 'and CPMS 0 for a week with cards shipped');
+      assert.deepEqual([wkOf('W2614_2').complaints, wkOf('W2614_2').cc_minor, wkOf('W2614_2').cc_major, wkOf('W2614_2').cc_from, wkOf('W2614_2').cpms], [1, 1, 0, 'salesforce', 1250],
+        '📝 complaints are the Salesforce cases opened in the week (one minor): what\'s typed in doesn\'t count once the export is read');
       await call('PUT', '/kpi/manual/W2614_2', { cc_major: '1' });
       calc = await call('GET', '/kpi/calc?year=2026');
       assert.equal(wkOf('W2614_1').scrap_rate, 0.002, 'scrap ÷ cards persoed');
