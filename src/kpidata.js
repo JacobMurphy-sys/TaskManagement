@@ -372,9 +372,6 @@ function storeConsumption(rows, meta = {}) {
 
 // Where the scrap (remakes) figure comes from: 'consumption' (goods used with an …Err reason) or 'remakes'
 // (the machine rejections export). The setting can say; 'auto' takes consumption once it's been read.
-// 🚚 OTD delays entered in SITHUB instead of read from the OTD report (src/otdentry.js writes them in)
-let otdEntered = () => false;
-const useOtdEntered = (fn) => { otdEntered = fn; };
 let scrapPref = () => 'auto';
 const useScrapPref = (fn) => { scrapPref = fn; };
 function scrapSource() {
@@ -402,7 +399,6 @@ function importSources({ paths = {}, workbook = null, force = false, splitWeeken
   let wbBook = null; // the CI workbook is read once for all the sources it stands in for
   for (const name of Object.keys(SOURCES)) {
     if (only && !only.includes(name)) continue;
-    if (name === 'otd' && otdEntered()) { results.push({ source: name, status: 'entered', rows: db.get("SELECT rows FROM kpi_sources WHERE source = 'otd'")?.rows || 0 }); continue; }
     const file = String(paths[name] || '').trim().replace(/^"|"$/g, '');
     const useWorkbook = !file;
     if (useWorkbook && !SOURCES[name].workbook) { results.push({ source: name, status: 'not set up' }); continue; }
@@ -410,7 +406,8 @@ function importSources({ paths = {}, workbook = null, force = false, splitWeeken
     if (!target) { results.push({ source: name, status: 'not set up' }); continue; }
     let stat;
     try { stat = fs.statSync(target); } catch { results.push({ source: name, status: 'missing', file: target }); continue; }
-    const prev = db.get('SELECT * FROM kpi_sources WHERE source = ?', [name]);
+    // (the OTD report fills the OTD tab: when it was read last is kept with the tab, not as a source of its own)
+    const prev = name === 'otd' ? require('./otdentry').reportRead() : db.get('SELECT * FROM kpi_sources WHERE source = ?', [name]);
     const modified = stat.mtime.toISOString();
     const verKey = `kpi_read_version_${name}`; const version = SOURCES[name].version || 1;
     const readVersion = Number(db.get('SELECT value FROM settings WHERE key = ?', [verKey])?.value || 1);
@@ -418,7 +415,10 @@ function importSources({ paths = {}, workbook = null, force = false, splitWeeken
     try {
       const from = useWorkbook ? (wbBook ||= readBook(fs.readFileSync(target))) : fs.readFileSync(target);
       const rows = readSource(name, from, { fromWorkbook: useWorkbook });
-      results.push({ ...storeSource(name, rows, { file: target, modified, splitWeekends }), status: 'imported', file: target, from: useWorkbook ? 'workbook' : 'file' });
+      // 🚚 the OTD report: its rows onto the OTD tab (as Excel counts them), and the tab is what the reports count
+      const stored = name === 'otd' ? require('./otdentry').fromReport(storeSource(name, rows, { file: target, modified, splitWeekends, collect: true }), { file: target, modified })
+        : storeSource(name, rows, { file: target, modified, splitWeekends });
+      results.push({ ...stored, status: 'imported', file: target, from: useWorkbook ? 'workbook' : 'file' });
       if (version > 1) db.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [verKey, String(version)]);
     } catch (err) {
       results.push({ source: name, status: 'error', file: target, error: err.code === 'EBUSY' || err.code === 'EPERM' ? 'The file is locked — try again in a moment' : err.message });
@@ -682,4 +682,4 @@ const hoursFromProtime = (days) => {
   return Math.round((all.reduce((a, b) => a + b, 0) * 7.5 + weekdays * 7.5) * 100) / 100;
 };
 
-module.exports = { scrapSource, useScrapPref, useOtdEntered, isRemakeCode, trigramOfWo, complaintsOf, ADJUSTABLE, derive, figureDetail, SOURCES, FORECASTS, DATABASE_COLUMNS, MANUAL_FIELDS, hoursFromProtime, WEEK_RE, typedWeekCode, monthIndex, otdRows, topScrap, shippedFor, weekEnd, dayOf, weekCode, weeksOf, sheetRows, readSource, storeSource, importSources, rewriteWeeks, weeklyVolumes, sourcesStatus, ensure };
+module.exports = { scrapSource, useScrapPref, isRemakeCode, trigramOfWo, complaintsOf, ADJUSTABLE, derive, figureDetail, SOURCES, FORECASTS, DATABASE_COLUMNS, MANUAL_FIELDS, hoursFromProtime, WEEK_RE, typedWeekCode, monthIndex, otdRows, topScrap, shippedFor, weekEnd, dayOf, weekCode, weeksOf, sheetRows, readSource, storeSource, importSources, rewriteWeeks, weeklyVolumes, sourcesStatus, ensure };

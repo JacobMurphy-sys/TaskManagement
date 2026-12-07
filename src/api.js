@@ -2629,11 +2629,8 @@ const kpiData = require('./kpidata');
 // ♻ scrap from consumption or machine rejections: automatic only takes consumption while its export is linked
 kpiData.useScrapPref(() => { const s = getSettings(); const p = s.kpi_scrap_from || 'auto'; return p === 'auto' && !String(s.kpi_src_consumption || '').trim() ? 'remakes' : p; });
 const splitWeekends = () => getSettings().kpi_split_weekends === '1';
-// 🚚 OTD delays: from the Excel OTD report (as before) or entered on Reporting's OTD tab (Despatch)
+// 🚚 OTD delays: the OTD tab (Despatch), filled by the Excel OTD report while it's kept, and by delays logged there
 const otdEntry = require('./otdentry');
-const otdFrom = () => (getSettings().kpi_otd_from === 'entered' ? 'entered' : 'report');
-kpiData.useOtdEntered(() => otdFrom() === 'entered');
-otdEntry.useOtdPref(otdFrom);
 otdEntry.useCalendar(() => { const s = getSettings(); return { workDays: new Set(String(s.plan_days || '1,2,3,4,5').split(',').map(Number).filter((d) => d >= 0 && d <= 6)),
   holidays: new Set(String(s.cpm_holidays || '').split(/[\s,;]+/).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x))) }; });
 // customer names from the card database (trigram → name), for pages that show the planner's codes
@@ -2678,11 +2675,11 @@ router.put('/kpi/operations/config', h((req, res) => res.json(siteErr(() => site
 router.put('/kpi/operations/value', h((req, res) => res.json(siteErr(() => siteKpis.setValue(String(req.body?.kpi || ''), String(req.body?.month || ''), req.body?.value)))));
 
 // 🚚 OTD (the Despatch module): late deliveries logged against a work order the planner knows; the rest
-// (customer, cards, due out, week) comes from the planner. Counted as the OTD source once Sources says so.
+// (customer, cards, due out, week) comes from the planner. The tab is the OTD source; the OTD report fills it.
 const who = (req) => req.account?.person || req.account?.username || null;
 router.get('/kpi/otd', h(async (req, res) => {
-  await refreshSource('shipped');
-  res.json({ ...otdEntry.page(req.query.week, { names: customerNames() }), from: otdFrom() });
+  await refreshSource('otd', ['shipped']); // the OTD report onto the tab first, when it's changed
+  res.json(otdEntry.page(req.query.week, { names: customerNames() }));
 }));
 router.get('/kpi/otd/wo', h((req, res) => res.json(otdEntry.search(req.query.q, { names: customerNames() }))));
 router.get('/kpi/otd/wo/:wo', h((req, res) => {
@@ -2696,17 +2693,6 @@ router.delete('/kpi/otd/:id', h((req, res) => {
   const old = otdEntry.remove(Number(req.params.id));
   if (!old) return res.status(404).json({ error: 'That delay isn\'t there any more' });
   res.json({ ok: true, removed: old });
-}));
-// where OTD is counted from (Sources): switching to the entries writes them in; back to the report reads it again
-router.put('/kpi/otd-from', h(async (req, res) => {
-  const from = req.body?.from === 'entered' ? 'entered' : 'report';
-  db.run("INSERT INTO settings (key, value) VALUES ('kpi_otd_from', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [from]);
-  if (from === 'entered') otdEntry.sync();
-  else {
-    const set = getSettings();
-    await bg.run('kpi', { paths: { otd: set.kpi_src_otd }, workbook: set.kpi_workbook_path || null, splitWeekends: splitWeekends(), only: ['otd'], force: true });
-  }
-  res.json({ from });
 }));
 router.get('/kpi/quality', h(async (req, res) => {
   const read = await refreshSource('salesforce', ['shipped', 'otd']); // the pack's OTD and CPMS need the cards shipped and the delays
@@ -2841,8 +2827,8 @@ router.post('/vault/:id/reopen', h(async (req, res) => {
   // the file read again straight away (even unchanged), so its figures replace the sealed ones now
   const set = getSettings();
   try {
-    if (v.source === 'otd' && otdFrom() === 'entered') otdEntry.sync(); // OTD typed into SITHUB: the entries written in again
-    else await bg.run('kpi', { paths: kpiPaths(set), workbook: set.kpi_workbook_path || null, splitWeekends: splitWeekends(), only: [v.source], force: true });
+    await bg.run('kpi', { paths: kpiPaths(set), workbook: set.kpi_workbook_path || null, splitWeekends: splitWeekends(), only: [v.source], force: true });
+    if (v.source === 'otd') otdEntry.sync(); // OTD: the tab's entries written in again (also when the report isn't linked any more)
   } catch (err) { log.warn('🗄 Report vault: reading after reopening', err.message); }
   res.json({ ok: true });
 }));
@@ -4165,7 +4151,7 @@ const SETTING_DEFAULTS = {
   kpi_export_dir: '', kpi_export_sub: 'WK{wk}', kpi_export_name: 'A3 {year} WK{wk}.xlsx',
   // The source files the KPIs are worked out from (blank: use the workbook's import sheets),
   // and whether weekend days in a week split across two months count in their month's part.
-  kpi_src_perso: '', kpi_src_shipped: '', kpi_src_remakes: '', kpi_src_consumption: '', kpi_scrap_from: 'auto', kpi_otd_from: 'report', kpi_src_otd: '', kpi_src_salesforce: '', kpi_src_ehs: '', kpi_split_weekends: '0',
+  kpi_src_perso: '', kpi_src_shipped: '', kpi_src_remakes: '', kpi_src_consumption: '', kpi_scrap_from: 'auto', kpi_src_otd: '', kpi_src_salesforce: '', kpi_src_ehs: '', kpi_split_weekends: '0',
   // The customer forecast files (blank: the workbook's copy of them).
   kpi_fc_benelux: '', kpi_fc_amex: '', plan_db_key: '',
   // ⏱ The daily timing reports (each job's start and end on its machine), perso and Matching.

@@ -4,10 +4,12 @@
 // and says whether the delay was the Service Center's (internal) or the customer's (external), and why. The
 // rest comes from the planner: customer, cards, due out, and so the reporting week and month.
 //
-// Once Sources says OTD delays come from here (setting kpi_otd_from = 'entered'), the entries ARE the OTD
-// source: they're written into kpi_rows as source 'otd' (the typed week = the entry's week), so the Weekly SC
-// Report, Quality's OTD chart and 🏭 Operations count them exactly as they counted the Excel report. Until then
-// they're kept and listed, but not counted, so nothing is counted twice.
+// One flow for OTD: the OTD tab is the OTD source. The Excel OTD report (while it's still kept) fills the tab: each
+// of its rows is an entry of origin 'report' (read again whenever the file changes; only what changed is written).
+// Delays logged on the tab are origin 'entered'. The tab's entries are written into kpi_rows as source 'otd' (the
+// typed week = the entry's week), so the Weekly SC Report, Quality's OTD chart and Operations count them exactly
+// as they counted the Excel report. A week with any delay logged on the tab counts those only: its report rows stay
+// listed, not counted — so when logging takes over, each week switches over by itself, with nothing to change.
 
 const db = require('./db');
 const kpiData = require('./kpidata');
@@ -23,10 +25,6 @@ function ensure() {
   ready = true;
 }
 
-// where OTD delays are counted from: 'report' (the Excel OTD report, as before) or 'entered' (here)
-let pref = () => 'report';
-const useOtdPref = (fn) => { pref = fn; };
-const counted = () => pref() === 'entered';
 
 // the working days (0 Sun … 6 Sat) and closed days (YYYY-MM-DD) the next pickup skips: Planning's and
 // Capacity planning's settings (set from api.js)
@@ -121,9 +119,11 @@ function add(body, user, opts) {
   sync();
   return get(r.lastInsertRowid);
 }
+const fromTheReport = () => Object.assign(new Error('That row comes from the OTD report: change it there (it\'s read again when the file is saved)'), { status: 400 });
 function update(id, body, user, opts) {
   ensure();
   const old = get(id); if (!old) throw Object.assign(new Error('That delay isn\'t there any more'), { status: 404 });
+  if (old.origin === 'report') throw fromTheReport();
   const e = clean({ ...old, ...body }, user, opts);
   db.run('UPDATE otd_entries SET wo = ?, customer = ?, qty = ?, wo_qty = ?, due = ?, week = ?, type = ?, reason = ?, note = ?, updated_by = ?, updated_at = ? WHERE id = ?',
     [e.wo, e.customer, e.qty, e.wo_qty, e.due, e.week, e.type, e.reason, e.note, user, new Date().toISOString(), id]);
@@ -133,17 +133,22 @@ function update(id, body, user, opts) {
 function remove(id) {
   ensure();
   const old = get(id); if (!old) return null;
+  if (old.origin === 'report') throw fromTheReport();
   db.run('DELETE FROM otd_entries WHERE id = ?', [id]);
   sync();
   return old;
 }
 const get = (id) => { ensure(); return db.get('SELECT * FROM otd_entries WHERE id = ?', [id]) || null; };
 
-// the entries become the OTD source (when that's where OTD is counted from)
+// the weeks with a delay logged on the tab: there, only the logged ones count
+const loggedWeeks = () => new Set(db.all("SELECT DISTINCT week FROM otd_entries WHERE origin = 'entered'").map((r) => r.week));
+// the tab's entries become the OTD source
 function sync() {
   ensure();
-  if (!counted()) return false;
-  const rows = db.all('SELECT * FROM otd_entries ORDER BY due, id');
+  const logged = loggedWeeks();
+  const all = db.all('SELECT * FROM otd_entries ORDER BY due, id');
+  const rows = all.filter((r) => r.origin !== 'report' || !logged.has(r.week));
+  const fromReport = rows.filter((r) => r.origin === 'report').length;
   const ins = db.conn.prepare('INSERT INTO kpi_rows (source, day, week, customer, type, qty, scrap, extra) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
   let first = null; let last = null;
   db.tx(() => {
@@ -154,17 +159,53 @@ function sync() {
     for (const r of rows) {
       if (r.due && (!first || r.due < first)) first = r.due;
       if (r.due && (!last || r.due > last)) last = r.due;
-      ins.run('otd', r.due || '', r.week, r.customer, r.type, r.qty, 0, JSON.stringify({ reason: r.reason, typed_week: r.week, date_week: r.due ? kpiData.weekCode(r.due) : null,
-        week_raw: r.week, month_raw: null, wo: r.wo, entry: r.id, by: r.created_by, renewal: woOf(r.wo)?.renewal ?? null })); // a renewal: the planner's Low priority
+      const rx = r.origin === 'report' ? (() => { try { return JSON.parse(r.extra || '{}'); } catch { return {}; } })() : null;
+      ins.run('otd', r.due || '', r.week, r.customer, r.type, r.qty, 0, JSON.stringify(rx ? { ...rx, reason: r.reason, entry: r.id, origin: 'report' }
+        : { reason: r.reason, typed_week: r.week, date_week: r.due ? kpiData.weekCode(r.due) : null, week_raw: r.week, month_raw: null, wo: r.wo, entry: r.id, by: r.created_by, origin: 'entered',
+          renewal: r.wo ? woOf(r.wo)?.renewal ?? null : null })); // a renewal: the planner's Low priority
     }
     db.run(`INSERT INTO kpi_sources (source, file, modified, imported_at, rows, skipped, first_day, last_day) VALUES ('otd', ?, NULL, ?, ?, 0, ?, ?)
       ON CONFLICT(source) DO UPDATE SET file = excluded.file, modified = NULL, imported_at = excluded.imported_at, rows = excluded.rows, skipped = 0,
-      first_day = excluded.first_day, last_day = excluded.last_day`, [ENTERED, new Date().toISOString(), rows.length, first, last]);
+      first_day = excluded.first_day, last_day = excluded.last_day`, [`${ENTERED}: ${fromReport} from the OTD report, ${rows.length - fromReport} logged`, new Date().toISOString(), rows.length, first, last]);
+    // a month the tab still has rows for isn't one it stopped covering, even when none of them count (their weeks logged)
+    const covered = new Set(all.map((r) => vault.periodOf({ day: r.due || '', week: r.week })).filter(Boolean));
+    if (kept) for (const p of [...kept.keys()]) if (covered.has(p)) kept.delete(p);
     vault.after('otd', kept);
   });
   return true;
 }
-const ENTERED = 'Entered on Reporting › 🚚 OTD';
+const ENTERED = 'Reporting › OTD';
+
+// 📄 The OTD report read onto the tab: its rows (as storeSource collects them: source, day, week, customer, type, qty,
+// scrap, extra) become the tab's 'report' entries. Only what changed is written — a row is known by what it says — so
+// the history shows the rows that came or went, not the whole report each time it's saved.
+function fromReport(collected, { file = null, modified = null } = {}) {
+  ensure();
+  const tuples = collected.tuples || [];
+  const keyOf = (t) => JSON.stringify([t[1] || '', t[2] || '', t[3] || '', t[4] || '', Number(t[5]) || 0, (() => { try { return JSON.parse(t[7] || '{}').reason || ''; } catch { return ''; } })()]);
+  const now = new Date().toISOString();
+  const have = new Map(); for (const r of db.all("SELECT id, report_key FROM otd_entries WHERE origin = 'report'")) { if (!have.has(r.report_key)) have.set(r.report_key, []); have.get(r.report_key).push(r.id); }
+  let added = 0; let removed = 0;
+  db.tx(() => {
+    for (const t of tuples) {
+      const k = keyOf(t); const ids = have.get(k);
+      if (ids && ids.length) { ids.pop(); continue; } // already on the tab
+      let x = {}; try { x = JSON.parse(t[7] || '{}'); } catch { /* none */ }
+      const type = /^int/i.test(t[4] || '') ? 'Internal' : /^ext/i.test(t[4] || '') ? 'External' : (t[4] || null);
+      const { reason = null, ...rest } = x;
+      db.run(`INSERT INTO otd_entries (wo, customer, qty, wo_qty, due, week, type, reason, note, created_by, created_at, origin, report_key, extra)
+        VALUES (NULL, ?, ?, NULL, ?, ?, ?, ?, NULL, 'OTD report', ?, 'report', ?, ?)`, [t[3] || null, Number(t[5]) || 0, t[1] || null, t[2] || '', type, reason, now, k, JSON.stringify(rest)]);
+      added++;
+    }
+    for (const ids of have.values()) for (const id of ids) { db.run('DELETE FROM otd_entries WHERE id = ?', [id]); removed++; } // gone from the report
+    db.run("INSERT INTO settings (key, value) VALUES ('kpi_otd_report', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      [JSON.stringify({ file, modified, rows: collected.rows, skipped: collected.skipped, first_day: collected.first_day, last_day: collected.last_day, read_at: now, added, removed })]);
+  });
+  sync();
+  return { source: 'otd', rows: collected.rows, skipped: collected.skipped, first_day: collected.first_day, last_day: collected.last_day, added, removed, into: 'the OTD tab' };
+}
+// when the OTD report was read onto the tab last (to read it again only when it's changed)
+function reportRead() { try { return JSON.parse(db.get("SELECT value FROM settings WHERE key = 'kpi_otd_report'")?.value || 'null'); } catch { return null; } }
 
 // the tab: the chosen week's delays, what the week adds up to, and reasons used before (to pick from)
 function page(week, { names = new Map(), splitWeekends = false, today = new Date() } = {}) {
@@ -174,11 +215,13 @@ function page(week, { names = new Map(), splitWeekends = false, today = new Date
   const y = 2000 + Number(wk.slice(1, 3));
   const weeks = [...kpiData.weeksOf(y - 1), ...kpiData.weeksOf(y), ...kpiData.weeksOf(y + 1)].filter((w) => w.week <= thisWeek || w.week === wk);
   const months = new Map(weeks.map((w) => [w.week, w.month]));
-  const entries = db.all('SELECT * FROM otd_entries WHERE week = ? ORDER BY created_at DESC, id DESC', [wk]).map((e) => {
-    const w = woOf(e.wo, today);
+  const weekLogged = !!db.get("SELECT 1 FROM otd_entries WHERE week = ? AND origin = 'entered' LIMIT 1", [wk]);
+  const entries = db.all("SELECT * FROM otd_entries WHERE week = ? ORDER BY origin = 'report', created_at DESC, id DESC", [wk]).map((e) => {
+    const w = e.wo ? woOf(e.wo, today) : null;
     return { ...e, name: names.get(e.customer) || null, renewal: w ? w.renewal : null, prio: w?.prio || null, shipper: w?.shipper || null, cutoff: w ? w.cutoff : null, pickup: w?.pickup || null, pickup_kind: w?.pickup_kind || null, open: w?.open ?? null };
   });
-  const sum = (t) => entries.filter((e) => e.type === t).reduce((s, e) => s + e.qty, 0);
+  for (const e of entries) e.counted = e.origin !== 'report' || !weekLogged; // a week with a delay logged: those only
+  const sum = (t) => entries.filter((e) => e.counted && e.type === t).reduce((s, e) => s + e.qty, 0);
   // cards shipped that week (the shipped export, as the Weekly SC Report counts OTD against)
   const shipped = safe(() => db.get("SELECT SUM(qty) AS q FROM kpi_rows WHERE source = 'shipped' AND week = ? AND lower(type) LIKE '%card%'", [wk]).q);
   const counts = new Map(db.all('SELECT week, COUNT(*) AS n FROM otd_entries GROUP BY week').map((r) => [r.week, r.n]));
@@ -188,7 +231,8 @@ function page(week, { names = new Map(), splitWeekends = false, today = new Date
   return {
     week: wk, month: months.get(wk) || null, this_week: thisWeek,
     weeks: weeks.slice().reverse().slice(0, 80).map((w) => ({ week: w.week, month: w.month, n: counts.get(w.week) || 0 })),
-    counted: counted(), entries, internal: sum('Internal'), external: sum('External'), shipped,
+    counted: true, week_logged: weekLogged, report: reportRead(), from_report: entries.filter((e) => e.origin === 'report').length,
+    entries, internal: sum('Internal'), external: sum('External'), shipped,
     otd_sc: shipped ? 1 - sum('Internal') / shipped : null, otd_c: shipped ? 1 - sum('External') / shipped : null,
     reasons, total: db.get('SELECT COUNT(*) AS n FROM otd_entries').n, days: daysOf(wk, today),
   };
@@ -205,7 +249,8 @@ function daysOf(wk, today) {
     if (kpiData.weekCode(day, { splitWeekends: true }) === wk && !days.includes(day)) days.push(day);
   }
   const shipped = new Map(db.all(`SELECT day, SUM(qty) AS q FROM kpi_rows WHERE source = 'shipped' AND lower(type) LIKE '%card%' AND day IN (${days.map(() => '?').join(',')}) GROUP BY day`, days).map((r) => [r.day, r.q]));
-  const logged = db.all(`SELECT due, type, SUM(qty) AS q FROM otd_entries WHERE due IN (${days.map(() => '?').join(',')}) GROUP BY due, type`, days);
+  const weekLogged = !!db.get("SELECT 1 FROM otd_entries WHERE week = ? AND origin = 'entered' LIMIT 1", [wk]);
+  const logged = db.all(`SELECT due, type, SUM(qty) AS q FROM otd_entries WHERE due IN (${days.map(() => '?').join(',')}) AND (origin = 'entered' OR ? = 0) GROUP BY due, type`, [...days, weekLogged ? 1 : 0]);
   const jobs = db.all(`SELECT substr(deadline, 1, 10) AS day, qty, done_at, late_minutes FROM plan_history_jobs WHERE substr(deadline, 1, 10) IN (${days.map(() => '?').join(',')})`, days);
   return days.map((day) => {
     const dow = new Date(`${day}T00:00:00Z`).getUTCDay();
@@ -223,4 +268,4 @@ function daysOf(wk, today) {
 }
 function safe(fn) { try { const v = fn(); return Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null; } catch { return null; } }
 
-module.exports = { useCalendar, pickupAfter, search, woOf, add, update, remove, get, page, sync, useOtdPref, counted, ENTERED, ensure, weekOfDay };
+module.exports = { useCalendar, pickupAfter, search, woOf, add, update, remove, get, page, sync, fromReport, reportRead, ENTERED, ensure, weekOfDay };

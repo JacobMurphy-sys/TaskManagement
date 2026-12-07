@@ -47,7 +47,7 @@ window.TIMELINE = {
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
     { version: '1.1', date: '2026-12-07', summary: 'CAPEX approval up the management tree and one guided form for each investment, a Maintenance register in Production, site-wide project and CAPEX numbers, and moving your own work onto the server.',
-      pins: ['capex-chain', 'capex-one-form', 'capex-top', 'universal-numbers', 'maintenance', 'move-work', 'manager-people-only', 'config-tabs', 'cpm-scenario-weeks', 'notebook-folders', 'whats-new', 'menu-light'],
+      pins: ['capex-chain', 'capex-one-form', 'capex-top', 'universal-numbers', 'maintenance', 'move-work', 'manager-people-only', 'config-tabs', 'cpm-scenario-weeks', 'notebook-folders', 'otd-one-flow', 'whats-new', 'menu-light'],
       also: ['A task\'s % done can be set straight from the list or the board', 'Notes exported to PDF or Word no longer mention the template they came from', 'Floating bars that no longer served a purpose are gone, and Headcount\'s hint no longer floats over the page'] },
     { version: '1.0', date: '2026-11-30', summary: 'The first numbered version on the shared server: a notebook for everyone, % done on tasks, hiding the pages you rarely use, and campaigns in Headcount.',
       pins: ['notebook', 'notebook-export', 'task-pct', 'topbar-hide', 'headcount-campaigns'],
@@ -55,6 +55,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'otd-one-flow', date: '2026-12-07', area: 'reporting', title: 'OTD: one flow, through the OTD tab',
+    text: 'Every report now takes OTD from Reporting\'s OTD tab. The OTD report spreadsheet fills that tab while it\'s kept, and delays logged there are counted too, so going live with logging changes nothing else.',
+    points: ['The OTD report\'s rows show on the OTD tab, marked as such and read-only', 'A week with any delay logged on the tab counts those only; its report rows are shown, not counted', 'The setting that chose between the report and the tab is gone', 'Only rows that changed are written when the report is read again'] },
   { id: 'notebook-folders', date: '2026-12-07', area: 'knowledge', title: 'Notebook: notes filed by person and project',
     text: 'A note can now name the person and the project it is about. The Notebook list has three tabs, Notes, Team and Projects, the last two putting your notes in a folder per person or per project.',
     points: ['Both optional: a note without them goes in No person or No project', 'The person from the contacts, the project from the projects you can see', 'Search finds a note by its person or project, on every tab', 'Your notes stay yours only, project or not'] },

@@ -948,15 +948,18 @@ const TABLES = {
   // 🚚 OTD (Despatch): late deliveries logged against the planner's work orders (src/otdentry.js)
   otd_entries: `
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    wo          TEXT    NOT NULL,
+    wo          TEXT,     -- the planner's work order (a row from the OTD report has none)
     customer    TEXT,
     qty         INTEGER NOT NULL,
     wo_qty      INTEGER,
     due         TEXT,
     week        TEXT    NOT NULL,
-    type        TEXT    NOT NULL,
-    reason      TEXT    NOT NULL,
+    type        TEXT,
+    reason      TEXT,
     note        TEXT,
+    origin      TEXT    NOT NULL DEFAULT 'entered', -- 'entered' on the OTD tab, or 'report': read from the OTD report
+    report_key  TEXT,     -- a 'report' row: what it says (to see what changed when the report is read again)
+    extra       TEXT,     -- a 'report' row: the report's own week and month as typed (JSON)
     created_by  TEXT,
     created_at  TEXT    NOT NULL,
     updated_by  TEXT,

@@ -1958,34 +1958,41 @@ async function waitForServer() {
         assert.deepEqual([en.wo, en.customer, en.qty, en.wo_qty, en.due, en.week, en.type], ['OTDW1', 'BKA', 1000, 1000, '2026-04-14', wk, 'Internal'], 'the rest from the planner: all its cards, due out, its week');
         const en2 = await call('POST', '/kpi/otd', { wo: 'OTDW1', type: 'External', reason: 'customer change request', qty: 200, week: 'W2617' });
         assert.equal(en2.week, 'W2617', 'a week typed instead');
+        // 🚚 one flow: the OTD report fills the OTD tab, and the tab is what every report counts
         let pg = await call('GET', `/kpi/otd?week=${wk}`);
-        assert.deepEqual([pg.counted, pg.entries.length, pg.internal, pg.external, pg.reasons.includes('Machine Issues')], [false, 1, 1000, 0, true], 'the week\'s delays; not counted yet');
+        assert.deepEqual([pg.counted, pg.entries.length, pg.internal, pg.external, pg.reasons.includes('Machine Issues')], [true, 1, 1000, 0, true], 'the week\'s delays, counted');
         const dd = pg.days.find((x) => x.day === '2026-04-14');
         assert.deepEqual([pg.days.every((x) => x.day.length === 10), dd.internal, dd.due, pg.entries[0].pickup_kind], [true, 1000, 600, 'next'], 'day by day: the delays by the day due out, the planner\'s cards due; the entry\'s next pickup');
-        assert.ok(!(await call('GET', `/kpi/calc/otd?week=${wk}`)).some((r) => r.qty === 1000), 'the OTD report still counts');
+        assert.deepEqual((await call('GET', `/kpi/calc/otd?week=${wk}`)).map((r) => [r.customer, r.qty, r.type, r.reason]), [['BKA', 1000, 'Internal', 'Machine Issues']], 'a delay logged on the tab is counted straight away');
         await call('PATCH', `/kpi/otd/${en.id}`, { qty: 700 });
-        // counted from the entries: they become the OTD source, as the report was
-        const otdBefore = (await call('GET', '/vault?year=2026')).live.otd;
-        await call('PUT', '/kpi/otd-from', { from: 'entered' });
-        assert.deepEqual((await call('GET', `/kpi/calc/otd?week=${wk}`)).map((r) => [r.customer, r.qty, r.type, r.reason]), [['BKA', 700, 'Internal', 'Machine Issues']], 'the entries are the OTD source');
-        { // 🗄 the months the report had before the switch stay (the vault keeps them), whatever the entries cover
-          const otdV = await call('GET', '/vault?year=2026');
-          const reportOnly = Object.keys(otdBefore).filter((m) => m !== '2026-04' && m < new Date().toISOString().slice(0, 7));
-          assert.ok(reportOnly.length, 'the OTD report had other months');
-          assert.deepEqual(reportOnly.map((m) => [m, otdV.live.otd[m]?.rows]), reportOnly.map((m) => [m, otdBefore[m].rows]), 'switching to the entries keeps the report\'s earlier months');
-          assert.ok(reportOnly.every((m) => otdV.periods.some((p) => p.source === 'otd' && p.period === m && p.status === 'sealed')), 'sealed in the vault');
-        }
-        assert.equal((await call('POST', '/kpi/calc/import', {})).find((r) => r.source === 'otd').status, 'entered', 'the OTD report isn\'t read meanwhile');
+        assert.equal((await call('GET', `/kpi/calc/otd?week=${wk}`))[0].qty, 700, 'and changed with it');
+        // the OTD report's rows are on the tab, read-only
+        let rp = await call('GET', '/kpi/otd?week=W2614_2');
+        const repRows = rp.entries.filter((e) => e.origin === 'report');
+        assert.deepEqual([repRows.map((e) => [e.customer, e.qty, e.wo]).sort(), rp.internal, rp.external, rp.report?.file ? 'linked' : 'not'], [[['BEL', 400, null], ['ICA', 100, null]], 400, 100, 'linked'], 'the OTD report\'s rows fill the tab');
+        await assert.rejects(call('PATCH', `/kpi/otd/${repRows[0].id}`, { qty: 1 }), /comes from the OTD report/);
+        await assert.rejects(call('DELETE', `/kpi/otd/${repRows[0].id}`), /comes from the OTD report/);
+        // read again (even forced): nothing doubled, nothing rewritten
+        const before = (await call('GET', '/audit?limit=5000')).filter((e) => e.table_name === 'otd_entries').length;
+        assert.equal((await call('POST', '/kpi/calc/import', { force: true })).find((r) => r.source === 'otd').status, 'imported');
+        assert.equal((await call('GET', '/kpi/otd?week=W2614_2')).entries.filter((e) => e.origin === 'report').length, 2, 'read again: the same rows, not doubled');
+        assert.equal((await call('GET', '/audit?limit=5000')).filter((e) => e.table_name === 'otd_entries').length, before, 'and nothing in the history: only changes are written');
+        // (months sealed in the report vault keep their rows as sealed: reopened here, so the rule below is what's seen)
+        for (const p of (await call('GET', '/vault?year=2026')).periods.filter((x) => x.source === 'otd' && x.status === 'sealed')) await call('POST', `/vault/${p.id}/reopen`);
+        // a week with a delay logged on the tab counts those only (the report's rows for it shown, not counted)
+        const enW = await call('POST', '/kpi/otd', { wo: 'OTDW1', type: 'Internal', reason: 'Logged instead', qty: 50, week: 'W2614_2' });
+        rp = await call('GET', '/kpi/otd?week=W2614_2');
+        assert.deepEqual([rp.week_logged, rp.internal, rp.external, rp.entries.filter((e) => !e.counted).map((e) => e.customer).sort()], [true, 50, 0, ['BEL', 'ICA']], 'logged wins the week');
+        assert.deepEqual((await call('GET', '/kpi/calc/otd?week=W2614_2')).map((r) => [r.customer, r.qty]), [['BKA', 50]], 'in the reports too');
+        assert.deepEqual([(await call('GET', '/kpi/calc?year=2026')).weeks.find((w) => w.week === 'W2614_2').otd_internal], [0.05], 'and in the Database');
+        await call('DELETE', `/kpi/otd/${enW.id}`);
+        assert.deepEqual((await call('GET', '/kpi/calc/otd?week=W2614_2')).map((r) => r.customer).sort(), ['BEL', 'ICA'], 'nothing logged for the week again: the report\'s rows count');
         assert.equal((await call('GET', `/kpi/otd?week=${wk}`)).entries[0].renewal, false, 'a High priority work order: a daily');
         const bka = (await call('GET', '/kpi/operations?month=2026-04')).otd_customers.find((c) => c.customer === 'BKA');
         assert.deepEqual([bka.daily, bka.renewal, bka.kind_unknown], [700 + 200, 0, 0], 'Operations\' OTD table: April\'s logged delays (both of them) as dailies and renewals');
         await call('DELETE', `/kpi/otd/${en2.id}`);
         assert.equal((await call('GET', '/kpi/calc/otd?week=W2617')).length, 0, 'removed: gone from the figures too');
-        await call('PUT', '/kpi/otd-from', { from: 'report' });
-        assert.deepEqual((await call('GET', '/kpi/calc/otd?week=W2614_2')).map((r) => r.customer), ['ICA', 'BEL'], 'back to the OTD report: read again');
-        // (the months sealed by the switch reopened, so the tests below can swap OTD reports freely)
-        for (const p of (await call('GET', '/vault?year=2026')).periods.filter((x) => x.source === 'otd' && x.status === 'sealed')) await call('POST', `/vault/${p.id}/reopen`);
-        assert.equal((await call('GET', `/kpi/otd?week=${wk}`)).entries.length, 1, 'the entries are kept');
+        assert.equal((await call('GET', `/kpi/otd?week=${wk}`)).entries.length, 1, 'the other is kept');
         await call('DELETE', `/kpi/otd/${en.id}`);
         const sqd = new (require('node:sqlite').DatabaseSync)(path.join(tmp, 'test.db')); sqd.prepare("DELETE FROM plan_history_jobs WHERE key LIKE 'OTDW%'").run(); sqd.close();
       }
