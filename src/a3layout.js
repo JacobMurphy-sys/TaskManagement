@@ -507,7 +507,8 @@ function carry(prev, fresh, { from, week, labels = DEFAULT_LABELS }) {
 // topics, not_updated, state: 'done' | 'carried' | 'empty' }], not_updated }
 function summary(doc, week) {
   const out = [];
-  for (const c of doc.columns || []) for (const s of c.sections || []) {
+  // (the volume story first: it comes first in the report)
+  for (const c of [...(doc.columns || [])].sort((a, b) => (a.id === 'volume' ? 0 : 1) - (b.id === 'volume' ? 0 : 1))) for (const s of c.sections || []) {
     if (s.fixed) continue;
     const list = s.items.filter((it) => it.kind === 'topic' && it.values.some(filled));
     const stale = list.filter((it) => it.updated && String(it.updated).toUpperCase() !== week).length;
@@ -527,4 +528,7 @@ function missingFixed(before, after, labels) {
   return out;
 }
 
-module.exports = { withColumns, STATUSES, DEFAULT_LABELS, normLabel, stamp, carry, summary, missingFixed, topics, labelOf, mergeView, read, write, compare, owns, areas, check, withKept, fontSizes, styleCount, COLUMNS };
+// The values on a saved A3's sheet: [{ row, col, value }] (for reading its tables, e.g. the top 10 customers)
+function cellsOf(pkg) { return [...sheetOf(readZip(pkg)).cells.values()].map((c) => ({ row: c.row, col: c.col, value: c.value })); }
+
+module.exports = { cellsOf, withColumns, STATUSES, DEFAULT_LABELS, normLabel, stamp, carry, summary, missingFixed, topics, labelOf, mergeView, read, write, compare, owns, areas, check, withKept, fontSizes, styleCount, COLUMNS };

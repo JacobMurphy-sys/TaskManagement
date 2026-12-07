@@ -1729,6 +1729,11 @@ async function waitForServer() {
         assert.deepEqual([g41.stored, g41.doc.columns[0].sections[1].items[1].values[1], g41.updated_by], [true, 'Written the old way', 'SITHUB (from the old editor)']);
         assert.deepEqual((await call('POST', '/kpi/commentary-convert')).converted, [], 'once');
         await call('DELETE', '/kpi/commentary/W2641'); await call('DELETE', '/kpi/edits/W2641');
+        // 💡 the volume story, customer by customer: the A3's top 10 against the forecast (most short first), and the week before
+        const vs = (await call('GET', '/kpi/suggestions/W2640')).suggestions;
+        assert.deepEqual(vs.find((x) => x.id === 'volume-month').lines, ['Nordic Card: 61% of forecast, 20k short', 'Albion: 71% of forecast, 5.2k short', 'Kestrel: 88% of forecast, 1.4k short', 'Meridian: 105% of forecast, 2.1k ahead'],
+          'MTD: each top-10 customer on the A3 against its forecast (the YTD table left out)');
+        assert.deepEqual(vs.find((x) => x.id === 'volume-week').lines.length, 1);
         const c0 = await call('GET', '/kpi/commentary/W2640');
         assert.deepEqual([c0.stored, c0.version, c0.matches, c0.doc.columns.map((c) => c.sections.filter((x) => x.fixed).map((x) => x.heading))], [false, 0, true, [['Customer Complaints:'], [], []]],
           'read from the A3, the complaint counts (worked out) kept as they are');
@@ -1773,6 +1778,7 @@ async function waitForServer() {
         assert.deepEqual(cp.doc.columns[1].sections.map((x) => x.items.reduce((t, y) => t + y.rows, 0)), c2.doc.columns[1].sections.map((x) => x.items.reduce((t, y) => t + y.rows, 0)), 'every section keeps its rows: nothing below moves');
         const prep = await call('GET', '/kpi/prepare?week=W2641');
         assert.deepEqual([prep.snap.commentary.stored, prep.snap.commentary.sections.find((x) => x.heading === 'Projects').state, prep.snap.commentary.not_updated > 0], [true, 'carried', true], 'Prepare the week: what hasn\'t been written this week');
+        assert.equal(prep.snap.commentary.sections[0].heading, 'Comments / Story of the Volume Evolution', 'the volume story first, as in the report');
         assert.deepEqual((await call('GET', `/kpi/commentary-topic/${t1.id}`)).map((x) => [x.week, x.text, x.updated]), [['W2640', 'Written in the editor', 'W2640'], ['W2641', 'Written in the editor', 'W2640']], 'a topic\'s history, week by week');
         // the labels always there (Config) aren't removed
         const noDelays = JSON.parse(JSON.stringify(cp.doc)); noDelays.columns[0].sections[1].items.shift();

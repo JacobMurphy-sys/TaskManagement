@@ -75,42 +75,96 @@ function scraps(week, ctx) {
     source: d.from === 'consumption' ? 'from the goods consumption report' : 'from the machine rejections (goods consumption isn\'t read)', lines, text: lines.join('\n'), count: total };
 }
 
-// 📦 Volumes: the week against the week before and the last four; the month so far, and at that pace
+// 📦 The volume story, customer by customer: the top 10 customers the A3 lists (its "Top 10 Customers Impact" tables, with
+// their % of forecast and what's missing, as the report works them out), each against the week before, the month before
+// at the same point and the forecast.
+const normName = (t) => String(t ?? '').toLowerCase().replace(/[^a-z0-9& ]+/g, ' ').replace(/\s+/g, ' ').trim();
+// The A3's top-10 tables: [{ scope: 'MTD' | 'YTD', name, pct (% of FC), missing (k cards: below 0 short) }]
+function top10Of(week) {
+  const db = require('./db');
+  const r = db.get('SELECT pkg FROM kpi_snapshots WHERE week = ?', [week]);
+  if (!r?.pkg) return null;
+  const cells = require('./a3layout').cellsOf(Buffer.from(r.pkg, 'base64'));
+  const at = new Map(cells.map((c) => [`${c.row},${c.col}`, c.value]));
+  const txt = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
+  const out = [];
+  for (const h of cells.filter((c) => /^missing (mtd|ytd)$/i.test(txt(c.value)))) {
+    const scope = txt(h.value).slice(-3).toUpperCase();
+    const inRow = cells.filter((c) => c.row === h.row && c.col < h.col);
+    const cust = inRow.filter((c) => /^customer$/i.test(txt(c.value))).sort((a, b) => b.col - a.col)[0];
+    const fc = inRow.filter((c) => /^% of fc$/i.test(txt(c.value)) && (!cust || c.col > cust.col)).sort((a, b) => b.col - a.col)[0];
+    if (!cust) continue;
+    for (let row = h.row + 1; row <= h.row + 10; row++) {
+      const name = txt(at.get(`${row},${cust.col}`));
+      if (!name || /^customer$/i.test(name)) break;
+      const num = (v) => (typeof v === 'number' ? v : Number.isFinite(Number(v)) && v !== '' && v !== null && v !== undefined ? Number(v) : null);
+      out.push({ scope, name, pct: fc ? num(at.get(`${row},${fc.col}`)) : null, missing: num(at.get(`${row},${h.col}`)) });
+    }
+  }
+  return out;
+}
+// The shipped export's name for a customer as the A3 writes it ("Advanzia" → "Advanzia Bank S.A."): the same name, else
+// one starting with it, else one with it as a word; the biggest of several.
+function shippedName(label, names) {
+  const n = normName(label); if (!n) return null;
+  const tests = [(x) => x === n, (x) => x.startsWith(`${n} `), (x) => new RegExp(`(^| )${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( |$)`).test(x)];
+  for (const t of tests) { const hit = names.filter((x) => t(x.norm)); if (hit.length) return hit.sort((a, b) => b.qty - a.qty)[0].name; }
+  return null;
+}
+// working days (Mon–Fri) from one day to another, both counted
+const workdays = (from, to) => { let n = 0; for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += 86400000) { const d = new Date(t).getUTCDay(); if (d && d !== 6) n++; } return n; };
+// the day that's the nth working day of a month (or its last day)
+const nthWorkday = (monthStart, n) => { let k = 0; let last = monthStart; for (let t = Date.parse(`${monthStart}T00:00:00Z`); new Date(t).toISOString().slice(0, 7) === monthStart.slice(0, 7); t += 86400000) { const day = new Date(t).toISOString().slice(0, 10); last = day; const d = new Date(t).getUTCDay(); if (d && d !== 6 && ++k === n) return day; } return last; };
+
 function volumes(week, ctx) {
   const VOL = 'Comments / Story of the Volume Evolution'; const ALT = { section: 'Volumes / Quantities', label: null };
-  const pair = (week, month) => [
-    { id: 'volume-week', section: VOL, label: 'Week volume', alt: ALT, title: 'Week volume', source: 'from the shipped and perso exports', lines: week, text: week.join('\n') },
-    { id: 'volume-month', section: VOL, label: 'MTD volume', alt: ALT, title: 'MTD volume', source: 'from the shipped exports', lines: month, text: month.join('\n') }];
-  if (!ctx) return pair(['No volumes read for this week.'], []);
-  const { weeks, i, days } = ctx; const w = weeks[i];
-  const has = (x) => x && ((x.shipped_total || 0) > 0 || (x.perso_total || 0) > 0);
-  if (!has(w)) return pair(['No volumes read for this week.'], []);
-  const prev = i > 0 && has(weeks[i - 1]) ? weeks[i - 1] : null;
-  const last4 = weeks.slice(Math.max(0, i - 4), i).filter(has);
-  // compared a working day at a time (a split week has fewer days), said so when the weeks aren't alike
-  const perDay = (x, k) => (x[k] || 0) / days(x);
-  const avg = (k) => (last4.length ? last4.reduce((t, x) => t + perDay(x, k), 0) / last4.length : null);
-  const uneven = [prev, ...last4].some((x) => x && days(x) !== days(w));
-  const line = (label, k) => {
-    const v = perDay(w, k);
-    const parts = [prev ? `${signed(pct(v, perDay(prev, k))) ?? '—'} on ${shortWeek(prev.week)}` : null, last4.length > 1 ? `${signed(pct(v, avg(k))) ?? '—'} on the ${last4.length}-week average` : null].filter(Boolean);
-    return `${label} ${kU(w[k] || 0)}${days(w) < 5 ? ` in ${days(w)} day${days(w) === 1 ? '' : 's'}` : ''}${parts.length ? ` (${parts.join(', ')}${uneven ? ', a day at a time' : ''})` : ''}`;
-  };
-  const lines = [`${line('Shipped', 'shipped_total')}.`, `${line('Persoed', 'perso_total')}.`];
-  const month = [];
-  // the month so far: its weeks up to this one, at that pace for all of them, against the month before
-  const inMonth = weeks.filter((x) => x.month === w.month);
-  const done = inMonth.filter((x) => weeks.indexOf(x) <= i);
-  const mtd = done.reduce((t, x) => t + (x.shipped_total || 0), 0);
-  const first = weeks.indexOf(inMonth[0]);
-  const before = first > 0 ? weeks.filter((x) => x.month === weeks[first - 1].month) : [];
-  const lastMonth = before.reduce((t, x) => t + (x.shipped_total || 0), 0);
-  if (done.length < inMonth.length) {
-    const dDone = done.reduce((t, x) => t + days(x), 0); const dAll = inMonth.reduce((t, x) => t + days(x), 0);
-    const pace = (mtd / dDone) * dAll;
-    month.push(`${monthName(w.month)} so far: ${kU(mtd)} shipped in ${dDone} of ${dAll} working days; at this pace ~${kU(pace)}${lastMonth ? ` (${monthName(before[0].month)}: ${kU(lastMonth)}, ${signed(pct(pace, lastMonth))})` : ''}.`);
-  } else month.push(`${monthName(w.month)}: ${kU(mtd)} shipped${lastMonth ? ` (${monthName(before[0].month)}: ${kU(lastMonth)}, ${signed(pct(mtd, lastMonth))})` : ''}.`);
-  return pair(lines, month);
+  const pair = (wk, month) => [
+    { id: 'volume-week', section: VOL, label: 'Week volume', alt: ALT, title: 'Week volume', source: 'the top 10 customers on the A3, against the week before (shipped export)', lines: wk, text: wk.join('\n') },
+    { id: 'volume-month', section: VOL, label: 'MTD volume', alt: ALT, title: 'MTD volume', source: 'the top 10 customers on the A3, against the forecast and the month before', lines: month, text: month.join('\n') }];
+  const top = top10Of(week);
+  if (!top || !top.length) return pair(['No top 10 customers on this week\'s A3 to look at.'], []);
+  const db = require('./db');
+  const end = kpiData.weekEnd(week); // (the week's dates: none for a code that isn't a reporting week)
+  const year = (end || `20${week.slice(1, 3)}`).slice(0, 4);
+  const names = db.all(`SELECT customer AS name, SUM(qty) AS qty FROM kpi_rows WHERE source = 'shipped' AND lower(type) LIKE '%card%' AND day LIKE ? GROUP BY customer`, [`${year}-%`])
+    .map((x) => ({ ...x, norm: normName(x.name) }));
+  const shipped = (cust, where, args) => db.get(`SELECT COALESCE(SUM(qty), 0) AS q FROM kpi_rows WHERE source = 'shipped' AND lower(type) LIKE '%card%' AND customer = ? AND ${where}`, [cust, ...args]).q;
+  const { weeks, i, days } = ctx || { weeks: [], i: -1, days: () => 5 };
+  const prev = i > 0 ? weeks[i - 1] : null;
+  const customers = [...new Set(top.filter((x) => x.scope === 'MTD').map((x) => x.name))];
+  const kc = (cards) => kU(cards / 1000);
+
+  // the week: each customer against the week before (a working day at a time where the weeks differ)
+  const wk = [];
+  if (ctx) for (const name of customers) {
+    const cust = shippedName(name, names); if (!cust) continue;
+    const v = shipped(cust, 'week = ?', [week]); const p = prev ? shipped(cust, 'week = ?', [prev.week]) : null;
+    if (!v && !p) continue;
+    const ch = p ? pct(v / days(weeks[i]), p / days(prev)) : null;
+    wk.push({ ch, line: `${name}: ${kc(v)} shipped${p === null ? '' : p ? `, ${signed(ch)} on ${shortWeek(prev.week)}${days(weeks[i]) !== days(prev) ? ' (a day at a time)' : ''}` : ` (none in ${shortWeek(prev.week)})`}` });
+  }
+  wk.sort((a, b) => Math.abs(b.ch ?? 1000) - Math.abs(a.ch ?? 1000));
+
+  // the month so far: against the forecast (the A3's % of FC and missing) and the month before at the same point
+  const monthStart = end ? `${end.slice(0, 7)}-01` : null;
+  const n = end ? workdays(monthStart, end) : 0;
+  const pm = end ? new Date(Date.parse(`${monthStart}T00:00:00Z`) - 86400000).toISOString().slice(0, 7) : null;
+  const prevEnd = end ? nthWorkday(`${pm}-01`, n) : null;
+  const prevName = end ? monthName(['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'][Number(pm.slice(5, 7)) - 1]) : '';
+  const mo = [];
+  for (const x of top.filter((y) => y.scope === 'MTD')) {
+    const parts = [];
+    if (x.pct !== null) parts.push(`${Math.round(x.pct)}% of forecast`);
+    if (x.missing !== null) parts.push(x.missing < 0 ? `${kU(-x.missing)} short` : `${kU(x.missing)} ahead`);
+    const cust = shippedName(x.name, names);
+    if (cust && end) {
+      const now = shipped(cust, 'day >= ? AND day <= ?', [monthStart, end]); const before = shipped(cust, 'day >= ? AND day <= ?', [`${pm}-01`, prevEnd]);
+      if (before) parts.push(`${signed(pct(now, before))} on ${prevName} at this point`);
+    }
+    if (parts.length) mo.push({ miss: x.missing ?? 0, line: `${x.name}: ${parts.join(', ')}` });
+  }
+  mo.sort((a, b) => a.miss - b.miss);
+  return pair(wk.length ? wk.map((x) => x.line) : [ctx ? 'No shipments for the top 10 customers this week or last.' : 'No volumes read for this week.'], mo.map((x) => x.line));
 }
 
 // 💶 Investment Requests: the investments going through CAPEX (those the account sees), where each one is
