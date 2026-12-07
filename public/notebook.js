@@ -16,9 +16,12 @@ let nbSaveTimer = null; let nbSearchTimer = null; let nbFlushNow = null;
 window.addEventListener('hashchange', () => { const f = nbFlushNow; nbFlushNow = null; if (f && nbSaveTimer) f(); });
 const nbLocalDT = (d) => { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
 
-async function renderNotebook(id) {
+async function renderNotebook(id, sub) {
   const f = store.get('nbFilter', { q: '', cat: '', prio: '' });
-  const [list, note] = await Promise.all([api.get('/notebook'), id ? api.get(`/notebook/${id}`).catch(() => null) : null, nbTemplates(), nbPeople()]);
+  // #/notebook/person/<name>: a person's overview (Team)
+  let who = null; if (id === 'person') { try { who = decodeURIComponent(sub || ''); } catch { who = sub || ''; } id = null; if (!who) { location.hash = '#/notebook'; return; } store.set('nbTab', 'team'); }
+  const [list, note, , , team, person] = await Promise.all([api.get('/notebook'), id ? api.get(`/notebook/${id}`).catch(() => null) : null, nbTemplates(), nbPeople(),
+    api.get('/notebook/people').catch(() => ({ reports: [], profiles: [] })), who ? api.get(`/notebook/person/${encodeURIComponent(who)}`).catch(() => null) : null]);
   const shown = list.notes.filter((n) => (!f.cat || n.category === f.cat) && (!f.prio || String(n.priority) === f.prio)
     && (!f.q || `${n.title} ${n.snippet} ${n.category || ''} ${n.person || ''} ${n.project_name || ''} ${n.project_code || ''}`.toLowerCase().includes(f.q.toLowerCase())));
   // Notes: the list; Team and Projects: the same notes in folders, by person or by project (a note without one: last)
@@ -34,19 +37,22 @@ async function renderNotebook(id) {
       <div class="row" style="gap:6px"><select id="nb-cat" title="Category"><option value="">All categories</option>${list.categories.map((c) => `<option ${c === f.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
         <select id="nb-prio" title="Priority"><option value="">Any priority</option>${[4, 3, 2, 1].map((p) => `<option value="${p}" ${String(p) === f.prio ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select></div>
       <div class="seg nb-tabs" role="tablist">${[['notes', 'Notes'], ['team', 'Team'], ['projects', 'Projects']].map(([k, l]) => `<button type="button" role="tab" data-nb-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <div class="nb-list">${(tab === 'notes' ? shown.map(item).join('') : nbFolders(shown, tab, note, item, !!String(f.q || '').trim())) || `<div class="empty small">${list.notes.length ? 'No note matches.' : 'No notes yet — ＋ New note, from a template or blank.'}</div>`}</div>
+      ${tab === 'team' ? `<div class="row nb-findp"><input type="search" list="nb-people" id="nb-person" placeholder="Someone's overview…" title="Open the overview of anyone: type or pick a name, then Enter"><datalist id="nb-people">${(NB_PEOPLE || []).map((p) => `<option value="${esc(p.name || p)}">`).join('')}</datalist></div>` : ''}
+      <div class="nb-list">${(tab === 'notes' ? shown.map(item).join('') : nbFolders(shown, tab, note, item, !!String(f.q || '').trim(), { team, who: person?.person || who })) || `<div class="empty small">${list.notes.length ? 'No note matches.' : 'No notes yet — ＋ New note, from a template or blank.'}</div>`}</div>
       <p class="small muted" style="margin:6px 0 0">Only you see your notes.</p>
     </aside>
-    <section class="nb-main">${note ? nbEditor(note, list.categories) : `<div class="card empty">${id ? 'That note isn\'t there (or isn\'t yours).' : 'Pick a note, or make one: ＋ New note.'}</div>`}</section></div>`;
+    <section class="nb-main">${person ? nbPersonView(person) : who ? '<div class="card empty">That person couldn\'t be opened.</div>' : note ? nbEditor(note, list.categories) : `<div class="card empty">${id ? 'That note isn\'t there (or isn\'t yours).' : tab === 'team' ? 'Pick a note, or click a person\'s name for their overview: objectives, to-dos with them, next review.' : 'Pick a note, or make one: ＋ New note.'}</div>`}</section></div>`;
   const setF = (k, v) => { store.set('nbFilter', { ...f, [k]: v }); renderNotebook(id); };
   $('#nb-q').oninput = (e) => { clearTimeout(nbSearchTimer); const v = e.target.value; nbSearchTimer = setTimeout(() => { if ($('#nb-q')?.value === v) { store.set('nbFilter', { ...store.get('nbFilter', f), q: v }); renderNotebook(id).then(() => { const q = $('#nb-q'); q.focus(); q.setSelectionRange(v.length, v.length); }); } }, 250); };
   $('#nb-cat').onchange = (e) => setF('cat', e.target.value); $('#nb-prio').onchange = (e) => setF('prio', e.target.value);
-  $('#nb-new').onclick = nbNewDialog;
+  $('#nb-new').onclick = () => nbNewDialog();
+  const findP = $('#nb-person'); if (findP) findP.onkeydown = (e) => { if (e.key === 'Enter' && findP.value.trim()) location.hash = `#/notebook/person/${encodeURIComponent(findP.value.trim())}`; };
   $$('[data-nb-tab]').forEach((b) => { b.onclick = () => { store.set('nbTab', b.dataset.nbTab); renderNotebook(id); }; });
   // a folder opened or closed: kept so while you're in the Notebook (it starts closed again next time)
   $$('.nb-folder').forEach((d) => { d.addEventListener('toggle', () => { if (d.open) nbOpenNow.add(d.dataset.key); else nbOpenNow.delete(d.dataset.key); }); });
   $('#nb-export').onclick = () => nbExportDialog(list.notes, note ? [note.id] : []);
   if (note) nbWire(note);
+  if (person) nbPersonWire(person);
 }
 
 // Team / Projects: the notes in a folder each, by person or by project, A to Z (those without one in a last folder).
@@ -56,16 +62,20 @@ async function renderNotebook(id) {
 const nbOpenNow = new Set();
 try { store.set('nbOpen', null); } catch { /* storage unavailable */ } // (they used to be remembered)
 window.addEventListener('hashchange', (e) => { if (!/#\/notebook(\/|$)/.test(new URL(e.oldURL).hash)) nbOpenNow.clear(); });
-function nbFolders(notes, tab, open, item, searching = false) {
+function nbFolders(notes, tab, open, item, searching = false, { team = null, who = null } = {}) {
   const keyOf = (n) => (tab === 'team' ? (n.person ? `p:${n.person.toLowerCase()}` : '') : (n.project_ref ? `j:${n.project_ref}` : ''));
   const groups = new Map();
   for (const n of notes) { const k = keyOf(n); if (!groups.has(k)) groups.set(k, { key: k, label: tab === 'team' ? n.person : (n.project_name || 'A project you can no longer see'), code: tab === 'projects' ? n.project_code : '', notes: [] }); groups.get(k).notes.push(n); }
+  const mine = new Set((team?.reports || []).map((p) => p.toLowerCase())); const kept = new Set((team?.profiles || []).map((p) => p.person.toLowerCase()));
+  if (tab === 'team' && !searching) for (const p of [...(team?.reports || []), ...(team?.profiles || []).map((x) => x.person)]) { const k = `p:${p.toLowerCase()}`; if (!groups.has(k)) groups.set(k, { key: k, label: p, notes: [] }); }
   const none = groups.get(''); groups.delete('');
   const list = [...groups.values()].sort((a, b) => String(a.label).localeCompare(String(b.label)));
   if (none) list.push({ ...none, label: tab === 'team' ? 'No person' : 'No project', none: true });
   return list.map((g) => { const fk = `${tab}:${g.key || 'none'}`; const isOpen = searching || nbOpenNow.has(fk);
-    return `<details class="nb-folder ${g.none ? 'none' : ''}" data-key="${esc(fk)}" ${isOpen ? 'open' : ''}><summary>${tab === 'team' && !g.none ? personDot(g.label) : ''}<b>${esc(g.label)}</b>${g.code ? ` <span class="small muted">${esc(g.code)}</span>` : ''}<span class="spacer"></span><span class="nb-count">${g.notes.length}</span></summary>
-      <div class="nb-folder-in">${g.notes.map(item).join('')}</div></details>`; }).join('');
+    const pk = String(g.label || '').toLowerCase(); const here = tab === 'team' && !g.none && who && pk === String(who).toLowerCase();
+    const name = tab === 'team' && !g.none ? `<a class="nb-pname" href="#/notebook/person/${encodeURIComponent(g.label)}" title="${esc(g.label)}'s overview: objectives, to-dos with them, next review">${esc(g.label)}</a>${mine.has(pk) ? '<span class="nb-tag" title="Reports to you in the org chart">Your team</span>' : ''}${kept.has(pk) ? '<span class="nb-kept" title="You keep an overview of them"></span>' : ''}` : `<b>${esc(g.label)}</b>`;
+    return `<details class="nb-folder ${g.none ? 'none' : ''} ${here ? 'here' : ''}" data-key="${esc(fk)}" ${isOpen || here ? 'open' : ''}><summary>${tab === 'team' && !g.none ? personDot(g.label) : ''}${name}${g.code ? ` <span class="small muted">${esc(g.code)}</span>` : ''}<span class="spacer"></span><span class="nb-count">${g.notes.length}</span></summary>
+      <div class="nb-folder-in">${g.notes.map(item).join('') || '<div class="small muted" style="padding:4px 6px">No notes about them yet.</div>'}</div></details>`; }).join('');
 }
 
 // ---- the form: a field each, as its template has them ----------------------------------------------------------
@@ -226,13 +236,13 @@ function nbExportDialog(notes, ticked = []) {
   draw(); $('#nbx-q').focus();
 }
 
-async function nbNewDialog() {
+async function nbNewDialog(given = {}) {
   const T = await nbTemplates();
   openModal(`<div class="modal-head"><h2 style="margin:0">New note</h2><button class="icon" data-action="close-modal">✕</button></div>
-    <p class="small muted" style="margin-top:0">Pick a template: a form with a box for each part. Blank is one box to write in.</p>
+    <p class="small muted" style="margin-top:0">${given.person ? `About ${esc(given.person)}. ` : ''}Pick a template: a form with a box for each part. Blank is one box to write in.</p>
     <div class="nb-tpls">${T.map((t) => `<button type="button" class="nb-tpl" data-nb-tpl="${t.key}"><b>${esc(t.label)}</b><span class="small muted">${esc(t.what)}</span></button>`).join('')}</div>`, { wide: true });
   $$('[data-nb-tpl]').forEach((b) => { b.onclick = async () => { const t = T.find((x) => x.key === b.dataset.nbTpl);
-    try { const r = await api.post('/notebook', { template: t.key, category: t.category || null }); closeModal(); location.hash = `#/notebook/${r.id}`; }
+    try { const r = await api.post('/notebook', { template: t.key, category: t.category || null, ...given }); closeModal(); location.hash = `#/notebook/${r.id}`; }
     catch (err) { toast(err.message, 'error'); } }; });
 }
 
@@ -291,3 +301,65 @@ document.addEventListener('click', (e) => {
 
 // a note opened from somewhere else (a task's "from note" link): the pop-up closed first
 document.addEventListener('click', (e) => { const a = e.target.closest('[data-nb-open]'); if (!a) return; e.preventDefault(); try { closeModal(); } catch { /* none open */ } location.hash = `#/notebook/${a.dataset.nbOpen}`; });
+
+// ---- 👤 A person's overview (Team) --------------------------------------------------------------------------------
+// What SITHUB knows of them (department and role from the contacts, their manager and people from the org chart, their
+// open work) and what you keep about them: objectives, to-dos with them, start date, next review, notes. Saved as you
+// type; only you see it, as your notes.
+const NB_OBJ = { not_started: 'Not started', on_track: 'On track', at_risk: 'At risk', done: 'Done' };
+function nbPersonView(p) {
+  const s = p.sithub; const pr = p.profile || { fields: {} }; const fl = pr.fields || {};
+  const facts = [s.department && `Department: ${s.department}`, s.role && `Role: ${s.role}`, s.manager && `Reports to ${s.manager}`, s.reports.length && (s.reports.length === 1 ? '1 person reports to them' : `${s.reports.length} people report to them`)].filter(Boolean);
+  const obj = (o, i) => `<div class="nb-obj ${o.status}" data-i="${i}"><input type="text" class="nb-obj-text" value="${esc(o.text)}" placeholder="What they're to achieve"><input type="date" class="nb-obj-due" value="${esc(o.due || '')}" title="By when">
+    <select class="nb-obj-st" title="How it's going">${Object.entries(NB_OBJ).map(([k, l]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="icon" data-nbp-del="objectives" data-i="${i}" title="Remove">✕</button></div>`;
+  const todo = (t, i) => `<div class="nb-todo ${t.done ? 'done' : ''}" data-i="${i}"><input type="checkbox" class="nb-todo-done" ${t.done ? 'checked' : ''} ${t.task_id && t.task_status === 'done' ? 'disabled title="Its task is done"' : ''}><input type="text" class="nb-todo-text" value="${esc(t.text)}" placeholder="Something to do with them">
+    ${t.task_id ? `<a href="#" class="small" data-action="open-task" data-id="${t.task_id}" title="The task made from it, in your Tasks list">Task${t.task_status === 'done' ? ' (done)' : ''}</a>` : `<button type="button" class="small" data-nbp-task="${i}" title="Make it a task in your Tasks list (ticked here when it's done)">Make task</button>`}<button type="button" class="icon" data-nbp-del="todos" data-i="${i}" title="Remove">✕</button></div>`;
+  return `<div class="card nb-person">
+    <div class="row" style="align-items:center;gap:10px">${personDot(p.person)}<div style="min-width:0"><h2 style="margin:0">${esc(p.person)}</h2><div class="small muted">${facts.map(esc).join(' · ') || 'Not in SITHUB\'s contacts or org chart: what you write here is all there is.'}</div></div>
+      <span class="spacer"></span>${s.reports_to_me ? '<span class="nb-tag">Your team</span>' : ''}<span class="saved-flag" id="nb-saved">✓ Saved</span></div>
+    <div class="nb-pfacts small">${s.open_tasks ? `<span><b>${s.open_tasks}</b> open task${s.open_tasks === 1 ? '' : 's'}${s.overdue_tasks ? ` · <b class="bad">${s.overdue_tasks} overdue</b>` : ''}</span>` : '<span class="muted">No open tasks</span>'}${s.account ? '<span>Has a SITHUB account</span>' : ''}${s.reports.length ? `<span>Their people: ${s.reports.map((r) => `<a href="#/notebook/person/${encodeURIComponent(r)}">${esc(r)}</a>`).join(', ')}</span>` : ''}</div>
+    <div class="nb-pgrid">
+      <label>Department<input type="text" id="nbp-dept" value="${esc(pr.department || '')}" placeholder="${esc(s.department || 'Department')}" title="${s.department ? 'Blank: SITHUB\'s, from the contacts' : ''}"></label>
+      <label>Role<input type="text" id="nbp-role" value="${esc(pr.role || '')}" placeholder="${esc(s.role || 'Role')}" title="${s.role ? 'Blank: SITHUB\'s, from the contacts' : ''}"></label>
+      <label>Started<input type="date" id="nbp-start" value="${esc(fl.start_date || '')}"></label>
+      <label>Next review<input type="date" id="nbp-review" value="${esc(fl.review_date || '')}"></label>
+    </div></div>
+  <div class="card"><div class="row" style="align-items:center"><h3 style="margin:0">Objectives</h3><span class="spacer"></span><button type="button" class="small" id="nbp-add-obj">+ Objective</button></div>
+    <div id="nbp-objs">${(fl.objectives || []).map(obj).join('') || '<div class="small muted">None yet.</div>'}</div></div>
+  <div class="card"><div class="row" style="align-items:center"><h3 style="margin:0">To-dos with them</h3><span class="spacer"></span><button type="button" class="small" id="nbp-add-todo">+ To-do</button></div>
+    <div id="nbp-todos">${(fl.todos || []).map(todo).join('') || '<div class="small muted">None yet: things to raise, follow up or do for them.</div>'}</div></div>
+  <div class="card"><h3 style="margin:0 0 6px">About them</h3><textarea id="nbp-about" rows="5" placeholder="Strengths, development, what was agreed, anything to remember…">${esc(fl.about || '')}</textarea></div>
+  <div class="card"><div class="row" style="align-items:center"><h3 style="margin:0">Notes about them</h3><span class="spacer"></span><button type="button" class="small" id="nbp-note">＋ New note about them</button></div>
+    ${p.notes.length ? `<ul class="mini">${p.notes.map((n) => `<li><a href="#/notebook/${n.id}"><b>${esc(n.title)}</b></a> <span class="small muted">${[n.category, fmtDateTime(n.updated_at)].filter(Boolean).map(esc).join(' · ')}</span></li>`).join('')}</ul>` : '<div class="small muted">None yet: a 1:1 or meeting note with them as its person shows here.</div>'}</div>
+  ${p.profile ? '<div class="row"><span class="spacer"></span><button type="button" class="small danger" id="nbp-remove" title="Stop keeping this overview (their notes stay)">Remove this overview</button></div>' : ''}`;
+}
+function nbPersonWire(p) {
+  const fl = { objectives: [], todos: [], ...(p.profile?.fields || {}) };
+  const flag = () => { const s = $('#nb-saved'); if (!s) return; s.classList.add('show'); clearTimeout(s._t); s._t = setTimeout(() => s.classList.remove('show'), 1500); };
+  const read = () => {
+    fl.objectives = $$('.nb-obj').map((r) => ({ text: $('.nb-obj-text', r).value, due: $('.nb-obj-due', r).value || null, status: $('.nb-obj-st', r).value }));
+    fl.todos = $$('.nb-todo').map((r, i) => ({ text: $('.nb-todo-text', r).value, done: $('.nb-todo-done', r).checked, task_id: fl.todos[i]?.task_id || null }));
+    fl.start_date = $('#nbp-start').value || null; fl.review_date = $('#nbp-review').value || null; fl.about = $('#nbp-about').value;
+    return { department: $('#nbp-dept').value, role: $('#nbp-role').value, fields: fl };
+  };
+  // (reread: the form read first; not when a row was just added or removed in fl)
+  const save = async (redraw = false, reread = true) => { clearTimeout(nbSaveTimer); nbSaveTimer = null; nbFlushNow = null;
+    const body = reread ? read() : { department: $('#nbp-dept').value, role: $('#nbp-role').value, fields: fl };
+    try { const r = await api.put(`/notebook/person/${encodeURIComponent(p.person)}`, body); p.profile = r.profile; flag(); if (redraw) renderNotebook('person', encodeURIComponent(p.person)); } catch (err) { toast(err.message, 'error'); } };
+  const later = () => { clearTimeout(nbSaveTimer); nbFlushNow = () => save(); nbSaveTimer = setTimeout(() => save(), 600); };
+  const main = $('.nb-main');
+  main.addEventListener('input', (e) => { if (e.target.matches('input:not([type=checkbox]):not([type=date]), textarea')) later(); });
+  main.addEventListener('change', (e) => { if (e.target.matches('select, [type=checkbox], [type=date]')) { if (e.target.matches('.nb-obj-st')) e.target.closest('.nb-obj').className = `nb-obj ${e.target.value}`; if (e.target.matches('.nb-todo-done')) e.target.closest('.nb-todo').classList.toggle('done', e.target.checked); save(); } });
+  const add = (k, item) => { read(); fl[k].push(item); save(true, false); };
+  $('#nbp-add-obj').onclick = () => add('objectives', { text: '', due: null, status: 'not_started' });
+  $('#nbp-add-todo').onclick = () => add('todos', { text: '', done: false, task_id: null });
+  $$('[data-nbp-del]').forEach((b) => { b.onclick = () => { read(); fl[b.dataset.nbpDel].splice(Number(b.dataset.i), 1); save(true, false); }; });
+  $$('[data-nbp-task]').forEach((b) => { b.onclick = async () => { read(); const t = fl.todos[Number(b.dataset.nbpTask)]; if (!t?.text.trim()) { toast('Write the to-do first', 'error'); return; }
+    try { const r = await api.post('/tasks', { title: `${t.text.trim()} (with ${p.person})`, owner: (typeof ACCT !== 'undefined' && ACCT.account?.person) || me.name || null }); t.task_id = r.id; toast('Task made — it\'s in your Tasks list'); save(true, false); } catch (err) { toast(err.message, 'error'); } }; });
+  $('#nbp-note').onclick = () => nbNewDialog({ person: p.person });
+  const rm = $('#nbp-remove'); if (rm) rm.onclick = async () => { if (!confirm(`Stop keeping ${p.person}'s overview? Their objectives, to-dos and what you wrote about them go; their notes stay.`)) return;
+    try { await api.del(`/notebook/person/${encodeURIComponent(p.person)}`); renderNotebook('person', encodeURIComponent(p.person)); } catch (err) { toast(err.message, 'error'); } };
+  // newly added row: focus its text
+  const last = (sel) => { const r = $$(sel).pop(); const i = r && $('input:not([type=checkbox])', r); if (i && !i.value) i.focus(); };
+  last('.nb-obj'); last('.nb-todo');
+}

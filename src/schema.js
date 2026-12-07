@@ -513,6 +513,20 @@ const TABLES = {
     updated_at  TEXT    NOT NULL DEFAULT (${NOW}),
     UNIQUE (week)`,
 
+  // 📓 A person's overview in someone's Notebook (Team): what a manager keeps about one of their people — the department
+  // and role when SITHUB's don't fit, and fields (JSON: objectives, to-dos with them, start date, next review, notes).
+  // owner: the account that keeps it (0 with accounts off); only theirs, like their notes. Not in the audit log.
+  nb_people: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner       INTEGER NOT NULL DEFAULT 0,
+    person      TEXT    NOT NULL COLLATE NOCASE,
+    department  TEXT,
+    role        TEXT,
+    fields      TEXT,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    UNIQUE (owner, person)`,
+
   kpi_notes: `
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     week        TEXT    NOT NULL COLLATE NOCASE,

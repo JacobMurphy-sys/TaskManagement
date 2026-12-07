@@ -1981,6 +1981,79 @@ router.get('/notebook', h((req, res) => {
     FROM notebook n ORDER BY n.pinned DESC, n.updated_at DESC, n.id DESC`).map(({ body, ...n }) => ({ ...n, pinned: !!n.pinned, snippet: nbSnippet(body) }));
   res.json({ notes, categories: [...new Set(notes.map((n) => n.category).filter(Boolean))].sort((a, b) => a.localeCompare(b)) });
 }));
+// 📓 People in the Notebook (Team): a manager's overview of each of their people — what SITHUB knows (department and role
+// from the contacts, their manager and people from the 🌳 tree, their open work this account sees) and what the manager
+// keeps about them: objectives, to-dos with them, start date, next review, notes. Only the account that keeps it sees
+// it, as their notes (owner = the account; 0 with accounts off).
+const nbOwner = (req) => req.account?.id || 0;
+const nbNorm = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const NB_OBJ_STATUS = ['not_started', 'on_track', 'at_risk', 'done'];
+// my people: those reporting straight to me in the 🌳 tree
+const nbMyPeople = (req) => { const me = nbNorm(whoIs(req)); return me ? db.all('SELECT person, manager FROM main.org_links').filter((l) => nbNorm(l.manager) === me).map((l) => l.person).sort((a, b) => a.localeCompare(b)) : []; };
+router.get('/notebook/people', h((req, res) => {
+  const profiles = db.all('SELECT person, updated_at FROM nb_people WHERE owner = ? ORDER BY person', [nbOwner(req)]);
+  res.json({ me: whoIs(req), reports: nbMyPeople(req), profiles });
+}));
+// a kept overview, its to-dos with the state of the tasks made from them (a task done: the to-do done)
+function nbProfileOut(row) {
+  const fields = parseJson(row.fields) || {};
+  for (const t of fields.todos || []) {
+    if (!t.task_id) continue;
+    const task = db.get('SELECT status FROM tasks WHERE id = ?', [t.task_id]);
+    t.task_status = task ? task.status : null; if (!task) t.task_id = null; else if (task.status === 'done') t.done = true;
+  }
+  return { department: row.department, role: row.role, fields, updated_at: row.updated_at };
+}
+function nbPersonOf(req, name) {
+  const person = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+  if (!person) throw new HttpError(400, 'Who?');
+  const contact = db.get(`SELECT i.name, i.detail, i.department FROM main.name_list_items i JOIN main.name_lists l ON l.id = i.list_id
+    WHERE i.name = ? COLLATE NOCASE ORDER BY CASE WHEN l.name = 'People' THEN 0 ELSE 1 END, i.id LIMIT 1`, [person]);
+  const links = db.all('SELECT person, manager FROM main.org_links');
+  const manager = links.find((l) => nbNorm(l.person) === nbNorm(person))?.manager || null;
+  const reports = links.filter((l) => nbNorm(l.manager) === nbNorm(person)).map((l) => l.person).sort((a, b) => a.localeCompare(b));
+  // their open work, of what this account sees (a manager sees their people's on 👥 People)
+  const tasks = db.all("SELECT owner, status, due_at FROM tasks WHERE status <> 'done' AND owner IS NOT NULL").filter((t) => String(t.owner).split(/\s*(?:[,;/&]|\band\b)\s*/i).some((o) => nbNorm(o) === nbNorm(person)));
+  const today = new Date().toISOString().slice(0, 10);
+  const row = db.get('SELECT * FROM nb_people WHERE owner = ? AND person = ? COLLATE NOCASE', [nbOwner(req), person]);
+  const notes = db.all('SELECT id, title, category, updated_at FROM notebook WHERE person = ? COLLATE NOCASE ORDER BY updated_at DESC, id DESC', [person]);
+  return {
+    person: contact?.name || row?.person || person,
+    sithub: { department: contact?.department || null, role: contact?.detail || null, manager, reports, in_contacts: !!contact,
+      account: !!db.get('SELECT 1 FROM main.accounts WHERE active = 1 AND lower(trim(person)) = ?', [nbNorm(person)]),
+      open_tasks: tasks.length, overdue_tasks: tasks.filter((t) => t.due_at && String(t.due_at).slice(0, 10) < today).length,
+      reports_to_me: nbNorm(manager) === nbNorm(whoIs(req)) && !!whoIs(req) },
+    profile: row ? nbProfileOut(row) : null,
+    notes,
+  };
+}
+router.get('/notebook/person/:name', h((req, res) => res.json(nbPersonOf(req, req.params.name))));
+// keeps what's written about a person: { department, role, fields: { objectives: [{ text, due, status }], todos: [{ text,
+// done, task_id }], start_date, review_date, about } }
+router.put('/notebook/person/:name', h((req, res) => {
+  const cur = nbPersonOf(req, req.params.name);
+  const b = req.body || {};
+  const str = (v, max) => (v === null || v === undefined || String(v).trim() === '' ? null : String(v).replace(/\r\n?/g, '\n').slice(0, max));
+  const date = (v) => { const d = String(v || '').slice(0, 10); if (!d) return null; if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new HttpError(400, 'Dates as YYYY-MM-DD'); return d; };
+  const f = b.fields || {};
+  if (typeof f !== 'object' || Array.isArray(f)) throw new HttpError(400, 'Not a person\'s overview');
+  const list = (v, max) => { if (v === undefined || v === null) return []; if (!Array.isArray(v) || v.length > max) throw new HttpError(400, `At most ${max}`); return v; };
+  const fields = {
+    objectives: list(f.objectives, 50).map((o) => ({ text: str(o?.text, 1000) || '', due: date(o?.due), status: NB_OBJ_STATUS.includes(o?.status) ? o.status : 'not_started' })),
+    todos: list(f.todos, 100).map((t) => ({ text: str(t?.text, 500) || '', done: !!t?.done, task_id: Number.isInteger(t?.task_id) && db.get('SELECT 1 FROM tasks WHERE id = ?', [t.task_id]) ? t.task_id : null })),
+    start_date: date(f.start_date), review_date: date(f.review_date), about: str(f.about, 20000),
+  };
+  const row = db.get('SELECT id FROM nb_people WHERE owner = ? AND person = ? COLLATE NOCASE', [nbOwner(req), cur.person]);
+  const vals = { department: str(String(b.department ?? '').trim(), 120), role: str(String(b.role ?? '').trim(), 120), fields: JSON.stringify(fields), updated_at: nowIso() };
+  if (row) updateRow('nb_people', row.id, vals); else insertRow('nb_people', { owner: nbOwner(req), person: cur.person, ...vals });
+  res.json(nbPersonOf(req, cur.person));
+}));
+// the person's overview no longer kept (their notes stay)
+router.delete('/notebook/person/:name', h((req, res) => {
+  db.run('DELETE FROM nb_people WHERE owner = ? AND person = ? COLLATE NOCASE', [nbOwner(req), String(req.params.name || '').trim()]);
+  res.json({});
+}));
+
 // one note: its template's answers, its links (with the title and state of what they point to — what this account can't
 // see is left out), the tasks made from it, and the notes linking to it
 function nbFull(n) {

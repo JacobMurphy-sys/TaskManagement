@@ -486,7 +486,7 @@ async function route() {
     else if (view === 'contacts') await renderContacts();
     else if (view === 'mine') await renderMine();
     else if (view === 'calendar') await renderCalendar();
-    else if (view === 'notebook') await renderNotebook(rest[0]);
+    else if (view === 'notebook') await renderNotebook(rest[0], rest[1]);
     else if (view === 'library') await renderLibrary(rest[0], rest.slice(1).join('/'));
     else if (view === 'search') await renderSearch(decodeURIComponent(rest.join('/')));
     else { state.view = 'dashboard'; renderSidebar(); await renderDashboard(); }
