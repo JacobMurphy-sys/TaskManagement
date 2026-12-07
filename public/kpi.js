@@ -38,6 +38,8 @@ async function renderKpi(arg, tab) {
   const calc = view === 'database' && (dbTab === 'source' || dbTab === 'kpi')
     ? await api.get(`/kpi/calc?year=${Number(store.get('kpiYear', snap?.year || new Date().getFullYear()))}`) : null;
   const sheetShown = view === 'a3';
+  // 📰 editing the A3 with commentary columns: the commentary editor beside it (a3edit.js)
+  const a3edOn = !!(snap && view === 'a3' && kpiState.editing && snap.commentary && snap.views.a3.edit);
   const dbHtml = view !== 'database' ? '' : `<div class="card kdb" style="margin-top:12px">
       <div class="row"><div class="seg kc-tabs">${[['source', 'Source', 'What the KPIs are made from, week by week'], ['kpi', 'KPI', 'The KPIs, week by week'],
         ...(snap ? [['tables', 'Report tables', `The report's own tables for ${snap.week} (Database rows 1–57)`]] : [])]
@@ -72,12 +74,12 @@ async function renderKpi(arg, tab) {
         ${view === 'a3' ? `<button class="${kpiState.editing ? 'primary' : ''} small" data-kpi="edit" ${snap.views.a3.edit ? '' : 'disabled title="Load this week again (📥) to edit it — it was loaded before editing was possible"'}>✎ ${kpiState.editing ? 'Done editing' : 'Edit A3'}${Object.keys(snap.edits || {}).length ? ` <span class="chip">${Object.keys(snap.edits).length}</span>` : ''}</button>` : ''}
         ${sheetShown ? '' : '<!--'}<span class="kpi-zoom">🔍 <input type="range" id="kpi-zoom" min="25" max="150" step="5"> <button class="link small" data-kpi="fit">Fit</button></span>${sheetShown ? '' : '-->'}
         </div>
-      ${view === 'a3' && kpiState.editing ? `<div class="kc-note kpi-edit-bar">✎ <b>Editing ${esc(snap.week)}</b> — click a text box to change it, a coloured figure to set it green, yellow or red, or a trend arrow to pick ▲ ▬ ▼ (each with its colour).
+      ${view === 'a3' && kpiState.editing ? `<div class="kc-note kpi-edit-bar">✎ <b>Editing ${esc(snap.week)}</b> — ${snap.commentary ? 'write the commentary in the form on the left (click its boxes on the A3 to go to them); click' : 'click a text box to change it,'} a coloured figure to set it green, yellow or red, or a trend arrow to pick ▲ ▬ ▼ (each with its colour).
           Changes are kept with this week (also after Rebuild) and go into the saved A3. <span class="kpi-ed-key">Changed by hand</span>
-          ${snap.text_from ? `<button class="small" data-kpi="copy-text" title="Fill this week's text boxes with the text typed for ${esc(snap.text_from)}">⇩ Start from ${esc(snap.text_from)}'s text</button>` : ''}
+          ${snap.text_from && !snap.commentary?.stored ? `<button class="small" data-kpi="copy-text" title="Fill this week's text boxes with the text typed for ${esc(snap.text_from)}">⇩ Start from ${esc(snap.text_from)}'s text</button>` : ''}
           ${Object.keys(snap.edits || {}).length ? '<button class="small link danger" data-kpi="reset-edits">Undo all changes</button>' : ''}
           <a class="button small" href="#/kpi/prepare/${esc(snap.week)}" title="Back to the week's steps">▶ Back to Prepare the week</a></div>` : ''}
-      ${view === 'database' ? dbHtml : `<div class="kpi-sheet-wrap card" id="kpi-wrap"><div id="kpi-sizer"><div id="kpi-sheet"></div></div></div>
+      ${view === 'database' ? dbHtml : `${a3edOn ? '<div class="a3ed-layout"><aside id="a3ed" class="card a3ed"></aside>' : ''}<div class="kpi-sheet-wrap card" id="kpi-wrap"><div id="kpi-sizer"><div id="kpi-sheet"></div></div></div>${a3edOn ? '</div>' : ''}
         <div class="card kpi-notes"><div class="row"><h3>Notes — ${esc(snap.week)}</h3><span class="small muted">kept with this week, not in the saved A3</span><span class="spacer"></span><span class="small muted" id="kpi-notes-state">${snap.notes ? `saved ${esc(fmtDateTime(snap.notes.updated_at))}` : ''}</span></div>
           <textarea id="kpi-notes" rows="5" placeholder="Anything to remember about ${esc(snap.week)} — what to follow up, what was said in the review, what to change next week…">${esc(snap.notes?.text || '')}</textarea></div>`}`
     : view === 'database' ? dbHtml
@@ -179,18 +181,21 @@ async function renderKpi(arg, tab) {
         const ref = xlRef(r, c); const k = model.edit[ref];
         if (!k) return;
         el.dataset.ref = ref;
-        el.classList.add(k.includes('t') ? 'ed-t' : 'ed-c');
+        el.classList.add(k === 'c' ? 'ed-cm' : k.includes('t') ? 'ed-t' : 'ed-c');
         if (snap.edits?.[ref]) el.classList.add('ed-done');
         if ((model.added || []).some((a) => a.row === r && c >= a.left && c <= a.right)) el.classList.add('ed-added');
       });
     } else sheetEl.classList.remove('kpi-editing');
+    if (a3edOn) a3edMark();
   };
   paint();
+  if (a3edOn) a3edOpen(snap, model, paint);
   // a row just added: its first box opens to type in
   if (kpiState.openRef && view === 'a3') { const ref = kpiState.openRef; kpiState.openRef = null; setTimeout(() => { const t = $(`[data-ref="${ref}"]`, sheetEl); if (!t) return; t.scrollIntoView({ block: 'center' }); setTimeout(() => t.click(), 80); }, 50); }
   sheetEl.onclick = (e) => {
     const el = kpiState.editing && view === 'a3' && e.target.closest('[data-ref]');
     if (!el) return;
+    if (model.edit[el.dataset.ref] === 'c') { const [r, c] = el.dataset.cell.split(':').map(Number); a3edFromSheet(r, c); return; }
     kpiEditCell(snap, model, el, async (edits) => { snap.edits = edits; paint(); });
   };
   kpiState.zoom = store.get('kpiZoom', null);
@@ -203,7 +208,9 @@ async function renderKpi(arg, tab) {
     const x0 = Math.min(...used.map((c) => model.x[c[1] - 1]), ...model.images.map((i) => i.x), ...model.charts.map((c) => c.x), Infinity);
     const y0 = Math.min(...used.map((c) => model.y[c[0] - 1]), ...model.images.map((i) => i.y), ...model.charts.map((c) => c.y), Infinity);
     const ox = Number.isFinite(x0) ? Math.max(0, x0 - 4) : 0; const oy = Number.isFinite(y0) ? Math.max(0, y0 - 4) : 0;
-    const fit = Math.max(0.25, Math.min(1.5, (wrap.clientWidth - 24) / Math.max(1, model.x[model.x.length - 1] - ox)));
+    // writing the commentary: zoomed to its columns (the rest of the A3 scrolled to on the left)
+    const cmLeft = a3edOn && model.commentary?.length ? model.x[Math.min(...model.commentary.map((a) => a.left)) - 1] : null;
+    const fit = Math.max(0.25, Math.min(1.5, (wrap.clientWidth - 24) / Math.max(1, model.x[model.x.length - 1] - (cmLeft !== null ? Math.max(ox, cmLeft - 8) : ox))));
     const z = view === 'database' ? (kpiState.zoom ?? 1) : (kpiState.zoom ?? fit);
     // the scaled sheet's box takes only the room it's drawn in (no empty scroll area beside or below it)
     const W = model.x[model.x.length - 1]; const H = model.y[model.y.length - 1];
@@ -212,6 +219,7 @@ async function renderKpi(arg, tab) {
     const sizer = $('#kpi-sizer');
     sizer.style.width = `${Math.ceil((W - ox) * z)}px`;
     sizer.style.height = `${Math.ceil((H - oy) * z)}px`;
+    if (cmLeft !== null && !applyZoom.done) { applyZoom.done = true; wrap.scrollLeft = Math.max(0, (cmLeft - 8 - ox) * z); }
     zoomEl.value = Math.round(z * 100);
     zoomEl.title = `${Math.round(z * 100)}%`;
   };
@@ -1126,12 +1134,12 @@ function withKpiEdits(m, edits) {
 // Fitting typed text in its box: the box keeps its size, font, colour and wrapping, and the text
 // gets smaller (in half points) until it fits — measured by laying it out as the A3 shows it.
 // → { size, base, fits } (size: the font size to use, base: the box's own).
-function kpiFitText(m, cell, text) {
+function kpiFitText(m, cell, text, ownSize = null) {
   const [row, col, , s, rs, cs] = cell;
   const w = m.x[Math.min(col - 1 + cs, m.x.length - 1)] - m.x[col - 1];
   const h = m.y[Math.min(row - 1 + rs, m.y.length - 1)] - m.y[row - 1];
   const css = m.styles[s] || '';
-  const base = Number(css.match(/font-size:([\d.]+)pt/)?.[1]) || 11;
+  const base = ownSize || Number(css.match(/font-size:([\d.]+)pt/)?.[1]) || 11;
   if (!text || w <= 0 || h <= 0) return { size: base, base, fits: true };
   const wrap = css.includes('pre-wrap');
   const probe = document.createElement('div');
@@ -1312,6 +1320,10 @@ function kpiNotices(snap) {
     } else if (f.part === 'forecast') {
       actions.push({ text: esc(f.text), buttons: '<a class="button small" href="#/kpi/sources">Set the forecast files</a>' });
     } else info.push(esc(f.text));
+  }
+  // 📰 the commentary runs past the end of a column: what's past it isn't on the A3
+  for (const o of snap.commentary?.overflow || []) {
+    actions.push({ text: `The commentary's <b>${esc(o.section)}</b> runs ${o.rows} row${o.rows === 1 ? '' : 's'} past the end of its column, so ${o.rows === 1 ? 'that row isn\'t' : 'those rows aren\'t'} on the A3 — shorten or remove a topic.`, buttons: kpiState.editing ? '' : '<button class="small" data-kpi="edit">✎ Edit A3</button>' });
   }
   if (snap.exported_to) info.push(`A3 saved ${esc(fmtDateTime(snap.exported_at))} to <code>${esc(snap.exported_to)}</code>.`);
   return { info, actions };

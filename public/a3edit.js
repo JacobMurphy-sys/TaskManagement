@@ -1,0 +1,391 @@
+'use strict';
+// 📰 The A3's commentary editor: the Compliance and Executive Summary columns written as sections and topics in a
+// form beside the A3, laid out by SITHUB in the template's own boxes (src/a3layout.js). Topics are added, removed,
+// moved and made taller or shorter here; the rest of a section stays where it is (a topic taken out leaves blank
+// rows at the end of its section, one added takes them). Text is shrunk to fit its box, down to 12pt, then said.
+// The figures on the A3 (colours, arrows, faces) are still changed on the A3 itself. Loaded before app.js.
+
+const A3ED_MIN_PT = 12;
+const a3ed = { week: null, doc: null, version: 0, placed: [], fonts: {}, areas: [], overflow: [], fit: {}, focus: null, timer: null, saving: false, again: false, seq: 0, dirty: false };
+
+// a shape's boxes that hold text, in order (as src/a3layout.js's shapeOf): each merge's first cell and each cell not in one
+function a3edSlots(x) {
+  const covered = new Set();
+  for (const [dr, dc, rs, cs] of x.merges) for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) if (i || j) covered.add(`${dr + i},${dc + j}`);
+  const slots = [];
+  for (const [dr, dc] of x.cells) if (!covered.has(`${dr},${dc}`)) slots.push([dr, dc]);
+  for (const [dr, dc] of x.merges) if (!slots.some(([a, b]) => a === dr && b === dc)) slots.push([dr, dc]);
+  return slots.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+const a3edSpan = (x, [dr, dc]) => { const m = x.merges.find((q) => q[0] === dr && q[1] === dc); return m ? { rs: m[2], cs: m[3] } : { rs: 1, cs: 1 }; };
+const a3edClone = (o) => JSON.parse(JSON.stringify(o));
+const a3edFilled = (v) => v !== null && v !== undefined && v !== '';
+
+// A topic made taller (delta > 0) or shorter: the boxes that reach its last row grow or shrink with it, the cells of
+// its last row repeated below. → the new item, or null when it can't be (shorter than 1 row, or text in the way).
+function a3edStretch(it, delta) {
+  const rows = it.rows + delta;
+  if (rows < 1 || rows > 30) return null;
+  const n = a3edClone(it);
+  const slots = a3edSlots(it);
+  if (delta > 0) {
+    const last = it.cells.filter((c) => c[0] === it.rows - 1);
+    for (const m of n.merges) if (m[0] + m[2] === it.rows) m[2] += delta;
+    // the text box a single cell: it becomes a box down to the new last row
+    const t = it.text !== undefined ? slots[it.text] : null;
+    if (t && !n.merges.some((m) => m[0] === t[0] && m[1] === t[1])) n.merges.push([t[0], t[1], rows - t[0], 1]);
+    for (let r = it.rows; r < rows; r++) for (const c of last) n.cells.push([r, c[1], c[2]]);
+  } else {
+    if (n.merges.some((m) => m[0] >= rows)) return null; // a box wholly in the rows going
+    for (const m of n.merges) if (m[0] + m[2] > rows) m[2] = rows - m[0];
+    n.merges = n.merges.filter((m) => m[2] > 1 || m[3] > 1);
+    n.cells = n.cells.filter((c) => c[0] < rows);
+  }
+  n.rows = rows;
+  const after = a3edSlots(n);
+  // the boxes keep their order (new ones come after): the values follow; text in a box that goes stops it
+  if (delta < 0 && slots.slice(after.length).some((s, i) => a3edFilled(it.values[after.length + i]))) return null;
+  n.values = after.map((s, i) => (i < it.values.length ? it.values[i] : ''));
+  return n;
+}
+
+const a3edGap = (col) => {
+  const g = { kind: 'gap', rows: 1, cells: a3edClone(col.spare?.cells || []), merges: [], values: [] };
+  g.values = a3edSlots(g).map(() => '');
+  return g;
+};
+const a3edUsed = (col) => col.sections.filter((s) => !s.fixed).reduce((t, s) => t + 1 + s.items.reduce((u, x) => u + x.rows, 0), 0);
+const a3edRoom = (col) => (col.bottom - col.top + 1) - col.sections.filter((s) => s.fixed).reduce((t, s) => t + s.rows, 0);
+
+// n blank rows taken for a section that grows: from the end of the section itself, then the sections after it, then
+// those before (only blank rows: nothing written is dropped). → how many were found.
+function a3edTakeGaps(col, si, n) {
+  let got = 0;
+  const order = [si, ...col.sections.map((_, k) => k).filter((k) => k > si), ...col.sections.map((_, k) => k).filter((k) => k < si).reverse()];
+  for (const k of order) {
+    const s = col.sections[k];
+    if (s.fixed) continue;
+    for (let i = s.items.length - 1; i >= 0 && got < n; i--) {
+      const it = s.items[i];
+      if (it.kind !== 'gap' || it.values.some(a3edFilled)) continue;
+      if (it.rows <= n - got) { got += it.rows; s.items.splice(i, 1); } else { s.items[i] = a3edStretch(it, -(n - got)) || it; got = n; }
+    }
+    if (got >= n) break;
+  }
+  return got;
+}
+// rows given back by a section that shrinks: blank rows at its end, so the sections below stay where they are
+const a3edGiveGaps = (col, si, n) => { for (let i = 0; i < n; i++) col.sections[si].items.push(a3edGap(col)); };
+
+// ---- the form ------------------------------------------------------------------------------
+
+async function a3edOpen(snap, model, repaint) {
+  const host = $('#a3ed');
+  if (!host) return;
+  a3ed.snap = snap; a3ed.model = model; a3ed.repaint = repaint;
+  host.innerHTML = '<div class="muted small" style="padding:12px">Reading the commentary…</div>';
+  try { a3edTake(await api.get(`/kpi/commentary/${snap.week}`)); } catch (err) { host.innerHTML = `<div class="kpi-action notice">${esc(err.message)}</div>`; return; }
+  a3edRender();
+  a3edRefit(true);
+  host.oninput = a3edInput;
+  host.onclick = a3edClick;
+  host.onfocusin = (e) => { const k = e.target.closest('[data-key]')?.dataset.key; if (k && k !== a3ed.focus) a3edFocus(k, true); };
+  a3edDrag(host);
+}
+
+// a reply from the server: the doc, where each part is on the A3 and the A3's cells there
+function a3edTake(r) {
+  Object.assign(a3ed, { week: r.week, version: r.version, stored: r.stored, placed: r.placed, fonts: r.fonts, areas: r.areas, overflow: r.overflow, stale: r.stale, updated_at: r.updated_at, updated_by: r.updated_by, from_week: r.from_week });
+  if (!a3ed.dirty) a3ed.doc = r.doc;
+  // the A3 beside it: the commentary's areas as laid out now
+  const m = a3ed.model;
+  if (m && r.patch?.cells?.length) {
+    const inA = (row, col) => r.areas.some((a) => row >= a.top && row <= a.bottom && col >= a.left && col <= a.right);
+    const styles = [...m.styles];
+    const styleOf = (css) => { let i = styles.indexOf(css); if (i < 0) { i = styles.length; styles.push(css); } return i; };
+    const cells = m.cells.filter((c) => !inA(c[0], c[1])).concat(r.patch.cells.filter((c) => inA(c[0], c[1])).map((c) => { const n = [...c]; n[3] = styleOf(r.patch.styles[c[3]]); return n; }));
+    const edit = { ...m.edit };
+    for (const k of Object.keys(edit)) if (edit[k] === 'c') delete edit[k];
+    for (const c of cells) if (inA(c[0], c[1])) edit[xlRef(c[0], c[1])] = 'c';
+    Object.assign(m, { cells, styles, edit });
+    // what was typed in those boxes by hand before is in the commentary now
+    if (r.stored && a3ed.snap?.edits) for (const ref of Object.keys(a3ed.snap.edits)) { const mm = ref.match(/^([A-Z]+)(\d+)$/); const col = [...mm[1]].reduce((t, ch) => t * 26 + ch.charCodeAt(0) - 64, 0); if (inA(Number(mm[2]), col)) delete a3ed.snap.edits[ref]; }
+    a3ed.repaint?.();
+  }
+}
+
+const a3edKey = (c, s, i) => `${c}.${s}.${i}`;
+function a3edItemHtml(col, ci, s, si, it, i) {
+  const key = a3edKey(ci, si, i);
+  const tools = `<span class="a3ed-tools">
+      <button type="button" class="icon" data-a3="up" title="Move up" ${i === 0 ? 'disabled' : ''}>↑</button><button type="button" class="icon" data-a3="down" title="Move down" ${i === s.items.length - 1 ? 'disabled' : ''}>↓</button>
+      ${it.kind === 'topic' ? '<button type="button" class="icon" data-a3="taller" title="One row taller (takes a blank row)">⇕+</button><button type="button" class="icon" data-a3="shorter" title="One row shorter (leaves a blank row)" ' + (it.rows > 1 ? '' : 'disabled') + '>⇕−</button>' : ''}
+      <button type="button" class="icon danger" data-a3="remove" title="${it.kind === 'gap' ? 'Remove this blank row (the sections below move up)' : 'Remove this topic (blank rows take its place)'}">✕</button></span>`;
+  if (it.kind === 'gap') return `<div class="a3ed-item a3ed-gap" data-key="${key}" draggable="true"><span class="a3ed-handle" title="Drag to move">≡</span><span class="small muted">Blank row${it.rows > 1 ? `s (${it.rows})` : ''}</span><span class="spacer"></span>${tools}</div>`;
+  const fit = a3ed.fit[key] || {};
+  const slot = (k, cls, ph) => {
+    const v = it.values[k] ?? '';
+    const multi = cls === 'text';
+    const f = fit[k];
+    return `<label class="a3ed-${cls}">${multi ? `<textarea data-slot="${k}" rows="${Math.min(8, Math.max(2, String(v).split('\n').length + 1))}" placeholder="${esc(ph)}">${esc(v)}</textarea>` : `<input data-slot="${k}" value="${esc(v)}" placeholder="${esc(ph)}">`}
+      ${f && !f.fits ? `<span class="a3ed-fit over">Too long for its box, even at ${A3ED_MIN_PT}pt: shorten it or make the topic taller</span>` : f && f.size < f.base ? `<span class="a3ed-fit shrunk">Made smaller to fit: ${f.size}pt</span>` : ''}</label>`;
+  };
+  const label = it.label !== undefined ? slot(it.label, 'label', 'Label') : '';
+  const text = it.text !== undefined ? slot(it.text, 'text', 'Text') : '';
+  return `<div class="a3ed-item${a3ed.focus === key ? ' on' : ''}" data-key="${key}" draggable="true">
+      <div class="a3ed-row"><span class="a3ed-handle" title="Drag to move">≡</span>${label || (text ? '' : slot(0, 'label', 'Label'))}<span class="spacer"></span><span class="small muted">${it.rows} row${it.rows === 1 ? '' : 's'}</span>${tools}</div>
+      ${text}</div>`;
+}
+
+function a3edRender() {
+  const host = $('#a3ed');
+  const doc = a3ed.doc;
+  if (!host || !doc) return;
+  const keep = document.activeElement && host.contains(document.activeElement) ? { key: document.activeElement.closest('[data-key]')?.dataset.key, slot: document.activeElement.dataset.slot, pos: document.activeElement.selectionStart } : null;
+  if (!doc.columns?.length) { host.innerHTML = `<div class="kpi-action notice">This A3 has no commentary columns to write in${doc.errors ? `: ${esc(doc.errors.join('; '))}` : ''}.</div>`; return; }
+  const over = (ci, si) => a3ed.overflow.find((o) => o.column === doc.columns[ci].id && o.section === doc.columns[ci].sections[si].heading);
+  host.innerHTML = `<div class="a3ed-head"><b>Commentary · ${esc(a3ed.week)}</b><span class="spacer"></span><span class="small muted" id="a3ed-state">${a3ed.stored ? `saved${a3ed.updated_by ? ` by ${esc(a3ed.updated_by)}` : ''} ${esc(fmtDateTime(a3ed.updated_at))}` : 'as on the A3 — saved once you change something'}</span></div>
+    ${a3ed.stale ? `<div class="kpi-action notice small">The commentary saved for this week no longer fits its A3 (${esc(a3ed.stale)}), so it's shown as the A3 has it. Saving replaces it.</div>` : ''}
+    <div class="a3ed-actions">${a3ed.from_week ? `<button type="button" class="small" data-a3="copy" title="Replace this week's commentary with ${esc(a3ed.from_week)}'s (the figures stay this week's)">⇩ Start from ${esc(a3ed.from_week)}</button>` : ''}
+      ${a3ed.stored ? '<button type="button" class="small link danger" data-a3="reset" title="Forget what was written here: back to the A3\'s own text and the changes made on it by hand">Back to the A3 as it was</button>' : ''}</div>
+    ${doc.columns.map((col, ci) => {
+      const used = a3edUsed(col); const room = a3edRoom(col);
+      const blank = col.sections.filter((s) => !s.fixed).reduce((t, s) => t + s.items.filter((x) => x.kind === 'gap').reduce((u, x) => u + x.rows, 0), 0);
+      return `<section class="a3ed-col"><div class="a3ed-colhead"><h3>${esc(col.title)}</h3><span class="spacer"></span>
+          <span class="a3ed-meter${used > room ? ' over' : ''}" title="Rows written (headings and topics) and blank, of the rows this column has">${used - blank} of ${room} rows used${blank ? ` · ${blank} blank` : ''}${used > room ? ` · ${used - room} too many` : ''}</span></div>
+        ${col.sections.map((s, si) => {
+          if (s.fixed) return `<details class="a3ed-sec kept"><summary><b>${esc(s.heading)}</b> <span class="small muted">figures, kept as worked out</span></summary></details>`;
+          const topics = s.items.filter((x) => x.kind === 'topic').length;
+          const bad = s.items.some((x, i) => Object.values(a3ed.fit[a3edKey(ci, si, i)] || {}).some((f) => !f.fits));
+          const o = over(ci, si);
+          return `<details class="a3ed-sec" data-sec="${ci}.${si}" ${store.get(`a3edSec:${col.id}:${s.heading}`, true) ? 'open' : ''}>
+            <summary><b>${esc(s.heading)}</b> <span class="small muted">${topics} topic${topics === 1 ? '' : 's'}</span>
+              ${o ? `<span class="chip overdue">${o.rows} row${o.rows === 1 ? '' : 's'} too many: shorten or remove a topic</span>` : bad ? '<span class="chip overdue">text too long</span>' : '<span class="small a3ed-ok">fits</span>'}</summary>
+            <div class="a3ed-items" data-sec="${ci}.${si}">${s.items.map((it, i) => a3edItemHtml(col, ci, s, si, it, i)).join('')}</div>
+            <div class="a3ed-add"><button type="button" class="small" data-a3="add" data-sec="${ci}.${si}">+ Add a topic</button><button type="button" class="small link" data-a3="gap" data-sec="${ci}.${si}" title="A blank row at the end of this section">+ Blank row</button></div></details>`;
+        }).join('')}</section>`;
+    }).join('')}`;
+  for (const d of $$('details.a3ed-sec[data-sec]', host)) d.addEventListener('toggle', () => { const [ci, si] = d.dataset.sec.split('.').map(Number); store.set(`a3edSec:${doc.columns[ci].id}:${doc.columns[ci].sections[si].heading}`, d.open); });
+  if (keep?.key) {
+    const el = $(`[data-key="${keep.key}"] [data-slot="${keep.slot}"]`, host);
+    if (el) { el.focus(); try { el.setSelectionRange(keep.pos, keep.pos); } catch { /* not text */ } }
+  }
+}
+
+const a3edAt = (key) => { const [c, s, i] = key.split('.').map(Number); return { c, s, i, col: a3ed.doc.columns[c], sec: a3ed.doc.columns[c].sections[s], it: a3ed.doc.columns[c].sections[s].items[i] }; };
+
+// the boxes of a topic on the A3 as laid out now: [{ slot, row, col, rs, cs, s }]
+function a3edBoxes(key) {
+  const { c, s, i, col, it } = a3edAt(key);
+  const p = a3ed.placed.find((x) => x.c === c && x.s === s && x.i === i);
+  if (!p || !it) return [];
+  return a3edSlots(it).map(([dr, dc], k) => ({ slot: k, row: p.row + dr, col: col.left + dc, ...a3edSpan(it, [dr, dc]), s: it.cells.find((q) => q[0] === dr && q[1] === dc)?.[2] }));
+}
+
+// Text fitted to its box: the size it takes (from its style's own, by half points, down to 12pt), or that it doesn't fit.
+// all: every topic (after the layout changed), else only key's. Sizes that change are saved.
+function a3edRefit(all, key = null) {
+  const m = a3ed.model; const doc = a3ed.doc;
+  if (!m || !doc) return;
+  let changed = false;
+  const keys = all ? doc.columns.flatMap((col, ci) => col.sections.flatMap((s, si) => (s.fixed ? [] : s.items.map((_, i) => a3edKey(ci, si, i))))) : [key];
+  for (const k of keys) {
+    const { it } = a3edAt(k);
+    if (!it || it.kind !== 'topic') continue;
+    const fit = {};
+    for (const b of a3edBoxes(k)) {
+      const v = it.values[b.slot];
+      const cell = m.cells.find((x) => x[0] === b.row && x[1] === b.col);
+      // a box that doesn't wrap (a label) runs on into the empty cells beside it, as in Excel: left as it is
+      if (cell && !(m.styles[cell[3]] || '').includes('pre-wrap')) continue;
+      if (!cell || typeof v !== 'string' || !v) { if (it.over?.[b.slot]?.size) { delete it.over[b.slot].size; changed = true; } continue; }
+      const base = a3ed.fonts[b.s] || 11;
+      const f = kpiFitText(m, [b.row, b.col, v, cell[3], b.rs, b.cs], v, base);
+      const size = Math.max(Math.min(base, A3ED_MIN_PT), f.size);
+      const fits = f.fits && f.size >= Math.min(base, A3ED_MIN_PT);
+      fit[b.slot] = { size, base, fits };
+      const want = size < base ? size : undefined;
+      const cur = it.over?.[b.slot]?.size;
+      if (want !== cur) {
+        it.over = it.over || {};
+        if (want === undefined) { delete it.over[b.slot].size; if (!Object.keys(it.over[b.slot]).length) delete it.over[b.slot]; } else it.over[b.slot] = { ...(it.over[b.slot] || {}), size: want };
+        if (!Object.keys(it.over).length) delete it.over;
+        changed = true;
+      }
+      // on the A3 beside it, as it'll be
+      const el = $(`#kpi-sheet [data-cell="${b.row}:${b.col}"]`);
+      if (el) { const span = el.querySelector('span'); if (span) span.textContent = v; else el.innerHTML = `<span>${esc(v)}</span>`; el.style.fontSize = size < base ? `${size}pt` : ''; }
+    }
+    a3ed.fit[k] = fit;
+  }
+  if (changed) a3edSave(all ? 0 : 600);
+  return changed;
+}
+
+// ---- changes -------------------------------------------------------------------------------
+
+function a3edSave(delay = 700) {
+  a3ed.dirty = true; a3ed.seq++;
+  clearTimeout(a3ed.timer);
+  const st = $('#a3ed-state'); if (st) st.textContent = 'not saved yet';
+  a3ed.timer = setTimeout(async () => {
+    if (a3ed.saving) { a3ed.again = true; return; }
+    a3ed.saving = true;
+    const seq = a3ed.seq;
+    if ($('#a3ed-state')) $('#a3ed-state').textContent = 'saving…';
+    try {
+      const r = await api.put(`/kpi/commentary/${a3ed.week}`, { doc: a3ed.doc, version: a3ed.version });
+      const layoutChanged = JSON.stringify(r.placed) !== JSON.stringify(a3ed.placed);
+      a3ed.dirty = a3ed.seq !== seq; // typed on while it was saving: what's here is newer
+      a3edTake(r);
+      if (a3ed.snap) a3ed.snap.commentary = { ...(a3ed.snap.commentary || {}), stored: true, overflow: r.overflow };
+      if ($('#a3ed-state')) $('#a3ed-state').textContent = `saved ${fmtDateTime(r.updated_at)}`;
+      if (layoutChanged || r.overflow.length !== a3ed.lastOver) { a3ed.lastOver = r.overflow.length; a3edRender(); }
+      a3edRefit(true);
+      a3edMark();
+    } catch (err) {
+      toast(err.message, 'error');
+      if ($('#a3ed-state')) $('#a3ed-state').textContent = 'not saved';
+      if (/changed .* since you opened it/.test(err.message)) { a3ed.dirty = false; await route(); }
+    } finally {
+      a3ed.saving = false;
+      if (a3ed.again) { a3ed.again = false; a3edSave(0); }
+    }
+  }, delay);
+}
+
+// a structural change: the form drawn again and saved straight away (the A3 follows when it's back)
+function a3edChanged() { a3edRender(); a3edSave(0); }
+
+function a3edInput(e) {
+  const t = e.target.closest('[data-slot]');
+  if (!t) return;
+  const key = t.closest('[data-key]').dataset.key;
+  const { it } = a3edAt(key);
+  const old = it.values[Number(t.dataset.slot)];
+  it.values[Number(t.dataset.slot)] = typeof old === 'number' && t.value.trim() !== '' && Number.isFinite(Number(t.value)) ? Number(t.value) : t.value;
+  if (t.tagName === 'TEXTAREA') { t.rows = Math.min(8, Math.max(2, t.value.split('\n').length + 1)); }
+  a3edRefit(false, key);
+  // the fit note under the box
+  const f = a3ed.fit[key]?.[Number(t.dataset.slot)];
+  const label = t.closest('label'); label.querySelector('.a3ed-fit')?.remove();
+  if (f && !f.fits) label.insertAdjacentHTML('beforeend', `<span class="a3ed-fit over">Too long for its box, even at ${A3ED_MIN_PT}pt: shorten it or make the topic taller</span>`);
+  else if (f && f.size < f.base) label.insertAdjacentHTML('beforeend', `<span class="a3ed-fit shrunk">Made smaller to fit: ${f.size}pt</span>`);
+  a3edSave();
+}
+
+async function a3edClick(e) {
+  const b = e.target.closest('[data-a3]');
+  if (!b) return;
+  const what = b.dataset.a3;
+  if (what === 'copy') {
+    if (!confirm(`Replace ${a3ed.week}'s commentary with ${a3ed.from_week}'s? The figures stay this week's.`)) return;
+    try { a3ed.dirty = false; a3edTake(await api.post(`/kpi/commentary/${a3ed.week}/copy`, { from: a3ed.from_week })); a3edRender(); a3edRefit(true); toast(`Started from ${a3ed.from_week}'s commentary`); } catch (err) { toast(err.message, 'error'); }
+    return;
+  }
+  if (what === 'reset') {
+    if (!confirm(`Forget the commentary written for ${a3ed.week}? The A3 goes back to its own text and the changes made on it by hand before.`)) return;
+    try { await api.del(`/kpi/commentary/${a3ed.week}`); a3ed.dirty = false; toast('Back to the A3 as it was'); await route(); } catch (err) { toast(err.message, 'error'); }
+    return;
+  }
+  if (what === 'add' || what === 'gap') {
+    const [ci, si] = b.dataset.sec.split('.').map(Number);
+    const col = a3ed.doc.columns[ci]; const s = col.sections[si];
+    let it;
+    if (what === 'gap') it = a3edGap(col);
+    else {
+      // laid out as the section's topics are: its first one-row topic (else its first), empty
+      const like = s.items.find((x) => x.kind === 'topic' && x.rows === 1) || s.items.find((x) => x.kind === 'topic')
+        || col.sections.flatMap((x) => (x.fixed ? [] : x.items)).find((x) => x.kind === 'topic' && x.rows === 1 && x.label !== undefined && x.text !== undefined);
+      if (!like) { toast('There\'s no topic to lay a new one out like', 'error'); return; }
+      it = a3edClone(like); it.values = it.values.map((v) => (typeof v === 'number' ? '' : '')); delete it.over;
+    }
+    const need = it.rows;
+    const got = what === 'gap' ? 0 : a3edTakeGaps(col, si, need);
+    const lastTopic = s.items.map((x) => x.kind).lastIndexOf('topic');
+    s.items.splice(what === 'gap' ? s.items.length : lastTopic + 1, 0, it);
+    if (got < need && what !== 'gap') toast(`No blank row left in ${col.title}: the column is ${need - got} row${need - got === 1 ? '' : 's'} over until a topic is shortened or removed`, 'error');
+    a3ed.focus = a3edKey(ci, si, s.items.indexOf(it));
+    a3edChanged();
+    setTimeout(() => $(`#a3ed [data-key="${a3ed.focus}"] [data-slot]`)?.focus(), 30);
+    return;
+  }
+  const key = b.closest('[data-key]')?.dataset.key;
+  if (!key) return;
+  const { c, s: si, i, col, sec, it } = a3edAt(key);
+  if (what === 'remove') {
+    if (it.kind === 'topic' && it.values.some(a3edFilled) && !confirm('Remove this topic and what\'s written in it?')) return;
+    sec.items.splice(i, 1);
+    if (it.kind === 'topic') a3edGiveGaps(col, si, it.rows);
+    a3ed.focus = null;
+  } else if (what === 'up' || what === 'down') {
+    const j = what === 'up' ? i - 1 : i + 1;
+    if (j < 0 || j >= sec.items.length) return;
+    [sec.items[i], sec.items[j]] = [sec.items[j], sec.items[i]];
+    a3ed.focus = a3edKey(c, si, j);
+  } else if (what === 'taller' || what === 'shorter') {
+    const n = a3edStretch(it, what === 'taller' ? 1 : -1);
+    if (!n) { toast(what === 'taller' ? 'It can\'t be made taller' : 'It can\'t be made shorter: there\'s text in the row that would go', 'error'); return; }
+    sec.items[i] = n;
+    if (what === 'taller') { if (!a3edTakeGaps(col, si, 1)) toast(`No blank row left in ${col.title}: the column is a row over until a topic is shortened or removed`, 'error'); } else a3edGiveGaps(col, si, 1);
+  } else return;
+  a3edChanged();
+}
+
+// dragging a topic (by its ≡) to another place in its section
+function a3edDrag(host) {
+  let from = null;
+  host.addEventListener('dragstart', (e) => {
+    const item = e.target.closest?.('.a3ed-item');
+    if (!item || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName) && item.contains(document.activeElement)) { e.preventDefault(); return; }
+    from = item.dataset.key; e.dataTransfer.effectAllowed = 'move'; item.classList.add('dragging');
+  });
+  host.addEventListener('dragend', () => { from = null; $$('.a3ed-item.dragging, .a3ed-item.drop', host).forEach((x) => x.classList.remove('dragging', 'drop')); });
+  host.addEventListener('dragover', (e) => {
+    const to = e.target.closest?.('.a3ed-item');
+    if (!from || !to || to.dataset.key.split('.').slice(0, 2).join('.') !== from.split('.').slice(0, 2).join('.')) return;
+    e.preventDefault(); $$('.a3ed-item.drop', host).forEach((x) => x.classList.remove('drop')); to.classList.add('drop');
+  });
+  host.addEventListener('drop', (e) => {
+    const to = e.target.closest?.('.a3ed-item');
+    if (!from || !to) return;
+    e.preventDefault();
+    const a = a3edAt(from); const j = Number(to.dataset.key.split('.')[2]);
+    if (to.dataset.key.split('.').slice(0, 2).join('.') !== from.split('.').slice(0, 2).join('.') || j === a.i) return;
+    const [moved] = a.sec.items.splice(a.i, 1);
+    a.sec.items.splice(j, 0, moved);
+    a3ed.focus = a3edKey(a.c, a.s, j);
+    from = null;
+    a3edChanged();
+  });
+}
+
+// ---- the A3 beside it ----------------------------------------------------------------------
+
+// the topic being written: its boxes outlined on the A3; scroll=true also brings the A3 to it
+function a3edFocus(key, scroll = true) {
+  a3ed.focus = key;
+  $$('#a3ed .a3ed-item.on').forEach((x) => x.classList.toggle('on', x.dataset.key === key));
+  $(`#a3ed [data-key="${key}"]`)?.classList.add('on');
+  a3edMark(scroll);
+}
+function a3edMark(scroll = false) {
+  $$('#kpi-sheet .a3ed-on').forEach((x) => x.classList.remove('a3ed-on'));
+  if (!a3ed.focus || !a3ed.doc) return;
+  let first = null;
+  for (const b of a3edBoxes(a3ed.focus)) { const el = $(`#kpi-sheet [data-cell="${b.row}:${b.col}"]`); if (el) { el.classList.add('a3ed-on'); first = first || el; } }
+  if (scroll && first) first.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+// a box of the commentary clicked on the A3: its topic in the form
+function a3edFromSheet(row, col) {
+  const doc = a3ed.doc;
+  if (!doc) return false;
+  const p = a3ed.placed.find((x) => { const c = doc.columns[x.c]; return row >= x.row && row < x.row + x.rows && col >= c.left && col <= c.right; });
+  if (!p) return false;
+  const key = a3edKey(p.c, p.s, p.i < 0 ? 0 : p.i);
+  const d = $(`#a3ed details[data-sec="${p.c}.${p.s}"]`); if (d && !d.open) d.open = true;
+  a3edFocus(key, false);
+  const el = $(`#a3ed [data-key="${key}"]`);
+  if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => $('[data-slot]', el)?.focus({ preventScroll: true }), 250); }
+  return true;
+}
