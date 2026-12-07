@@ -56,7 +56,7 @@ app.use('/api', (req, res, next) => {
 // Lets the launcher check that the app is already up.
 const collab = require('./collab');
 // shared: one copy several people use over the network; local: this browser is on the server itself
-app.get('/api/health', (req, res) => res.json({ app: 'taskmanager', ok: true, mode: config.mode, shared: config.shared, local: collab.isLocal(req), lock: require('./instancelock').info() }));
+app.get('/api/health', (req, res) => res.json({ app: 'taskmanager', ok: true, version: require('./changelog').current(), mode: config.mode, shared: config.shared, local: collab.isLocal(req), lock: require('./instancelock').info() }));
 
 app.use('/api', (req, res, next) => {
   if (req.method === 'GET') return next();

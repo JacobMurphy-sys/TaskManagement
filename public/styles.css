@@ -3068,3 +3068,12 @@ a.button:not(.primary) { display: inline-block; background: var(--panel); border
 .mt-id { font-size: 20px; }
 .mt-foot { position: sticky; bottom: 0; background: var(--panel); padding: 10px 0 4px; border-top: 1px solid var(--border); margin-top: 6px; }
 @media (max-width: 700px) { .mt-clip { max-width: 220px; } }
+
+/* 📦 What's new */
+.wn-head { display: flex; align-items: baseline; gap: 10px; }
+.wn-ver { font-size: 18px; font-weight: 700; color: var(--accent); }
+.wn-list { padding-left: 18px; margin: 0; } .wn-list > li { margin-bottom: 10px; } .wn-list ul { margin: 4px 0 0; padding-left: 18px; }
+.pill.wn-area { color: var(--muted); font-weight: 500; margin-left: 4px; }
+.wn-also { margin: 0; padding-left: 18px; }
+.wn-notice { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 900; display: flex; gap: 10px; align-items: center;
+  background: var(--panel); color: var(--text); border: 1px solid var(--border); border-left: 4px solid var(--brand-2); border-radius: 8px; padding: 8px 12px; box-shadow: var(--shadow); }

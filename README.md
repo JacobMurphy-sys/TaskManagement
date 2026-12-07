@@ -737,6 +737,10 @@ On the server PC, the **SITHUB** shortcut starts the server the same way (throug
 
 **There's no sign-in:** anyone who can reach the address can use it, so keep it on the company network.
 
+### Update numbers and What's new
+
+Each release to the shared server is an **update** with a number (1.1, 1.2, …). **⋯ › What's new** shows this copy's number and every update with what it brought (newest first); after an update, everyone sees a short note once, pointing to it. **📋 Copy for email** puts the announcement on the clipboard — the subject (*SITHUB update 1.1 (7 December 2026)*), a line on what's in it, the changes with their details, and how to see them — formatted for Outlook, with **Copy as plain text** beside it. The updates are kept in `docs/data.js` (`RELEASES`, naming the timeline's pins); `node scripts/changelog.js` prints the email for the latest (or `node scripts/changelog.js 1.1`, or `--list` for all).
+
 ### Universal numbers
 
 Projects (**PRJ-0001**), investments (**CAPEX-0001**), maintenance issues (**MNT-0001**) and ideas (**IDEA-0001**) are numbered from one list for the whole site: each new one takes the next number, whoever makes it and whatever they can see, so no two are ever the same and a number is never reused, even after a deletion. Who can *see* a project or investment doesn't change: only those on it (and its makers) do. The numbers are given by SITHUB and can't be typed or changed. A project ID that was typed by hand before this (or one that came from a personal copy) was replaced by its site-wide number once; the old one is in the activity log. A personal copy of SITHUB numbers its own work separately: moving that work to the server gives it the server's numbers.
