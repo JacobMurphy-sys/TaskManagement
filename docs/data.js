@@ -46,10 +46,12 @@ window.TIMELINE = {
   // brought (by id) and smaller changes in a line each. SITHUB shows them under ⋯ › What's new (with the text for
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
-    { version: '1.1', date: '2026-12-07', summary: 'A notebook for everyone, CAPEX approval up the management tree, a Maintenance register in Production, and moving your own work onto the server.',
-      pins: ['notebook', 'notebook-export', 'move-work', 'capex-chain', 'capex-one-form', 'capex-top', 'universal-numbers', 'maintenance', 'manager-people-only', 'task-pct',
-        'topbar-hide', 'config-tabs', 'cpm-scenario-weeks', 'headcount-campaigns', 'whats-new', 'menu-light'],
-      also: ['Restart shows what it will start with first, and the update log is easier to read', 'No more random sign-outs on the server', 'Floating bars that no longer served a purpose are gone'] },
+    { version: '1.1', date: '2026-12-07', summary: 'CAPEX approval up the management tree and one guided form for each investment, a Maintenance register in Production, site-wide project and CAPEX numbers, and moving your own work onto the server.',
+      pins: ['capex-chain', 'capex-one-form', 'capex-top', 'universal-numbers', 'maintenance', 'move-work', 'manager-people-only', 'config-tabs', 'cpm-scenario-weeks', 'whats-new', 'menu-light'],
+      also: ['A task\'s % done can be set straight from the list or the board', 'Notes exported to PDF or Word no longer mention the template they came from', 'Floating bars that no longer served a purpose are gone, and Headcount\'s hint no longer floats over the page'] },
+    { version: '1.0', date: '2026-11-30', summary: 'The first numbered version on the shared server: a notebook for everyone, % done on tasks, hiding the pages you rarely use, and campaigns in Headcount.',
+      pins: ['notebook', 'notebook-export', 'task-pct', 'topbar-hide', 'headcount-campaigns'],
+      also: ['The server runs from one self-contained folder, updated by hand from the GitHub zip', 'Restart shows what it will start with first, and the update log is easier to read', 'No more random sign-outs on the server'] },
   ],
 
   PINS: [
