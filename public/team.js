@@ -36,13 +36,14 @@ async function renderTeam() {
       <label class="person-pick" title="Order">↕<select id="team-sort">${Object.entries(SORTS).map(([k, [l]]) => `<option value="${k}" ${k === sort ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="small muted row"><input type="checkbox" id="team-busy" ${busyOnly ? 'checked' : ''}> only people with open work</label>
       ${manages.length ? `<label class="small muted row" title="Only the people below you in the management tree"><input type="checkbox" id="team-mydept" ${myDept ? 'checked' : ''}> 👔 my team</label>` : ''}
-      <div class="spacer"></div><span class="small muted">${shown.length} people · ${total('open')} open tasks${total('overdue') ? ` · <b class="pl-late">${total('overdue')} overdue</b>` : ''}</span></div>
+      <div class="spacer"></div>${typeof ACCT !== 'undefined' && ACCT.account?.top_manager ? `<button type="button" class="small" id="team-stop" title="Stop the SITHUB of someone reporting straight to you, until you release it">${STOP_SVG(14)} Stop access</button>` : ''}<span class="small muted">${shown.length} people · ${total('open')} open tasks${total('overdue') ? ` · <b class="pl-late">${total('overdue')} overdue</b>` : ''}</span></div>
     ${manages.length ? `<div class="small muted" style="margin:-4px 0 8px">🌳 ${manages.length} ${manages.length === 1 ? 'person reports' : 'people report'} to you directly: you see a summary of their open tasks, here only.</div>` : ''}
     <div class="person-grid">${shown.map(card).join('') || '<div class="card empty">No one here yet — people appear as task owners, project leaders, sponsors and team members.</div>'}</div>`;
   let qt = null;
   $('#team-q').oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => { store.set('teamQuery', e.target.value); renderTeam().then(() => { const i = $('#team-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 250); };
   $('#team-sort').onchange = (e) => { store.set('teamSort', e.target.value); renderTeam(); };
   $('#team-busy').onchange = (e) => { store.set('teamBusy', e.target.checked); renderTeam(); };
+  const ts = $('#team-stop'); if (ts) ts.onclick = acctStopDialog;
   const md = $('#team-mydept'); if (md) md.onchange = (e) => { store.set('teamMyDept', e.target.checked); renderTeam(); };
   for (const el of $$('.person-card')) {
     const name = el.dataset.person;
