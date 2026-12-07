@@ -3163,3 +3163,9 @@ a.button:not(.primary) { display: inline-block; background: var(--panel); border
 .kc-lab-row { display: grid; grid-template-columns: minmax(140px, 220px) 1fr auto; gap: 6px; margin-bottom: 4px; align-items: center; }
 .a3ed-sec > summary { list-style: none; } .a3ed-sec > summary::-webkit-details-marker { display: none; }
 .a3ed-fold { padding: 0 4px; font-size: 12px; transition: transform .15s; } .a3ed-sec:not([open]) .a3ed-fold { transform: rotate(-90deg); }
+/* 💡 suggestions for the commentary (from the OTD tab, consumption, volumes, CAPEX, projects) */
+.a3ed-sugg { border: 1px dashed var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 5px 8px; display: flex; flex-direction: column; gap: 4px; }
+.a3ed-sugg-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .a3ed-sugg-head .spacer { flex: 1; }
+.a3ed-sugg-text { white-space: pre-wrap; font-size: 13px; }
+.a3ed-sugg-list { margin: 0 8px 6px; }
+.a3ed-sugg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; border-top: 1px solid var(--border); padding-top: 3px; }
