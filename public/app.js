@@ -2511,8 +2511,8 @@ async function taskModal(id) {
     <input type="text" class="tm-title" name="title" value="${esc(t.title)}" aria-label="Title" placeholder="What needs doing?">
     <div class="tm-tags">
       ${statusBtn(t, subOpen)}${prioBtn(t)}
-      ${dateTag('due_at', '📅', 'Due', t.due_at, dueTone, dueTone ? dueLabel(t.due_at) : '')}
       ${dateTag('start_date', '▶', 'Start', t.start_date)}
+      ${dateTag('due_at', '📅', 'Due', t.due_at, dueTone, dueTone ? dueLabel(t.due_at) : '')}
       ${t.progress === null || t.progress === undefined
         ? '<button type="button" class="tm-tag empty" data-tm-pct-on title="Track how far it has got with a % done bar, filled in by hand">％ Track % done</button>'
         : `<span class="tm-tag on tm-pct" title="How far it has got — drag to set (it shows in the lists too)"><input type="range" min="0" max="100" step="5" value="${t.progress}" data-tm-pct aria-label="% done"><b data-tm-pct-n>${t.progress}%</b><button type="button" class="icon" data-tm-pct-off title="Stop tracking % done (takes the bar away)">✕</button></span>`}
