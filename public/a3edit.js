@@ -221,7 +221,7 @@ function a3edItemHtml(col, ci, s, si, it, i) {
       ${text}${a3edSuggsFor(s, it).map((sg) => `<div class="a3ed-sugg"><div class="a3ed-sugg-head small"><b>Suggested</b> <span class="muted">${esc(sg.source)}${a3edNorm(sg.section) === a3edNorm(s.heading) ? '' : ` (for ${esc(sg.title)})`}</span><span class="spacer"></span>
           <button type="button" class="icon" data-a3="sugg-hide" data-sid="${esc(sg.id)}" title="Not for this week">✕</button></div>
           ${sg.lines.map((line, k) => `<div class="a3ed-sugg-row"><span class="a3ed-sugg-text">${esc(line)}</span>${a3edHasLine(it.values[it.text], line)
-            ? '<span class="small a3ed-ok" title="It\'s in the box">in the box</span>'
+            ? `<span class="small a3ed-ok" title="It's in the box">in the box</span><button type="button" class="small" data-a3="sugg-unline" data-sid="${esc(sg.id)}" data-line="${k}" title="Take this line out of the box again">Remove</button>`
             : `<button type="button" class="small" data-a3="sugg-line" data-sid="${esc(sg.id)}" data-line="${k}" title="Add this line to the box (under what's there)">+ Add</button>`}</div>`).join('')}</div>`).join('')}
       <div class="a3ed-meta small">${status}
         ${stale ? `<span class="a3ed-stale" title="Carried on from ${esc(it.updated)} and not written since">Not updated since ${esc(it.updated)}</span><button type="button" class="small" data-a3="same" title="Nothing new: keep it as it is for ${esc(a3ed.week)}">No change ✓</button>` : ''}
@@ -528,6 +528,15 @@ async function a3edClick(e) {
     if (!line) return;
     const cur = String(it.values[it.text] ?? '').replace(/\s+$/, '');
     if (!a3edHasLine(cur, line)) it.values[it.text] = cur ? `${cur}\n${line}` : line;
+    a3ed.touched.add(`${it.id}:${it.text}`);
+    it.updated = a3ed.week; a3ed.focus = key;
+    a3edChanged(); return;
+  }
+  // a suggested line added, taken out again (wherever it is in the box; the rest stays as written)
+  if (what === 'sugg-unline') {
+    const sg = a3edSuggsFor(sec, it).find((x) => x.id === b.dataset.sid); const line = sg?.lines[Number(b.dataset.line)];
+    if (!line) return;
+    it.values[it.text] = String(it.values[it.text] ?? '').split(/\n/).filter((l) => !a3edSameText(l, line)).join('\n').replace(/^\n+|\n+$/g, '');
     a3ed.touched.add(`${it.id}:${it.text}`);
     it.updated = a3ed.week; a3ed.focus = key;
     a3edChanged(); return;
