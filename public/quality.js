@@ -32,6 +32,7 @@ async function renderQualityTab(kind) {
     </div>
     ${note}
     ${kind === 'quality' ? qualityHtml(d) : kind === 'operations' ? opsHtml(d) : ehsHtml(d)}`;
+  if (kind === 'quality') qLast = { cases: d.cases || [], open: d.open || [] };
   main().classList.add('cockpit-main', 'kpi-dash'); // Quality and EHS are dashboards: one screen, panels scroll on their own
   qDrawCharts(); if (kind === 'operations') opsDraw();
   $('#q-month').addEventListener('change', (e) => { store.set('qMonth', e.target.value); renderQualityTab(kind); });
@@ -46,6 +47,8 @@ async function renderQualityTab(kind) {
       return;
     }
     if (cp) return; // selecting part of it
+    const e8 = e.target.closest('[data-q8d]');
+    if (e8) { const list = e8.dataset.q8dList === 'o' ? qLast.open : qLast.cases; q8dOpen(e8.dataset.q8d, list.map((c) => c.ref).filter(Boolean)); return; }
     let b = e.target.closest('[data-q-more]');
     if (!b) {
       const tr = e.target.closest('.q-cases tbody tr:not(.q-more)');
@@ -156,7 +159,7 @@ function qualityHtml(d) {
   const sevPill = (s) => `<span class="q-pill ${(Q_SEV.find(([k]) => k === s) || Q_SEV[3])[1]}">${esc(s)}</span>`;
   const series = Q_SEV.map(([k, cls]) => [k, cls, k]);
   const caseRow = (c, i, list) => `<tr class="${c.contain_late ? 'q-late' : ''}"><td><button type="button" class="icon q-more-btn" data-q-more="q-${list}-${i}" aria-expanded="false" title="Root causes and more">▸</button></td>
-      <td><b>${esc(c.ref ?? '')}</b></td><td>${qDate(c.day)}</td><td>${esc(c.customer || '')}</td><td>${sevPill(c.severity)}</td><td>${esc(c.status || '')}</td>
+      <td class="nowrap"><b>${esc(c.ref ?? '')}</b>${c.ref ? ` <button type="button" class="small q8d-btn" data-q8d="${esc(c.ref)}" data-q8d-list="${list}" title="Its 8D summary, for the monthly report: copy it as a picture or save it as a PNG">8D</button>` : ''}</td><td>${qDate(c.day)}</td><td>${esc(c.customer || '')}</td><td>${sevPill(c.severity)}</td><td>${esc(c.status || '')}</td>
       <td class="q-sum">${c.summary ? `<span class="q-copy" data-q-copy="Summary" title="Click to copy">${esc(c.summary)}</span>` : ''}</td><td>${esc(c.defect || '')}</td>
       <td>${c.contained ? qDate(c.contained) : c.target ? `<span class="${c.contain_late ? 'q-bad' : 'muted'}">due ${qDate(c.target)}</span>` : '<span class="muted">—</span>'}</td>
       <td>${c.closed ? qDate(c.closed) : `<span class="muted">${c.age ?? ''} d open</span>`}</td><td class="num">${c.cost ? QEUR(c.cost) : ''}</td></tr>
@@ -270,6 +273,46 @@ document.addEventListener('change', async (e) => {
   const body = tg.dataset.qt ? { [tg.dataset.qt]: tg.value } : { titles: { [tg.dataset.qtitle]: tg.value } };
   try { await api.put('/kpi/quality/targets', body); toast('Saved'); const open = tg.closest('details')?.open; await renderQualityTab('quality'); if (open) $('.q-pack-set')?.setAttribute('open', ''); } catch (err) { toast(err.message, 'error'); }
 });
+
+// ---- 🧪 a complaint's 8D summary ------------------------------------------------------------------------
+// The card the monthly report needs, as the Quality team's Excel draws it: from the Salesforce export (the summary,
+// failure and defect type, parts, the two root causes) and what's written here (D3 containment, D5&6 corrective
+// actions, more on the problem, any wording changed). Saved as you type, for everyone with Quality. Copy and PNG
+// as the charts. ‹ › go through the list it was opened from.
+let qLast = { cases: [], open: [] };
+let q8dTimer = null;
+const Q8D_FORM = [['d1', 'D1 Problem description', 'summary', 2], ['d1_more', 'D1 More on the problem', null, 2], ['d3', 'D3 Containment actions', null, 4],
+  ['occurrence', 'D4 Root cause: occurrence', 'cause', 3], ['non_detection', 'D4 Root cause: non-detection', 'non_detection', 3], ['d56', 'D5&6 Permanent corrective actions', null, 4]];
+async function q8dOpen(ref, refs = []) {
+  let r; try { r = await api.get(`/kpi/quality/8d/${encodeURIComponent(ref)}`); } catch (err) { toast(err.message, 'error'); return; }
+  const c = r.case; const saved = r.saved || {};
+  const val = (k, from) => (saved[k] !== undefined ? saved[k] : from ? c[from] || '' : '');
+  const data = () => ({ ref: c.ref, failure_type: c.failure_type, defect: c.defect || c.failure, parts: c.parts,
+    ...Object.fromEntries(Q8D_FORM.map(([k]) => [k, $(`#q8d-${k}`)?.value ?? ''])) });
+  const i = refs.indexOf(c.ref);
+  openModal(`<div class="modal-head"><h2 style="margin:0">8D summary · ${esc(c.ref)}</h2>
+      <div class="row" style="gap:6px">${refs.length > 1 ? `<button type="button" class="small" data-q8d-go="${esc(refs[i - 1] || '')}" ${i > 0 ? '' : 'disabled'} title="The one before in the list">‹</button><span class="small muted">${i + 1} of ${refs.length}</span><button type="button" class="small" data-q8d-go="${esc(refs[i + 1] || '')}" ${i >= 0 && i < refs.length - 1 ? '' : 'disabled'} title="The next in the list">›</button>` : ''}
+      <button class="small primary" id="q8d-copy" title="Copy for PowerPoint: the 8D summary as a picture, then paste it into the slide (Ctrl+V)">Copy</button><button class="small" id="q8d-png" title="Save it as a picture (PNG)">PNG</button>
+      <button class="icon" data-action="close-modal">✕</button></div></div>
+    <p class="small muted" style="margin-top:0">${esc(c.customer || '')}${c.day ? ` · opened ${esc(fmtDate(c.day))}` : ''}${c.severity ? ` · ${esc(c.severity)}` : ''}${c.status ? ` · ${esc(c.status)}` : ''} — from the Salesforce export; D3 and D5&6 (and more on the problem) are written here. <span id="q8d-saved" class="saved-flag">✓ Saved</span>${saved.updated_at ? ` <span class="small muted">Last changed ${esc(fmtDateTime(saved.updated_at))}${saved.updated_by ? ` by ${esc(saved.updated_by)}` : ''}</span>` : ''}</p>
+    <div class="q8d-card" id="q8d-card"></div>
+    <div class="q8d-form">${Q8D_FORM.map(([k, label, from, rows]) => `<label class="f">${esc(label)}${from ? ` <span class="small muted">— from Salesforce${saved[k] !== undefined && saved[k] !== (c[from] || '') ? ' (changed here: <a href="#" data-q8d-reset="' + k + '">put back the export\'s</a>)' : ''}</span>` : ''}
+      <textarea id="q8d-${k}" rows="${rows}" placeholder="${from ? 'Not in the export' : 'Write it here'}">${esc(val(k, from))}</textarea></label>`).join('')}</div>`, { wide: true });
+  let svg = ''; let ready = null;
+  const draw = () => { svg = qx8d(data()); $('#q8d-card').innerHTML = svg; ready = null; qxReady(svg).then((x) => { ready = x; }).catch(() => {}); };
+  draw();
+  const save = async () => {
+    clearTimeout(q8dTimer); q8dTimer = null;
+    // a field as the export has it: not kept (so a later export's wording shows)
+    const body = Object.fromEntries(Q8D_FORM.map(([k, , from]) => { const v = $(`#q8d-${k}`)?.value ?? ''; return [k, from && v === (c[from] || '') ? null : v]; }));
+    try { await api.put(`/kpi/quality/8d/${encodeURIComponent(c.ref)}`, body); const f = $('#q8d-saved'); if (f) { f.classList.add('show'); clearTimeout(f._t); f._t = setTimeout(() => f.classList.remove('show'), 1500); } } catch (err) { toast(err.message, 'error'); }
+  };
+  $('.q8d-form').addEventListener('input', () => { draw(); clearTimeout(q8dTimer); q8dTimer = setTimeout(save, 700); });
+  $$('[data-q8d-reset]').forEach((a) => { a.onclick = async (e) => { e.preventDefault(); const k = a.dataset.q8dReset; const from = Q8D_FORM.find((x) => x[0] === k)[2]; $(`#q8d-${k}`).value = c[from] || ''; draw(); await save(); q8dOpen(c.ref, refs); }; });
+  $$('[data-q8d-go]').forEach((b) => { b.onclick = async () => { if (q8dTimer) await save(); if (b.dataset.q8dGo) q8dOpen(b.dataset.q8dGo, refs); }; });
+  $('#q8d-copy').onclick = async () => { try { const how = await qxCopy(svg, ready); toast(how === 'image' ? 'Copied — paste it into the slide (Ctrl+V)' : 'Copied — paste it into the slide (Ctrl+V); if nothing appears, use PNG'); } catch (err) { toast(err.message, 'error'); } };
+  $('#q8d-png').onclick = async () => { try { await qxDownload(svg, `8D-${c.ref}`); } catch (err) { toast(err.message, 'error'); } };
+}
 
 // ---- EHS ----------------------------------------------------------------------------------------
 function ehsHtml(d) {

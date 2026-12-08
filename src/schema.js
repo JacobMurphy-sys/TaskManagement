@@ -537,6 +537,16 @@ const TABLES = {
     updated_at  TEXT    NOT NULL DEFAULT (${NOW}),
     UNIQUE (owner, person)`,
 
+  // 🧪 A complaint's 8D summary (Quality › a case › 8D), for the monthly report: what the Salesforce export doesn't hold
+  // (D3 containment actions, D5&6 permanent corrective actions, more on the problem) and any wording changed from it.
+  // fields (JSON): { d1, d1_more, d3, occurrence, non_detection, d56 }; a field left out: the export's. By complaint ref.
+  q_8d: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref         TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    fields      TEXT    NOT NULL DEFAULT '{}',
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_by  TEXT`,
+
   kpi_notes: `
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     week        TEXT    NOT NULL COLLATE NOCASE,

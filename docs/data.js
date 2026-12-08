@@ -47,7 +47,7 @@ window.TIMELINE = {
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
     { version: '1.1', date: '2026-12-07', summary: 'CAPEX approval up the management tree and one guided form for each investment, a Maintenance register in Production, site-wide project and CAPEX numbers, and moving your own work onto the server.',
-      pins: ['capex-chain', 'capex-one-form', 'capex-top', 'universal-numbers', 'maintenance', 'move-work', 'manager-people-only', 'config-tabs', 'cpm-scenario-weeks', 'notebook-folders', 'otd-one-flow', 'meeting-actions-owner', 'editions', 'update-busy', 'a3-commentary', 'a3-week-to-week', 'projects-for-members', 'a3-suggestions', 'complaints-from-salesforce', 'a3-one-way', 'notebook-person', 'find-perso', 'stop-access', 'kpi-refresh', 'whats-new', 'menu-light'],
+      pins: ['capex-chain', 'capex-one-form', 'capex-top', 'universal-numbers', 'maintenance', 'move-work', 'manager-people-only', 'config-tabs', 'cpm-scenario-weeks', 'notebook-folders', 'otd-one-flow', 'meeting-actions-owner', 'editions', 'update-busy', 'a3-commentary', 'a3-week-to-week', 'projects-for-members', 'a3-suggestions', 'complaints-from-salesforce', 'a3-one-way', 'notebook-person', 'find-perso', 'stop-access', 'kpi-refresh', 'quality-8d', 'whats-new', 'menu-light'],
       also: ['A task\'s % done can be set straight from the list or the board', 'Notes exported to PDF or Word no longer mention the template they came from', 'Floating bars that no longer served a purpose are gone, and Headcount\'s hint no longer floats over the page'] },
     { version: '1.0', date: '2026-11-30', summary: 'The first numbered version on the shared server: a notebook for everyone, % done on tasks, hiding the pages you rarely use, and campaigns in Headcount.',
       pins: ['notebook', 'notebook-export', 'task-pct', 'topbar-hide', 'headcount-campaigns'],
@@ -55,6 +55,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'quality-8d', date: '2026-12-08', area: 'reporting', title: 'Quality: 8D summary for each complaint',
+    text: 'Each complaint on the Quality tab has an 8D button: its 8D summary, drawn as the Excel one used for the monthly report, copied as a picture or saved as a PNG like the charts.',
+    points: ['Filled in from the Salesforce export: problem, failure and defect type, quantity, root causes', 'Containment and permanent corrective actions written in SITHUB, saved for everyone with Quality', 'Step through the month\'s complaints one after another'] },
   { id: 'kpi-refresh', date: '2026-12-08', area: 'reporting', title: 'Refresh on Reporting, Production and Capacity',
     text: 'Weekly SC Report, Database, Operations, OTD, Quality and EHS each have a Refresh button: the files that changed are read again and the page is shown from them, for anyone who can see it, not only those with Config.',
     points: ['A week built by SITHUB is built again from what was read', 'Weeks loaded from Excel are left as they are', 'Production and Capacity have it too: the timing reports read straight away, and Capacity works the tab out again', 'On Capacity it replaces Regenerate: one button that reads and works the tab out again'] },

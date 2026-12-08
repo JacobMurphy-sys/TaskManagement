@@ -144,6 +144,84 @@ function qxPackCharts(p, titles = {}) {
   return [['otd', titles.otd || 'Complaints OTD', otd], ['cpms', titles.cpms || 'CPMS Quality', cpms], ['lead', titles.lead || 'Lead Time Service Center', lead]];
 }
 
+// 🧪 A complaint's 8D summary, drawn as the Quality team's Excel one: the reference number in its pink box, D1 and D4 on
+// the left, D3 and D5&6 on the right, purple headings. Boxes grow with their text; the shorter column's last box is
+// stretched so both end together. d: { ref, d1, d1_more, failure_type, defect, parts, d3, occurrence, non_detection, d56 }
+let qxMeasure = null;
+function qxWrap(text, width, font) {
+  if (!qxMeasure) qxMeasure = document.createElement('canvas').getContext('2d');
+  qxMeasure.font = font;
+  const out = [];
+  for (const para of String(text ?? '').replace(/\r\n?/g, '\n').split('\n')) {
+    let line = '';
+    for (const word of para.split(/(\s+)/)) {
+      const t = line + word;
+      if (line && qxMeasure.measureText(t.trimEnd()).width > width) { out.push(line.trimEnd()); line = word.trimStart(); }
+      else line = t;
+      while (qxMeasure.measureText(line).width > width && line.length > 1) { // one word longer than the box
+        let k = line.length; while (k > 1 && qxMeasure.measureText(line.slice(0, k)).width > width) k--;
+        out.push(line.slice(0, k)); line = line.slice(k);
+      }
+    }
+    out.push(line.trimEnd());
+  }
+  while (out.length && !out[out.length - 1]) out.pop();
+  return out;
+}
+function qx8d(d) {
+  const W = 1080; const half = W / 2; const pad = 10; const fs = 13; const lh = 17;
+  const F = QX.font; const font = `${fs}px ${F.replace(/'/g, '')}`;
+  const P = '#43009A'; const PINK = '#FF6699'; const LINE = '#000000'; const T = '#000000';
+  let svg = ''; const add = (s) => { svg += s; };
+  const text = (x, y, s, { size = fs, weight = 400, anchor = 'start', fill = T, underline = false } = {}) =>
+    `<text x="${x}" y="${y}" font-family="${F}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}"${underline ? ' text-decoration="underline"' : ''}>${qxEsc(s)}</text>`;
+  // a box of text: { title, body, min, centre } → its height (drawn later, once the column heights are known)
+  const box = (body, { title = '', min = 50, centre = null } = {}) => {
+    const lines = qxWrap(body, half - 2 * pad, font);
+    const head = title ? 30 : 0;
+    return { title, lines, h: Math.max(min, head + pad + lines.length * lh + pad), centre: centre ?? lines.length <= 1 };
+  };
+  const top = 46; const HH = 34;
+  const left = [
+    { head: 'D1 Problem Description' }, box(d.d1, { min: 50 }), box(d.d1_more, { min: 50 }),
+    { strip: [[`Failure Type:  ${d.failure_type ?? ''}`, `Defect Type:  ${d.defect ?? ''}`]], h: 18 }, { strip: [[`Defective Quantity: ${d.parts ?? ''}`]], h: 18 },
+    { head: 'D4 Analyses/ Root Cause' }, box(d.occurrence, { title: 'Occurance', min: 120 }), box(d.non_detection, { title: 'Non-Detection', min: 135 }),
+  ];
+  const right = [{ head: 'D3 Containment Actions' }, box(d.d3, { min: 200 }), { head: 'D5&6 Permanent Corrective Actions' }, box(d.d56, { min: 200 })];
+  const hOf = (it) => (it.head ? HH : it.h);
+  const sum = (col) => col.reduce((t, it) => t + hOf(it), 0);
+  const tall = Math.max(sum(left), sum(right));
+  for (const col of [left, right]) { const last = col[col.length - 1]; last.h += tall - sum(col); }
+  const H = top + tall + 12;
+  add(`<rect x="0" y="0" width="${W}" height="${H}" fill="#FFFFFF"/>`);
+  // the reference number
+  add(`<rect x="0" y="0" width="160" height="34" fill="#FFFFFF" stroke="#D9D9D9"/>${text(12, 22, 'Reference Number', { size: 15 })}`);
+  add(`<rect x="160" y="0" width="160" height="34" fill="${PINK}"/>${text(240, 23, d.ref ?? '', { size: 15, weight: 700, anchor: 'middle' })}`);
+  const draw = (col, x0) => {
+    let y = top;
+    for (const it of col) {
+      const h = hOf(it);
+      if (it.head) { add(`<rect x="${x0}" y="${y}" width="${half}" height="${h}" fill="${P}"/>${text(x0 + 6, y + 24, it.head, { size: 19, weight: 700, fill: '#FFFFFF' })}`); }
+      else if (it.strip) {
+        add(`<rect x="${x0}" y="${y}" width="${half}" height="${h}" fill="#FFFFFF" stroke="${LINE}"/>`);
+        const parts = it.strip[0];
+        parts.forEach((s, i) => add(text(parts.length === 1 ? x0 + half / 2 : x0 + 44 + i * 270, y + 13, s, { size: 10.5, weight: 700, anchor: parts.length === 1 ? 'middle' : 'start' })));
+      } else {
+        add(`<rect x="${x0}" y="${y}" width="${half}" height="${h}" fill="#FFFFFF" stroke="${LINE}"/>`);
+        let ty = y + pad + 12;
+        if (it.title) { add(text(x0 + half / 2, y + 22, it.title, { size: 14, weight: 700, anchor: 'middle', fill: P, underline: true })); ty = y + 30 + pad + 12; }
+        // one line: in the middle of the box (as the Excel); more: from the top, left to right
+        if (it.centre && it.lines.length === 1) add(text(x0 + half / 2, it.title ? ty + Math.max(0, (h - 30 - 2 * pad - lh) / 2) : y + h / 2 + 5, it.lines[0], { anchor: 'middle' }));
+        else it.lines.forEach((l, i) => add(text(x0 + pad, ty + i * lh, l)));
+      }
+      y += h;
+    }
+  };
+  draw(left, 0); draw(right, half);
+  // (a pixel round it, so the outer lines are whole)
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W + 2} ${H + 2}" width="${W + 2}" height="${H + 2}"><rect x="0" y="0" width="${W + 2}" height="${H + 2}" fill="#FFFFFF"/><g transform="translate(1,1)">${svg}</g></svg>`;
+}
+
 // On screen the chart follows the site's theme: no white background, and its text, gridlines and the two purples
 // from the theme (styles.css --qx-…). What's copied or saved stays the white, Excel-look picture.
 function qxScreen(svg) {
