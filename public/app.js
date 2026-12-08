@@ -64,7 +64,7 @@ function noteDataId(res) {
   const id = res.headers.get('X-SITHUB-Data'); if (!id) return;
   if (!dataIdSeen) { dataIdSeen = id; return; }
   if (id === dataIdSeen || dataIdWarned) return; dataIdWarned = true;
-  document.body.insertAdjacentHTML('afterbegin', `<div class="two-copies" role="alert">⚠ <b>Two different copies of SITHUB are answering at this address</b> (each with its own data): signing in, changes and updates land on one or the other, so you may be signed out at random. On the server, <code>netstat -ano | findstr LISTENING | findstr :${esc(location.port || '3000')}</code> (or the port SITHUB uses) shows them; stop the one that isn't the SITHUB server task — usually a personal copy started when someone logged on there. <button type="button" class="small" onclick="this.parentElement.remove()">OK</button></div>`);
+  document.body.insertAdjacentHTML('afterbegin', `<div class="two-copies" role="alert"><b>Two different copies of SITHUB are answering at this address</b> (each with its own data): signing in, changes and updates land on one or the other, so you may be signed out at random. On the server, <code>netstat -ano | findstr LISTENING | findstr :${esc(location.port || '3000')}</code> (or the port SITHUB uses) shows them; stop the one that isn't the SITHUB server task — usually a personal copy started when someone logged on there. <button type="button" class="small" onclick="this.parentElement.remove()">OK</button></div>`);
 }
 async function request(method, url, body, retried = false) {
   const edit = (method === 'PATCH' || method === 'PUT') ? editBase.take(body) : null;
