@@ -962,6 +962,13 @@ const capexStamp = () => new Date().toLocaleString('en-GB', { day: 'numeric', mo
 const capexItems = (q) => db.all(`${CAPEX_SELECT} ORDER BY c.planned_date, c.id`).filter((x) => (!q.ids || String(q.ids).split(',').map(Number).includes(x.id))
   && (!q.status || (q.status === 'open' ? capex.OPEN.includes(x.status) : x.status === q.status)));
 const sendFile = (res, buf, type, name) => { res.setHeader('Content-Type', type); res.setHeader('Content-Disposition', `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '')}"; filename*=UTF-8''${encodeURIComponent(name)}`); res.send(buf); };
+// ------------------------------------------------------------------ 📦 What's new: the updates released, and their email
+router.get('/changelog', h((req, res) => { const cl = require('./changelog'); res.json({ version: cl.current(), releases: cl.releases() }); }));
+router.get('/changelog/:version/email', h((req, res) => {
+  const cl = require('./changelog'); const e = cl.email(req.params.version); if (!e) throw notFound('Update');
+  res.json({ ...e, html: cl.emailHtml(req.params.version) });
+}));
+
 // ------------------------------------------------------------------ 🔧 Production › Maintenance: machine issues
 const maint = require('./maintenance');
 const MAINT_SELECT = 'SELECT m.*, p.name AS project_name FROM maint_issues m LEFT JOIN projects p ON p.id = m.project_id';
@@ -970,7 +977,7 @@ const maintFields = (body, cur) => { try { return maint.fieldsOf(body || {}, cur
 // 🔔 a new owner is told, by ✉, unless they gave it to themselves
 function maintTellOwner(x, req, before = null) {
   if (!x.owner || (before && sameP(before.owner || '', x.owner)) || (req.account && sameP(req.account.person, x.owner))) return;
-  try { db.run('INSERT INTO messages (to_person, kind, title, body, from_person, topic, link) VALUES (?, ?, ?, ?, ?, ?, ?)', [x.owner, 'message', `🔧 Maintenance issue for you: ${x.ref}`,
+  try { db.run('INSERT INTO messages (to_person, kind, title, body, from_person, topic, link) VALUES (?, ?, ?, ?, ?, ?, ?)', [x.owner, 'message', `Maintenance issue for you: ${x.ref}`,
     `${req.account?.person || 'Someone'} gave you ${x.ref}${x.machine ? ` on ${x.machine}` : ''}: ${String(x.description).split('\n')[0].slice(0, 200)}`, req.account?.person || 'SITHUB', `maint-${x.id}`, `#/maint/${x.id}`]); } catch (err) { log.warn('🔧 message', err.message); }
 }
 // the issues (open first, then by priority and target), the machines to pick from and the choices
@@ -1487,16 +1494,29 @@ router.delete('/tasks/:id', h((req, res) => {
 const MEETING_FIELDS = ['title', 'held_at', 'location', 'attendees', 'notes', 'duration_min'];
 const MEETING_SELECT = `
   SELECT m.*, p.name AS project_name, t.title AS task_title,
-    (SELECT count(*) FROM tasks a WHERE a.meeting_id = m.id) AS action_count,
-    (SELECT count(*) FROM tasks a WHERE a.meeting_id = m.id AND a.status = 'done') AS actions_done
+    (SELECT count(*) FROM main.tasks a WHERE a.meeting_id = m.id) AS action_count,
+    (SELECT count(*) FROM main.tasks a WHERE a.meeting_id = m.id AND a.status = 'done') AS actions_done
   FROM meetings m LEFT JOIN projects p ON p.id = m.project_id LEFT JOIN tasks t ON t.id = m.task_id`;
 const meetingList = (where, params = [], order = 'm.held_at DESC, m.id DESC') =>
   db.all(`${MEETING_SELECT} WHERE ${where} ORDER BY ${order}`, params);
 
+// 📅 the actions agreed at a meeting, for everyone who sees the meeting: each one's owner, state and updates (its notes),
+// whoever owns it. Only its owners (and those it's otherwise theirs: shared, on their project) have it as a task to
+// open and change (open: true); the rest follow it here.
+function meetingActions(meetingId) {
+  const vis = db.visibleNow(); const canOpen = (id) => !vis || vis.tasks.has(id);
+  const list = db.all(`SELECT t.id, t.title, t.owner, t.status, t.priority, t.due_at, t.progress, t.waiting_on, t.completed_at, t.created_at, t.updated_at, t.project_id, t.parent_id
+    FROM main.tasks t WHERE t.meeting_id = ? ORDER BY t.created_at, t.id`, [meetingId]);
+  if (!list.length) return [];
+  const notes = db.all(`SELECT n.id, n.task_id, n.body, a.person AS author, n.created_at FROM main.notes n LEFT JOIN main.accounts a ON a.id = n.created_by WHERE n.task_id IN (${list.map(() => '?').join(',')}) ORDER BY n.created_at, n.id`, list.map((t) => t.id));
+  return list.map((t) => ({ ...normTask({ ...t, subtask_count: 0, subtask_done: 0, note_count: 0, attachment_count: 0 }), open: canOpen(t.id),
+    updates: notes.filter((n) => n.task_id === t.id).map((n) => ({ id: n.id, body: n.body, author: n.author || null, at: n.created_at })) }));
+}
+
 function getMeeting(id) {
   const m = db.get(`${MEETING_SELECT} WHERE m.id = ?`, [id]);
   if (!m) throw notFound('Meeting');
-  return { ...m, actions: tasks('WHERE t.meeting_id = ? ORDER BY t.created_at, t.id', [m.id]),
+  return { ...m, actions: meetingActions(m.id),
     attachments: db.all('SELECT * FROM attachments WHERE meeting_id = ? ORDER BY created_at, id', [m.id]),
     // 📓 your Notebook notes linked to it (only yours: db.js's views)
     notebook: db.all("SELECT n.id, n.title, n.category, n.updated_at FROM notebook_links l JOIN notebook n ON n.id = l.note_id WHERE l.kind = 'meeting' AND l.ref_id = ? ORDER BY n.updated_at DESC", [m.id]) };
@@ -1565,7 +1585,8 @@ router.post('/meetings/:id/actions', h((req, res) => {
     due_at: extra.due_at ?? toDueIso(q.due_at), description: `Agreed at the meeting "${m.title}" on ${when}.`,
     sort_order: nextSortOrder(projectId),
   });
-  res.status(201).json(tasks('WHERE t.id = ?', [task.id])[0]);
+  // as the meeting shows it (an action for someone else is theirs: its maker follows it from the meeting)
+  res.status(201).json(tasks('WHERE t.id = ?', [task.id])[0] || meetingActions(m.id).find((x) => x.id === task.id) || { id: task.id });
 }));
 
 // ------------------------------------------------------------------ attachments
@@ -1862,7 +1883,7 @@ function tasksFromNote(body, projectId, parentId) {
 // category and a pin; linked to other notes, tasks and meetings; and tasks made from it (tasks.notebook_id), which are
 // ordinary tasks in the Tasks list, linked back to the note.
 const NBT = require('./nbtemplates');
-const NB_FIELDS = ['title', 'template', 'category', 'priority', 'pinned', 'fields'];
+const NB_FIELDS = ['title', 'template', 'category', 'priority', 'pinned', 'fields', 'person', 'project_ref'];
 // a note's answers: as kept, or (a note from before the forms: its text) in Blank's one box
 const nbAnswers = (n) => { let f = null; try { f = n.fields ? JSON.parse(n.fields) : null; } catch { f = null; } return NBT.clean(n.fields ? n.template : 'blank', f || { notes: n.body || '' }); };
 const nbTemplateKey = (n) => (n.fields ? NBT.templateOf(n.template).key : 'blank');
@@ -1874,6 +1895,9 @@ function nbFields(body, creating, existing = null) {
   if ('category' in f) f.category = String(f.category || '').trim().slice(0, 60) || null;
   if ('priority' in f) { const p = Number(f.priority); if (![1, 2, 3, 4].includes(p)) throw new HttpError(400, 'Priority is 1 to 4'); f.priority = p; }
   if ('pinned' in f) f.pinned = f.pinned ? 1 : 0;
+  // who and which project it's about (both optional): a contact's name; a project this account can see
+  if ('person' in f) f.person = String(f.person || '').split(',')[0].trim().slice(0, 120) || null;
+  if ('project_ref' in f) { f.project_ref = f.project_ref ? Number(f.project_ref) : null; if (f.project_ref && !db.get('SELECT 1 FROM projects WHERE id = ?', [f.project_ref])) throw new HttpError(400, 'That project isn\'t there (or you can\'t see it)'); }
   // the answers: a new note starts from the template's (with any given, e.g. a meeting's date and attendees); a change
   // replaces them; the body follows, as their plain text
   if (creating || 'fields' in f) {
@@ -1901,12 +1925,86 @@ router.get('/notebook/export', h(async (req, res) => {
     word ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/pdf', `${name}.${word ? 'docx' : 'pdf'}`);
 }));
 router.get('/notebook', h((req, res) => {
-  const notes = db.all(`SELECT n.id, n.title, n.body, n.template, n.category, n.priority, n.pinned, n.created_at, n.updated_at,
+  const notes = db.all(`SELECT n.id, n.title, n.body, n.template, n.category, n.priority, n.pinned, n.person, n.project_ref, n.created_at, n.updated_at,
+      (SELECT name FROM projects p WHERE p.id = n.project_ref) AS project_name, (SELECT project_code FROM projects p WHERE p.id = n.project_ref) AS project_code,
       (SELECT count(*) FROM tasks t WHERE t.notebook_id = n.id) AS tasks_total, (SELECT count(*) FROM tasks t WHERE t.notebook_id = n.id AND t.status <> 'done') AS tasks_open,
       (SELECT count(*) FROM notebook_links l WHERE l.note_id = n.id) AS links
     FROM notebook n ORDER BY n.pinned DESC, n.updated_at DESC, n.id DESC`).map(({ body, ...n }) => ({ ...n, pinned: !!n.pinned, snippet: nbSnippet(body) }));
   res.json({ notes, categories: [...new Set(notes.map((n) => n.category).filter(Boolean))].sort((a, b) => a.localeCompare(b)) });
 }));
+// 📓 People in the Notebook (Team): a manager's overview of each of their people — what SITHUB knows (department and role
+// from the contacts, their manager and people from the 🌳 tree, their open work this account sees) and what the manager
+// keeps about them: objectives, to-dos with them, start date, next review, notes. Only the account that keeps it sees
+// it, as their notes (owner = the account; 0 with accounts off).
+const nbOwner = (req) => req.account?.id || 0;
+const nbNorm = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const NB_OBJ_STATUS = ['not_started', 'on_track', 'at_risk', 'done'];
+// my people: those reporting straight to me in the 🌳 tree
+const nbMyPeople = (req) => { const me = nbNorm(whoIs(req)); return me ? db.all('SELECT person, manager FROM main.org_links').filter((l) => nbNorm(l.manager) === me).map((l) => l.person).sort((a, b) => a.localeCompare(b)) : []; };
+router.get('/notebook/people', h((req, res) => {
+  const profiles = db.all('SELECT person, updated_at FROM nb_people WHERE owner = ? ORDER BY person', [nbOwner(req)]);
+  res.json({ me: whoIs(req), reports: nbMyPeople(req), profiles });
+}));
+// a kept overview, its to-dos with the state of the tasks made from them (a task done: the to-do done)
+function nbProfileOut(row) {
+  const fields = parseJson(row.fields) || {};
+  for (const t of fields.todos || []) {
+    if (!t.task_id) continue;
+    const task = db.get('SELECT status FROM tasks WHERE id = ?', [t.task_id]);
+    t.task_status = task ? task.status : null; if (!task) t.task_id = null; else if (task.status === 'done') t.done = true;
+  }
+  return { department: row.department, role: row.role, fields, updated_at: row.updated_at };
+}
+function nbPersonOf(req, name) {
+  const person = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+  if (!person) throw new HttpError(400, 'Who?');
+  const contact = db.get(`SELECT i.name, i.detail, i.department FROM main.name_list_items i JOIN main.name_lists l ON l.id = i.list_id
+    WHERE i.name = ? COLLATE NOCASE ORDER BY CASE WHEN l.name = 'People' THEN 0 ELSE 1 END, i.id LIMIT 1`, [person]);
+  const links = db.all('SELECT person, manager FROM main.org_links');
+  const manager = links.find((l) => nbNorm(l.person) === nbNorm(person))?.manager || null;
+  const reports = links.filter((l) => nbNorm(l.manager) === nbNorm(person)).map((l) => l.person).sort((a, b) => a.localeCompare(b));
+  // their open work, of what this account sees (a manager sees their people's on 👥 People)
+  const tasks = db.all("SELECT owner, status, due_at FROM tasks WHERE status <> 'done' AND owner IS NOT NULL").filter((t) => String(t.owner).split(/\s*(?:[,;/&]|\band\b)\s*/i).some((o) => nbNorm(o) === nbNorm(person)));
+  const today = new Date().toISOString().slice(0, 10);
+  const row = db.get('SELECT * FROM nb_people WHERE owner = ? AND person = ? COLLATE NOCASE', [nbOwner(req), person]);
+  const notes = db.all('SELECT id, title, category, updated_at FROM notebook WHERE person = ? COLLATE NOCASE ORDER BY updated_at DESC, id DESC', [person]);
+  return {
+    person: contact?.name || row?.person || person,
+    sithub: { department: contact?.department || null, role: contact?.detail || null, manager, reports, in_contacts: !!contact,
+      account: !!db.get('SELECT 1 FROM main.accounts WHERE active = 1 AND lower(trim(person)) = ?', [nbNorm(person)]),
+      open_tasks: tasks.length, overdue_tasks: tasks.filter((t) => t.due_at && String(t.due_at).slice(0, 10) < today).length,
+      reports_to_me: nbNorm(manager) === nbNorm(whoIs(req)) && !!whoIs(req) },
+    profile: row ? nbProfileOut(row) : null,
+    notes,
+  };
+}
+router.get('/notebook/person/:name', h((req, res) => res.json(nbPersonOf(req, req.params.name))));
+// keeps what's written about a person: { department, role, fields: { objectives: [{ text, due, status }], todos: [{ text,
+// done, task_id }], start_date, review_date, about } }
+router.put('/notebook/person/:name', h((req, res) => {
+  const cur = nbPersonOf(req, req.params.name);
+  const b = req.body || {};
+  const str = (v, max) => (v === null || v === undefined || String(v).trim() === '' ? null : String(v).replace(/\r\n?/g, '\n').slice(0, max));
+  const date = (v) => { const d = String(v || '').slice(0, 10); if (!d) return null; if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new HttpError(400, 'Dates as YYYY-MM-DD'); return d; };
+  const f = b.fields || {};
+  if (typeof f !== 'object' || Array.isArray(f)) throw new HttpError(400, 'Not a person\'s overview');
+  const list = (v, max) => { if (v === undefined || v === null) return []; if (!Array.isArray(v) || v.length > max) throw new HttpError(400, `At most ${max}`); return v; };
+  const fields = {
+    objectives: list(f.objectives, 50).map((o) => ({ text: str(o?.text, 1000) || '', due: date(o?.due), status: NB_OBJ_STATUS.includes(o?.status) ? o.status : 'not_started' })),
+    todos: list(f.todos, 100).map((t) => ({ text: str(t?.text, 500) || '', done: !!t?.done, task_id: Number.isInteger(t?.task_id) && db.get('SELECT 1 FROM tasks WHERE id = ?', [t.task_id]) ? t.task_id : null })),
+    start_date: date(f.start_date), review_date: date(f.review_date), about: str(f.about, 20000),
+  };
+  const row = db.get('SELECT id FROM nb_people WHERE owner = ? AND person = ? COLLATE NOCASE', [nbOwner(req), cur.person]);
+  const vals = { department: str(String(b.department ?? '').trim(), 120), role: str(String(b.role ?? '').trim(), 120), fields: JSON.stringify(fields), updated_at: nowIso() };
+  if (row) updateRow('nb_people', row.id, vals); else insertRow('nb_people', { owner: nbOwner(req), person: cur.person, ...vals });
+  res.json(nbPersonOf(req, cur.person));
+}));
+// the person's overview no longer kept (their notes stay)
+router.delete('/notebook/person/:name', h((req, res) => {
+  db.run('DELETE FROM nb_people WHERE owner = ? AND person = ? COLLATE NOCASE', [nbOwner(req), String(req.params.name || '').trim()]);
+  res.json({});
+}));
+
 // one note: its template's answers, its links (with the title and state of what they point to — what this account can't
 // see is left out), the tasks made from it, and the notes linking to it
 function nbFull(n) {
@@ -1919,7 +2017,8 @@ function nbFull(n) {
   const backlinks = db.all("SELECT n.id, n.title FROM notebook_links l JOIN notebook n ON n.id = l.note_id WHERE l.kind = 'note' AND l.ref_id = ? ORDER BY n.title", [n.id]);
   const made = tasks('WHERE t.notebook_id = ? ORDER BY t.status = \'done\', t.due_at IS NULL, t.due_at, t.id', [n.id]);
   const { fields, ...rest } = n;
-  return { ...rest, template: nbTemplateKey(n), answers: nbAnswers(n), pinned: !!n.pinned, links, backlinks, tasks: made };
+  const proj = n.project_ref ? db.get('SELECT name, project_code FROM projects WHERE id = ?', [n.project_ref]) : null;
+  return { ...rest, template: nbTemplateKey(n), answers: nbAnswers(n), pinned: !!n.pinned, links, backlinks, tasks: made, project_name: proj?.name || null, project_code: proj?.project_code || null };
 }
 router.get('/notebook/:id', h((req, res) => res.json(nbFull(nbGet(req.params.id)))));
 router.post('/notebook', h((req, res) => { const n = insertRow('notebook', nbFields(req.body, true)); res.status(201).json(nbFull(n)); }));
@@ -2016,7 +2115,9 @@ router.post('/notes/:id/assign', h((req, res) => {
 }));
 
 router.patch('/notes/:id', h((req, res) => {
-  const row = fresh('notes', updateRow('notes', req.params.id, pick(req.body, ['body', 'title'])));
+  const f = pick(req.body, ['body', 'title']);
+  if ('body' in f) { f.body = String(f.body ?? '').replace(/\r\n?/g, '\n').trim(); if (!f.body) throw new HttpError(400, 'A note needs some text (delete it instead)'); }
+  const row = fresh('notes', updateRow('notes', req.params.id, f));
   if (!row) throw notFound('Note');
   res.json(row);
 }));
@@ -2236,6 +2337,15 @@ router.post('/ideas/:id/notes', h((req, res) => {
   res.status(201).json(insertRow('idea_notes', { idea_id: req.params.id, body }));
 }));
 
+// ✎ an idea's note, changed (its history keeps what it said)
+router.patch('/idea-notes/:id', h((req, res) => {
+  const body = String(req.body?.body ?? '').replace(/\r\n?/g, '\n').trim();
+  if (!body) throw new HttpError(400, 'A note needs some text (delete it instead)');
+  const row = fresh('idea_notes', updateRow('idea_notes', req.params.id, { body }));
+  if (!row) throw notFound('Note');
+  res.json(row);
+}));
+
 router.delete('/idea-notes/:id', h((req, res) => {
   const { changes } = db.run('DELETE FROM idea_notes WHERE id = ?', [req.params.id]);
   if (!changes) throw notFound('Note');
@@ -2289,6 +2399,7 @@ router.post('/ideas/:id/escalate', h((req, res) => {
 // ------------------------------------------------------------------ weekly KPIs
 
 const kpi = require('./kpi');
+const a3layout = require('./a3layout');
 const zlibSync = require('zlib');
 const kpiMeta = (r) => ({ id: r.id, week: r.week, year: r.year, month: r.month, source_name: r.source_name, source_modified: r.source_modified,
   loaded_at: r.updated_at, exported_at: r.exported_at, exported_to: r.exported_to, origin: r.origin === 'ci' ? 'ci' : 'excel' });
@@ -2327,7 +2438,33 @@ router.get('/kpi/snapshots/:id', h((req, res) => {
   const notes = db.get('SELECT text, updated_at FROM kpi_notes WHERE week = ?', [r.week]);
   const model = JSON.parse(zlibSync.gunzipSync(Buffer.from(r.model, 'base64')).toString('utf8'));
   if (model.views?.a3) model.views.a3 = a3View(model.views.a3, r.week);
-  res.json({ ...kpiMeta(r), ...model, edits, text_from: textFrom,
+  // 📰 the commentary: its boxes edited in the commentary editor; laid out from what was written there, when it was
+  let commentary = null; let shownEdits = edits;
+  if (model.views?.a3?.edit) {
+    try {
+      const w = weekA3(r); const c = w.commentary();
+      const rects = a3layout.areas(c.doc);
+      if (rects.length) {
+        const patch = c.stored ? kpi.packageCells(c.laidOut().pkg, model.views.a3) : { cells: model.views.a3.cells.filter(() => true), styles: model.views.a3.styles };
+        model.views.a3 = a3layout.mergeView(model.views.a3, patch, rects);
+        // 📝 the complaints written up: their box drawn even when empty (a week with none), to be written in
+        const wus = c.doc.columns.flatMap((col) => col.sections.flatMap((s) => s.items.filter((it) => it.writeup).map((it) => it.writeup.ref)));
+        const v = model.views.a3;
+        const missing = wus.filter((ref) => !v.cells.some((x) => `${kpi.colLettersOf(x[1])}${x[0]}` === ref));
+        if (missing.length) {
+          const pc = kpi.packageCells(w.laid, v, new Set(missing));
+          for (const cell of pc.cells.filter((x) => missing.includes(`${kpi.colLettersOf(x[1])}${x[0]}`))) {
+            let si = v.styles.indexOf(pc.styles[cell[3]]); if (si < 0) { si = v.styles.length; v.styles.push(pc.styles[cell[3]]); }
+            v.cells.push([...cell.slice(0, 3), si, ...cell.slice(4)]);
+          }
+        }
+        for (const ref of wus) v.edit[ref] = 'c';
+        if (c.stored) { const owns = a3layout.owns(c.doc); shownEdits = Object.fromEntries(Object.entries(edits).filter(([ref]) => !owns(ref))); }
+        commentary = { stored: !!c.stored, stale: c.stale, overflow: c.stored ? c.laidOut().overflow : [], updated_at: c.stored?.updated_at || null, updated_by: c.stored?.updated_by || null };
+      }
+    } catch (err) { log.warn(`The commentary of ${r.week} couldn't be read`, err.message); }
+  }
+  res.json({ ...kpiMeta(r), ...model, edits: shownEdits, commentary, text_from: textFrom,
     notes: notes ? { text: notes.text, updated_at: notes.updated_at } : null });
 }));
 
@@ -2406,69 +2543,38 @@ router.delete('/kpi/edits/:week', h((req, res) => {
   for (const e of db.all('SELECT id FROM kpi_edits WHERE week = ?', [week])) db.run('DELETE FROM kpi_edits WHERE id = ?', [e.id]);
   res.json({});
 }));
-// ➕ Adds a row under the list the box (ref) is in, laid out as its last row — when the row under it is free.
-router.post('/kpi/rows/:week', h((req, res) => {
-  const week = editWeek(req.params.week);
-  const a3 = snapshotA3(week);
-  if (!a3?.edit) throw new HttpError(400, 'Load this week again to edit it');
-  const t = kpi.addRowTarget(a3, req.body.ref);
-  if (t.error) throw new HttpError(400, t.error);
-  insertRow('kpi_rows_added', { week, ...t });
-  res.status(201).json({ ...t, ref: `${kpi.colLettersOf(t.col_left)}${t.row}` });
-}));
-// ⇔ Joins a box (ref) with the next one to its right, on the A3 of every week (the template's layout).
-router.post('/kpi/joins/:week', h((req, res) => {
-  const week = editWeek(req.params.week);
-  const a3 = snapshotA3(week);
-  if (!a3?.edit) throw new HttpError(400, 'Load this week again to edit it');
-  const t = kpi.joinTarget(a3, req.body.ref, Number(req.body.to) || null);
-  if (t.error) throw new HttpError(400, t.error);
-  setSetting('kpi_a3_joins', JSON.stringify([...kpiJoins().filter((j) => !t.replaces.includes(String(j).toUpperCase())), t.join]));
-  res.json({ join: t.join });
-}));
-// Splits a joined box (ref: its first cell) back into the template's own boxes.
-router.delete('/kpi/joins/:ref', h((req, res) => {
-  const ref = String(req.params.ref).toUpperCase();
-  const left = kpiJoins().filter((j) => String(j).toUpperCase().split(':')[0] !== ref);
-  if (left.length === kpiJoins().length) throw notFound('Joined box');
-  setSetting('kpi_a3_joins', JSON.stringify(left));
-  res.json({});
-}));
-// Removes an added row (the row and its first column), and anything typed in it.
-router.delete('/kpi/rows/:week/:row/:left', h((req, res) => {
-  const week = editWeek(req.params.week);
-  const a = db.get('SELECT * FROM kpi_rows_added WHERE week = ? AND row = ? AND col_left = ?', [week, Number(req.params.row), Number(req.params.left)]);
-  if (!a) throw notFound('Added row');
-  for (let c = a.col_left; c <= a.col_right; c++) db.run('DELETE FROM kpi_edits WHERE week = ? AND ref = ?', [week, `${kpi.colLettersOf(c)}${a.row}`]);
-  db.run('DELETE FROM kpi_rows_added WHERE id = ?', [a.id]);
-  res.json({ edits: kpiEdits(week) });
-}));
+// (Phase 5 of the A3 revision: adding rows to a list, joining boxes and copying another week's text by hand are gone —
+// the commentary editor does them. What was done with them is still read: kpi_rows_added and the kpi_a3_joins setting
+// lay out the weeks that used them, and the commentary saved for those weeks has them.)
 
-// Starts a week's typed text from another week's (boxes this week hasn't changed yet).
-router.post('/kpi/edits/:week/copy', h((req, res) => {
-  const week = editWeek(req.params.week);
-  const from = String(req.body.from || '').trim().toUpperCase();
-  const mine = kpiEdits(week);
-  // boxes the week writes up for itself (the complaints) aren't carried over from another week
-  const snapRow = db.get('SELECT model FROM kpi_snapshots WHERE week = ?', [week]);
-  let own = [];
-  try { own = snapRow ? JSON.parse(zlibSync.gunzipSync(Buffer.from(snapRow.model, 'base64')).toString('utf8')).writeups || [] : []; } catch { own = []; }
-  // the rows added to lists that week come along (where this week has room for them)
-  for (const a of addedRows(from)) {
-    if (db.get('SELECT id FROM kpi_rows_added WHERE week = ? AND row = ? AND col_left = ?', [week, a.row, a.col_left])) continue;
-    const view = snapshotA3(week);
-    const t = view ? kpi.addRowTarget(view, `${kpi.colLettersOf(a.col_left)}${a.src_row}`) : { error: true };
-    if (!t.error && t.row === a.row) insertRow('kpi_rows_added', { week, ...t });
+// 📰 Weeks whose commentary was written with the old tools (text typed in its boxes, rows added) and never opened in
+// the commentary editor: their commentary saved as topics, once — only where laying it out again gives the same A3.
+// → { converted: [weeks], skipped: [{ week, why }] }. Run when SITHUB starts (and by POST /kpi/commentary-convert).
+function convertOldCommentary() {
+  const out = { converted: [], skipped: [] };
+  for (const r of db.all('SELECT * FROM kpi_snapshots WHERE week NOT IN (SELECT week FROM kpi_commentary) ORDER BY week')) {
+    try {
+      const w = weekA3(r);
+      const c = w.commentary();
+      if (!c.doc.columns.length) continue;
+      const owns = a3layout.owns(c.doc);
+      if (!Object.keys(w.edits).some(owns) && !addedRows(r.week).length) continue; // nothing written with the old tools
+      const before = w.edited();
+      const rest = Object.fromEntries(Object.entries(w.edits).filter(([ref]) => !owns(ref)));
+      const laid = c.laidOut().pkg;
+      const diff = a3layout.compare(before, Object.keys(rest).length ? kpi.applyEdits(laid, rest, w.kinds) : laid);
+      if (diff.length || c.laidOut().overflow.length) { out.skipped.push({ week: r.week, why: diff.length ? `${diff.length} difference${diff.length === 1 ? '' : 's'}` : 'too long for its column' }); continue; }
+      const doc = a3layout.stamp(JSON.parse(JSON.stringify(c.doc)), r.week);
+      for (const t of a3layout.topics(doc)) t.it.updated = t.it.updated || r.week;
+      insertRow('kpi_commentary', { week: r.week, doc: JSON.stringify({ version: 1, columns: doc.columns }), updated_by: 'SITHUB (from the old editor)', updated_at: nowIso() });
+      out.converted.push(r.week);
+    } catch (err) { out.skipped.push({ week: r.week, why: err.message }); }
   }
-  let n = 0;
-  for (const e of db.all('SELECT ref, text, size FROM kpi_edits WHERE week = ? AND text IS NOT NULL', [from])) {
-    const ref = e.ref.toUpperCase();
-    if (own.includes(ref)) continue;
-    if (mine[ref]?.text !== null && mine[ref]?.text !== undefined) continue;
-    setKpiEdit(week, ref, { text: e.text, size: e.size ?? null }); n++;
-  }
-  res.json({ copied: n, edits: kpiEdits(week) });
-}));
+  if (out.converted.length || out.skipped.length) log.info('A3 commentary written with the old tools, saved as topics', out);
+  return out;
+}
+router.post('/kpi/commentary-convert', h((req, res) => res.json(convertOldCommentary())));
+setTimeout(() => { try { db.asSystem(() => convertOldCommentary()); } catch (err) { log.warn('Converting the old A3 commentary', err.message); } }, 4000).unref();
 
 // 📦 Reporting history: every week's report as it was (the A3 and Database of each week, loaded or
 // built), what was typed and coloured on them, rows added, notes, the figures typed in or adjusted
@@ -2477,10 +2583,10 @@ router.post('/kpi/edits/:week/copy', h((req, res) => {
 // install doesn't have is added; one it has too keeps whichever copy was changed last. Nothing is
 // removed. (The figures read from the source exports aren't in it: the install reads those itself.)
 const KPI_HISTORY_TABLES = {
-  kpi_edits: ['week', 'ref'], kpi_notes: ['week'], kpi_rows_added: ['week', 'row', 'col_left'],
+  kpi_edits: ['week', 'ref'], kpi_notes: ['week'], kpi_rows_added: ['week', 'row', 'col_left'], kpi_commentary: ['week'],
   kpi_manual: ['week'], kpi_overrides: ['week', 'col'],
 };
-const KPI_HISTORY_SETTINGS = /^(kpi_a3_joins|kpi_template_week|quality_target_[a-z_]+|quality_title_[a-z_]+)$/;
+const KPI_HISTORY_SETTINGS = /^(kpi_a3_joins|kpi_a3_labels|kpi_template_week|quality_target_[a-z_]+|quality_title_[a-z_]+)$/;
 router.get('/kpi/history', h((req, res) => {
   const tables = Object.fromEntries(Object.keys(KPI_HISTORY_TABLES).map((t) => [t, db.all(`SELECT * FROM ${t} ORDER BY id`).map(({ id, ...rest }) => rest)]));
   const settings = Object.fromEntries(db.all('SELECT key, value FROM settings').filter((r) => KPI_HISTORY_SETTINGS.test(r.key) && r.value !== null && r.value !== '').map((r) => [r.key, r.value]));
@@ -2535,7 +2641,8 @@ function mergeKpiHistory(b) {
   log.info('Reporting history imported', out);
   return out;
 }
-router.post('/kpi/history', express.json({ limit: '1gb' }), h((req, res) => res.json(mergeKpiHistory(req.body))));
+// (weeks brought in with commentary written the old way are saved as topics straight away)
+router.post('/kpi/history', express.json({ limit: '1gb' }), h((req, res) => { const r = mergeKpiHistory(req.body); convertOldCommentary(); res.json(r); }));
 
 router.delete('/kpi/snapshots/:id', h((req, res) => {
   if (!db.run('DELETE FROM kpi_snapshots WHERE id = ?', [req.params.id]).changes) throw notFound('Week');
@@ -2568,11 +2675,8 @@ const kpiData = require('./kpidata');
 // ♻ scrap from consumption or machine rejections: automatic only takes consumption while its export is linked
 kpiData.useScrapPref(() => { const s = getSettings(); const p = s.kpi_scrap_from || 'auto'; return p === 'auto' && !String(s.kpi_src_consumption || '').trim() ? 'remakes' : p; });
 const splitWeekends = () => getSettings().kpi_split_weekends === '1';
-// 🚚 OTD delays: from the Excel OTD report (as before) or entered on Reporting's OTD tab (Despatch)
+// 🚚 OTD delays: the OTD tab (Despatch), filled by the Excel OTD report while it's kept, and by delays logged there
 const otdEntry = require('./otdentry');
-const otdFrom = () => (getSettings().kpi_otd_from === 'entered' ? 'entered' : 'report');
-kpiData.useOtdEntered(() => otdFrom() === 'entered');
-otdEntry.useOtdPref(otdFrom);
 otdEntry.useCalendar(() => { const s = getSettings(); return { workDays: new Set(String(s.plan_days || '1,2,3,4,5').split(',').map(Number).filter((d) => d >= 0 && d <= 6)),
   holidays: new Set(String(s.cpm_holidays || '').split(/[\s,;]+/).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x))) }; });
 // customer names from the card database (trigram → name), for pages that show the planner's codes
@@ -2617,11 +2721,11 @@ router.put('/kpi/operations/config', h((req, res) => res.json(siteErr(() => site
 router.put('/kpi/operations/value', h((req, res) => res.json(siteErr(() => siteKpis.setValue(String(req.body?.kpi || ''), String(req.body?.month || ''), req.body?.value)))));
 
 // 🚚 OTD (the Despatch module): late deliveries logged against a work order the planner knows; the rest
-// (customer, cards, due out, week) comes from the planner. Counted as the OTD source once Sources says so.
+// (customer, cards, due out, week) comes from the planner. The tab is the OTD source; the OTD report fills it.
 const who = (req) => req.account?.person || req.account?.username || null;
 router.get('/kpi/otd', h(async (req, res) => {
-  await refreshSource('shipped');
-  res.json({ ...otdEntry.page(req.query.week, { names: customerNames() }), from: otdFrom() });
+  await refreshSource('otd', ['shipped']); // the OTD report onto the tab first, when it's changed
+  res.json(otdEntry.page(req.query.week, { names: customerNames() }));
 }));
 router.get('/kpi/otd/wo', h((req, res) => res.json(otdEntry.search(req.query.q, { names: customerNames() }))));
 router.get('/kpi/otd/wo/:wo', h((req, res) => {
@@ -2636,22 +2740,35 @@ router.delete('/kpi/otd/:id', h((req, res) => {
   if (!old) return res.status(404).json({ error: 'That delay isn\'t there any more' });
   res.json({ ok: true, removed: old });
 }));
-// where OTD is counted from (Sources): switching to the entries writes them in; back to the report reads it again
-router.put('/kpi/otd-from', h(async (req, res) => {
-  const from = req.body?.from === 'entered' ? 'entered' : 'report';
-  db.run("INSERT INTO settings (key, value) VALUES ('kpi_otd_from', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [from]);
-  if (from === 'entered') otdEntry.sync();
-  else {
-    const set = getSettings();
-    await bg.run('kpi', { paths: { otd: set.kpi_src_otd }, workbook: set.kpi_workbook_path || null, splitWeekends: splitWeekends(), only: ['otd'], force: true });
-  }
-  res.json({ from });
-}));
 router.get('/kpi/quality', h(async (req, res) => {
   const read = await refreshSource('salesforce', ['shipped', 'otd']); // the pack's OTD and CPMS need the cards shipped and the delays
   res.json({ ...qualityPages.quality(req.query.month), read, path_set: !!String(getSettings().kpi_src_salesforce || '').trim() });
 }));
 // the quality pack's targets: { otd: 0.98 (or 98), cpms, contain, communicate } — the Quality team's own, so their module sets them
+// 🧪 a complaint's 8D summary: the export's fields, and what's written in SITHUB (D3, D5&6, more on the problem, any
+// wording changed). Anyone with Quality reads and writes it.
+const Q8D_FIELDS = ['d1', 'd1_more', 'd3', 'occurrence', 'non_detection', 'd56'];
+function q8dOf(ref) {
+  const c = qualityPages.caseByRef(ref);
+  if (!c) throw new HttpError(404, `No complaint ${ref} in the Salesforce export`);
+  const row = db.get('SELECT fields, updated_at, updated_by FROM q_8d WHERE ref = ?', [c.ref]);
+  return { case: c, saved: row ? { ...(parseJson(row.fields) || {}), updated_at: row.updated_at, updated_by: row.updated_by } : null };
+}
+router.get('/kpi/quality/8d/:ref', h((req, res) => res.json(q8dOf(req.params.ref))));
+router.put('/kpi/quality/8d/:ref', h((req, res) => {
+  const { case: c } = q8dOf(req.params.ref);
+  const b = req.body || {}; const f = {};
+  for (const k of Q8D_FIELDS) {
+    if (b[k] === undefined || b[k] === null) continue;
+    const v = String(b[k]).replace(/\r\n?/g, '\n').slice(0, 8000);
+    f[k] = v;
+  }
+  const who = whoIs(req);
+  db.run(`INSERT INTO q_8d (ref, fields, updated_at, updated_by) VALUES (?, ?, ?, ?)
+    ON CONFLICT(ref) DO UPDATE SET fields = excluded.fields, updated_at = excluded.updated_at, updated_by = excluded.updated_by`, [c.ref, JSON.stringify(f), nowIso(), who]);
+  res.json(q8dOf(c.ref));
+}));
+
 router.put('/kpi/quality/targets', h((req, res) => {
   const b = req.body || {};
   for (const k of Object.keys(qualityPages.PACK_TARGETS)) {
@@ -2727,6 +2844,33 @@ router.post('/kpi/calc/import', h(async (req, res) => {
   res.json(results);
 }));
 
+// Refresh, on every Reporting dashboard (Weekly SC, Database, Operations, OTD, Quality, EHS): the source files and the
+// forecasts that changed since they were last read are read again, waiting for the whole read (not the 15 seconds a
+// dashboard waits when it opens), so the dashboard is drawn again from them. Anyone with a Reporting tab, not only those
+// with Config; never everything again (that stays on Config's Read all again).
+// The same reading behind Production's and Capacity's Refresh, which also read the ⏱ timing reports (DailyPersoTiming,
+// Matching's, DailyPersoData) rather than waiting for the next 10-minute read. → { read, forecasts, runs }
+async function readChanged(req, what, { runs = false } = {}) {
+  const set = getSettings();
+  const read = await bg.run('kpi', { paths: kpiPaths(set), workbook: set.kpi_workbook_path || null, force: false, splitWeekends: splitWeekends() });
+  let fc = null; try { fc = cpmRefresh(false); } catch (err) { log.warn('Refresh: forecasts', err.message); }
+  // (the forecasts actually read: new or changed since last time)
+  const forecasts = Object.entries(fc?.read || {}).filter(([, f]) => f && !f.error).map(([key, f]) => ({ key, file: f.file }));
+  let reports = [];
+  if (runs) { try { reports = (await readProdReports()) || []; } catch (err) { reports = [{ source: 'runs', status: 'error', error: err.message }]; } }
+  const changed = (Array.isArray(read) ? read : []).filter((r) => r.status === 'imported').map((r) => r.source);
+  const runsRead = reports.filter((r) => r.status === 'read').map((r) => r.source);
+  log.info(`${what} refreshed${req.account ? ` by ${req.account.username}` : ''}: ${[...changed, ...runsRead.map((s) => `${s} timing`)].join(', ') || 'no source changed'}${forecasts.length ? `; forecasts: ${forecasts.map((f) => f.key).join(', ')}` : ''}`);
+  return { read: Array.isArray(read) ? read : [], forecasts, runs: reports.map(({ source, status, rows, added, error, file }) => ({ source, status, rows, added, error, file })) };
+}
+router.post('/kpi/refresh', h(async (req, res) => res.json(await readChanged(req, 'Reporting'))));
+// Production › Refresh: the timing reports and the sources read now; the exports (open work orders, Matching, Dispatch)
+// are read again as the page is drawn, if they changed
+router.post('/plan/refresh', h(async (req, res) => res.json(await readChanged(req, 'Production', { runs: true }))));
+// Capacity › Refresh: the same, then the tab is worked out again (the page asks for it)
+router.post('/cpm/refresh', h(async (req, res) => { const out = await readChanged(req, 'Capacity', { runs: true });
+  if (out.read.some((r) => r.status === 'imported') || out.forecasts.length || out.runs.some((r) => r.status === 'read')) cpmStale(); res.json(out); }));
+
 // 🗄 The report vault (vault.js): Reporting's sources kept month by month, so last year's figures outlive files that
 // start again on 1 January. Sealed a few days into each month (the source read once more first); kept the moment a
 // file stops covering a month that isn't sealed; by hand. Seeing it: anyone with Reporting; sealing and reopening:
@@ -2780,8 +2924,8 @@ router.post('/vault/:id/reopen', h(async (req, res) => {
   // the file read again straight away (even unchanged), so its figures replace the sealed ones now
   const set = getSettings();
   try {
-    if (v.source === 'otd' && otdFrom() === 'entered') otdEntry.sync(); // OTD typed into SITHUB: the entries written in again
-    else await bg.run('kpi', { paths: kpiPaths(set), workbook: set.kpi_workbook_path || null, splitWeekends: splitWeekends(), only: [v.source], force: true });
+    await bg.run('kpi', { paths: kpiPaths(set), workbook: set.kpi_workbook_path || null, splitWeekends: splitWeekends(), only: [v.source], force: true });
+    if (v.source === 'otd') otdEntry.sync(); // OTD: the tab's entries written in again (also when the report isn't linked any more)
   } catch (err) { log.warn('🗄 Report vault: reading after reopening', err.message); }
   res.json({ ok: true });
 }));
@@ -2941,6 +3085,15 @@ router.get('/kpi/prepare', h((req, res) => {
       text_from: textEdited ? null : db.get('SELECT week FROM kpi_edits WHERE text IS NOT NULL AND week < ? ORDER BY week DESC LIMIT 1', [week])?.week || null,
       saved_current: !!r.exported_at && r.exported_at >= changed,
     };
+    // 📰 the commentary, section by section: written, carried on and not updated yet, or empty
+    try {
+      const c = weekA3(r).commentary();
+      if (c.doc.columns.length) {
+        const cr = db.get('SELECT updated_at FROM kpi_commentary WHERE week = ?', [week]);
+        snap.commentary = { stored: !!c.stored, from_week: db.get('SELECT week FROM kpi_commentary WHERE week < ? ORDER BY week DESC LIMIT 1', [week])?.week || null, ...a3layout.summary(c.doc, week) };
+        if (cr && r.exported_at && cr.updated_at > r.exported_at) snap.saved_current = false;
+      }
+    } catch (err) { log.warn(`The commentary of ${week} couldn't be read`, err.message); }
   }
   const target = kpi.exportTarget(getSettings(), week);
   res.json({
@@ -3034,6 +3187,161 @@ router.get('/kpi/export-preview', h((req, res) => {
   res.json(weeks.map((week) => ({ week, path: kpi.exportTarget(set, week)?.path || null })));
 }));
 
+// A week's A3 package as laid out (the joins, then the rows added, then the joins of the added rows) and
+// what's typed on it: { laid, edits, kinds, writeups } — and edited(), the A3 as saved: its commentary laid out
+// from what was written in the commentary editor (when it has been), the other changes made on it written in.
+function weekA3(r) {
+  const edits = kpiEdits(r.week);
+  const view = snapshotA3(r.week);
+  const joined = view?.joins || [];
+  let laid = kpi.joinsToPackage(Buffer.from(r.pkg, 'base64'), kpi.withJoins(snapshotA3Raw(r), kpiJoins())?.joins);
+  laid = kpi.joinsToPackage(kpi.addRowsToPackage(laid, addedRows(r.week)), joined);
+  // what was typed in a box before it was joined into the one on its left isn't written (it'd be hidden)
+  for (const j of joined) for (let c = j.left + 1; c <= j.right; c++) delete edits[`${kpi.colLettersOf(c)}${j.row}`];
+  const model = JSON.parse(zlibSync.gunzipSync(Buffer.from(r.model, 'base64')).toString('utf8'));
+  const kinds = model.views?.a3?.edit || {};
+  const w = { laid, edits, kinds: { ...kinds, ...(view?.edit || {}) }, writeups: model.writeups || [], view };
+  let cm = null;
+  w.commentary = () => (cm = cm || weekCommentary(r.week, w));
+  w.edited = () => {
+    const c = w.commentary();
+    if (!c.stored) return Object.keys(edits).length ? kpi.applyEdits(laid, edits, kinds) : laid;
+    const owns = a3layout.owns(c.doc);
+    const rest = Object.fromEntries(Object.entries(edits).filter(([ref]) => !owns(ref)));
+    const out = c.laidOut();
+    return Object.keys(rest).length ? kpi.applyEdits(out.pkg, rest, kinds) : out.pkg;
+  };
+  return w;
+}
+
+// 📰 A week's commentary: the one written in the commentary editor (stored, as long as it still fits the A3: the
+// same columns in the same place), else read from its A3 as it's edited today. → { doc, fresh, stored, stale,
+// laidOut() } — laidOut: the doc laid out on the A3 (cached).
+function weekCommentary(week, w) {
+  const fresh = a3layout.read(w.laid, { edits: w.edits, kinds: w.kinds, writeups: w.writeups });
+  const row = db.get('SELECT * FROM kpi_commentary WHERE week = ?', [week]);
+  let doc = fresh; let stored = null; let stale = null;
+  if (row && fresh.columns.length) {
+    const d = a3layout.withColumns(parseJson(row.doc), fresh);
+    stale = a3layout.check(d, fresh, a3layout.styleCount(w.laid));
+    if (!stale) { doc = a3layout.withKept(d, fresh); stored = row; }
+  }
+  let out = null;
+  return { doc, fresh, stored, stale, laidOut: () => (out = out || a3layout.write(w.laid, doc)) };
+}
+// What the commentary editor works with: the doc, where each heading and topic is on the A3, the font size of
+// each style (to shrink text from), the A3's cells in the commentary's areas, and what doesn't fit.
+function commentaryReply(week, w) {
+  const c = w.commentary();
+  const out = c.laidOut();
+  const rects = a3layout.areas(c.doc);
+  const base = w.view || { rows: [], cols: [] };
+  const fromWeek = db.get('SELECT week FROM kpi_commentary WHERE week < ? ORDER BY week DESC LIMIT 1', [week])?.week || null;
+  return { week, doc: c.doc, stored: !!c.stored, from_week: fromWeek, labels: a3Labels(), version: c.stored?.version || 0, updated_at: c.stored?.updated_at || null, updated_by: c.stored?.updated_by || null,
+    stale: c.stale, overflow: out.overflow, placed: out.placed, areas: rects, fonts: a3layout.fontSizes(w.laid, c.doc),
+    patch: rects.length && base.rows.length ? kpi.packageCells(out.pkg, base) : { cells: [], styles: [] } };
+}
+// 📰 The labels always on the A3's commentary (Config): { section heading: [label] }
+const a3Labels = () => { const v = parseJson(getSetting('kpi_a3_labels')); return v && typeof v === 'object' && !Array.isArray(v) ? v : a3layout.DEFAULT_LABELS; };
+router.get('/kpi/a3-labels', h((req, res) => res.json({ labels: a3Labels(), default: a3layout.DEFAULT_LABELS, can_edit: !accounts.enabled() || accounts.hasRight(req, 'setup') })));
+router.put('/kpi/a3-labels', h((req, res) => {
+  if (accounts.enabled() && !accounts.hasRight(req, 'setup')) throw new HttpError(403, 'Changing the A3\'s fixed labels needs the “Change the setup” right');
+  const v = req.body?.labels;
+  if (v === null) { db.run("DELETE FROM settings WHERE key = 'kpi_a3_labels'"); return res.json({ labels: a3Labels() }); }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new HttpError(400, 'Labels per section, please');
+  const clean = {};
+  for (const [heading, list] of Object.entries(v)) {
+    const hd = String(heading).trim().slice(0, 80);
+    if (!hd || !Array.isArray(list)) continue;
+    const ls = [...new Set(list.map((x) => String(x).trim().replace(/\s*:$/, '').slice(0, 80)).filter(Boolean))].slice(0, 30);
+    if (ls.length) clean[hd] = ls;
+  }
+  setSetting('kpi_a3_labels', JSON.stringify(clean));
+  res.json({ labels: a3Labels() });
+}));
+// 📰 A topic's history: each week's commentary it's in (by its id), oldest first → [{ week, status, label, text, updated }]
+router.get('/kpi/commentary-topic/:id', h((req, res) => {
+  const id = String(req.params.id);
+  const out = [];
+  for (const row of db.all('SELECT week, doc FROM kpi_commentary ORDER BY week')) {
+    const d = parseJson(row.doc);
+    const t = d && a3layout.topics(d).find((x) => x.it.id === id);
+    if (t) out.push({ week: row.week, section: t.s.heading, status: t.it.status || null, label: a3layout.labelOf(t.it) || null, text: t.it.text === undefined ? null : t.it.values[t.it.text], updated: t.it.updated || null });
+  }
+  res.json(out);
+}));
+const commentaryWeek = (raw) => { const week = editWeek(raw); return { week, r: db.get('SELECT * FROM kpi_snapshots WHERE week = ?', [week]) }; };
+router.get('/kpi/commentary/:week', h((req, res) => {
+  const { week, r } = commentaryWeek(req.params.week);
+  const w = weekA3(r);
+  const reply = commentaryReply(week, w);
+  // not written in the editor yet: whether laying it out gives the A3 as it's saved today
+  if (!reply.stored) {
+    const owns = a3layout.owns(reply.doc);
+    const rest = Object.fromEntries(Object.entries(w.edits).filter(([ref]) => !owns(ref)));
+    const out = w.commentary().laidOut().pkg;
+    const differences = a3layout.compare(w.edited(), Object.keys(rest).length ? kpi.applyEdits(out, rest, w.kinds) : out);
+    Object.assign(reply, { matches: !differences.length && !reply.overflow.length, differences: differences.slice(0, 50) });
+  }
+  res.json(reply);
+}));
+// Saves the week's commentary ({ doc, version }: the version it was read at; 409 when someone saved since).
+router.put('/kpi/commentary/:week', h((req, res) => {
+  const { week, r } = commentaryWeek(req.params.week);
+  const w = weekA3(r);
+  const fresh = w.commentary().fresh;
+  if (!fresh.columns.length) throw new HttpError(400, `This A3 has no commentary columns to write in${fresh.errors ? ` (${fresh.errors.join('; ')})` : ''}`);
+  const doc = a3layout.withColumns(req.body?.doc, fresh);
+  const bad = a3layout.check(doc, fresh, a3layout.styleCount(w.laid));
+  if (bad) throw new HttpError(400, bad);
+  a3layout.stamp(doc, week);
+  // the labels always there stay (Config)
+  const gone = a3layout.missingFixed(w.commentary().doc, doc, a3Labels());
+  if (gone.length) throw new HttpError(400, `${gone.map((l) => `“${String(l).trim()}”`).join(', ')} ${gone.length === 1 ? 'is' : 'are'} always on the A3 (the fixed labels on Config), so ${gone.length === 1 ? 'it stays' : 'they stay'}: clear ${gone.length === 1 ? 'its' : 'their'} text instead`);
+  const old = db.get('SELECT * FROM kpi_commentary WHERE week = ?', [week]);
+  if (old && Number(req.body.version) !== old.version) throw new HttpError(409, `${old.updated_by || 'Someone'} changed ${week}'s commentary since you opened it — open it again to see theirs`);
+  const json = JSON.stringify({ version: 1, columns: doc.columns });
+  if (json.length > 2000000) throw new HttpError(400, 'That commentary is too big');
+  const fields = { doc: json, updated_by: whoIs(req), updated_at: nowIso() };
+  if (old) updateRow('kpi_commentary', old.id, { ...fields, version: old.version + 1 }); else insertRow('kpi_commentary', { week, ...fields });
+  res.json(commentaryReply(week, weekA3(r)));
+}));
+// 💡 Suggestions for the week's commentary (Delays, Scraps, Volumes), from the OTD tab, goods consumption and the
+// volumes read: offered in the commentary editor, never written in by themselves (src/a3suggest.js).
+router.get('/kpi/suggestions/:week', h((req, res) => {
+  const week = String(req.params.week).trim().toUpperCase();
+  if (!kpiData.WEEK_RE.test(week)) throw new HttpError(400, 'Not a week code');
+  res.json({ week, suggestions: require('./a3suggest').suggestions(week) });
+}));
+// Back to the A3 as it was before the commentary editor (its typed text and added rows as they were).
+router.delete('/kpi/commentary/:week', h((req, res) => {
+  const { week } = commentaryWeek(req.params.week);
+  db.run('DELETE FROM kpi_commentary WHERE week = ?', [week]);
+  res.json({});
+}));
+// Starts a week's commentary from another week's (from): its sections as written there — when both A3s have the
+// same columns in the same place. The figures stay this week's.
+router.post('/kpi/commentary/:week/copy', h((req, res) => {
+  const { week, r } = commentaryWeek(req.params.week);
+  const from = String(req.body?.from || '').trim().toUpperCase();
+  const fr = db.get('SELECT * FROM kpi_snapshots WHERE week = ?', [from]);
+  if (!fr || from === week) throw notFound('Week to start from');
+  const src = weekA3(fr).commentary();
+  const w = weekA3(r);
+  const fresh = w.commentary().fresh;
+  src.doc = a3layout.withColumns(src.doc, fresh);
+  const moved = a3layout.check(src.doc, fresh, a3layout.styleCount(w.laid));
+  if (moved) throw new HttpError(400, `${from}'s commentary doesn't fit ${week}'s A3: ${moved}`);
+  // its open topics carried on (closed ones and those for that week only drop off)
+  const { doc, dropped } = a3layout.carry(src.doc, fresh, { from, week, labels: a3Labels() });
+  const bad = a3layout.check(doc, fresh, a3layout.styleCount(w.laid));
+  if (bad) throw new HttpError(400, `${from}'s commentary doesn't fit ${week}'s A3: ${bad}`);
+  const old = db.get('SELECT * FROM kpi_commentary WHERE week = ?', [week]);
+  const fields = { doc: JSON.stringify({ version: 1, columns: doc.columns }), updated_by: whoIs(req), updated_at: nowIso() };
+  if (old) updateRow('kpi_commentary', old.id, { ...fields, version: old.version + 1 }); else insertRow('kpi_commentary', { week, ...fields });
+  res.json({ ...commentaryReply(week, weekA3(r)), dropped });
+}));
+
 // The disconnected A3: chart pictures come from the page (PNG, base64). With save,
 // it's also written to the export folder for the week.
 router.post('/kpi/snapshots/:id/export', h((req, res) => {
@@ -3044,18 +3352,7 @@ router.post('/kpi/snapshots/:id/export', h((req, res) => {
     const m = String(data || '').match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/);
     if (m) images[index] = Buffer.from(m[1], 'base64');
   }
-  const edits = kpiEdits(r.week);
-  // the joins first (an added row copies its list's last row, merges and all), then the added rows'
-  const joined = snapshotA3(r.week)?.joins || [];
-  let pkg = kpi.joinsToPackage(Buffer.from(r.pkg, 'base64'), kpi.withJoins(snapshotA3Raw(r), kpiJoins())?.joins);
-  pkg = kpi.joinsToPackage(kpi.addRowsToPackage(pkg, addedRows(r.week)), joined);
-  // what was typed in a box before it was joined into the one on its left isn't written (it'd be hidden)
-  for (const j of joined) for (let c = j.left + 1; c <= j.right; c++) delete edits[`${kpi.colLettersOf(c)}${j.row}`];
-  if (Object.keys(edits).length) {
-    const model = JSON.parse(zlibSync.gunzipSync(Buffer.from(r.model, 'base64')).toString('utf8'));
-    pkg = kpi.applyEdits(pkg, edits, model.views?.a3?.edit || {});
-  }
-  const file = kpi.exportA3(pkg, images);
+  const file = kpi.exportA3(weekA3(r).edited(), images);
   const set = getSettings();
   const target = kpi.exportTarget(set, r.week);
   const name = target?.name || kpi.exportTarget({ ...set, kpi_export_dir: '.' }, r.week).name;
@@ -4080,7 +4377,7 @@ router.get('/plan/learn.xlsx', h((req, res) => {
   res.send(buildXlsx(sheets));
 }));
 router.get('/plan/history', h((req, res) => {
-  res.json(planHistory.summary({ days: Math.min(60, Math.max(7, Number(req.query.days) || 14)), half: String(req.query.half || 'perso') }));
+  res.json(planHistory.summary({ days: Math.min(366, Math.max(7, Number(req.query.days) || 14)), half: String(req.query.half || 'perso') }));
 }));
 
 // A copy of the export, to try it out before linking the file itself.
@@ -4104,7 +4401,7 @@ const SETTING_DEFAULTS = {
   kpi_export_dir: '', kpi_export_sub: 'WK{wk}', kpi_export_name: 'A3 {year} WK{wk}.xlsx',
   // The source files the KPIs are worked out from (blank: use the workbook's import sheets),
   // and whether weekend days in a week split across two months count in their month's part.
-  kpi_src_perso: '', kpi_src_shipped: '', kpi_src_remakes: '', kpi_src_consumption: '', kpi_scrap_from: 'auto', kpi_otd_from: 'report', kpi_src_otd: '', kpi_src_salesforce: '', kpi_src_ehs: '', kpi_split_weekends: '0',
+  kpi_src_perso: '', kpi_src_shipped: '', kpi_src_remakes: '', kpi_src_consumption: '', kpi_scrap_from: 'auto', kpi_src_otd: '', kpi_src_salesforce: '', kpi_src_ehs: '', kpi_split_weekends: '0',
   // The customer forecast files (blank: the workbook's copy of them).
   kpi_fc_benelux: '', kpi_fc_amex: '', plan_db_key: '',
   // ⏱ The daily timing reports (each job's start and end on its machine), perso and Matching.
@@ -4147,6 +4444,7 @@ async function readProdReports() {
     if (r.status === 'read') log.info(r.source === 'pdata' ? `${what}: read ${r.rows} rows` : `${what}: read ${r.rows} runs (${r.added} new)`);
     else if (r.status === 'error') log.warn(`${what}: ${r.error}`);
   }
+  return results;
 }
 const readProdReportsSafe = () => readProdReports().catch((err) => log.warn('Production: reading the reports', err.message));
 setTimeout(() => { try { prod.purgeUncounted(); } catch (err) { log.warn('Production: tidying', err.message); } readProdReportsSafe(); }, 4000).unref();

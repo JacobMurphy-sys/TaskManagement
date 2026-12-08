@@ -50,7 +50,7 @@ function plHalvesHtml(half, mode = store.get('planMode', 'fifo')) {
   const tab = (k, label, extra = '') => `<div class="pl-half ${half === k ? 'on' : ''}"><button type="button" data-pl-half="${k}">${label}</button>${extra}</div>`;
   return `<div class="pl-halves">
     ${tab('perso', 'Perso', half === 'perso' ? `<select id="pl-mode" title="The order the work orders are taken in — ${esc(PL_MODES.map(([, l, w]) => `${l}: ${w}`).join(' · '))}">${PL_MODES.map(([k, l]) => `<option value="${k}" ${mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select>` : '')}
-    ${tab('otto', 'Matching')}${tab('disp', 'Dispatch')}${tab('insights', 'Insights')}${tab('maint', '🔧 Maintenance')}
+    ${tab('otto', 'Matching')}${tab('disp', 'Dispatch')}${tab('insights', 'Insights')}${tab('maint', 'Maintenance')}
     <div class="pl-half pl-half-cfg admin-only ${half === 'config' ? 'on' : ''}"><button type="button" data-pl-half="config" title="Sources, planning rules, machines, speeds, OEE and automatic plans">Config</button></div></div>`;
 }
 
@@ -618,7 +618,7 @@ async function renderPlanning() {
       <div class="kdb-tile"><div class="kdb-tile-l">Due today</div><div class="kdb-tile-v ${oToday.length ? 'kdb-warn' : ''}">${n(oToday.length)}</div><div class="kdb-tile-s">${n(sum(oToday))} items</div></div>
       <div class="kdb-tile"><div class="kdb-tile-l">Overdue items</div><div class="kdb-tile-v ${oOver.length ? 'kdb-bad' : 'kdb-ok'}">${n(sum(oOver))}</div><div class="kdb-tile-s">${n(oOver.length)} job${oOver.length === 1 ? '' : 's'}${ot.backlog?.catch_up?.catch_days ? ` · caught up in ~${ot.backlog.catch_up.catch_days} d` : ''}</div></div>
       <div class="kdb-tile"><div class="kdb-tile-l">Projected late</div><div class="kdb-tile-v ${allO.some((o) => o.late_minutes > 0) ? 'kdb-bad' : ot.projected ? 'kdb-ok' : ''}">${ot.projected ? n(allO.filter((o) => o.late_minutes > 0).length) : '—'}</div><div class="kdb-tile-s">${ot.projected ? `${(ot.machines || []).filter((m) => m.active).length} machine${(ot.machines || []).filter((m) => m.active).length === 1 ? '' : 's'} · ${esc(dayText)}` : 'set machines in Config'}</div></div>
-      <div class="kdb-tile"><div class="kdb-tile-l">Waiting on perso</div><div class="kdb-tile-v ${allO.some(behind) ? 'kdb-bad' : ''}">${n(waiting.length)}</div><div class="kdb-tile-s">${allO.some(behind) ? `${n(allO.filter(behind).length)} perso ready after the plan date` : `${src.status === 'ok' ? 'perso work order still open' : 'link the perso export to match'}`}</div></div></div><button class="primary pl-generate" data-pl="print" title="A plan of the Matching jobs — Incoming, In Progress and Ready — as a PDF to print and hand out">📄 Generate plan</button></div>
+      <div class="kdb-tile"><div class="kdb-tile-l">Waiting on perso</div><div class="kdb-tile-v ${allO.some(behind) ? 'kdb-bad' : ''}">${n(waiting.length)}</div><div class="kdb-tile-s">${allO.some(behind) ? `${n(allO.filter(behind).length)} perso ready after the plan date` : `${src.status === 'ok' ? 'perso work order still open' : 'link the perso export to match'}`}</div></div></div></div>
     ${viewsRow()}
     ${view === 'gantt' ? '<div class="card pl-gantt-card"><div id="pl-gantt-info" class="small"></div><div id="pl-gantt"></div></div>' : ''}
     ${view === 'load' ? loadHtml((ot.machines || []).filter((m) => m.active), ot.load, 'items') : ''}
@@ -646,9 +646,10 @@ async function renderPlanning() {
       ${plHalvesHtml(cfg ? 'config' : half, mode)}
       <div class="spacer"></div>
       ${state.mode === 'planner' ? '<span id="pl-presence" class="pl-presence" title="Others with the planner open">👤 just you</span>' : ''}
-      <span class="small muted" ${cfg ? 'hidden' : ''}>${(half === 'otto' ? ot.source : half === 'disp' ? dp.source : src).status === 'ok' ? `${esc((half === 'otto' ? ot.source : half === 'disp' ? dp.source : src).name)} · saved ${esc(fmtDateTime((half === 'otto' ? ot.source : half === 'disp' ? dp.source : src).modified))}${(half === 'otto' ? ot.source : half === 'disp' ? dp.source : src).uploaded ? ' (uploaded copy)' : ''}` : ''}</span>
-      <button data-pl="refresh" title="Read the export again if it has changed">🔄</button>
-      ${!cfg && half === 'perso' && src.status === 'ok' ? '<button class="primary" data-pl="print" title="A plan per cell (DOD, Emboss, Laser) of the work orders still open, as a PDF to print and hand out">📄 Generate plan</button>' : ''}
+      <span class="small muted pl-src" onmouseenter="this.title = this.textContent.trim()" ${cfg ? 'hidden' : ''}>${(half === 'otto' ? ot.source : half === 'disp' ? dp.source : src).status === 'ok' ? `${esc((half === 'otto' ? ot.source : half === 'disp' ? dp.source : src).name)} · saved ${esc(fmtDateTime((half === 'otto' ? ot.source : half === 'disp' ? dp.source : src).modified))}${(half === 'otto' ? ot.source : half === 'disp' ? dp.source : src).uploaded ? ' (uploaded copy)' : ''}` : ''}</span>
+      <button type="button" data-pl="refresh" data-pl-read title="Read what changed since it was last read — the export, the timing reports, the Reporting sources and the forecasts — and show this page again from them">Refresh</button>
+      ${!cfg && half === 'perso' && src.status === 'ok' ? '<button class="primary pl-generate" data-pl="print" title="A plan per cell (DOD, Emboss, Laser) of the work orders still open, as a PDF to print and hand out">📄 Generate plan</button>' : ''}
+      ${!cfg && half === 'otto' && ot.source?.status === 'ok' ? '<button class="primary pl-generate" data-pl="print" title="A plan of the Matching jobs — Incoming, In Progress and Ready — as a PDF to print and hand out">📄 Generate plan</button>' : ''}
       ${!cfg && half === 'perso' && p.volume?.pending?.length ? `<button class="pl-vx-btn" data-vx="open" title="${esc(`Volume extensions to confirm: ${p.volume.pending.map((x) => `${x.customer} sent ${n(x.cards)} cards for ${dayLabel(x.due)}`).join(' · ')}`)}"><b>${p.volume.pending.length}</b> to confirm</button>`
         : !cfg && half === 'perso' && (p.volume?.recent?.length || p.volume?.rules?.length) ? '<button class="small" data-vx="open" title="Volume extensions: what was applied or dismissed, and undo">📦</button>' : ''}
       ${cfg ? '' : ddMenu('⋯', `
@@ -1033,7 +1034,11 @@ ${half === 'otto' ? ottoSetup() : `
     if (b?.dataset.pl === 'nospeed') { plNoSpeed(); return; }
     if (b?.dataset.pl === 'setup') { store.set('planCfgLine', half === 'otto' ? 'otto' : 'perso'); store.set('planHalf', 'config'); renderPlanning(); return; } // (⚙ Change, ⚙ Speeds: to Config)
     if (b?.dataset.pl === 'setup-pdata') { if (store.get('planHalf') !== 'config') { store.set('planHalf', 'config'); await renderPlanning(); } const st = $('#pl-setup'); const inp = st.querySelector('[name="kpi_perso_data"]'); inp?.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => inp?.focus(), 300); return; }
-    if (b?.dataset.pl === 'refresh') { renderPlanning(); return; }
+    if (b?.dataset.pl === 'refresh') {
+      // the header's Refresh: the timing reports and sources read first (the exports are read as the page is drawn)
+      if (b.dataset.plRead !== undefined) { b.disabled = true; b.textContent = 'Reading…'; try { sourcesReadToast(await api.post('/plan/refresh', {})); } catch (err) { toast(err.message, 'error'); } }
+      renderPlanning(); return;
+    }
     if (b?.dataset.pl === 'clear') { store.set('planFilter', {}); renderPlanning(); return; }
     const pin = e.target.closest('[data-pl-pin]');
     if (pin) {

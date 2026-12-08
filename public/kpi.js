@@ -6,9 +6,49 @@
 
 const kpiState = { zoom: null };
 
+// ✎ Editing the A3 belongs to the A3 it was started on: going anywhere else (another Reporting tab, another week,
+// another page) saves what's being written and ends it first. (kpi.js is loaded before app.js, so this runs before the
+// next page is drawn.)
+function kpiStopEditing() {
+  if (!kpiState.editing) return Promise.resolve();
+  kpiState.editing = false; kpiState.editingAt = null;
+  $('#kpi-pop')?.saveIfChanged?.();
+  return typeof a3edFlush === 'function' ? a3edFlush() : Promise.resolve();
+}
+window.addEventListener('hashchange', () => { if (kpiState.editing && location.hash !== kpiState.editingAt) kpiStopEditing(); });
+
 // where a page's week or month picker sits, kept on pages without one so the tabs never move
 const KPI_PICK_SLOT = '<span class="kpi-pick kpi-pick-slot" aria-hidden="true"></span>';
 // Reporting's tabs: only the ones the account's modules include (accounts.js KPI_TABS)
+// Refresh, on each dashboard: the source files (and forecasts) that changed read again, then the page drawn again from
+// them — for anyone with the dashboard, Config or not
+let kpiShown = null; // the Weekly SC / Database week on the page: { week, origin, view }
+// What a Refresh read (Reporting, Production, Capacity), said in a toast → the list of what was read
+function sourcesReadToast(r) {
+  const RUNS = { perso: 'Perso timing report', otto: 'Matching timing report', pdata: 'DailyPersoData' };
+  const runs = r.runs || [];
+  const bad = [...r.read.filter((x) => x.status === 'error' || x.status === 'missing'), ...runs.filter((x) => x.status === 'error').map((x) => ({ ...x, source: RUNS[x.source] || x.source }))];
+  const parts = [...r.read.filter((x) => x.status === 'imported').map((x) => `${x.source}${x.rows !== undefined ? ` (${x.rows.toLocaleString('en-GB')} rows)` : ''}`),
+    ...runs.filter((x) => x.status === 'read').map((x) => `${RUNS[x.source] || x.source}${x.added !== undefined ? ` (${x.added.toLocaleString('en-GB')} new runs)` : ''}`),
+    ...r.forecasts.map((f) => `${f.key} forecast`)];
+  toast(bad.length ? `Couldn't read ${bad.map((x) => `${x.source}: ${x.error || `can't find ${x.file}`}`).join(' · ')}${parts.length ? ` — read ${parts.join(', ')}` : ''}`
+    : parts.length ? `Read ${parts.join(', ')}` : 'Nothing changed since the files were last read', bad.length ? 'error' : '');
+  return parts;
+}
+const KPI_REFRESH_BTN = '<button type="button" class="kpi-refresh" data-kpi-refresh title="Read the source files and forecasts that changed since they were last read, and show this page again from them">Refresh</button>';
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-kpi-refresh]'); if (!b || b.disabled) return;
+  b.disabled = true; b.textContent = 'Reading…';
+  try {
+    const r = await api.post('/kpi/refresh', {});
+    const parts = sourcesReadToast(r);
+    // the Weekly SC week shown, built by SITHUB: built again from what was just read (a week loaded from Excel stays as it is)
+    const shown = /^#\/kpi(\/\d+)?(\/database)?$/.test(location.hash) ? kpiShown : null;
+    if (parts.length && shown?.origin === 'ci' && !kpiState.editing) { await kpiBuild(shown.week, false, null, shown.view); return; }
+  } catch (err) { toast(err.message, 'error'); }
+  route();
+});
+
 function kpiTabsHtml(active, snapId = '') {
   // (the same tabs as Production and Capacity: Config — where everything is read from and set up — last)
   return `<div class="pl-halves page-tabs kpi-tabs">${KPI_TABS.filter(([k]) => kpiTabOk(k)).map(([k, l, , hash]) => {
@@ -28,6 +68,7 @@ async function renderKpi(arg, tab) {
   const id = Number(arg) || weeks[0]?.id || null;
   const view = tab === 'database' ? 'database' : 'a3';
   const snap = id ? await api.get(`/kpi/snapshots/${id}`).catch((err) => { toast(err.message, 'error'); return null; }) : null;
+  kpiShown = snap ? { week: snap.week, origin: snap.origin, view } : null; // (for Refresh)
   const setupMissing = !settings.kpi_workbook_path || !settings.kpi_export_dir;
   const notes = snap ? kpiNotices(snap) : { info: [], actions: [] };
   // Database tab: Source / KPI (the year's weekly figures) and Report tables (the week's). (The Whole sheet, the Database
@@ -38,6 +79,8 @@ async function renderKpi(arg, tab) {
   const calc = view === 'database' && (dbTab === 'source' || dbTab === 'kpi')
     ? await api.get(`/kpi/calc?year=${Number(store.get('kpiYear', snap?.year || new Date().getFullYear()))}`) : null;
   const sheetShown = view === 'a3';
+  // 📰 editing the A3 with commentary columns: the commentary editor beside it (a3edit.js)
+  const a3edOn = !!(snap && view === 'a3' && kpiState.editing && snap.commentary && snap.views.a3.edit);
   const dbHtml = view !== 'database' ? '' : `<div class="card kdb" style="margin-top:12px">
       <div class="row"><div class="seg kc-tabs">${[['source', 'Source', 'What the KPIs are made from, week by week'], ['kpi', 'KPI', 'The KPIs, week by week'],
         ...(snap ? [['tables', 'Report tables', `The report's own tables for ${snap.week} (Database rows 1–57)`]] : [])]
@@ -50,7 +93,7 @@ async function renderKpi(arg, tab) {
           ${weeks.filter((w) => !year.weeks.some((y) => y.a3?.id === w.id)).map((w) => `<option value="${w.id}" ${w.id === snap?.id ? 'selected' : ''}>${esc(w.week)}${w.month ? ` · ${esc(w.month)}` : ''}</option>`).join('')}</select>`
         : weeks.length ? `<select id="kpi-week" class="kpi-pick" title="Reporting week">${weeks.map((w) => `<option value="${w.id}" ${w.id === snap?.id ? 'selected' : ''}>${esc(w.week)}${w.month ? ` · ${esc(w.month)}` : ''}</option>`).join('')}</select>` : KPI_PICK_SLOT}
       ${kpiTabsHtml(view, snap?.id)}
-      <div class="spacer"></div>
+      <div class="spacer"></div>${KPI_REFRESH_BTN}
       <a class="button primary" href="#/kpi/prepare" title="Read the latest exports, fill in the week, build its A3 and save it — step by step">▶ Prepare this week</a>
       ${ddMenu('⋯', `
         ${snap && view === 'a3' ? `<button data-kpi="save" ${settings.kpi_export_dir ? '' : 'disabled title="Set the export folder on Config first"'}>💾 Save the A3 to its folder</button>
@@ -72,12 +115,11 @@ async function renderKpi(arg, tab) {
         ${view === 'a3' ? `<button class="${kpiState.editing ? 'primary' : ''} small" data-kpi="edit" ${snap.views.a3.edit ? '' : 'disabled title="Load this week again (📥) to edit it — it was loaded before editing was possible"'}>✎ ${kpiState.editing ? 'Done editing' : 'Edit A3'}${Object.keys(snap.edits || {}).length ? ` <span class="chip">${Object.keys(snap.edits).length}</span>` : ''}</button>` : ''}
         ${sheetShown ? '' : '<!--'}<span class="kpi-zoom">🔍 <input type="range" id="kpi-zoom" min="25" max="150" step="5"> <button class="link small" data-kpi="fit">Fit</button></span>${sheetShown ? '' : '-->'}
         </div>
-      ${view === 'a3' && kpiState.editing ? `<div class="kc-note kpi-edit-bar">✎ <b>Editing ${esc(snap.week)}</b> — click a text box to change it, a coloured figure to set it green, yellow or red, or a trend arrow to pick ▲ ▬ ▼ (each with its colour).
+      ${view === 'a3' && kpiState.editing ? `<div class="kc-note kpi-edit-bar">✎ <b>Editing ${esc(snap.week)}</b> — ${snap.commentary ? 'write the commentary in the form on the left (click its boxes on the A3 to go to them); click' : 'click a text box to change it,'} a coloured figure to set it green, yellow or red, or a trend arrow to pick ▲ ▬ ▼ (each with its colour).
           Changes are kept with this week (also after Rebuild) and go into the saved A3. <span class="kpi-ed-key">Changed by hand</span>
-          ${snap.text_from ? `<button class="small" data-kpi="copy-text" title="Fill this week's text boxes with the text typed for ${esc(snap.text_from)}">⇩ Start from ${esc(snap.text_from)}'s text</button>` : ''}
-          ${Object.keys(snap.edits || {}).length ? '<button class="small link danger" data-kpi="reset-edits">Undo all changes</button>' : ''}
+          ${Object.keys(snap.edits || {}).length ? `<button class="small link danger" data-kpi="reset-edits" title="The figures' colours, arrows and faces${snap.commentary ? ', and corrections to the complaints written up' : ' and typed text'}, back as worked out">Undo ${snap.commentary ? 'figure changes' : 'all changes'}</button>` : ''}
           <a class="button small" href="#/kpi/prepare/${esc(snap.week)}" title="Back to the week's steps">▶ Back to Prepare the week</a></div>` : ''}
-      ${view === 'database' ? dbHtml : `<div class="kpi-sheet-wrap card" id="kpi-wrap"><div id="kpi-sizer"><div id="kpi-sheet"></div></div></div>
+      ${view === 'database' ? dbHtml : `${a3edOn ? '<div class="a3ed-layout"><aside id="a3ed" class="card a3ed"></aside>' : ''}<div class="kpi-sheet-wrap card" id="kpi-wrap"><div id="kpi-sizer"><div id="kpi-sheet"></div></div></div>${a3edOn ? '</div>' : ''}
         <div class="card kpi-notes"><div class="row"><h3>Notes — ${esc(snap.week)}</h3><span class="small muted">kept with this week, not in the saved A3</span><span class="spacer"></span><span class="small muted" id="kpi-notes-state">${snap.notes ? `saved ${esc(fmtDateTime(snap.notes.updated_at))}` : ''}</span></div>
           <textarea id="kpi-notes" rows="5" placeholder="Anything to remember about ${esc(snap.week)} — what to follow up, what was said in the review, what to change next week…">${esc(snap.notes?.text || '')}</textarea></div>`}`
     : view === 'database' ? dbHtml
@@ -141,13 +183,12 @@ async function renderKpi(arg, tab) {
     if (what === 'load-path') return kpiLoad(() => fetch('api/kpi/load-path', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TaskManager' } }), b);
     if (what === 'fit') { kpiState.zoom = null; store.set('kpiZoom', null); applyZoom(); return; }
     if (!snap) return;
-    if (what === 'edit') { kpiState.editing = !kpiState.editing; await route(); return; }
-    if (what === 'copy-text') {
-      try { const r = await api.post(`/kpi/edits/${snap.week}/copy`, { from: snap.text_from }); toast(`${r.copied} text box${r.copied === 1 ? '' : 'es'} filled from ${snap.text_from}`); } catch (err) { toast(err.message, 'error'); }
+    if (what === 'edit') {
+      if (kpiState.editing) { b.disabled = true; await kpiStopEditing(); } else { kpiState.editing = true; kpiState.editingAt = location.hash; }
       await route(); return;
     }
     if (what === 'reset-edits') {
-      if (!confirm(`Undo every change made by hand on ${snap.week}'s A3? Its text and colours go back to what the workbook and the formulas give.`)) return;
+      if (!confirm(`Undo the changes made by hand on ${snap.week}'s A3 — ${snap.commentary ? 'the figures\' colours, arrows and faces, and corrections to the complaints written up' : 'its text and colours'}? They go back to what the workbook and the formulas give.${snap.commentary ? ' (The commentary stays: its form has "Back to the A3 as it was".)' : ''}`)) return;
       try { await api.del(`/kpi/edits/${snap.week}`); toast('Changes undone'); } catch (err) { toast(err.message, 'error'); }
       await route(); return;
     }
@@ -179,18 +220,21 @@ async function renderKpi(arg, tab) {
         const ref = xlRef(r, c); const k = model.edit[ref];
         if (!k) return;
         el.dataset.ref = ref;
-        el.classList.add(k.includes('t') ? 'ed-t' : 'ed-c');
+        el.classList.add(k === 'c' ? 'ed-cm' : k.includes('t') ? 'ed-t' : 'ed-c');
         if (snap.edits?.[ref]) el.classList.add('ed-done');
         if ((model.added || []).some((a) => a.row === r && c >= a.left && c <= a.right)) el.classList.add('ed-added');
       });
     } else sheetEl.classList.remove('kpi-editing');
+    if (a3edOn) a3edMark();
   };
   paint();
+  if (a3edOn) a3edOpen(snap, model, paint);
   // a row just added: its first box opens to type in
   if (kpiState.openRef && view === 'a3') { const ref = kpiState.openRef; kpiState.openRef = null; setTimeout(() => { const t = $(`[data-ref="${ref}"]`, sheetEl); if (!t) return; t.scrollIntoView({ block: 'center' }); setTimeout(() => t.click(), 80); }, 50); }
   sheetEl.onclick = (e) => {
     const el = kpiState.editing && view === 'a3' && e.target.closest('[data-ref]');
     if (!el) return;
+    if (model.edit[el.dataset.ref] === 'c') { const [r, c] = el.dataset.cell.split(':').map(Number); a3edFromSheet(r, c); return; }
     kpiEditCell(snap, model, el, async (edits) => { snap.edits = edits; paint(); });
   };
   kpiState.zoom = store.get('kpiZoom', null);
@@ -203,7 +247,10 @@ async function renderKpi(arg, tab) {
     const x0 = Math.min(...used.map((c) => model.x[c[1] - 1]), ...model.images.map((i) => i.x), ...model.charts.map((c) => c.x), Infinity);
     const y0 = Math.min(...used.map((c) => model.y[c[0] - 1]), ...model.images.map((i) => i.y), ...model.charts.map((c) => c.y), Infinity);
     const ox = Number.isFinite(x0) ? Math.max(0, x0 - 4) : 0; const oy = Number.isFinite(y0) ? Math.max(0, y0 - 4) : 0;
-    const fit = Math.max(0.25, Math.min(1.5, (wrap.clientWidth - 24) / Math.max(1, model.x[model.x.length - 1] - ox)));
+    // writing the commentary: zoomed to its columns (the rest of the A3 scrolled to on the left)
+    const cmMain = (model.commentary || []).filter((a) => a.id !== 'volume'); // (the volume story, on the left, is scrolled to)
+    const cmLeft = a3edOn && cmMain.length ? model.x[Math.min(...cmMain.map((a) => a.left)) - 1] : null;
+    const fit = Math.max(0.25, Math.min(1.5, (wrap.clientWidth - 24) / Math.max(1, model.x[model.x.length - 1] - (cmLeft !== null ? Math.max(ox, cmLeft - 8) : ox))));
     const z = view === 'database' ? (kpiState.zoom ?? 1) : (kpiState.zoom ?? fit);
     // the scaled sheet's box takes only the room it's drawn in (no empty scroll area beside or below it)
     const W = model.x[model.x.length - 1]; const H = model.y[model.y.length - 1];
@@ -212,6 +259,7 @@ async function renderKpi(arg, tab) {
     const sizer = $('#kpi-sizer');
     sizer.style.width = `${Math.ceil((W - ox) * z)}px`;
     sizer.style.height = `${Math.ceil((H - oy) * z)}px`;
+    if (cmLeft !== null && !applyZoom.done) { applyZoom.done = true; wrap.scrollLeft = Math.max(0, (cmLeft - 8 - ox) * z); }
     zoomEl.value = Math.round(z * 100);
     zoomEl.title = `${Math.round(z * 100)}%`;
   };
@@ -243,6 +291,37 @@ async function kpiExportPreview() {
   el.innerHTML = list.length && list[0].path ? `Saves as:${list.map((x) => `<div><b>${esc(x.week)}</b> → <code>${esc(x.path)}</code></div>`).join('')}`
     : 'Set the A3 folder to see where each week is saved.';
 }
+// 📰 The labels always on the A3's commentary, per section (Delays, Scraps… under Internal Incidents): their topics are
+// carried on every week and can't be removed in the commentary editor.
+async function kpiLabelsCard() {
+  const el = $('#kc-labels');
+  if (!el) return;
+  let d;
+  try { d = await api.get('/kpi/a3-labels'); } catch { el.remove(); return; }
+  const rows = Object.entries(d.labels);
+  const row = (h, ls) => `<div class="kc-lab-row"><input data-lab-h value="${esc(h)}" placeholder="Section heading (as on the A3)" ${d.can_edit ? '' : 'disabled'}><input data-lab-l value="${esc(ls.join(', '))}" placeholder="Labels, separated by commas" ${d.can_edit ? '' : 'disabled'}>${d.can_edit ? '<button type="button" class="icon danger" data-lab="del" title="Remove this section\'s labels">✕</button>' : ''}</div>`;
+  el.innerHTML = `<h2 style="margin-top:0">A3 commentary: labels always there <span class="muted small">— per section, carried on every week; the commentary editor won't remove them</span></h2>
+    <div id="kc-lab-rows">${rows.map(([h, ls]) => row(h, ls)).join('')}</div>
+    ${d.can_edit ? `<div class="row" style="margin-top:8px"><button type="button" class="small" data-lab="add">+ A section</button><span class="spacer"></span>
+      <button type="button" class="small link" data-lab="default" title="${esc(Object.entries(d.default).map(([h, ls]) => `${h}: ${ls.join(', ')}`).join('\n'))}">Back to the defaults</button>
+      <button type="button" class="small primary" data-lab="save">Save the labels</button></div>` : '<div class="small muted">Changing them needs the “Change the setup” right.</div>'}`;
+  el.onclick = async (e) => {
+    const b = e.target.closest('[data-lab]');
+    if (!b) return;
+    if (b.dataset.lab === 'add') { $('#kc-lab-rows').insertAdjacentHTML('beforeend', row('', [])); return; }
+    if (b.dataset.lab === 'del') { b.closest('.kc-lab-row').remove(); return; }
+    try {
+      if (b.dataset.lab === 'default') await api.put('/kpi/a3-labels', { labels: null });
+      else {
+        const labels = {};
+        for (const r of $$('.kc-lab-row', el)) { const h = $('[data-lab-h]', r).value.trim(); const ls = $('[data-lab-l]', r).value.split(',').map((x) => x.trim()).filter(Boolean); if (h && ls.length) labels[h] = ls; }
+        await api.put('/kpi/a3-labels', { labels });
+      }
+      toast('Labels saved'); kpiLabelsCard();
+    } catch (err) { toast(err.message, 'error'); }
+  };
+}
+
 function wireKpiSetup() {
   kpiExportPreview();
   $$('#kpi-setup input').forEach((el) => el.addEventListener('change', async () => {
@@ -581,6 +660,7 @@ async function renderKpiSources() {
       <button data-kc="force" title="Read every source file again">Read all again</button>
     </div>
     <div class="card kpi-setup" id="kpi-setup">${kpiSetupHtml(settings)}</div>
+    <div class="card kc-labels" id="kc-labels" style="margin-top:12px"></div>
     <div class="card kc-sources" style="margin-top:12px">
       <h2 style="margin-top:0">Source files <span class="muted small">— the hourly exports the KPIs are worked out from</span></h2>
       <table class="log"><thead><tr><th>Source</th><th>File</th><th>Last read</th><th>File saved</th><th class="num">Rows</th><th>Dates</th></tr></thead>
@@ -590,11 +670,8 @@ async function renderKpiSources() {
         <select id="kc-scrap-from" style="width:auto;max-width:100%">${[['auto', `Automatic — goods consumption once its file is set and read (now: ${calc.scrap_from === 'consumption' ? 'consumption' : 'machine rejections'})`], ['consumption', 'Goods consumption — cards taken with an …Err reason code'], ['remakes', 'Machine rejections (KPI_2_remakes)']]
           .map(([v, l]) => `<option value="${v}" ${(settings.kpi_scrap_from || 'auto') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
 </div>
-      <div class="row small kc-scrap-from" style="gap:8px;align-items:center;margin:8px 0">
-        <b>OTD delays counted from</b>
-        <select id="kc-otd-from" style="width:auto;max-width:100%">${[['report', 'The OTD report (Excel), as above'], ['entered', 'Entered in SITHUB on Reporting › OTD (Despatch)']]
-          .map(([v, l]) => `<option value="${v}" ${(settings.kpi_otd_from || 'report') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
-</div>
+      <p class="small" style="margin:8px 0"><b>OTD delays</b> are counted from Reporting's <b>OTD</b> tab, by every report. The OTD report above fills that tab while it's kept;
+        delays logged on the tab are counted too, and a week with any logged there counts those only. When logging takes over, unlink the report (or leave it): nothing else changes.</p>
       <p class="small muted">Leave a file blank to use the matching import sheet of the CI workbook — handy until the paths are set.
         Only files saved since the last read are read again. Nothing is changed in any file.</p>
       <label class="row small"><input type="checkbox" id="kc-weekends" ${calc.split_weekends ? 'checked' : ''}>
@@ -615,16 +692,10 @@ async function renderKpiSources() {
       <div class="kdb-scroll"><table class="log small"><thead><tr><th>Customer</th><th>Submitted</th><th class="num">Cards</th><th>Due date</th><th>Final due date</th><th>Applied by</th></tr></thead><tbody>
       ${calc.volume_ext.map((x) => `<tr><td><b>${esc(x.customer)}</b></td><td>${esc(fmtDate(x.arrived))}</td><td class="num">${(x.cards || 0).toLocaleString('en-GB')}</td><td>${esc(fmtDate(x.due))}</td><td><b>${esc(fmtDate(x.new_due))}</b> <span class="muted">(+${x.extra_days})</span></td><td class="muted">${esc(x.decided_by || '—')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
   wireKpiSetup();
+  kpiLabelsCard();
   wireKpiShared();
   $('#kc-scrap-from').addEventListener('change', async (e) => {
     try { await api.patch('/settings', { kpi_scrap_from: e.target.value }); toast('Scrap source changed — built A3s show as out of date until rebuilt'); } catch (err) { toast(err.message, 'error'); }
-    route();
-  });
-  $('#kc-otd-from').addEventListener('change', async (e) => {
-    try {
-      await api.put('/kpi/otd-from', { from: e.target.value });
-      toast(e.target.value === 'entered' ? 'OTD now counted from the delays logged on 🚚 OTD — rebuild the A3s to use it' : 'OTD counted from the OTD report again — rebuild the A3s to use it');
-    } catch (err) { toast(err.message, 'error'); }
     route();
   });
   $('#kc-weekends').addEventListener('change', async (e) => {
@@ -874,11 +945,7 @@ function kpiWeekForm(w) {
         <div class="row"><label class="f">Contract<input type="number" step="1" min="0" name="contract" value="${esc(v(w.contract))}"></label>
           <label class="f">Temps<input type="number" step="1" min="0" name="temps" value="${esc(v(w.temps))}"></label></div>
       </fieldset>
-      <fieldset class="kw-set"><legend>Customer complaints opened this week <span class="muted small">— left blank counts as 0</span></legend>
-        <div class="row"><label class="f">Critical<input type="number" step="1" min="0" name="cc_critical" value="${esc(v(w.cc_critical))}"></label>
-          <label class="f">Major<input type="number" step="1" min="0" name="cc_major" value="${esc(v(w.cc_major))}"></label>
-          <label class="f">Minor<input type="number" step="1" min="0" name="cc_minor" value="${esc(v(w.cc_minor))}"></label></div>
-      </fieldset>
+      <p class="small muted">Customer complaints aren't typed in: they're the cases opened in the week in the Salesforce export (Config).</p>
       <div class="row"><div class="spacer"></div><button type="button" onclick="closeModal()">Cancel</button><button class="primary" type="submit">Save</button></div>
     </form>`);
   const form = $('#kpi-week-form');
@@ -893,8 +960,7 @@ function kpiWeekForm(w) {
   calcHours();
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const body = { protime: days.map((_, i) => form[`pt${i}`].value), contract: form.contract.value, temps: form.temps.value,
-      cc_critical: form.cc_critical.value, cc_major: form.cc_major.value, cc_minor: form.cc_minor.value };
+    const body = { protime: days.map((_, i) => form[`pt${i}`].value), contract: form.contract.value, temps: form.temps.value };
     if (!body.protime.some((x) => x !== '')) body.hours = form.hours.value;
     try {
       await api.put(`/kpi/manual/${encodeURIComponent(w.week)}`, body);
@@ -971,9 +1037,10 @@ async function kpiFigureDetail(col, week, calc) {
             <p class="small muted">Each person present works a 7.5 h shift, plus 7.5 h for the full-time support staff on each weekday with anyone present.</p>`
           : `<p class="muted">${t.hours !== null && t.hours !== undefined ? 'Typed in as a total — no Protime counts for this week.' : 'Nothing typed in for this week yet.'}</p>`}${when}`;
       } else if (/^cc_|^complaints$/.test(col)) {
+        const typed = w.cc_from === 'typed';
         body = `${head(`${n(w[col])} <span class="small muted">complaint${w[col] === 1 ? '' : 's'}</span>`)}
-          <table class="log small kfd"><tbody><tr><td>Critical</td><td class="num"><b>${n(t.cc_critical)}</b></td></tr><tr><td>Major</td><td class="num"><b>${n(t.cc_major)}</b></td></tr><tr><td>Minor</td><td class="num"><b>${n(t.cc_minor)}</b></td></tr></tbody></table>
-          ${when || '<p class="small muted">Nothing typed in for this week (counted as 0).</p>'}
+          <table class="log small kfd"><tbody><tr><td>Critical</td><td class="num"><b>${n(w.cc_critical)}</b></td></tr><tr><td>Major</td><td class="num"><b>${n(w.cc_major)}</b></td></tr><tr><td>Minor</td><td class="num"><b>${n(w.cc_minor)}</b></td></tr></tbody></table>
+          <p class="small muted">${typed ? `The Salesforce export isn't read, so these are the counts typed in before${when ? '' : ' (none: counted as 0)'}. <a href="#/kpi/sources">Link the export on Config</a> to count the cases instead.` : 'The cases opened in the week, by severity, from the Salesforce export.'}</p>
           ${kpiCasesHtml(d, col, w)}`;
       } else {
         body = `${head(`${n(w[col], 2)}`)}<table class="log small kfd"><tbody><tr><td>Contract</td><td class="num"><b>${n(t.contract)}</b></td></tr><tr><td>Temps</td><td class="num"><b>${n(t.temps)}</b></td></tr></tbody></table>${when || '<p class="small muted">Nothing typed in for this week yet.</p>'}`;
@@ -1136,12 +1203,12 @@ function withKpiEdits(m, edits) {
 // Fitting typed text in its box: the box keeps its size, font, colour and wrapping, and the text
 // gets smaller (in half points) until it fits — measured by laying it out as the A3 shows it.
 // → { size, base, fits } (size: the font size to use, base: the box's own).
-function kpiFitText(m, cell, text) {
+function kpiFitText(m, cell, text, ownSize = null) {
   const [row, col, , s, rs, cs] = cell;
   const w = m.x[Math.min(col - 1 + cs, m.x.length - 1)] - m.x[col - 1];
   const h = m.y[Math.min(row - 1 + rs, m.y.length - 1)] - m.y[row - 1];
   const css = m.styles[s] || '';
-  const base = Number(css.match(/font-size:([\d.]+)pt/)?.[1]) || 11;
+  const base = ownSize || Number(css.match(/font-size:([\d.]+)pt/)?.[1]) || 11;
   if (!text || w <= 0 || h <= 0) return { size: base, base, fits: true };
   const wrap = css.includes('pre-wrap');
   const probe = document.createElement('div');
@@ -1178,21 +1245,6 @@ function kpiEditCell(snap, model, el, done) {
       <button type="button" data-symbol="" class="${cur.text ? '' : 'on'}" title="As the workbook's formula gives it">Automatic</button></div>`
     : /[fb]/.test(kind) ? `<div class="kpi-swatches">${KPI_COLOURS.map(([name, hex, label]) => `<button type="button" data-colour="${name}" class="${cur.color === hex ? 'on' : ''}" title="${label}"><i style="background:#${hex}"></i>${label}</button>`).join('')}
       <button type="button" data-colour="" class="${cur.color ? '' : 'on'}" title="As the conditional format colours it">Automatic</button></div>` : ''}
-    ${kind.includes('t') && !face ? (() => {
-      const [r, c] = el.dataset.cell.split(':').map(Number);
-      const added = (model.added || []).find((a) => a.row === r && c >= a.left && c <= a.right);
-      // ⇔ joining: the next text box to the right in this row, and whether this box is a join
-      const joined = (model.joins || []).find((j) => j.row === r && j.left === c);
-      const next = cell && cell[4] === 1 && model.cells.filter((x) => x[0] === r && x[1] >= c + cell[5]).sort((a, b) => a[1] - b[1])[0];
-      const canJoin = next && next[4] === 1 && (model.edit[xlRef(r, next[1])] || '').includes('t');
-      // the row above (or below) has one wider box starting here: join to match it in one go
-      const like = canJoin && [r - 1, r + 1].map((rr) => model.cells.find((x) => x[0] === rr && x[1] === c && x[4] === 1 && x[5] > cell[5])).find(Boolean);
-      return `<div class="row small kpi-rows">${added ? `<span class="muted">➕ A row added to this list</span><button class="small link" data-pop="row-remove" data-row="${added.row}" data-left="${added.left}">🗑 Remove this row</button>`
-        : '<button class="small" data-pop="row-add" title="A new row under this list, laid out like its last row, in the free row below it">➕ Add a row to this list</button>'}
-        ${like ? `<button class="small" data-pop="join" data-to="${c + like[5] - 1}" title="Join the boxes up to where the box ${like[0] < r ? 'above' : 'below'} ends (merged cells), on the A3 of every week">⇥ Join to match the row ${like[0] < r ? 'above' : 'below'}</button>` : ''}
-        ${canJoin ? '<button class="small" data-pop="join" title="Make this box and the one to its right one box (merged cells), on the A3 of every week">⇥ Join with the box to the right</button>' : ''}
-        ${joined ? '<button class="small link" data-pop="split" title="Back to the separate boxes the template has">⇹ Split into its boxes again</button>' : ''}</div>`;
-    })() : ''}
     <div class="row">${kind.includes('t') ? '<button class="primary small" data-pop="save">Save</button>' : ''}
       ${cur.text !== null && cur.text !== undefined ? '<button class="small link" data-pop="revert" title="Put back the workbook\'s text">Put back the original text</button>' : ''}
       <span class="spacer"></span><button class="small" data-pop="close">${kind.includes('t') ? 'Cancel' : 'Close'}</button></div>`;
@@ -1224,7 +1276,9 @@ function kpiEditCell(snap, model, el, done) {
   const restore = () => { el.innerHTML = before.html; el.style.fontSize = before.size; };
   let saved = false;
   const close = () => { if (!saved) restore(); pop.remove(); document.removeEventListener('mousedown', outside, true); document.removeEventListener('keydown', keys, true); };
-  const outside = (e) => { if (!pop.contains(e.target)) close(); };
+  // a click elsewhere closes it; on a link (a tab, another page) what was typed is saved first
+  const outside = (e) => { if (pop.contains(e.target)) return; if (e.target.closest('a[href^="#"]') && ta && ta.value !== text) { saveText(); return; } close(); };
+  pop.saveIfChanged = () => { if (ta && ta.value !== text) saveText(); else close(); };
   const save = async (body) => {
     try { const edits = await api.put(`/kpi/edits/${snap.week}`, { ref, ...body }); saved = true; close(); await done(edits); } catch (err) { toast(err.message, 'error'); }
   };
@@ -1258,46 +1312,6 @@ function kpiEditCell(snap, model, el, done) {
     if (b.dataset.pop === 'close') close();
     if (b.dataset.pop === 'save') saveText();
     if (b.dataset.pop === 'revert') save({ text: null, size: null });
-    if (b.dataset.pop === 'join' || b.dataset.pop === 'split') {
-      (async () => {
-        try {
-          if (ta && ta.value !== text) await api.put(`/kpi/edits/${snap.week}`, { ref, text: ta.value === original ? null : ta.value, size: sizeFor(ta.value === original ? null : ta.value) });
-          if (b.dataset.pop === 'join') {
-            // the box being joined in: its text goes (a merged cell shows only the first one's)
-            const [r, c] = el.dataset.cell.split(':').map(Number);
-            const to = Number(b.dataset.to) || c + cell[5];
-            const lost = model.cells.filter((x) => x[0] === r && x[1] >= c + cell[5] && x[1] <= to)
-              .map((x) => snap.edits?.[xlRef(r, x[1])]?.text ?? x[2]).filter(Boolean);
-            if (lost.length && !confirm(`The box${lost.length > 1 ? 'es' : ''} being joined in ha${lost.length > 1 ? 've' : 's'} text ("${String(lost[0]).slice(0, 60)}"). Joined, only this box's text is kept. Join anyway?`)) return;
-            await api.post(`/kpi/joins/${snap.week}`, { ref, ...(b.dataset.to ? { to: Number(b.dataset.to) } : {}) });
-            toast('Boxes joined — on the A3 of every week');
-          } else {
-            await api.del(`/kpi/joins/${ref}`);
-            toast('Split into its boxes again');
-          }
-          kpiState.openRef = ref;
-          saved = true; close(); await route();
-        } catch (err) { toast(err.message, 'error'); }
-      })();
-    }
-    if (b.dataset.pop === 'row-add' || b.dataset.pop === 'row-remove') {
-      (async () => {
-        try {
-          // what's been typed in this box so far is kept first
-          if (ta && ta.value !== text) await api.put(`/kpi/edits/${snap.week}`, { ref, text: ta.value === original ? null : ta.value, size: sizeFor(ta.value === original ? null : ta.value) });
-          if (b.dataset.pop === 'row-add') {
-            const r = await api.post(`/kpi/rows/${snap.week}`, { ref });
-            kpiState.openRef = r.ref;
-            toast(`Row ${r.row} added to the list`);
-          } else {
-            if (!confirm('Remove this added row, and what\'s typed in it?')) return;
-            await api.del(`/kpi/rows/${snap.week}/${b.dataset.row}/${b.dataset.left}`);
-            toast('Row removed');
-          }
-          saved = true; close(); await route();
-        } catch (err) { toast(err.message, 'error'); }
-      })();
-    }
   });
 }
 
@@ -1317,11 +1331,15 @@ function kpiNotices(snap) {
       if (hasText) info.push(`Typed text: changed for this week; boxes not changed are the workbook's, from ${esc(from)}.`);
       else if (!kpiState.editing) {
         actions.push({ text: `The text boxes (executive summary, comments…) still show ${esc(from)}'s text.`,
-          buttons: `<button class="small" data-kpi="edit">✎ Update the text</button>${snap.text_from ? `<button class="small" data-kpi="copy-text" title="Fill the text boxes with what was typed for ${esc(snap.text_from)}">⇩ Use ${esc(snap.text_from)}'s text</button>` : ''}` });
+          buttons: `<button class="small" data-kpi="edit">✎ Update the text</button>` });
       }
     } else if (f.part === 'forecast') {
       actions.push({ text: esc(f.text), buttons: '<a class="button small" href="#/kpi/sources">Set the forecast files</a>' });
     } else info.push(esc(f.text));
+  }
+  // 📰 the commentary runs past the end of a column: what's past it isn't on the A3
+  for (const o of snap.commentary?.overflow || []) {
+    actions.push({ text: `The commentary's <b>${esc(o.section)}</b> runs ${o.rows} row${o.rows === 1 ? '' : 's'} past the end of its column, so ${o.rows === 1 ? 'that row isn\'t' : 'those rows aren\'t'} on the A3 — shorten or remove a topic.`, buttons: kpiState.editing ? '' : '<button class="small" data-kpi="edit">✎ Edit A3</button>' });
   }
   if (snap.exported_to) info.push(`A3 saved ${esc(fmtDateTime(snap.exported_at))} to <code>${esc(snap.exported_to)}</code>.`);
   return { info, actions };
@@ -1361,12 +1379,13 @@ async function renderKpiPrepare(weekArg) {
   // 2. typed in
   const has = (k) => m[k] !== null && m[k] !== undefined;
   const missing = [!has('hours') && 'working hours', !(has('contract') || has('temps')) && 'headcount'].filter(Boolean);
-  const noComplaints = !(has('cc_critical') || has('cc_major') || has('cc_minor'));
+  // 📝 complaints: counted from the Salesforce export (not typed in)
+  const ccFrom = f.cc_from === 'salesforce';
   const s2 = step(2, `Typed in for ${esc(w)}`, missing.length ? 'todo' : 'done', missing.length ? `${missing.join(', ')} to fill in` : 'filled in',
     `<div class="kp-figs">
       <div><span>Working hours</span><b>${has('hours') ? kpiFmt('hours', m.hours) : '—'}</b>${m.protime ? '<small>from Protime</small>' : ''}</div>
       <div><span>Headcount</span><b>${has('contract') || has('temps') ? `${m.contract ?? 0} + ${m.temps ?? 0}` : '—'}</b><small>contract + temps</small></div>
-      <div><span>Complaints</span><b>${m.cc_critical ?? 0} / ${m.cc_major ?? 0} / ${m.cc_minor ?? 0}</b><small>${noComplaints ? 'none entered — counted as 0' : 'critical / major / minor'}</small></div></div>`,
+      <div><span>Complaints</span><b>${ccFrom ? `${f.cc_critical ?? 0} / ${f.cc_major ?? 0} / ${f.cc_minor ?? 0}` : '—'}</b><small>${ccFrom ? 'critical / major / minor, from Salesforce' : '<a href="#/kpi/sources">link the Salesforce export</a>'}</small></div></div>`,
     `<button class="${missing.length ? 'primary' : ''}" data-kp="manual">✎ ${missing.length ? 'Fill in' : 'Change'}</button>`);
 
   // 3. the week at a glance
@@ -1389,12 +1408,20 @@ async function renderKpiPrepare(weekArg) {
       `<a class="button" href="#/kpi/${snap.id}">Open the A3</a><button class="${snap.stale ? 'primary' : ''}" data-kp="build">🔄 Rebuild</button>`);
   }
 
-  // 5. the text
-  const s5 = !snap ? step(5, 'Executive summary and comments', 'wait', 'after building', '') : snap.text_edited
+  // 5. the text: 📰 the commentary, section by section (written, carried on and not updated yet, or empty)
+  const cm = snap?.commentary;
+  const cmState = (x) => (!cm.stored ? pill('info', x.topics ? `${x.topics} topic${x.topics === 1 ? '' : 's'}, the A3's own` : 'empty') : x.state === 'done' ? pill('done', `${x.topics} topic${x.topics === 1 ? '' : 's'}`) : x.state === 'carried' ? pill('todo', `${x.not_updated} not updated`) : pill('info', 'empty'));
+  const s5 = !snap ? step(5, 'Commentary', 'wait', 'after building', '') : cm ? step(5, 'Commentary',
+    !cm.stored ? 'todo' : cm.not_updated ? 'todo' : 'done',
+    !cm.stored ? (cm.from_week ? `not started: carry on from ${esc(cm.from_week)}` : 'still the A3\'s own text') : cm.not_updated ? `${cm.not_updated} topic${cm.not_updated === 1 ? '' : 's'} not updated since last week` : 'written',
+    `<div class="kp-cm">${cm.sections.map((x) => `<div><span>${esc(x.heading)}</span>${cmState(x)}</div>`).join('')}</div>
+      ${!cm.stored ? `<div class="small muted">${cm.from_week ? `Carrying on brings ${esc(cm.from_week)}'s open topics in; closed ones and those for that week only drop off.` : 'Write it in the form beside the A3.'}</div>` : ''}`,
+    `${!cm.stored && cm.from_week ? `<button class="primary" data-kp="carry">⇩ Carry on from ${esc(cm.from_week)}</button>` : ''}<button class="${cm.stored && cm.not_updated ? 'primary' : ''}" data-kp="edit">✎ Write the commentary</button>`)
+    : snap.text_edited
     ? step(5, 'Executive summary and comments', 'done', `${snap.text_edited} box${snap.text_edited === 1 ? '' : 'es'} written for ${esc(w)}`, '', `<button data-kp="edit">✎ Edit the A3</button>`)
     : step(5, 'Executive summary and comments', 'todo', snap.origin === 'ci' ? `still ${esc(snap.template_week || 'the template')}'s text` : 'as in Excel',
       `<div class="small muted">Click a text box on the A3 to change it; trend arrows and coloured figures can be adjusted there too.</div>`,
-      `<button class="primary" data-kp="edit">✎ Edit the A3</button>${snap.text_from ? `<button data-kp="copy-text">⇩ Start from ${esc(snap.text_from)}'s text</button>` : ''}`);
+      `<button class="primary" data-kp="edit">✎ Edit the A3</button>`);
 
   // 6. save
   const s6 = !snap ? step(6, 'Save the A3', 'wait', 'after building', '')
@@ -1428,8 +1455,8 @@ async function renderKpiPrepare(weekArg) {
         toast(`${w} built from the source files`);
         void r;
       }
-      if (what === 'edit') { kpiState.editing = true; location.hash = `#/kpi/${snap.id}`; return; }
-      if (what === 'copy-text') { const r = await api.post(`/kpi/edits/${w}/copy`, { from: snap.text_from }); toast(`${r.copied} text box${r.copied === 1 ? '' : 'es'} filled from ${snap.text_from}`); }
+      if (what === 'edit') { kpiState.editing = true; kpiState.editingAt = `#/kpi/${snap.id}`; location.hash = kpiState.editingAt; return; }
+      if (what === 'carry') { busy('⏳ Carrying on…'); const r = await api.post(`/kpi/commentary/${w}/copy`, { from: snap.commentary.from_week }); toast(`Carried on from ${snap.commentary.from_week}${r.dropped?.length ? ` · ${r.dropped.length} closed or one-week topic${r.dropped.length === 1 ? '' : 's'} dropped off` : ''}`); }
       if (what === 'save' || what === 'download') { const full = await api.get(`/kpi/snapshots/${snap.id}`); await kpiExport(full, what === 'save', b); if (what === 'download') return; }
     } catch (err) { toast(err.message, 'error'); }
     renderKpiPrepare(w);

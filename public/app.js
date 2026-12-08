@@ -8,6 +8,13 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// 🎨 which SITHUB this is (edition.js, from the server): SITHUB on the shared server, SITHUB Offline on a computer's own
+// copy, SITHUB with a Dev tag on a dev copy — named so, and in its own colours (styles.css, [data-edition])
+const EDITION = window.SITHUB_EDITION || { id: 'server', name: 'SITHUB', tag: null };
+const appName = () => (EDITION.tag ? `${EDITION.name} ${EDITION.tag}` : EDITION.name);
+const brandName = () => `${esc(EDITION.name).replace(/ (\S+)$/, ' <span class="edition-word">$1</span>')}${EDITION.tag ? ` <span class="edition-tag">${esc(EDITION.tag)}</span>` : ''}`;
+document.addEventListener('DOMContentLoaded', () => { for (const el of document.querySelectorAll('.brand-name')) el.innerHTML = brandName(); document.title = appName(); const tb = document.querySelector('.top-brand'); if (tb) tb.title = `${appName()} — Home`; });
+
 
 const PRIORITY = { 1: 'Low', 2: 'Medium', 3: 'High', 4: 'Critical' };
 const STATUS = { todo: 'To do', in_progress: 'In progress', blocked: 'Blocked', on_hold: 'On hold', done: 'Done' };
@@ -82,6 +89,8 @@ async function request(method, url, body, retried = false) {
     if (!retried) { try { const m = await fetch('api/auth/me', { cache: 'no-store', headers: { 'X-Requested-With': 'TaskManager' } }); noteDataId(m); const who = await m.json(); if (who.account || who.enabled === false) return request(method, url, body, true); } catch { /* signed out after all */ } }
     renderSignIn('Please sign in again.'); throw new Error(data.error);
   }
+  // access stopped by a manager: the blocked screen, over everything
+  if (res.status === 423 && data.blocked && typeof acctBlocked === 'function') { acctBlocked(data.blocked); throw new Error(data.error); }
   if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
   edit?.saved(body[edit.field]);
   return data;
@@ -415,6 +424,8 @@ async function loadProjects() {
 }
 
 function renderSidebar() {
+  // 🗂 without Management, the sidebar lists the projects the account is on (none: it isn't shown)
+  document.body.classList.toggle('no-own-projects', !state.projects.length && !$('#show-archived')?.checked);
   const current = state.view === 'project' ? String(state.projectId) : null;
   $('#project-list').innerHTML = state.projects.map((p) => {
     const pct = p.task_count ? Math.round((p.done_count / p.task_count) * 100) : 0;
@@ -464,7 +475,8 @@ async function route() {
   // 🔧 a maintenance issue (#/maint/12, e.g. from a ✉ message): Production › Maintenance, with it open
   if (view === 'maint') { store.set('planHalf', 'maint'); maintOpenId = rest[0] || null; location.replace('#/planning'); view = 'planning'; rest = []; }
   const mod = MOD_OF_VIEW[view];
-  if (mod && !modOk(mod)) { toast(`Your account doesn't include ${ACCT.modules.find((m) => (m.areas || []).includes(mod))?.label || mod} — ask an admin`, 'error'); location.replace('#/dashboard'); view = 'dashboard'; rest = []; }
+  // (a project's own page: anyone on the project, Management or not; the server says no to the others)
+  if (mod && !modOk(mod) && view !== 'project') { toast(`Your account doesn't include ${ACCT.modules.find((m) => (m.areas || []).includes(mod))?.label || mod} — ask an admin`, 'error'); location.replace('#/dashboard'); view = 'dashboard'; rest = []; }
   state.view = view;
   state.projectId = view === 'project' ? rest[0] : null;
   renderSidebar();
@@ -489,7 +501,7 @@ async function route() {
     else if (view === 'contacts') await renderContacts();
     else if (view === 'mine') await renderMine();
     else if (view === 'calendar') await renderCalendar();
-    else if (view === 'notebook') await renderNotebook(rest[0]);
+    else if (view === 'notebook') await renderNotebook(rest[0], rest[1]);
     else if (view === 'library') await renderLibrary(rest[0], rest.slice(1).join('/'));
     else if (view === 'search') await renderSearch(decodeURIComponent(rest.join('/')));
     else { state.view = 'dashboard'; renderSidebar(); await renderDashboard(); }
@@ -701,9 +713,9 @@ async function renderDashboard() {
         ${p.due_at ? `<span class="ck-due ${p.health.key === 'risk' && dayDiff(p.due_at) < 0 ? 'bad' : ''}" title="Project due ${esc(fmtDate(p.due_at))}">${esc(fmtShortDate(p.due_at))}</span>` : ''}
         <span class="ck-next" title="${esc(p.next_action || autoText(p.next_auto) || '')}">${phaseLine(p) ? `<span class="ck-phase">${phaseLine(p)}</span> · ` : ''}${p.next_action ? `▶ ${esc(p.next_action)}` : p.next_auto ? `<span class="muted">▶ ${esc(autoText(p.next_auto))} <i>auto</i></span>` : '<span class="muted">No next action</span>'}</span></div></li>`;
   };
-  const projPanel = !modOk('projects') ? '' : panel('ck-projects', `Projects${who ? ` <span class="ck-sub">${esc(who)}</span>` : ''}`,
+  const projPanel = !projOk() ? '' : panel('ck-projects', `Projects${who ? ` <span class="ck-sub">${esc(who)}</span>` : ''}`,
     ongoing.length ? `<ul class="ck-plist">${ongoing.map(projRow).join('')}</ul>` : empty('No ongoing projects. <button class="link" data-action="new-project">Create one</button>'),
-    { count: ongoing.length, tools: '<a class="small" href="#/kanban" title="Health: ⚠ at risk (overdue tasks or past its due date) · ◐ watch (blocked, or due within 7 days) · ✓ on track">Board →</a>', cls: 'ck-projects' });
+    { count: ongoing.length, tools: modOk('projects') ? '<a class="small" href="#/kanban" title="Health: ⚠ at risk (overdue tasks or past its due date) · ◐ watch (blocked, or due within 7 days) · ✓ on track">Board →</a>' : '', cls: 'ck-projects' });
   const qn = d.quick_notes || [];
   const qnPanel = panel('dash-quick-notes', 'Quick notes', qn.length ? `<ul class="ck-list ck-qn">${qn.map((n) => `<li class="ck-qrow">
       <div class="ck-qtext"><b title="Written ${esc(fmtDateTime(n.created_at))}">${esc(n.title || 'Quick note')}</b><span>${esc(n.body)}</span></div>
@@ -720,13 +732,13 @@ async function renderDashboard() {
       <div class="ck-nbody">${linkify(n.body)}</div></li>`).join('')}</ul>` : empty('No notes yet'), { count: d.recent_notes.length });
 
   main().classList.add('cockpit-main');
-  main().innerHTML = `<div class="cockpit ${modOk('projects') ? '' : 'no-projects'}">
+  main().innerHTML = `<div class="cockpit ${projOk() ? '' : 'no-projects'}">
     <div class="ck-head">
       <h1>Home</h1>
       <label class="person-pick" title="One person's tasks, projects and focus — for a 1:1 or a review">${who ? personDot(who) : '👤'}<select id="home-person"><option value="">Everyone</option>${ACCT.account?.person ? `<option value="${esc(ACCT.account.person)}" ${sameName(who, ACCT.account.person) ? 'selected' : ''}>Me (${esc(ACCT.account.person)})</option>` : ''}${everyone.filter((n) => !ACCT.account?.person || !sameName(n, ACCT.account.person)).map((n) => `<option ${sameName(n, who) ? 'selected' : ''}>${esc(n)}</option>`).join('')}${who && !everyone.some((n) => sameName(n, who)) ? `<option selected>${esc(who)}</option>` : ''}</select></label>
       <div class="ck-kpis">
-        ${modOk('projects') ? chip('', '🗂', active.length, `active${onHold ? ` · ${onHold} on hold` : ''}`, 'projects', [onHold && `${onHold} on hold`, recentlyDone && `${recentlyDone} completed this month`].filter(Boolean).join(' · ') || 'Active projects') : ''}
-        ${modOk('projects') ? chip(atRisk ? 'bad' : '', '⚠', atRisk, 'at risk', 'projects', 'Projects with overdue work or past their due date') : ''}
+        ${projOk() ? chip('', '🗂', active.length, `active${onHold ? ` · ${onHold} on hold` : ''}`, 'projects', [onHold && `${onHold} on hold`, recentlyDone && `${recentlyDone} completed this month`].filter(Boolean).join(' · ') || 'Active projects') : ''}
+        ${projOk() ? chip(atRisk ? 'bad' : '', '⚠', atRisk, 'at risk', 'projects', 'Projects with overdue work or past their due date') : ''}
         ${chip(d.overdue.length ? 'bad' : '', '⏰', d.overdue.length, 'overdue', 'overdue', 'Overdue tasks')}
         ${chip(d.today.length ? 'warn' : '', '📅', d.today.length + d.week.length, `due 7d${d.today.length ? ` · ${d.today.length} today` : ''}`, d.today.length ? 'today' : 'week', 'Due in the next 7 days')}
         ${chip(d.blocked.length ? 'bad' : '', '⛔', d.blocked.length, 'blocked', 'blocked', 'Blocked tasks')}
@@ -1050,6 +1062,94 @@ function baselineBox(p) {
   </div>`;
 }
 
+// ✎ a note: its tools (edit, delete) and "edited" when it was changed after it was written
+const noteTools = (kind, id, del) => `<button class="icon note-edit" data-action="edit-note" data-kind="${kind}" data-id="${id}" title="Edit the note">✎</button><button class="icon" data-action="${del}" data-id="${id}" title="Delete note">✕</button>`;
+const noteEdited = (n) => (n.updated_at && n.created_at && Date.parse(n.updated_at) - Date.parse(n.created_at) > 60000 ? ` <span class="small muted note-edited" title="Changed ${esc(fmtDateTime(n.updated_at))}">· edited</span>` : '');
+// the note's text becomes a box to change it in: Save (or Ctrl+Enter), Cancel (or Esc)
+function noteEditStart(btn) {
+  const li = btn.closest('[data-note-id]'); if (!li || li.querySelector('.note-editing')) return;
+  const body = li.querySelector('.note-body'); const kind = btn.dataset.kind; const id = btn.dataset.id;
+  const was = li.dataset.noteText ?? body.textContent;
+  body.hidden = true;
+  body.insertAdjacentHTML('afterend', `<div class="note-editing"><textarea rows="${Math.min(12, Math.max(2, was.split('\n').length + 1))}">${esc(was)}</textarea>
+    <div class="row" style="gap:6px;justify-content:flex-end"><span class="small muted">Ctrl+Enter saves · Esc cancels</span><button type="button" class="small" data-ne="cancel">Cancel</button><button type="button" class="small primary" data-ne="save">Save</button></div></div>`);
+  const box = li.querySelector('.note-editing'); const ta = box.querySelector('textarea');
+  ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  const close = () => { box.remove(); body.hidden = false; };
+  const save = async () => {
+    const v = ta.value.trim(); if (!v) { toast('A note needs some text — use ✕ to delete it', 'error'); return; }
+    if (v === was.trim()) { close(); return; }
+    try {
+      await api.patch(kind === 'idea' ? `/idea-notes/${id}` : `/notes/${id}`, { body: v });
+      toast('Note saved');
+      if (modal().open && $('#task-form')) { state.modalDirty = true; await taskModal($('#task-form').dataset.id); } else await refresh();
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  box.querySelector('[data-ne="cancel"]').onclick = close; box.querySelector('[data-ne="save"]').onclick = save;
+  ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } });
+}
+
+// 📝 A project's Notes tab: the room the overview doesn't have. The note box across the top; then the notes and
+// meetings, newest first under a heading per day, searchable and by task; beside them the change history, a day at
+// a time (the latest open).
+function projNotesTab(p, timeline) {
+  const dayKey = (iso) => String(iso || '').slice(0, 10);
+  const dayLabel = (k) => fmtDate(`${k}T12:00`);
+  const notes = timeline.filter((i) => i.type === 'note' || i.type === 'meeting');
+  const events = timeline.filter((i) => i.type === 'event');
+  const byDay = (list, at) => { const m = new Map(); for (const i of list) { const k = dayKey(at(i)); if (!m.has(k)) m.set(k, []); m.get(k).push(i); } return [...m]; };
+  const tasksWithNotes = [...new Map(notes.filter((n) => n.task_id).map((n) => [n.task_id, n.task_title])).entries()];
+  const noteDays = byDay(notes, (i) => (i.type === 'meeting' ? i.held_at : i.created_at));
+  const eventDays = byDay(events, (i) => i.at);
+  return `<div class="pn">
+    <div class="card pn-compose">
+      <textarea id="note-input" placeholder="Write a note… (Enter to save, Shift+Enter for a new line; lines starting [ ] become tasks)"></textarea>
+      <div class="pn-compose-side">
+        <select id="note-task" title="Attach the note to a task (optional)">
+          <option value="">Whole project</option>
+          ${p.tasks.filter((t) => t.status !== 'done').map((t) => `<option value="${t.id}">${esc(t.title)}</option>`).join('')}
+        </select>
+        <button class="primary" data-action="save-note">Add note</button>
+      </div>
+    </div>
+    <div class="pn-cols">
+      <section class="card pn-notes">
+        <div class="list-tools">
+          <h2 style="margin:0">Notes &amp; meetings <span class="muted small" id="pn-count">${notes.length}</span></h2>
+          <div class="pn-filters">
+            <input type="search" id="pn-q" placeholder="Search the notes…">
+            <select id="pn-task" title="Notes about one task"><option value="">All notes</option><option value="none">Whole project only</option>${tasksWithNotes.map(([id, t]) => `<option value="${id}">${esc(t)}</option>`).join('')}</select>
+          </div>
+        </div>
+        ${noteDays.length ? noteDays.map(([k, list]) => `<div class="pn-day" data-pn-day><h3 class="pn-dayh">${esc(dayLabel(k))}</h3><ul class="timeline">${list.map((i) => timelineItem(i).replace(/^<li /, `<li data-task="${i.task_id || ''}" `)).join('')}</ul></div>`).join('')
+          : '<div class="empty">No notes or meetings yet — write the first one above.</div>'}
+        <div class="empty" id="pn-none" hidden>No note matches.</div>
+      </section>
+      <section class="card pn-history">
+        <div class="list-tools"><h2 style="margin:0">Change history <span class="muted small">${events.length}</span></h2></div>
+        <p class="small muted" style="margin:0 0 8px">Every change to the project, its tasks, team, phases and costs — a day at a time.</p>
+        ${eventDays.length ? eventDays.map(([k, list], n) => `<details class="pn-hday" ${n === 0 ? 'open' : ''}><summary><b>${esc(dayLabel(k))}</b> <span class="muted small">${list.length} change${list.length === 1 ? '' : 's'}</span></summary>
+          <ul class="timeline">${list.map((i) => `<li class="event"><span class="pn-time" title="${esc(fmtDateTime(i.at))}">${esc(new Date(i.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }))}</span> ${esc(i.text)}</li>`).join('')}</ul></details>`).join('') : '<div class="empty">No changes recorded yet.</div>'}
+      </section>
+    </div></div>`;
+}
+function projNotesWire() {
+  $('#note-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveProjectNote(); } });
+  const filter = () => {
+    const q = $('#pn-q').value.trim().toLowerCase(); const t = $('#pn-task').value; let shown = 0;
+    for (const day of $$('[data-pn-day]')) {
+      let any = false;
+      for (const li of day.querySelectorAll(':scope > .timeline > li')) {
+        const ok = (!q || li.textContent.toLowerCase().includes(q)) && (!t || (t === 'none' ? !li.dataset.task : li.dataset.task === t));
+        li.hidden = !ok; if (ok) { any = true; shown++; }
+      }
+      day.hidden = !any;
+    }
+    $('#pn-count').textContent = shown; const none = $('#pn-none'); if (none) none.hidden = !!shown || !$$('[data-pn-day]').length;
+  };
+  $('#pn-q').addEventListener('input', filter); $('#pn-task').addEventListener('change', filter);
+}
+
 function timelineItem(i) {
   if (i.type === 'meeting') {
     return `<li class="note meeting-item" data-action="open-meeting" data-id="${i.id}" title="Open meeting">
@@ -1059,9 +1159,9 @@ function timelineItem(i) {
       ${i.attendees ? `<div class="small muted">With ${esc(i.attendees)}</div>` : ''}</li>`;
   }
   if (i.type === 'note') {
-    return `<li class="note"><div class="when"><span class="when-at">${esc(fmtDateTime(i.created_at))}</span>
+    return `<li class="note" data-note-id="${i.id}" data-note-kind="note" data-note-text="${esc(i.body)}"><div class="when"><span class="when-at">${esc(fmtDateTime(i.created_at))}</span>${noteEdited(i)}
         ${i.task_title ? `<span class="badge baseline" data-action="open-task" data-id="${i.task_id}" style="cursor:pointer" title="${esc(i.task_title)} — open the task">${esc(i.task_title)}</span>` : ''}
-        <span class="spacer"></span><button class="icon" data-action="delete-note" data-id="${i.id}" title="Delete note">✕</button></div>
+        <span class="spacer"></span>${noteTools('note', i.id, 'delete-note')}</div>
       <div class="note-body pre">${linkify(i.body)}</div></li>`;
   }
   return `<li class="event"><span title="${esc(fmtDateTime(i.at))}">${esc(fmtDateTime(i.at, { weekday: false }))}</span> — ${esc(i.text)}</li>`;
@@ -1278,17 +1378,17 @@ async function renderProject(id, tab) {
   const [p, timeline, meetings] = await Promise.all([api.get(`/projects/${id}`), api.get(`/projects/${id}/timeline`),
     api.get(`/meetings?project_id=${id}`), loadLookups()]);
   state.project = p;
-  const tabs = `<div class="tabs"><a href="#/project/${p.id}" class="${tab === 'charter' ? '' : 'on'}">Overview</a>
+  const nNotes = timeline.filter((i) => i.type === 'note').length;
+  const tabs = `<div class="tabs"><a href="#/project/${p.id}" class="${tab === 'charter' || tab === 'notes' ? '' : 'on'}">Overview</a>
+    <a href="#/project/${p.id}/notes" class="${tab === 'notes' ? 'on' : ''}">Notes <span class="small muted">${nNotes}</span></a>
     <a href="#/project/${p.id}/charter" class="${tab === 'charter' ? 'on' : ''}">Charter <span class="small muted">${p.charter.completeness.pct}%</span></a></div>`;
   const hideDone = store.get('hideDone', false);
   const view = store.get('projTaskView', 'board'); // ▦ the board first
   const board = view === 'board';
   const gantt = view === 'gantt';
-  const notesOnly = store.get('notesOnly', false);
   const tree = buildTree(p.tasks);
   const shown = hideDone ? tree.filter((t) => t.status !== 'done') : tree;
   const done = p.tasks.filter((t) => t.status === 'done').length;
-  const items = notesOnly ? timeline.filter((i) => i.type === 'note') : timeline;
 
   main().innerHTML = `
     <div class="project-head">
@@ -1319,19 +1419,10 @@ async function renderProject(id, tab) {
     </div>
     <label class="na-line" title="The talking point for this project's next review — one line, shown on Home, the board and People. Empty: its most pressing open task, worked out (type to set your own)">▶ <input type="text" id="proj-next" maxlength="300" value="${esc(p.next_action || '')}" placeholder="${esc(autoPlaceholder(p.next_auto, 'Next action — the talking point for the next review'))}"></label>
     ${tabs}
-    ${tab === 'charter' ? '<div id="charter-root"></div>' : `
+    ${tab === 'charter' ? '<div id="charter-root"></div>' : tab === 'notes' ? projNotesTab(p, timeline) : `
     ${projSummary(p)}
     ${p.charter.phases.length ? phasesBox(p) : ''}
-    <div class="quick-note">
-      <textarea id="note-input" placeholder="Add a note to this project… (Enter to save, Shift+Enter for a new line; lines starting [ ] become tasks)"></textarea>
-      <select id="note-task" title="Attach note to a task (optional)">
-        <option value="">Whole project</option>
-        ${p.tasks.filter((t) => t.status !== 'done').map((t) => `<option value="${t.id}">${esc(t.title)}</option>`).join('')}
-      </select>
-      <button class="primary" data-action="save-note">Add note</button>
-    </div>
-    <div class="grid ${board || gantt ? 'one' : 'two'}">
-      <div class="card">
+      <div class="card proj-tasks">
         <div class="list-tools">
           <h2 style="margin:0">Tasks <span class="muted small">${done}/${p.tasks.length} done</span></h2>
           <div class="row">
@@ -1352,21 +1443,17 @@ async function renderProject(id, tab) {
         </div>`}
         ${gantt ? '' : `<div class="small muted" style="margin-top:4px">${SHORTCUTS_HELP}</div>`}
       </div>
-      <div class="stack">${teamCard(p)}${meetingsCard(p, meetings)}
-      <div class="card">
-        <div class="list-tools">
-          <h2 style="margin:0">Timeline</h2>
-          <label class="small muted row"><input type="checkbox" data-action="toggle-notes-only" ${notesOnly ? 'checked' : ''}> Notes only</label>
-        </div>
-        ${items.length ? `<ul class="timeline">${items.map(timelineItem).join('')}</ul>` : '<div class="empty">Nothing yet.</div>'}
-      </div></div>
+    <div class="proj-lower">
+      ${meetingsCard(p, meetings, { wide: true })}
+      <div class="stack proj-side">${teamCard(p)}</div>
     </div>`}`;
 
   // the next action: saved as it's typed (after a pause) and when leaving the box
   const na = $('#proj-next'); let naT = null; const naSave = async () => { clearTimeout(naT); const v = na.value.trim(); if (v === (state.project.next_action || '')) return; try { await api.patch(`/projects/${p.id}`, { next_action: v }); state.project.next_action = v; na.classList.add('saved'); setTimeout(() => na.classList.remove('saved'), 900); } catch (err) { toast(err.message, 'error'); } };
   na.addEventListener('input', () => { clearTimeout(naT); naT = setTimeout(naSave, 1200); }); na.addEventListener('change', naSave); na.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); na.blur(); } });
   if (tab === 'charter') { renderCharterTab($('#charter-root'), p); return; }
-  $('#note-input').addEventListener('keydown', (e) => {
+  if (tab === 'notes') { projNotesWire(); return; }
+  $('#note-input')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveProjectNote(); }
   });
   for (const id of ['#add-task-input', '#board-add']) {
@@ -1901,9 +1988,9 @@ async function renderIdea(id) {
         <h2>Notes <span class="muted small">${i.notes.length}</span></h2>
         <div class="quick-note"><textarea id="idea-note" placeholder="Add a note… (Enter to save, Shift+Enter for a new line)"></textarea>
           <button class="primary" data-action="save-idea-note">Add</button></div>
-        ${i.notes.length ? `<ul class="timeline">${i.notes.map((n) => `<li class="note">
-          <div class="when">🕘 ${esc(fmtDateTime(n.created_at))}<span class="spacer"></span>
-            <button class="icon" data-action="delete-idea-note" data-id="${n.id}" title="Delete note">✕</button></div>
+        ${i.notes.length ? `<ul class="timeline">${i.notes.map((n) => `<li class="note" data-note-id="${n.id}" data-note-kind="idea" data-note-text="${esc(n.body)}">
+          <div class="when">🕘 ${esc(fmtDateTime(n.created_at))}${noteEdited(n)}<span class="spacer"></span>
+            ${noteTools('idea', n.id, 'delete-idea-note')}</div>
           <div class="note-body pre">${linkify(n.body)}</div></li>`).join('')}</ul>` : '<div class="empty">No notes yet.</div>'}
         <details class="section"><summary class="muted">History (${i.history.length})</summary>
           <ul class="timeline" style="margin-top:8px">${i.history.map((e) => timelineItem({ type: 'event', ...e })).join('')}</ul></details>
@@ -2262,7 +2349,7 @@ async function renderSearch(q) {
     <div class="grid dash">
       ${modOk('planning') ? card('Production <span class="muted small">— work orders and cards</span>', r.production, `<ul class="mini">${r.production.map((x) => `<li style="display:block">
         <a href="#" data-search-find="${x.kind}:${esc(x.key)}">${x.kind === 'wo' ? '📦' : '💳'} <b>${esc(x.label)}</b></a>${x.open ? ' <span class="pf-open">open</span>' : ''} <div class="small muted">${esc(x.sub || '')}</div></li>`).join('')}</ul>`) : ''}
-      ${modOk('projects') ? card('Projects', r.projects, `<ul class="mini">${r.projects.map((p) => `<li><a href="#/project/${p.id}">${esc(p.name)}</a> <span class="small muted">${PSTATUS[p.status]}</span></li>`).join('')}</ul>`) : ''}
+      ${projOk() ? card('Projects', r.projects, `<ul class="mini">${r.projects.map((p) => `<li><a href="#/project/${p.id}">${esc(p.name)}</a> <span class="small muted">${PSTATUS[p.status]}</span></li>`).join('')}</ul>`) : ''}
       ${card('Tasks', r.tasks, `<ul class="mini">${r.tasks.map(miniTask).join('')}</ul>`)}
       ${card('Notebook <span class="muted small">— your own notes</span>', r.notebook || [], `<ul class="mini">${(r.notebook || []).map((n) => `<li style="display:block">
         <a href="#/notebook/${n.id}"><b>${esc(n.title)}</b></a> <span class="small muted">${[n.category, fmtDateTime(n.updated_at)].filter(Boolean).map(esc).join(' · ')}</span>${n.priority !== 2 ? ` ${prioPill(n.priority)}` : ''}
@@ -2437,8 +2524,8 @@ async function taskModal(id) {
     <input type="text" class="tm-title" name="title" value="${esc(t.title)}" aria-label="Title" placeholder="What needs doing?">
     <div class="tm-tags">
       ${statusBtn(t, subOpen)}${prioBtn(t)}
-      ${dateTag('due_at', '📅', 'Due', t.due_at, dueTone, dueTone ? dueLabel(t.due_at) : '')}
       ${dateTag('start_date', '▶', 'Start', t.start_date)}
+      ${dateTag('due_at', '📅', 'Due', t.due_at, dueTone, dueTone ? dueLabel(t.due_at) : '')}
       ${t.progress === null || t.progress === undefined
         ? '<button type="button" class="tm-tag empty" data-tm-pct-on title="Track how far it has got with a % done bar, filled in by hand">％ Track % done</button>'
         : `<span class="tm-tag on tm-pct" title="How far it has got — drag to set (it shows in the lists too)"><input type="range" min="0" max="100" step="5" value="${t.progress}" data-tm-pct aria-label="% done"><b data-tm-pct-n>${t.progress}%</b><button type="button" class="icon" data-tm-pct-off title="Stop tracking % done (takes the bar away)">✕</button></span>`}
@@ -2903,7 +2990,7 @@ const actions = {
     $(`#${el.dataset.target}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   },
   'open-project': (el) => { location.hash = `#/project/${el.dataset.id}`; },
-  'toggle-notes-only': (el) => { store.set('notesOnly', el.checked); route(); },
+  'edit-note': (el) => noteEditStart(el),
   'project-field': async (el) => {
     await api.patch(`/projects/${state.project.id}`, { [el.dataset.field]: el.value });
     toast('Project updated');
@@ -3017,6 +3104,7 @@ const actions = {
   'change-password': () => acctPasswordDialog(false),
   'sign-out': async () => { await api.post('/auth/logout', {}); location.reload(); },
   'see-all': () => toggleSeeAll(),
+  'whats-new': () => whatsNew(),
   'stop-server': async () => {
     if (!confirm('Stop SITHUB? Reminders won\'t pop up until you start it again.')) return;
     await api.post('/shutdown');
@@ -3487,7 +3575,7 @@ async function pollAlerts() {
   const count = a.due_tasks.filter((t) => new Date(t.due_at) < new Date()).length + a.reminders.length;
   $('#bell-count').hidden = !count;
   $('#bell-count').textContent = count;
-  document.title = count ? `(${count}) SITHUB` : 'SITHUB';
+  document.title = count ? `(${count}) ${appName()}` : appName();
 }
 
 // 🔔 the bell: a list of what's pending — reminders due, overdue tasks, tasks due today — to open or deal with
@@ -3551,12 +3639,14 @@ window.addEventListener('hashchange', route);
   tickClock();
   setInterval(tickClock, 15000);
   updateNotifyButton();
-  try { const hl = await api.get('/health'); state.mode = hl.mode || 'full'; state.shared = !!hl.shared; state.local = hl.local !== false; } catch { state.mode = 'full'; }
+  try { const hl = await api.get('/health'); state.mode = hl.mode || 'full'; state.shared = !!hl.shared; state.local = hl.local !== false; state.version = hl.version || null; } catch { state.mode = 'full'; }
+  if (state.version) { const b = $('#wn-menu'); if (b) b.textContent = `What's new (${state.version})`; }
   // the shared server: switched off on the server itself only
   if (state.shared && !state.local) $$('.stop-server').forEach((b) => { b.previousElementSibling?.tagName === 'HR' && b.previousElementSibling.remove(); b.remove(); });
   // 👤 with accounts on: signed in, or the sign-in page instead of the app
   if (!(await acctInit())) return;
   applyNavOrder(); // signed in: the account's own order
+  whatsNewNotice(state.version); // 📦 updated since this browser last looked: say so, once
   mailWire(); // ✉ messages to you
   if (state.mode === 'planner') {
     // SITHUB Planner: Planning on its own, shared by several people

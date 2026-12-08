@@ -24,14 +24,16 @@ async function renderOtdTab() {
   try { d = await api.get(`/kpi/otd${store.get('otdWeek', '') ? `?week=${encodeURIComponent(store.get('otdWeek', ''))}` : ''}`); } catch (err) { main().innerHTML = `<div class="card">${esc(err.message)}</div>`; return; }
   otdState = { wo: null, editing: null, type: null };
   otdWeekMonths = new Map(d.weeks.map((w) => [w.week, w.month]));
-  const sourcesLink = modOk('kpi_sources') ? '<a class="button small" href="#/kpi/sources">Change it on Config</a>' : '<span class="small muted">an admin can change it on Reporting › Config</span>';
-  const note = d.counted ? '' : `<div class="kpi-action notice"><span>ℹ These delays are kept, but OTD is still counted from the Excel OTD report, so they don't reach the Weekly SC Report yet.</span>${sourcesLink}</div>`;
+  // where the week's delays come from: the OTD report (read onto this tab) and those logged here; a week with any
+  // logged here counts those only
+  const rep = d.report; const nRep = d.entries.filter((e) => e.origin === 'report').length; const nLog = d.entries.length - nRep;
+  const note = d.week_logged && nRep ? `<div class="kpi-action notice"><span>This week has delays logged here, so they're what's counted: the ${nRep} row${nRep === 1 ? '' : 's'} from the OTD report for it ${nRep === 1 ? 'is' : 'are'} shown, not counted.</span></div>` : '';
   main().innerHTML = `
     <div class="kanban-tools kpi-tools"><h1 style="margin:0">Reporting</h1>
       <select id="otd-week" class="kpi-pick" title="The reporting week to show (how many delays are logged in it)">${d.weeks.map((w) => `<option value="${w.week}" ${w.week === d.week ? 'selected' : ''}>${esc(w.week)} · ${esc(w.month)}${w.n ? ` (${w.n})` : ''}</option>`).join('')}</select>
       ${kpiTabsHtml('otd')}
-      <div class="spacer"></div>
-      <span class="small muted">${d.counted ? 'OTD is counted from these entries' : 'Not counted yet (OTD report in use)'}</span>
+      <div class="spacer"></div>${KPI_REFRESH_BTN}
+      <span class="small muted" title="${esc(rep?.file ? `The OTD report: ${rep.file}${rep.read_at ? `, read ${fmtDateTime(rep.read_at)}` : ''}` : 'The OTD report isn\'t linked: only the delays logged here')}">Every report counts OTD from this tab${rep?.read_at ? ` · OTD report read ${esc(fmtDateTime(rep.read_at))}` : ''}</span>
     </div>
     ${note}
     <div class="otd-grid">
@@ -90,21 +92,23 @@ function otdWoCard() {
 let otdWeekMonths = new Map();
 const otdMonthOf = (wk) => otdWeekMonths.get(wk) || '';
 
+const nRepOf = (d) => d.entries.filter((e) => e.origin === 'report').length;
+const nLogOf = (d) => d.entries.length - nRepOf(d);
 function otdWeekHtml(d) {
   const pct = (v) => (v === null || v === undefined ? '—' : `${(v * 100).toFixed(1)}%`);
   return `<div class="row" style="align-items:baseline;gap:8px;flex-wrap:wrap"><h2 style="margin:0">${esc(d.week)} <span class="muted small">${esc(d.month || '')}</span></h2><div class="spacer"></div>
-      <span class="small muted">${d.entries.length} delay${d.entries.length === 1 ? '' : 's'} logged</span></div>
+      <span class="small muted">${nLogOf(d)} logged here${nRepOf(d) ? ` · ${nRepOf(d)} from the OTD report` : ''}</span></div>
     <div class="otd-sum">
       <div class="q-tile"><div class="q-tile-l">Internal</div><div class="q-tile-v">${OTDN(d.internal)}</div><div class="q-tile-s">cards late, the Service Center's</div></div>
       <div class="q-tile"><div class="q-tile-l">External</div><div class="q-tile-v">${OTDN(d.external)}</div><div class="q-tile-s">cards late, the customer's</div></div>
       <div class="q-tile"><div class="q-tile-l">OTD SC this week</div><div class="q-tile-v">${pct(d.otd_sc)}</div><div class="q-tile-s">${d.shipped ? `of ${OTDN(d.shipped)} cards shipped · OTD C ${pct(d.otd_c)}` : 'cards shipped not read yet'}</div></div>
     </div>
     ${d.entries.length ? `<div class="kdb-scroll"><table class="log otd-table"><thead><tr><th>Work order</th><th title="Daily, or renewal (the planner's Low priority)">Kind</th><th>Customer</th><th class="num">Cards</th><th>Due out</th><th title="The shipper's next cut-off on a working day (or, once finished, the one it went with)">Next pickup</th><th>Delay</th><th>Reason</th><th>Logged</th><th></th></tr></thead><tbody>
-      ${d.entries.map((e) => `<tr><td><b>${esc(e.wo)}</b></td><td>${e.renewal === null || e.renewal === undefined ? '<span class="muted" title="The planner doesn\'t know this work order any more">—</span>' : `<span class="chip${e.renewal ? ' ops-renewal' : ''}" title="${esc(`Priority: ${e.prio || 'not given'}`)}">${e.renewal ? 'Renewal' : 'Daily'}</span>`}</td><td>${esc(e.customer || '')}${e.name ? `<div class="small muted">${esc(e.name)}</div>` : ''}</td>
+      ${d.entries.map((e) => `<tr class="${e.counted ? '' : 'otd-uncounted'}" ${e.counted ? '' : 'title="Not counted: this week has delays logged here"'}><td>${e.wo ? `<b>${esc(e.wo)}</b>` : '<span class="otd-src">OTD report</span>'}${e.counted ? '' : '<div class="small muted">not counted</div>'}</td><td>${e.renewal === null || e.renewal === undefined ? '<span class="muted" title="The planner doesn\'t know this work order any more">—</span>' : `<span class="chip${e.renewal ? ' ops-renewal' : ''}" title="${esc(`Priority: ${e.prio || 'not given'}`)}">${e.renewal ? 'Renewal' : 'Daily'}</span>`}</td><td>${esc(e.customer || '')}${e.name ? `<div class="small muted">${esc(e.name)}</div>` : ''}</td>
         <td class="num">${OTDN(e.qty)}${e.wo_qty && e.wo_qty !== e.qty ? `<div class="small muted">of ${OTDN(e.wo_qty)}</div>` : ''}</td><td class="nowrap">${e.due ? esc(otdDay(e.due)) : '—'}</td><td>${otdPickup(e)}</td>
         <td>${otdTypePill(e.type)}</td><td>${esc(e.reason)}${e.note ? `<div class="small muted">${esc(e.note)}</div>` : ''}</td>
         <td class="small muted nowrap" title="${esc(`Logged ${fmtDateTime(e.created_at)}${e.updated_by ? ` · changed ${fmtDateTime(e.updated_at)} by ${e.updated_by}` : ''}`)}">${esc(otdStamp(e.created_at))}${e.created_by ? `<div>${esc(e.created_by)}</div>` : ''}</td>
-        <td class="nowrap"><button class="icon" data-otd-edit="${e.id}" title="Change">✎</button><button class="icon" data-otd-del="${e.id}" title="Remove">🗑</button></td></tr>`).join('')}</tbody></table></div>`
+        <td class="nowrap">${e.origin === 'report' ? '<span class="small muted" title="Read from the OTD report: change it there">From the report</span>' : `<button class="icon" data-otd-edit="${e.id}" title="Change">✎</button><button class="icon" data-otd-del="${e.id}" title="Remove">🗑</button>`}</td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty small" style="margin-top:12px">No late deliveries logged for this week.</div>'}
     ${otdDaysHtml(d)}`;
 }

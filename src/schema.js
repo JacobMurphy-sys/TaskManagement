@@ -51,6 +51,16 @@ const TABLES = {
     last_seen   TEXT    NOT NULL DEFAULT (${NOW}),
     expires_at  TEXT    NOT NULL`,
 
+  // Access stopped: a person whose SITHUB is blocked by the manager at the top of their management tree (👥 People ›
+  // Stop access), until that manager releases it. Their account can't do anything meanwhile; their SITHUB shows who
+  // blocked it. by_account: the manager's account (only they release it); by_person: their name, as shown.
+  acct_blocks: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    person      TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    by_account  INTEGER NOT NULL,
+    by_person   TEXT    NOT NULL,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+
   projects: `
     id                INTEGER PRIMARY KEY AUTOINCREMENT,
     name              TEXT    NOT NULL,
@@ -297,6 +307,9 @@ const TABLES = {
     category    TEXT,
     priority    INTEGER NOT NULL DEFAULT 2 CHECK (priority BETWEEN 1 AND 4),
     pinned      INTEGER NOT NULL DEFAULT 0,
+    person      TEXT,     -- who it's about (a contact), to file it by person; optional
+    project_ref INTEGER REFERENCES projects(id) ON DELETE SET NULL, -- the project it's about, optional (not project_id:
+                          -- that would put the note in the project's history, which the project's team sees)
     created_by  INTEGER,  -- 🔒 the account that wrote it: only theirs
     created_at  TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
@@ -497,6 +510,43 @@ const TABLES = {
     UNIQUE (week, ref)`,
 
   // Notes kept with a reporting week (shown under its A3; not in the saved file).
+  // 📰 A week's A3 commentary as sections and topics (src/a3layout.js's doc, JSON), once written in the commentary
+  // editor: the A3's Compliance and Executive Summary columns are laid out from it. version counts the saves (two
+  // editors don't overwrite each other unseen). Not in the audit log: it's saved as it's typed.
+  kpi_commentary: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    week        TEXT    NOT NULL COLLATE NOCASE,
+    doc         TEXT    NOT NULL,
+    version     INTEGER NOT NULL DEFAULT 1,
+    updated_by  TEXT,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    UNIQUE (week)`,
+
+  // 📓 A person's overview in someone's Notebook (Team): what a manager keeps about one of their people — the department
+  // and role when SITHUB's don't fit, and fields (JSON: objectives, to-dos with them, start date, next review, notes).
+  // owner: the account that keeps it (0 with accounts off); only theirs, like their notes. Not in the audit log.
+  nb_people: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner       INTEGER NOT NULL DEFAULT 0,
+    person      TEXT    NOT NULL COLLATE NOCASE,
+    department  TEXT,
+    role        TEXT,
+    fields      TEXT,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    UNIQUE (owner, person)`,
+
+  // 🧪 A complaint's 8D summary (Quality › a case › 8D), for the monthly report: what the Salesforce export doesn't hold
+  // (D3 containment actions, D5&6 permanent corrective actions, more on the problem) and any wording changed from it.
+  // fields (JSON): { d1, d1_more, d3, occurrence, non_detection, d56 }; a field left out: the export's. By complaint ref.
+  q_8d: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref         TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    fields      TEXT    NOT NULL DEFAULT '{}',
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_by  TEXT`,
+
   kpi_notes: `
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     week        TEXT    NOT NULL COLLATE NOCASE,
@@ -935,15 +985,18 @@ const TABLES = {
   // 🚚 OTD (Despatch): late deliveries logged against the planner's work orders (src/otdentry.js)
   otd_entries: `
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    wo          TEXT    NOT NULL,
+    wo          TEXT,     -- the planner's work order (a row from the OTD report has none)
     customer    TEXT,
     qty         INTEGER NOT NULL,
     wo_qty      INTEGER,
     due         TEXT,
     week        TEXT    NOT NULL,
-    type        TEXT    NOT NULL,
-    reason      TEXT    NOT NULL,
+    type        TEXT,
+    reason      TEXT,
     note        TEXT,
+    origin      TEXT    NOT NULL DEFAULT 'entered', -- 'entered' on the OTD tab, or 'report': read from the OTD report
+    report_key  TEXT,     -- a 'report' row: what it says (to see what changed when the report is read again)
+    extra       TEXT,     -- a 'report' row: the report's own week and month as typed (JSON)
     created_by  TEXT,
     created_at  TEXT    NOT NULL,
     updated_by  TEXT,

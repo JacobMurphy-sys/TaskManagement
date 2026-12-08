@@ -1,7 +1,7 @@
 # SITHUB — notes for working in this repository
 
 SITHUB (formerly CI Manager) is a Node/Express + SQLite app, run locally or as one shared server
-with accounts. `npm test` runs the smoke test (`scripts/smoke-test.js`); run it before every commit
+with accounts. `npm test` runs the emoji check and the smoke test (`scripts/smoke-test.js`); run it before every commit
 and don't pipe it in a way that hides its exit code.
 
 ## Keep the project timeline up to date (docs/)
@@ -32,6 +32,20 @@ that broke something else, a bug that came back, a misunderstanding, a name that
 add a short, good-humoured entry: `{ date, title, text, lesson }`. Light-hearted, never at anyone's
 expense, nothing company-internal.
 
+## Update numbers and What's new (every release to the server)
+
+Each release to the `server` branch is an **update** with its own number (1.1, 1.2, …; a big change of how SITHUB
+works can start 2.0). With every release:
+
+1. Add an entry at the top of `RELEASES` in `docs/data.js`: `{ version, date, summary, pins: [...], also: [...] }` —
+   `pins` names the `PINS` (by id) that went out in it (the pins dated since the last update that are on `server`;
+   dev-only work such as SIM stays out), `also` the smaller visible changes, a line each. Plain words, as for pins.
+2. Set `version` in `package.json` (and the two own entries at the top of `package-lock.json`) to `<update>.0`.
+3. Give the user the announcement: `node scripts/changelog.js` prints the email (subject and body) to paste.
+
+In SITHUB, ⋯ › What's new shows every update with **Copy for email**, and people see a note once after an update.
+The smoke test checks the numbers match and every named pin exists.
+
 ## Branches: dev and live
 
 - **`main` is live**: the office server runs it (through the `server` branch), and the timeline publishes from
@@ -56,8 +70,13 @@ expense, nothing company-internal.
 
 ## House rules
 
+- **No new emoji, except on the top bar.** Nothing people see gets an emoji: not tab or page names, headings, buttons,
+  labels, markers, messages, toasts, exports, emails or the timeline's text. Use words instead (*Excel*, *PDF*, *Next:*,
+  *What's new*). The one exception is a page's icon on the top bar. The ones already there stay, but don't copy them
+  into new work. `scripts/emoji-check.js` (run by `npm test`) fails on any emoji beyond `scripts/emoji-baseline.json`;
+  code comments don't count. After removing emoji, or for a new top-bar icon, run `node scripts/emoji-check.js --update`.
 - Don't commit company data or paths: `cimanager-defaults.json` and example files stay local.
-- Display name is SITHUB; internal names (the `CIManager` folder, `cimanager-*.json`,
+- Display name is SITHUB (SITHUB Offline for a computer's own copy from `main`, SITHUB + a Dev tag on `dev`: `src/edition.js`, each in its own colours; the server keeps the original ones); internal names (the `CIManager` folder, `cimanager-*.json`,
   `CIManager-Setup.bat`) are kept so existing installs keep working.
 - Keep the README in step with user-visible changes.
 - When telling the user about a change you pushed, end with how it takes effect:

@@ -74,6 +74,8 @@ function partsOf(n) {
   return out;
 }
 const tilesOf = (n) => [
+  ...(n.person ? [['Person', n.person]] : []),
+  ...(n.project_name ? [['Project', [n.project_code, n.project_name].filter(Boolean).join(' ')]] : []),
   ['Category', n.category || '—'],
   ['Made', day(n.created_at)],
   ['Last changed', day(n.updated_at)],
@@ -121,7 +123,7 @@ async function toPdf(notes, { stamp = '' } = {}) {
     const pill = Object.assign(new String(`${PRIORITY[n.priority] || ''} priority`), { col: PRIO_COL[n.priority] || '#ffffff33' });
     band(doc, pdfText(n.title), pdfText(['Notebook', n.category].filter(Boolean).join(' · ')), pill);
     // its facts as tiles, as the one-pagers
-    const W = doc.page.width; const y0 = 92; const tiles = tilesOf(n); const tw = (W - 72 - 3 * 8) / 4;
+    const W = doc.page.width; const y0 = 92; const tiles = tilesOf(n); const tw = (W - 72 - (tiles.length - 1) * 8) / tiles.length;
     tiles.forEach(([l, v], i) => {
       const tx = L + i * (tw + 8);
       doc.roundedRect(tx, y0, tw, 44, 6).lineWidth(1).fillAndStroke('#f5f4fc', LINE); doc.rect(tx, y0, 3, 44).fill(i ? BRAND2 : BRAND);
@@ -211,7 +213,7 @@ function docxNote(n) {
     </w:tr></w:tbl>`);
   out.push(para('', { after: 120 }));
   // the tiles
-  const tiles = tilesOf(n); const tw = Math.floor(10466 / 4);
+  const tiles = tilesOf(n); const tw = Math.floor(10466 / tiles.length);
   out.push(`<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>${NOBORDERS}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="90" w:type="dxa"/><w:left w:w="160" w:type="dxa"/><w:bottom w:w="90" w:type="dxa"/><w:right w:w="120" w:type="dxa"/></w:tblCellMar></w:tblPr>
     <w:tblGrid>${tiles.map(() => `<w:gridCol w:w="${tw}"/>`).join('')}</w:tblGrid><w:tr>${tiles.map(([l, v], i) => `<w:tc><w:tcPr><w:tcW w:w="${tw}" w:type="dxa"/>${cellBorders({ left: [24, i ? BRAND2 : BRAND], top: [4, LINE], bottom: [4, LINE], right: [4, LINE] })}<w:shd w:val="clear" w:color="auto" w:fill="F5F4FC"/></w:tcPr>
       ${para(run(l.toUpperCase(), { color: MUTED, size: 15 }), { after: 20 })}${para(run(v, { b: true, color: INK, size: 22 }), { after: 0 })}</w:tc>`).join('')}</w:tr></w:tbl>`);

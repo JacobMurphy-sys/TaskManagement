@@ -66,7 +66,10 @@ async function waitForServer() {
     assert.equal(reopened.completed_at, null, 'completed_at cleared on reopen');
 
     await call('POST', '/notes', { project_id: p.id, body: 'Progress update' });
-    await call('POST', '/notes', { task_id: added.id, body: 'Task-level note' });
+    const tnote = await call('POST', '/notes', { task_id: added.id, body: 'Task-level note' });
+    // ✎ a note changed: its text kept (trimmed), never emptied
+    assert.equal((await call('PATCH', `/notes/${tnote.id}`, { body: '  Task-level note, corrected\r\nsecond line ' })).body, 'Task-level note, corrected\nsecond line');
+    await assert.rejects(call('PATCH', `/notes/${tnote.id}`, { body: '   ' }), /needs some text/);
     const timeline = await call('GET', `/projects/${p.id}/timeline`);
     assert.equal(timeline.filter((i) => i.type === 'note').length, 3, 'three notes in timeline');
     { // 🎫 tickets: sent with where they came from and a screenshot; status and an answer set on them
@@ -305,6 +308,19 @@ async function waitForServer() {
         await call('PATCH', `/notebook/${nb.id}`, { pinned: true, priority: 4 });
         let ls = await call('GET', '/notebook');
         assert.deepEqual([ls.notes[0].id, ls.notes[0].pinned, ls.notes[0].priority, ls.categories], [nb.id, true, 4, ['Meetings']], 'pinned first');
+        { // who and which project a note is about: both optional, to file it on the Team and Projects tabs
+          assert.deepEqual([nb2.person, nb2.project_ref], [null, null], 'neither needed');
+          const np = await call('POST', '/projects', { name: 'Notebook project', problem: 'P', goals: 'G', sponsor: 'Pat Boss', leader: 'Riley Owner' });
+          let fn = await call('PATCH', `/notebook/${nb.id}`, { person: '  Sam Patel  ', project_ref: np.id });
+          assert.deepEqual([fn.person, fn.project_ref, fn.project_name, fn.project_code], ['Sam Patel', np.id, 'Notebook project', np.project_code], 'a person and a project');
+          const row = (await call('GET', '/notebook')).notes.find((x) => x.id === nb.id);
+          assert.deepEqual([row.person, row.project_ref, row.project_name, row.project_code], ['Sam Patel', np.id, 'Notebook project', np.project_code], 'on the list too');
+          await assert.rejects(call('PATCH', `/notebook/${nb.id}`, { project_ref: 999999 }), /isn't there/);
+          fn = await call('PATCH', `/notebook/${nb.id}`, { person: '', project_ref: null });
+          assert.deepEqual([fn.person, fn.project_ref], [null, null], 'and taken off again');
+          await call('PATCH', `/notebook/${nb.id}`, { project_ref: np.id }); await call('DELETE', `/projects/${np.id}`);
+          assert.equal((await call('GET', `/notebook/${nb.id}`)).project_ref, null, 'its project deleted: the note stays, with no project');
+        }
         // a task from the note: an ordinary task, in the Tasks list, linked back
         const made = (await call('POST', `/notebook/${nb.id}/tasks`, { title: 'Write the summary', priority: 3, due_at: '2031-05-02' })).made[0];
         const tk = await call('GET', `/tasks/${made.id}`);
@@ -359,6 +375,25 @@ async function waitForServer() {
         full = await call('POST', `/notebook/${nb.id}/links`, { kind: 'meeting', ref_id: mt.id });
         assert.deepEqual(full.links.map((l) => l.kind).sort(), ['meeting', 'note', 'task']);
         assert.deepEqual((await call('GET', `/meetings/${mt.id}`)).notebook.map((x) => x.id), [nb.id], 'the meeting lists the notes linked to it');
+        // 👤 a person's overview (Team): SITHUB's facts, what's kept about them, their notes
+        { const P = `/notebook/person/${encodeURIComponent('Pat Person')}`;
+          let pv = await call('GET', P);
+          assert.deepEqual([pv.person, pv.profile, pv.sithub.in_contacts, pv.sithub.open_tasks], ['Pat Person', null, false, 0], 'nothing kept yet');
+          const tk = await call('POST', '/tasks', { title: 'Pat\'s job', owner: 'Pat Person', due_at: '2020-01-01' });
+          const pn = await call('POST', '/notebook', { title: '1:1 with Pat', template: 'oneone', person: 'Pat Person' });
+          pv = await call('PUT', P, { department: ' Quality ', role: '', fields: { objectives: [{ text: 'Cut scrap', due: '2031-03-31', status: 'on_track' }, { text: 'Learn the laser', status: 'nonsense' }],
+            todos: [{ text: 'Book the course', task_id: tk.id }, { text: 'Ask about leave', done: true, task_id: 999999 }], start_date: '2024-02-01', review_date: '2031-01-15', about: 'Keen', bogus: 1 } });
+          assert.deepEqual([pv.profile.department, pv.profile.role, pv.profile.fields.objectives.map((o) => o.status), pv.profile.fields.todos.map((t) => t.task_id), pv.profile.fields.review_date, pv.profile.fields.bogus],
+            ['Quality', null, ['on_track', 'not_started'], [tk.id, null], '2031-01-15', undefined], 'kept: statuses checked, a task that isn\'t there dropped, unknown fields dropped');
+          assert.deepEqual([pv.sithub.open_tasks, pv.sithub.overdue_tasks, pv.notes.map((n) => n.id)], [1, 1, [pn.id]], 'their open work and their notes');
+          await call('PATCH', `/tasks/${tk.id}`, { status: 'done' });
+          pv = await call('GET', `/notebook/person/${encodeURIComponent('pat person')}`);
+          assert.deepEqual([pv.person, pv.profile.fields.todos[0].done, pv.profile.fields.todos[0].task_status], ['Pat Person', true, 'done'], 'any case; its task done: the to-do done');
+          await assert.rejects(call('PUT', P, { fields: { start_date: '1 Feb' } }), /YYYY-MM-DD/);
+          assert.ok((await call('GET', '/notebook/people')).profiles.some((x) => x.person === 'Pat Person'), 'listed as kept');
+          await call('DELETE', P); pv = await call('GET', P);
+          assert.deepEqual([pv.profile, pv.notes.length], [null, 1], 'the overview gone, the notes stay');
+          await call('DELETE', `/notebook/${pn.id}`); await call('DELETE', `/tasks/${tk.id}`); }
         const sr = await call('GET', `/search?q=${encodeURIComponent('Volumes')}`); // (none yet)
         assert.deepEqual(sr.notebook, []);
         const sr2 = await call('GET', `/search?q=${encodeURIComponent('minutes')}`);
@@ -402,7 +437,7 @@ async function waitForServer() {
       // the old HC Forecast workbook: other work (hours a day, or one-off months), people per month
       const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
       const days = [20, 20, 22, 21, 20, 22, 23, 21, 22, 22, 21, 22];
-      // 📐 kept as last generated: the same view again is the kept one (with when it was made), until ⟳ Regenerate;
+      // 📐 kept as last generated: the same view again is the kept one (with when it was made), until regenerated (Refresh);
       // a change marks it out of date; ?live=1 works it out without keeping it
       const k1 = await call('GET', '/cpm/headcount?year=2031&flex=0&regen=1');
       assert.ok(k1.generated && !k1.generated.stale && !k1.generated.kept, 'generated now');
@@ -477,7 +512,10 @@ async function waitForServer() {
     }
     await assert.rejects(call('DELETE', `/areas/${ops.id}`), /used by 1 idea/);
 
-    await call('POST', `/ideas/${idea1.id}/notes`, { body: 'Discussed with finance' });
+    const inote = await call('POST', `/ideas/${idea1.id}/notes`, { body: 'Discussed with finance' });
+    // ✎ an idea's note changed
+    assert.equal((await call('PATCH', `/idea-notes/${inote.id}`, { body: 'Discussed with finance: budget agreed' })).body, 'Discussed with finance: budget agreed');
+    await assert.rejects(call('PATCH', `/idea-notes/${inote.id}`, { body: '' }), /needs some text/);
     await call('PATCH', `/ideas/${idea1.id}`, { status: 'approved' });
     let ideaDetail = await call('GET', `/ideas/${idea1.id}`);
     assert.equal(ideaDetail.notes.length, 1);
@@ -496,7 +534,7 @@ async function waitForServer() {
     assert.equal(ep.escalated_from.ref, 'IDEA-0001', 'project links back to idea');
     const eTimeline = await call('GET', `/projects/${ep.id}/timeline`);
     assert.ok(eTimeline.some((t) => t.type === 'note' && /€1,250\.50/.test(t.body)), 'summary note with cost');
-    assert.ok(eTimeline.some((t) => t.type === 'note' && t.body === '[IDEA-0001] Discussed with finance'), 'idea notes copied');
+    assert.ok(eTimeline.some((t) => t.type === 'note' && t.body === '[IDEA-0001] Discussed with finance: budget agreed'), 'idea notes copied');
     ideaDetail = await call('GET', `/ideas/${idea1.id}`);
     assert.equal(ideaDetail.status, 'escalated');
     assert.equal(ideaDetail.project_id, ep.id);
@@ -1413,6 +1451,19 @@ async function waitForServer() {
     const bare = await fetch(`${BASE}/backups`, { method: 'POST' });
     assert.equal(bare.status, 403, 'request without X-Requested-With refused');
     assert.equal((await call('GET', '/health')).app, 'taskmanager');
+    { // 📦 What's new: the updates released, from docs/data.js › RELEASES, and the email announcing one
+      const cl = await call('GET', '/changelog'); const latest = cl.releases[0];
+      assert.ok(cl.version && latest.version === cl.version && latest.items.length && latest.items.every((i) => i.title && i.text), 'the latest update, its changes spelled out');
+      assert.equal((await call('GET', '/health')).version, cl.version, 'the version in /health');
+      assert.ok(require('../package.json').version.startsWith(`${cl.version}.`), `package.json's version follows the latest update (${cl.version})`);
+      global.window = {}; eval(require('fs').readFileSync(require('path').join(__dirname, '..', 'docs', 'data.js'), 'utf8'));
+      const pinIds = new Set(global.window.TIMELINE.PINS.map((p) => p.id)); const versions = global.window.TIMELINE.RELEASES.map((r) => r.version);
+      assert.deepEqual(global.window.TIMELINE.RELEASES.flatMap((r) => r.pins).filter((id) => !pinIds.has(id)), [], 'every update names pins that exist');
+      assert.equal(new Set(versions).size, versions.length, 'each update number used once'); delete global.window;
+      const em = await call('GET', `/changelog/${cl.version}/email`);
+      assert.ok(em.subject.startsWith(`SITHUB update ${cl.version}`) && em.text.includes(latest.items[0].title) && em.html.includes('<ul'), 'the email: subject, text and formatted');
+      await assert.rejects(call('GET', '/changelog/0.0/email'), /404|not found/i);
+    }
 
     // Deleting a project cascades and is audited.
     await call('DELETE', `/projects/${p.id}`);
@@ -1473,6 +1524,20 @@ async function waitForServer() {
     assert.equal(up2.status, 400, 'a non-backup file is refused');
     assert.match((await up2.json()).error, /not a SITHUB backup/);
 
+    // ---- 🎨 which SITHUB this is: the server, a computer's own copy (SITHUB Offline) or a dev copy, each in its colours
+    {
+      const { detect } = require('../src/edition');
+      const on = (b) => () => b;
+      assert.deepEqual([detect({ env: {}, shared: true, onBranch: on('dev') }), detect({ env: {}, shared: false, onBranch: on('main') }), detect({ env: {}, shared: false, onBranch: on(null) }),
+        detect({ env: {}, shared: false, onBranch: on('server') }), detect({ env: {}, shared: false, onBranch: on('dev') }), detect({ env: {}, shared: false, onBranch: on('claude/some-work') }),
+        detect({ env: { SITHUB_EDITION: 'Offline' }, shared: true, onBranch: on('dev') }), detect({ env: { SITHUB_EDITION: 'nonsense' }, shared: false, onBranch: on('main') })],
+        ['server', 'offline', 'offline', 'server', 'dev', 'dev', 'offline', 'offline'], 'shared → server; main or not a git copy → Offline; other branches → Dev; .env says it outright');
+      const health = await (await fetch(`${BASE}/health`)).json();
+      const ej = await (await fetch(BASE.replace(/\/api$/, '/edition.js'))).text();
+      assert.ok(['server', 'offline', 'dev'].includes(health.edition) && ej.includes(`dataset.edition="${health.edition}"`), 'the page told which it is before it draws');
+      if (health.edition !== 'server') assert.match(await (await fetch(BASE.replace(/\/api$/, '/manifest.webmanifest'))).text(), /"theme_color":"#(2c3e9e|a0025c)"/, 'installed in its own colours');
+    }
+
     // ---- Weekly KPIs: a small workbook like the CI one (A3 + Database, a cross-sheet
     // conditional format, a chart), loaded, viewed and exported as a disconnected A3
     {
@@ -1492,6 +1557,80 @@ async function waitForServer() {
       assert.equal(evaluate('1/0', ectx).error, '#DIV/0!');
 
       const x = (s) => Buffer.from(s, 'utf8');
+      // 📰 the A3's commentary as sections and topics, laid out again in the template's cells: a made-up A3 with the
+      // layout of a real one (its Compliance and Executive Summary columns; placeholder text)
+      {
+        const L = require('../src/a3layout'); const K = require('../src/kpi');
+        const fx = require('./fixtures/a3-commentary.json');
+        const { sheetXml, stylesXml } = require('./fixtures/a3-book').parts();
+        const a3 = mkZip({ 'xl/worksheets/sheet1.xml': x(sheetXml), 'xl/styles.xml': x(stylesXml) });
+        // the counts under Customer Complaints are worked out, the rest typed
+        const kinds = Object.fromEntries(fx.cells.map(([ref]) => [ref, /^(Z|AA|AB)[89]$/.test(ref) ? '' : 't']));
+        const doc = L.read(a3, { kinds });
+        assert.equal(doc.errors, undefined);
+        const [comp, sum] = doc.columns;
+        assert.deepEqual([comp.title, comp.left, comp.right, comp.top, comp.bottom, sum.title, sum.left, sum.right, sum.top, sum.bottom], ['Compliance', 25, 29, 7, 40, 'Executive Summary', 31, 35, 7, 40], 'the two columns found by their first headings');
+        assert.deepEqual(comp.sections.map((x) => [x.heading, !!x.fixed]), [['Customer Complaints:', true], ['Internal Incidents', false], ['Human Resources', false]], 'the section with figures kept where it is');
+        assert.deepEqual(sum.sections.map((x) => x.heading), ['GM Confidence:', 'Volumes / Quantities', 'Escalations / Issues', 'Investment Requests', 'Achievements', 'Projects', 'Visitors']);
+        // the volume story on the left (Week volume / MTD volume): a third part, found by its title
+        const vol = doc.columns[2];
+        assert.deepEqual([vol.id, vol.left, vol.right, vol.top, vol.bottom, vol.sections.map((x) => x.heading), vol.sections[0].items.map((it) => [it.values[it.label].trim(), it.rows])],
+          ['volume', 2, 14, 36, 40, ['Comments / Story of the Volume Evolution'], [['Week volume:', 2], ['MTD volume:', 2]]], 'the volume story: Week volume and MTD volume');
+        assert.deepEqual(L.withColumns({ columns: doc.columns.slice(0, 2) }, doc).columns.map((c) => c.id), ['compliance', 'summary', 'volume'], 'a doc saved before it was read gets it');
+        const label = (it) => (it.label === undefined ? null : it.values[it.label]); const text = (it) => (it.text === undefined ? null : it.values[it.text]);
+        assert.deepEqual(comp.sections[1].items.map((it) => [label(it), it.rows]), [['Delays:', 2], ['Scraps:', 2], ['Security:', 3], ['IT:', 1], ['Production:', 5], ['Audits:', 3]], 'Internal Incidents: a label and its box each');
+        const hr = comp.sections[2].items;
+        assert.deepEqual(hr.map((it) => [label(it), it.rows]), [['Health & Safety:', 1], ['Facilities', 2], ['Headcount:', 3], ['Recruitment:', 3], ['Joined:', 1], ['Left:', 1]], 'a label over its box is one topic (Headcount:)');
+        assert.equal(text(hr[2]), 'Text 17');
+        const proj = sum.sections[5].items;
+        assert.deepEqual(proj.map((it) => [it.kind, label(it), it.rows]), [['gap', null, 1], ['topic', 'Item 5', 1], ['topic', 'Item 6', 1], ['topic', 'Item 7', 1], ['topic', 'Item 8', 2], ['topic', 'Item 9', 1], ['gap', null, 1]], 'Projects: name → update, one taller, spare rows');
+        // 📝 the complaints written up from Salesforce, in the kept section: marked, to be corrected in the editor
+        assert.deepEqual(L.read(a3, { kinds, writeups: ['Y10'] }).columns[0].sections[0].items.map((it) => it.writeup?.ref || null), [null, null, 'Y10'], 'the write-up marked on its item');
+        // laid out again: the same A3, cell by cell (value and style) and merge by merge
+        const same = L.write(a3, doc);
+        assert.deepEqual([L.compare(a3, same.pkg), same.overflow], [[], []], 'the A3 laid out again from its topics is the same');
+        // what was typed on a week (text, shrunk to fit) and boxes joined: the same as the A3 saved today
+        const edits = { Z15: { text: 'Scraps this week', color: null, size: 14 }, AF20: { text: 'On hold', color: null }, AE8: { text: 'Steady' }, Z8: { text: '2' } };
+        const joined = K.joinsToPackage(a3, [{ row: 40, left: 26, right: 29 }]);
+        const doc2 = L.read(joined, { kinds, edits });
+        const owns = L.owns(doc2);
+        assert.deepEqual(['Z15', 'AE8', 'Z8', 'Y6', 'A6', 'AF40'].map(owns), [true, true, false, false, false, true], 'the commentary\'s cells, not the figures\'');
+        const rest = Object.fromEntries(Object.entries(edits).filter(([ref]) => !owns(ref)));
+        assert.deepEqual(L.compare(K.applyEdits(joined, edits, kinds), K.applyEdits(L.write(joined, doc2).pkg, rest, kinds)), [], 'typed text, a font size and a join: as the A3 is saved today');
+        assert.deepEqual([text(doc2.columns[0].sections[1].items[1]), doc2.columns[0].sections[1].items[1].over, doc2.columns[0].sections[2].items[5].merges], ['Scraps this week', { 1: { size: 14 } }, [[0, 1, 1, 4]]]);
+        // topics moved, added and removed: the rest of the column moves to suit, nothing else on the sheet does
+        const d3 = JSON.parse(JSON.stringify(doc));
+        const pj = d3.columns[1].sections[5].items;
+        pj.splice(2, 0, { ...JSON.parse(JSON.stringify(pj[1])), values: ['New project', 'Just started'] }); // a new topic after Item 5
+        pj.splice(4, 1); // Item 7 gone
+        [pj[3], pj[4]] = [pj[4], pj[3]]; // Item 8 (two rows) before Item 6
+        const out = L.write(a3, d3);
+        const cellsOf = (pkg) => { const t = require('../src/xlsx').readZip(pkg)['xl/worksheets/sheet1.xml'].toString(); return (ref) => (t.match(new RegExp(`<c r="${ref}"[^>]*?(?:/>|>([\\s\\S]*?)</c>)`)) || [])[1]?.replace(/<[^>]+>/g, '') ?? null; };
+        const at = cellsOf(out.pkg);
+        assert.deepEqual(['AE29', 'AE30', 'AF30', 'AE31', 'AE33', 'AE34', 'AE36', 'AE37'].map(at), ['Item 5', 'New project', 'Just started', 'Item 8', 'Item 6', 'Item 9', 'Visitors', 'Item 10'], 'moved and added, the rows below as they were');
+        assert.match(require('../src/xlsx').readZip(out.pkg)['xl/worksheets/sheet1.xml'].toString(), /<mergeCell ref="AF31:AI32"\/>/, 'the taller topic keeps its box, where it now is');
+        assert.deepEqual(L.compare(a3, out.pkg).filter((d) => !/^A[E-I]\d+$|^AE|^AF/.test(d.ref || d.merge)), [], 'the Compliance column and the left of the sheet untouched');
+        // week to week: the next week carries on the open topics; closed and one-week ones drop off (blank rows in their place)
+        {
+          const dw = L.stamp(JSON.parse(JSON.stringify(doc)), 'W2648');
+          const pj = dw.columns[1].sections[5].items;
+          pj[2].status = 'once'; pj[3].status = 'new'; dw.columns[0].sections[1].items[0].status = 'closed'; // Delays is always there
+          const { doc: nx, dropped } = L.carry(dw, doc, { from: 'W2648', week: 'W2649' });
+          assert.deepEqual([dropped.map((x) => x.label), nx.columns[1].sections[5].items.map((x) => x.kind), nx.columns[1].sections[5].items[2].status, nx.columns[0].sections[1].items[0].status],
+            [['Item 6'], ['gap', 'topic', 'topic', 'topic', 'topic', 'gap', 'gap'], 'ongoing', 'ongoing'], 'carried on; a label that\'s always there carries on whatever its status');
+          assert.deepEqual([L.check(nx, doc, L.styleCount(a3)), L.write(a3, nx).overflow, L.summary(nx, 'W2649').not_updated > 0], [null, [], true]);
+        }
+        // too much for the column: said, and not written over the rows below
+        const d4 = JSON.parse(JSON.stringify(doc));
+        d4.columns[1].sections[3].items.push(...[1, 2, 3].map(() => JSON.parse(JSON.stringify(d4.columns[1].sections[3].items[0]))));
+        assert.deepEqual(L.write(a3, d4).overflow, [{ column: 'summary', section: 'Visitors', rows: 3 }], 'what runs past the end of the column');
+        const d5 = JSON.parse(JSON.stringify(doc));
+        d5.columns[0].sections[0].items[0].values[1] = 99; // a figure as it was when the doc was read
+        d5.columns[0].sections[1].items.push(JSON.parse(JSON.stringify(d5.columns[0].sections[1].items[3])));
+        const o5 = L.write(a3, d5);
+        assert.deepEqual([o5.overflow, cellsOf(o5.pkg)('Y40'), cellsOf(o5.pkg)('Z8')], [[{ column: 'compliance', section: 'Human Resources', rows: 1 }], 'Joined:', '0'],
+          'a row too many: said, and the last row left out; the figures as the A3 has them, not as the doc does');
+      }
       // ⇔ joining boxes the template left separate (a line of a list not merged in Excel)
       {
         const kj = require('../src/kpi');
@@ -1596,9 +1735,90 @@ async function waitForServer() {
       await assert.rejects(call('PUT', '/kpi/edits/W2639', { ref: 'B1', color: 'purple' }), /green, yellow or red/);
       await assert.rejects(call('PUT', '/kpi/edits/W2639', { ref: 'nope', text: 'x' }), /cell reference/);
       await assert.rejects(call('PUT', '/kpi/edits/W2601', { ref: 'B1', text: 'x' }), /not found/i);
-      await assert.rejects(call('POST', '/kpi/joins/W2639', { ref: 'A2' }), /one-row text boxes/, 'a worked-out box isn\'t joined');
-      await assert.rejects(call('POST', '/kpi/joins/W2639', { ref: 'B2' }), /no box to its right/);
-      await assert.rejects(call('DELETE', '/kpi/joins/B2'), /not found/i);
+      // (phase 5: rows added, boxes joined and another week's text copied by hand are gone — the commentary editor does them)
+      for (const [m, u] of [['POST', '/kpi/joins/W2639'], ['DELETE', '/kpi/joins/B2'], ['POST', '/kpi/rows/W2639'], ['POST', '/kpi/edits/W2639/copy']]) assert.equal((await fetch(BASE + u, { method: m, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TaskManager' }, body: '{"ref":"B2"}' })).status, 404, `${m} ${u} gone`);
+      { // 📰 the week's commentary read from its A3: this small one has no Compliance / Executive Summary columns, and nothing changes
+        const cm = await call('GET', '/kpi/commentary/W2639');
+        assert.deepEqual([cm.week, cm.doc.columns, cm.doc.errors.length, cm.matches], ['W2639', [], 2, true], 'said, and the A3 as it is');
+        await assert.rejects(call('GET', '/kpi/commentary/W2101'), /not found/i);
+      }
+      { // 📰 the commentary editor: a week whose A3 has the commentary columns (made-up text), written as topics and saved
+        const { workbook } = require('./fixtures/a3-book');
+        for (const w of ['W2640', 'W2641']) assert.equal((await loadKpi(workbook(w, 'Oct'), `CI ${w}.xlsx`)).status, 201);
+        // phase 5: a week whose commentary was typed the old way (in its boxes) is saved as topics, once, as it shows
+        await call('PUT', '/kpi/edits/W2641', { ref: 'Z15', text: 'Written the old way' });
+        await call('PUT', '/kpi/edits/W2641', { ref: 'AE6', text: 'x' }); // (outside the commentary: not a reason)
+        const cv = await call('POST', '/kpi/commentary-convert');
+        assert.deepEqual([cv.converted.includes('W2641'), cv.converted.includes('W2640'), cv.skipped], [true, false, []], 'only the week written the old way, and only when it comes out the same');
+        const g41 = await call('GET', '/kpi/commentary/W2641');
+        assert.deepEqual([g41.stored, g41.doc.columns[0].sections[1].items[1].values[1], g41.updated_by], [true, 'Written the old way', 'SITHUB (from the old editor)']);
+        assert.deepEqual((await call('POST', '/kpi/commentary-convert')).converted, [], 'once');
+        await call('DELETE', '/kpi/commentary/W2641'); await call('DELETE', '/kpi/edits/W2641');
+        // 💡 the volume story, customer by customer: the A3's top 10 against the forecast (most short first), and the week before
+        const vs = (await call('GET', '/kpi/suggestions/W2640')).suggestions;
+        assert.deepEqual(vs.find((x) => x.id === 'volume-month').lines, ['Nordic Card: 61% of forecast, 20k short', 'Albion: 71% of forecast, 5.2k short', 'Kestrel: 88% of forecast, 1.4k short', 'Meridian: 105% of forecast, 2.1k ahead'],
+          'MTD: each top-10 customer on the A3 against its forecast (the YTD table left out)');
+        assert.deepEqual(vs.find((x) => x.id === 'volume-week').lines.length, 1);
+        const c0 = await call('GET', '/kpi/commentary/W2640');
+        assert.deepEqual([c0.stored, c0.version, c0.matches, c0.doc.columns.map((c) => c.sections.filter((x) => x.fixed).map((x) => x.heading))], [false, 0, true, [['Customer Complaints:'], [], []]],
+          'read from the A3, the complaint counts (worked out) kept as they are');
+        assert.deepEqual([c0.areas, c0.placed.find((p) => p.c === 1 && p.s === 5 && p.i === -1).row], [[{ top: 12, bottom: 40, left: 25, right: 29, id: 'compliance' }, { top: 7, bottom: 40, left: 31, right: 35, id: 'summary' }, { top: 36, bottom: 40, left: 2, right: 14, id: 'volume' }], 27]);
+        const doc = JSON.parse(JSON.stringify(c0.doc));
+        const proj = doc.columns[1].sections[5].items;
+        proj[1].values[1] = 'Written in the editor';
+        proj.splice(2, 0, { ...JSON.parse(JSON.stringify(proj[1])), values: ['New one', 'Just started'] });
+        proj.pop(); // the blank row at its end makes room
+        const c1 = await call('PUT', '/kpi/commentary/W2640', { doc, version: 0 });
+        assert.deepEqual([c1.stored, c1.version, c1.overflow], [true, 1, []], 'saved');
+        const snapId = (await call('GET', '/kpi/snapshots')).find((x) => x.week === 'W2640').id;
+        const sv = await call('GET', `/kpi/snapshots/${snapId}`);
+        const at = (r, c) => sv.views.a3.cells.find((x) => x[0] === r && x[1] === c)?.[2];
+        assert.deepEqual([sv.commentary.stored, at(29, 32), at(30, 31), at(30, 32), at(31, 31), at(36, 31), at(8, 26)], [true, 'Written in the editor', 'New one', 'Just started', 'Item 6', 'Visitors', '0'], 'the A3 laid out from it, the figures as they are');
+        assert.equal(sv.views.a3.edit.AF30, 'c', 'its boxes edited in the commentary editor');
+        await assert.rejects(call('PUT', '/kpi/commentary/W2640', { doc, version: 0 }), /changed W2640's commentary since you opened it/, 'not over someone else\'s save');
+        const bad = JSON.parse(JSON.stringify(doc)); bad.columns[1].sections[5].items[1].cells[0][2] = 99999;
+        await assert.rejects(call('PUT', '/kpi/commentary/W2640', { doc: bad, version: 1 }), /isn't laid out right/, 'a style the A3 hasn\'t');
+        const moved = JSON.parse(JSON.stringify(doc)); moved.columns[0].left = 24;
+        await assert.rejects(call('PUT', '/kpi/commentary/W2640', { doc: moved, version: 1 }), /column has moved/);
+        const kept = JSON.parse(JSON.stringify(doc)); kept.columns[0].sections[0].top = 9;
+        await assert.rejects(call('PUT', '/kpi/commentary/W2640', { doc: kept, version: 1 }), /figures have moved/, 'the figures stay where they are');
+        // the saved A3: as laid out, figures and all
+        const ex = await fetch(`${BASE}/kpi/snapshots/${snapId}/export`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TaskManager' }, body: '{}' });
+        const sheet1 = rz(Buffer.from(await ex.arrayBuffer()))['xl/worksheets/sheet1.xml'].toString();
+        assert.ok(/<c r="AF30"[^>]*><is><t[^>]*>Just started</.test(sheet1) && /<mergeCell ref="AF30:AI30"\/>/.test(sheet1) && /<c r="Z8"[^>]*><v>0<\/v>/.test(sheet1), 'the saved A3 laid out from it');
+        // week to week: each topic an id and a status; the next week carries on the open ones
+        const d1 = c1.doc;
+        const t1 = d1.columns[1].sections[5].items[1];
+        assert.deepEqual([typeof t1.id, t1.status, t1.since], ['string', 'ongoing', 'W2640'], 'topics given an id, a status and their first week');
+        d1.columns[1].sections[5].items[3].status = 'closed'; // Item 6: closed this week
+        d1.columns[1].sections[6].items[0].status = 'once'; // Item 10 (a visitor): this week only
+        d1.columns[1].sections[5].items[2].status = 'new';
+        t1.updated = 'W2640';
+        const c2 = await call('PUT', '/kpi/commentary/W2640', { doc: d1, version: 1 });
+        const cp = await call('POST', '/kpi/commentary/W2641/copy', { from: 'W2640' });
+        const pj2 = cp.doc.columns[1].sections[5].items;
+        assert.deepEqual([cp.stored, cp.dropped.map((x) => [x.label, x.status]), pj2.filter((x) => x.kind === 'topic').map((x) => x.values[0]), pj2.slice(-1)[0].kind],
+          [true, [['Item 6', 'closed'], ['Item 10', 'once']], ['Item 5', 'New one', 'Item 7', 'Item 8', 'Item 9'], 'gap'], 'closed and one-week topics drop off, a blank row in their place');
+        assert.deepEqual([pj2[1].id, pj2[1].updated, pj2[2].status, pj2[2].values], [t1.id, 'W2640', 'ongoing', ['New one', 'Just started']], 'the same topic, from the week it was last written; new ones ongoing now');
+        assert.deepEqual(cp.doc.columns[1].sections.map((x) => x.items.reduce((t, y) => t + y.rows, 0)), c2.doc.columns[1].sections.map((x) => x.items.reduce((t, y) => t + y.rows, 0)), 'every section keeps its rows: nothing below moves');
+        const prep = await call('GET', '/kpi/prepare?week=W2641');
+        assert.deepEqual([prep.snap.commentary.stored, prep.snap.commentary.sections.find((x) => x.heading === 'Projects').state, prep.snap.commentary.not_updated > 0], [true, 'carried', true], 'Prepare the week: what hasn\'t been written this week');
+        assert.equal(prep.snap.commentary.sections[0].heading, 'Comments / Story of the Volume Evolution', 'the volume story first, as in the report');
+        assert.deepEqual((await call('GET', `/kpi/commentary-topic/${t1.id}`)).map((x) => [x.week, x.text, x.updated]), [['W2640', 'Written in the editor', 'W2640'], ['W2641', 'Written in the editor', 'W2640']], 'a topic\'s history, week by week');
+        // the labels always there (Config) aren't removed
+        const noDelays = JSON.parse(JSON.stringify(cp.doc)); noDelays.columns[0].sections[1].items.shift();
+        await assert.rejects(call('PUT', '/kpi/commentary/W2641', { doc: noDelays, version: cp.version }), /“Delays:” is always on the A3/);
+        assert.deepEqual((await call('PUT', '/kpi/a3-labels', { labels: { 'Internal Incidents': ['Scraps:', ' IT ', ''] } })).labels, { 'Internal Incidents': ['Scraps', 'IT'] });
+        assert.equal((await call('PUT', '/kpi/commentary/W2641', { doc: noDelays, version: cp.version })).version, cp.version + 1, 'once it isn\'t one, it can go');
+        assert.deepEqual((await call('PUT', '/kpi/a3-labels', { labels: null })).labels['Human Resources'].slice(0, 2), ['Health & Safety', 'Headcount'], 'back to the defaults');
+        assert.equal((await call('GET', '/kpi/commentary/W2641')).from_week, 'W2640');
+        await call('DELETE', '/kpi/commentary/W2641');
+        assert.deepEqual([(await call('GET', '/kpi/commentary/W2641')).stored], [false], 'back to the A3 as it was');
+        assert.ok((await call('GET', '/kpi/history')).tables.kpi_commentary.some((x) => x.week === 'W2640'), 'moved with the reporting history');
+        await call('DELETE', '/kpi/commentary/W2640');
+        for (const w of ['W2640', 'W2641']) await call('DELETE', `/kpi/snapshots/${(await call('GET', '/kpi/snapshots')).find((x) => x.week === w).id}`);
+        assert.equal((await loadKpi(wbFile, 'CI Hub.xlsm')).status, 201, 'the template back as it was for what follows');
+      }
       assert.deepEqual((await call('GET', `/kpi/snapshots/${wk.id}`)).edits.B1, { text: null, color: 'FFC000' });
       const edX = rz(Buffer.from(await (await fetch(`${BASE}/kpi/snapshots/${wk.id}/export`, { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TaskManager' } })).arrayBuffer()));
       const edXml = edX['xl/worksheets/sheet1.xml'].toString(); const edSt = edX['xl/styles.xml'].toString();
@@ -1681,6 +1901,9 @@ async function waitForServer() {
       assert.equal(imp[2].skipped, 1, 'rows without a date are counted, not used');
       assert.deepEqual((await call('POST', '/kpi/calc/import', {})).slice(0, 3).map((r) => r.status), ['unchanged', 'unchanged', 'unchanged'], 'unchanged files aren\'t read again');
       assert.equal((await call('POST', '/kpi/calc/import', { force: true }))[0].status, 'imported');
+      // Refresh (on every dashboard): what changed read again, nothing else
+      { const rf = await call('POST', '/kpi/refresh', {});
+        assert.ok(Array.isArray(rf.read) && Array.isArray(rf.forecasts) && rf.read.length && rf.read.every((r) => r.status !== 'imported'), 'nothing changed: nothing read again'); }
       let calc = await call('GET', '/kpi/calc?year=2026');
       const wkOf = (code) => calc.weeks.find((w) => w.week === code);
       assert.deepEqual([wkOf('W2614_1').perso_ps, wkOf('W2614_1').scrap], [1, 2], 'PS cards in kU; scrap in units');
@@ -1721,10 +1944,18 @@ async function waitForServer() {
         assert.deepEqual(dc.by_reason.map((x) => x.name), ['EncodingErr — Encoding error', 'PrintErr — Print error']);
         assert.deepEqual(dc.by_customer.map((x) => x.reasons.map((y) => [y.name, y.qty])), [[['EncodingErr — Encoding error', 4]], [['PrintErr — Print error', 2]]], 'each customer\'s reason codes');
         assert.deepEqual([dc.by_customer[0].items[0].label, dc.by_customer[0].wos[0].name], ['Amex Gold', 'CAESS26033101']);
+        // 💡 suggested for the A3's Scraps: the week's remakes, as the A3 writes them
+        const sgs = (await call('GET', '/kpi/suggestions/W2614_1')).suggestions;
+        assert.deepEqual(sgs.find((x) => x.id === 'scraps').text.split('\n'), [sgs.find((x) => x.id === 'scraps').text.split('\n')[0], 'AES - 4 Encoding error', 'BNP - 2 Print error'], 'Scraps: customer - cards reason');
+        assert.match(sgs.find((x) => x.id === 'scraps').text, /^6 cards remade \(3\.85% of cards used\)/);
+        assert.deepEqual([sgs.map((x) => x.id), sgs.every((x) => !x.error), Array.isArray(sgs.find((x) => x.id === 'projects').items), sgs.find((x) => x.id === 'investments').section],
+          [['delays', 'scraps', 'volume-week', 'volume-month', 'investments', 'projects'], true, true, 'Investment Requests'], 'Delays, Scraps, Week and MTD volume, Investment Requests and Projects');
+        assert.deepEqual([sgs.find((x) => x.id === 'scraps').lines.length, sgs.find((x) => x.id === 'volume-week').label, sgs.find((x) => x.id === 'volume-week').alt.section], [3, 'Week volume', 'Volumes / Quantities'], 'each line on its own; the volume story, else Volumes / Quantities');
         assert.deepEqual([dc.by_item[0].name, dc.by_item[0].label, dc.by_wo[0].name, dc.list.length], ['2121723', 'Amex Gold', 'CAESS26033101', 2]);
         const fw = await call('GET', '/plan/find/wo/CAESS26033101');
         assert.deepEqual(fw.remakes.map((r) => [r.reason, r.qty, r.item]), [['EncodingErr', 4, '2121723']], 'the work order window shows its remakes');
         assert.equal((await call('GET', '/plan/find/item/2121724')).remakes[0].wo, 'CBNPS26033102', '…and the card window');
+        assert.ok(Array.isArray(fw.perso_jobs), 'the work order window has a Perso row per PER');
         await call('PATCH', '/settings', { kpi_scrap_from: 'remakes' });
         cc = await call('GET', '/kpi/calc?year=2026');
         assert.deepEqual([cc.scrap_from, cc.weeks.find((w) => w.week === 'W2614_1').scrap], ['remakes', 2], 'machine rejections when chosen');
@@ -1765,6 +1996,12 @@ async function waitForServer() {
           'contained in April (the March case, a day after it was opened); both still open; the cost of April\'s cases');
         assert.deepEqual([q.cases.map((c) => c.ref), q.trend.length, q.trend[11].month, q.trend[11].Minor, q.trend[10].Major], [['00284947'], 12, '2026-04', 1, 1], 'the month\'s cases; 12 months up to it');
         assert.ok(q.months.some((m) => m.month === '2026-03') && q.months.some((m) => m.month === '2026-04'), 'months with cases to pick from');
+        // 🧪 a case's 8D summary: the export's fields; D3, D5&6 and changed wording kept in SITHUB (the export's left to the export)
+        { let e8 = await call('GET', '/kpi/quality/8d/284947');
+          assert.deepEqual([e8.case.ref, e8.saved], ['00284947', null], 'found without its leading zeros; nothing written yet');
+          e8 = await call('PUT', '/kpi/quality/8d/00284947', { d3: 'Stock blocked\r\nCustomer told', d56: 'Checklist changed', occurrence: null, bogus: 'x' });
+          assert.deepEqual([e8.saved.d3, e8.saved.d56, 'occurrence' in e8.saved, e8.saved.bogus], ['Stock blocked\nCustomer told', 'Checklist changed', false, undefined], 'kept; the export\'s root cause left to the export');
+          assert.equal((await fetch(`${BASE}/kpi/quality/8d/99999999`)).status, 404, 'not a complaint in the export'); }
         assert.deepEqual(q.breakdowns.customer.map((x) => [x.name, x.month, x.ytd]), [['Belfius Bank NV', 1, 1], ['Advanzia S A', 0, 1]], 'by customer: the month, then the year to date');
         assert.equal((await call('GET', '/kpi/quality?month=nonsense')).month.length, 7, 'a month that isn\'t one: the last full month');
         // 📈 the monthly slides: 13 months up to the chosen one, and the year to date
@@ -1891,34 +2128,42 @@ async function waitForServer() {
         assert.deepEqual([en.wo, en.customer, en.qty, en.wo_qty, en.due, en.week, en.type], ['OTDW1', 'BKA', 1000, 1000, '2026-04-14', wk, 'Internal'], 'the rest from the planner: all its cards, due out, its week');
         const en2 = await call('POST', '/kpi/otd', { wo: 'OTDW1', type: 'External', reason: 'customer change request', qty: 200, week: 'W2617' });
         assert.equal(en2.week, 'W2617', 'a week typed instead');
+        // 🚚 one flow: the OTD report fills the OTD tab, and the tab is what every report counts
         let pg = await call('GET', `/kpi/otd?week=${wk}`);
-        assert.deepEqual([pg.counted, pg.entries.length, pg.internal, pg.external, pg.reasons.includes('Machine Issues')], [false, 1, 1000, 0, true], 'the week\'s delays; not counted yet');
+        assert.deepEqual([pg.counted, pg.entries.length, pg.internal, pg.external, pg.reasons.includes('Machine Issues')], [true, 1, 1000, 0, true], 'the week\'s delays, counted');
         const dd = pg.days.find((x) => x.day === '2026-04-14');
         assert.deepEqual([pg.days.every((x) => x.day.length === 10), dd.internal, dd.due, pg.entries[0].pickup_kind], [true, 1000, 600, 'next'], 'day by day: the delays by the day due out, the planner\'s cards due; the entry\'s next pickup');
-        assert.ok(!(await call('GET', `/kpi/calc/otd?week=${wk}`)).some((r) => r.qty === 1000), 'the OTD report still counts');
+        assert.deepEqual((await call('GET', `/kpi/calc/otd?week=${wk}`)).map((r) => [r.customer, r.qty, r.type, r.reason]), [['BKA', 1000, 'Internal', 'Machine Issues']], 'a delay logged on the tab is counted straight away');
         await call('PATCH', `/kpi/otd/${en.id}`, { qty: 700 });
-        // counted from the entries: they become the OTD source, as the report was
-        const otdBefore = (await call('GET', '/vault?year=2026')).live.otd;
-        await call('PUT', '/kpi/otd-from', { from: 'entered' });
-        assert.deepEqual((await call('GET', `/kpi/calc/otd?week=${wk}`)).map((r) => [r.customer, r.qty, r.type, r.reason]), [['BKA', 700, 'Internal', 'Machine Issues']], 'the entries are the OTD source');
-        { // 🗄 the months the report had before the switch stay (the vault keeps them), whatever the entries cover
-          const otdV = await call('GET', '/vault?year=2026');
-          const reportOnly = Object.keys(otdBefore).filter((m) => m !== '2026-04' && m < new Date().toISOString().slice(0, 7));
-          assert.ok(reportOnly.length, 'the OTD report had other months');
-          assert.deepEqual(reportOnly.map((m) => [m, otdV.live.otd[m]?.rows]), reportOnly.map((m) => [m, otdBefore[m].rows]), 'switching to the entries keeps the report\'s earlier months');
-          assert.ok(reportOnly.every((m) => otdV.periods.some((p) => p.source === 'otd' && p.period === m && p.status === 'sealed')), 'sealed in the vault');
-        }
-        assert.equal((await call('POST', '/kpi/calc/import', {})).find((r) => r.source === 'otd').status, 'entered', 'the OTD report isn\'t read meanwhile');
+        assert.equal((await call('GET', `/kpi/calc/otd?week=${wk}`))[0].qty, 700, 'and changed with it');
+        assert.equal((await call('GET', `/kpi/suggestions/${wk}`)).suggestions.find((x) => x.id === 'delays').text, '700 cards late (700 internal, 0 external)\nBKA - 700 internal: Machine Issues', '💡 suggested for the A3\'s Delays');
+        // the OTD report's rows are on the tab, read-only
+        let rp = await call('GET', '/kpi/otd?week=W2614_2');
+        const repRows = rp.entries.filter((e) => e.origin === 'report');
+        assert.deepEqual([repRows.map((e) => [e.customer, e.qty, e.wo]).sort(), rp.internal, rp.external, rp.report?.file ? 'linked' : 'not'], [[['BEL', 400, null], ['ICA', 100, null]], 400, 100, 'linked'], 'the OTD report\'s rows fill the tab');
+        await assert.rejects(call('PATCH', `/kpi/otd/${repRows[0].id}`, { qty: 1 }), /comes from the OTD report/);
+        await assert.rejects(call('DELETE', `/kpi/otd/${repRows[0].id}`), /comes from the OTD report/);
+        // read again (even forced): nothing doubled, nothing rewritten
+        const before = (await call('GET', '/audit?limit=5000')).filter((e) => e.table_name === 'otd_entries').length;
+        assert.equal((await call('POST', '/kpi/calc/import', { force: true })).find((r) => r.source === 'otd').status, 'imported');
+        assert.equal((await call('GET', '/kpi/otd?week=W2614_2')).entries.filter((e) => e.origin === 'report').length, 2, 'read again: the same rows, not doubled');
+        assert.equal((await call('GET', '/audit?limit=5000')).filter((e) => e.table_name === 'otd_entries').length, before, 'and nothing in the history: only changes are written');
+        // (months sealed in the report vault keep their rows as sealed: reopened here, so the rule below is what's seen)
+        for (const p of (await call('GET', '/vault?year=2026')).periods.filter((x) => x.source === 'otd' && x.status === 'sealed')) await call('POST', `/vault/${p.id}/reopen`);
+        // a week with a delay logged on the tab counts those only (the report's rows for it shown, not counted)
+        const enW = await call('POST', '/kpi/otd', { wo: 'OTDW1', type: 'Internal', reason: 'Logged instead', qty: 50, week: 'W2614_2' });
+        rp = await call('GET', '/kpi/otd?week=W2614_2');
+        assert.deepEqual([rp.week_logged, rp.internal, rp.external, rp.entries.filter((e) => !e.counted).map((e) => e.customer).sort()], [true, 50, 0, ['BEL', 'ICA']], 'logged wins the week');
+        assert.deepEqual((await call('GET', '/kpi/calc/otd?week=W2614_2')).map((r) => [r.customer, r.qty]), [['BKA', 50]], 'in the reports too');
+        assert.deepEqual([(await call('GET', '/kpi/calc?year=2026')).weeks.find((w) => w.week === 'W2614_2').otd_internal], [0.05], 'and in the Database');
+        await call('DELETE', `/kpi/otd/${enW.id}`);
+        assert.deepEqual((await call('GET', '/kpi/calc/otd?week=W2614_2')).map((r) => r.customer).sort(), ['BEL', 'ICA'], 'nothing logged for the week again: the report\'s rows count');
         assert.equal((await call('GET', `/kpi/otd?week=${wk}`)).entries[0].renewal, false, 'a High priority work order: a daily');
         const bka = (await call('GET', '/kpi/operations?month=2026-04')).otd_customers.find((c) => c.customer === 'BKA');
         assert.deepEqual([bka.daily, bka.renewal, bka.kind_unknown], [700 + 200, 0, 0], 'Operations\' OTD table: April\'s logged delays (both of them) as dailies and renewals');
         await call('DELETE', `/kpi/otd/${en2.id}`);
         assert.equal((await call('GET', '/kpi/calc/otd?week=W2617')).length, 0, 'removed: gone from the figures too');
-        await call('PUT', '/kpi/otd-from', { from: 'report' });
-        assert.deepEqual((await call('GET', '/kpi/calc/otd?week=W2614_2')).map((r) => r.customer), ['ICA', 'BEL'], 'back to the OTD report: read again');
-        // (the months sealed by the switch reopened, so the tests below can swap OTD reports freely)
-        for (const p of (await call('GET', '/vault?year=2026')).periods.filter((x) => x.source === 'otd' && x.status === 'sealed')) await call('POST', `/vault/${p.id}/reopen`);
-        assert.equal((await call('GET', `/kpi/otd?week=${wk}`)).entries.length, 1, 'the entries are kept');
+        assert.equal((await call('GET', `/kpi/otd?week=${wk}`)).entries.length, 1, 'the other is kept');
         await call('DELETE', `/kpi/otd/${en.id}`);
         const sqd = new (require('node:sqlite').DatabaseSync)(path.join(tmp, 'test.db')); sqd.prepare("DELETE FROM plan_history_jobs WHERE key LIKE 'OTDW%'").run(); sqd.close();
       }
@@ -1981,7 +2226,8 @@ async function waitForServer() {
       assert.equal(wkOf('W2615').complaints, 0, 'no complaints typed in → 0');
       await call('PUT', '/kpi/manual/W2614_2', { cc_major: '' });
       calc = await call('GET', '/kpi/calc?year=2026');
-      assert.deepEqual([wkOf('W2614_2').complaints, wkOf('W2614_2').cpms], [0, 0], 'and CPMS 0 for a week with cards shipped');
+      assert.deepEqual([wkOf('W2614_2').complaints, wkOf('W2614_2').cc_minor, wkOf('W2614_2').cc_major, wkOf('W2614_2').cc_from, wkOf('W2614_2').cpms], [1, 1, 0, 'salesforce', 1250],
+        '📝 complaints are the Salesforce cases opened in the week (one minor): what\'s typed in doesn\'t count once the export is read');
       await call('PUT', '/kpi/manual/W2614_2', { cc_major: '1' });
       calc = await call('GET', '/kpi/calc?year=2026');
       assert.equal(wkOf('W2614_1').scrap_rate, 0.002, 'scrap ÷ cards persoed');
@@ -3299,6 +3545,7 @@ async function waitForServer() {
         save(v1, new Date(2026, 9, 6, 15, 0));
         await call('GET', '/plan');
         assert.equal((await call('GET', '/plan')).source.status, 'ok');
+        // (the history below is dated October 2026: a year's window keeps it in view until October 2027)
         let hs = await call('GET', '/plan/history');
         const base = hs.reads;
         assert.equal(hs.recent.length, 0, 'linking another file: jobs only in the old one aren\'t counted as done');
@@ -3306,13 +3553,13 @@ async function waitForServer() {
         await call('GET', '/plan');
         save([], new Date(2026, 9, 6, 18, 0)); // a failed (empty) export: ignored
         await call('GET', '/plan');
-        hs = await call('GET', '/plan/history?days=60');
+        hs = await call('GET', '/plan/history?days=366');
         const done = Object.fromEntries(hs.recent.map((j) => [j.wo, j.late_minutes]));
         assert.deepEqual(done, { CAAAS26100601: 60, CBBBS26100602: 60 }, 'done when gone from the next export, an hour after the 16:00 cut-off');
         assert.equal(hs.reads, base + 1, 'the empty export isn\'t recorded');
         save(v1, new Date(2026, 9, 6, 19, 0)); // one comes back: open again
         await call('GET', '/plan');
-        hs = await call('GET', '/plan/history?days=60');
+        hs = await call('GET', '/plan/history?days=366');
         assert.equal(hs.recent.length, 0, 'jobs back in the export are open again');
         save(v1, new Date(2026, 9, 6, 18, 30)); // an older copy: ignored
         await call('GET', '/plan');
@@ -3330,14 +3577,14 @@ async function waitForServer() {
           assert.equal(tu.rows, 2);
           save([r('CDDDS26100604', '0001', 'A1', 10, 'Oct 12 2026 ', 'Low', 'Ready To Be Started', 'DHL', '17:00')], new Date(2026, 9, 8, 12, 0)); // read again 41 h later
           await call('GET', '/plan');
-          hs = await call('GET', '/plan/history?days=60');
+          hs = await call('GET', '/plan/history?days=366');
           // with a timing report, Perso's history comes from it alone — the same on every PC, whatever each one recorded
           assert.equal(hs.from, 'runs');
           const day7 = hs.daily.find((d) => d.date === '2026-10-07');
           assert.ok(day7 && day7.cards === 100 && day7.on_time_cards === 100, `every row's cards (60 + 40), on the day the run ended; on time: by the due date in the report — got ${day7?.cards}`);
           const again = await fetch(`${BASE}/prod/upload?source=perso`, { method: 'POST', body: tx, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager', 'X-File-Name': 'runs.xlsx' } }).then((x) => x.json());
           assert.deepEqual([again.added, again.replaced], [0, 2], 'read again: the same rows replace themselves, nothing doubled');
-          assert.equal((await call('GET', '/plan/history?days=60')).daily.find((d) => d.date === '2026-10-07').cards, 100);
+          assert.equal((await call('GET', '/plan/history?days=366')).daily.find((d) => d.date === '2026-10-07').cards, 100);
           assert.deepEqual(hs.recent.map((x) => [x.wo, x.per, x.qty, x.late_days]), [['CAAAS26100601', '0001', 100, 0]], 'a job finished when its runs reach its quantity');
           assert.ok(!hs.daily.some((d) => d.date === '2026-10-08' && d.cards), 'nothing put on the day the export was read again');
           const bl = (await call('GET', '/plan')).backlog;
@@ -3354,17 +3601,17 @@ async function waitForServer() {
           await call('PATCH', '/settings', { kpi_perso_data: pdF });
           const pr = await call('POST', '/prod/read', { source: 'pdata' });
           assert.deepEqual([pr.status, pr.rows], ['read', 5]);
-          let ph = await call('GET', '/plan/history?days=60');
+          let ph = await call('GET', '/plan/history?days=366');
           const pday = (d) => ph.daily.find((x) => x.date === d);
           assert.deepEqual([ph.report, pday('2026-10-07').cards, pday('2026-10-07').on_time_cards, pday('2026-10-08').cards], ['data', 570, 520, 10], 'Qty Persoed by Production Date, every row; on time by the due date');
           assert.ok(ph.recent.some((j) => j.wo === 'CEEES26100701' && j.qty === 500 && j.late_days === 0), 'a job finished across two machines');
           assert.deepEqual(ph.check.find((c) => c.day === '2026-10-07'), { day: '2026-10-07', all_rows: 570, remakes: 20, not_live: 0, m_jobs: 0, waste: 0 }, 'the breakdown to compare with Power BI');
           await call('PATCH', '/settings', { kpi_pdata_remakes: '0', kpi_pdata_live: '1' });
-          ph = await call('GET', '/plan/history?days=60');
+          ph = await call('GET', '/plan/history?days=366');
           assert.deepEqual([pday('2026-10-07').cards, pday('2026-10-08')?.cards || 0], [550, 0], 'remakes and non-LIVE left out when set so');
           assert.equal((await call('GET', '/plan')).backlog.pace_from, 'runs');
           await call('PATCH', '/settings', { kpi_perso_data: '', kpi_pdata_remakes: '1', kpi_pdata_live: '0' });
-          assert.equal((await call('GET', '/plan/history?days=60')).report, 'timing', 'unlinked: back to the timing report');
+          assert.equal((await call('GET', '/plan/history?days=366')).report, 'timing', 'unlinked: back to the timing report');
         }
         // Matching's and 🚚 Dispatch's own history, from their own tables
         for (const half of ['otto', 'disp']) { const oh = await call('GET', `/plan/history?half=${half}`); assert.equal(oh.half, half); assert.equal(oh.daily.length, 14); assert.ok(Array.isArray(oh.recent)); }
@@ -3426,6 +3673,11 @@ async function waitForServer() {
       assert.deepEqual([r.first, r.last, r.days], ['2026-10-08', '2026-10-09', 2], 'what the report holds: two days (the M work order not counted)');
       r = await call('POST', '/prod/read', { source: 'perso' });
       assert.equal(r.added, 0, 'read again: the same runs are updated, not added twice'); assert.equal(r.updated, 34);
+      // Production's and Capacity's Refresh: the timing report read now when it's been saved again, not at the next 10 minutes
+      { const t = new Date(Date.now() + 60000); fs.utimesSync(file, t, t);
+        const pr = await call('POST', '/plan/refresh', {});
+        assert.deepEqual([pr.runs.find((x) => x.source === 'perso')?.status, Array.isArray(pr.read), Array.isArray(pr.forecasts)], ['read', true, true], 'Production: the saved report read');
+        assert.equal((await call('POST', '/cpm/refresh', {})).runs.find((x) => x.source === 'perso')?.status, 'unchanged', 'Capacity, straight after: nothing new'); }
       const v = await call('GET', '/prod?source=perso&from=2026-10-09&days=1');
       assert.equal((await call('GET', '/prod?source=perso')).from.slice(0, 10), '2026-10-09', 'no day asked for: the latest day with runs');
       assert.equal(v.runs.length, 33, 'the M work order is left out');
@@ -3469,6 +3721,11 @@ async function waitForServer() {
       assert.ok(sug.some((x) => x.kind === 'wo'), 'work orders suggested from the runs');
       const woInfo = await call('GET', `/plan/find/wo/${encodeURIComponent(job1)}`);
       assert.ok(woInfo.found && woInfo.perso.runs >= 1 && woInfo.runs.length >= 1, 'the work order\'s runs');
+      // Perso, a row per PER: every perso run counted once, each row that ran with its production date and machine
+      const pj = woInfo.perso_jobs;
+      assert.equal(pj.reduce((t, x) => t + x.ran + x.remade, 0), woInfo.perso.cards, 'the PERs add up to the cards run');
+      assert.equal(pj.reduce((t, x) => t + x.runs, 0), woInfo.perso.runs);
+      assert.ok(pj.filter((x) => x.runs).every((x) => x.produced && x.machines.length && /^\d+$|PER/i.test(String(x.per))), 'when and where it ran');
       // how many of each card: estimated from the runs when no lines are known — shares of what ran, adding up
       const made = woInfo.makeup;
       assert.ok(['export', 'recorded', 'runs'].includes(made.basis) && made.cards.length, 'the cards in it');
@@ -3822,7 +4079,7 @@ async function waitForServer() {
           const remote = (method, url, body) => fetch(`http://${lan.address}:3997/api${url}`, { method, headers: { 'X-Requested-With': 'TaskManager', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
           assert.equal((await remote('POST', '/shutdown')).status, 403, 'a shared planner can\'t be switched off from another computer');
           const h2 = await (await remote('GET', '/health')).json();
-          assert.deepEqual([h2.shared, h2.local], [true, false]);
+          assert.deepEqual([h2.shared, h2.local, h2.edition], [true, false, 'server'], 'a shared copy is the server edition, whatever its branch');
           assert.equal((await remote('POST', '/backups/restore')).status, 403, 'nor restored from another computer');
         }
         assert.equal((await (await fetch('http://127.0.0.1:3997/api/health')).json()).local, true, 'on the server itself');
@@ -3916,6 +4173,7 @@ async function waitForServer() {
       const xa = await call('POST', '/tasks', { project_id: xp.id, title: 'Moved parent' });
       const xb = await call('POST', '/tasks', { parent_id: xa.id, title: 'Moved child' });
       const xc = await call('POST', '/tasks', { project_id: xp.id, title: 'Moved after' });
+      await call('POST', '/notebook', { title: 'Moved note about the project', person: 'Max Manager', project_ref: xp.id });
       await call('POST', `/tasks/${xc.id}/dependencies`, { depends_on_id: xa.id });
       await call('POST', '/notes', { task_id: xb.id, body: 'A moved note' });
       const up = await fetch(`${BASE}/tasks/${xb.id}/attachments`, { method: 'POST', body: Buffer.from('moved file'), headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager', 'X-File-Name': 'moved.txt' } });
@@ -4108,6 +4366,13 @@ async function waitForServer() {
         assert.equal(parent.owner, 'Max Manager', 'a task with no owner (on one\'s own copy: one\'s own): the importer\'s');
         const proj = (await as('mgr')('GET', '/projects')).data.find((x) => x.name === 'Moved project');
         assert.ok(proj && parent.project_id === proj.id, 'in the project brought in');
+        const mn = (await as('mgr')('GET', '/notebook')).data.notes.find((x) => x.title === 'Moved note about the project');
+        assert.deepEqual([mn?.person, mn?.project_ref, mn?.project_name], ['Max Manager', proj.id, 'Moved project'], 'a note\'s person and project come along, the project as brought in');
+        { // 🔢 its number: the server's next one, not the one it had on the personal copy
+          let src = null; try { const raw = Buffer.isBuffer(xferFile) ? xferFile : Buffer.from(xferFile); const txt = raw[0] === 0x1f ? require('zlib').gunzipSync(raw).toString() : raw.toString(); src = JSON.parse(txt).tables.projects.find((x) => x.name === 'Moved project'); } catch { /* not readable here */ }
+          assert.equal(proj.project_code, `PRJ-${String(proj.id).padStart(4, '0')}`, 'an imported project takes the next number on the server');
+          if (src?.project_code) assert.ok(src.project_code !== proj.project_code || src.id === proj.id, `not its old number (${src.project_code} on the personal copy, ${proj.project_code} here)`);
+        }
         const cd = (await as('mgr')('GET', `/tasks/${child.id}`)).data;
         assert.ok(cd.notes.some((n) => n.body === 'A moved note'), 'the note');
         const att = cd.attachments.find((x) => x.name === 'moved.txt'); assert.ok(att, 'the file');
@@ -4219,6 +4484,23 @@ async function waitForServer() {
         assert.deepEqual(await cal(admin), ['Boss one-to-one', 'Boss with Sam', 'Project review'], 'the admin\'s: not Sam\'s own');
         assert.deepEqual([(await sam('GET', `/meetings/${bossM.id}`)).status, (await sam('PATCH', `/meetings/${bossM.id}`, { title: 'x' })).status, (await sam('DELETE', `/meetings/${bossM.id}`)).status,
           (await sam('GET', `/meetings/${withSam.id}`)).status], [404, 404, 404, 200], 'someone else\'s meeting: not opened, changed or removed');
+        { // 📅 actions agreed at a meeting: in their owner's task list only; every attendee follows them from the meeting
+          const acts = {};
+          for (const [k, o] of [['boss', 'Pat Boss'], ['sam', 'Sam Smoke'], ['else', 'Someone Else']]) acts[k] = (await admin('POST', `/meetings/${withSam.id}/actions`, { title: `Meeting action ${k}`, owner: o })).data;
+          const titles = async (who) => (await who('GET', '/tasks')).data.filter((t) => /^Meeting action /.test(t.title)).map((t) => t.title).sort();
+          assert.deepEqual([await titles(admin), await titles(sam)], [['Meeting action boss'], ['Meeting action sam']], 'each in its owner\'s list only, not its maker\'s');
+          await sam('POST', '/notes', { task_id: acts.sam.id, body: 'Half done' });
+          const fol = (await admin('GET', `/meetings/${withSam.id}`)).data.actions;
+          assert.deepEqual(fol.map((x) => [x.title, x.open]), [['Meeting action boss', true], ['Meeting action sam', false], ['Meeting action else', false]], 'the meeting lists every action; only one\'s own opens');
+          assert.deepEqual([fol[1].updates.map((u) => [u.body, u.author]), (await admin('GET', `/tasks/${acts.sam.id}`)).status], [[['Half done', 'Sam Smoke']], 404], 'its updates followed from the meeting, the task itself not opened');
+          assert.deepEqual((await sam('GET', `/meetings/${withSam.id}`)).data.actions.map((x) => x.open), [false, true, false], 'the same for an attendee');
+          const onTask = (await sam('POST', '/tasks', { title: 'Sam task with a meeting' })).data;
+          const tm = (await sam('POST', '/meetings', { title: 'On Sam task', held_at: when, task_id: onTask.id, attendees: 'Sam Smoke, Pat Boss' })).data;
+          const sub = (await sam('POST', `/meetings/${tm.id}/actions`, { title: 'Meeting action under a task', owner: 'Pat Boss' })).data;
+          assert.deepEqual([(await sam('GET', `/tasks/${onTask.id}`)).data.subtasks?.some((x) => x.id === sub.id) ?? false, (await titles(admin)).includes('Meeting action under a task')], [false, true],
+            'an action under the meeting\'s task: its owner\'s, not the task owner\'s');
+          for (const t of [acts.boss, sub, onTask]) await admin('DELETE', `/tasks/${t.id}`).catch(() => {});
+        }
         // 📈 Forecast: its own module, and an upload link that needs no account
         {
           const { buildXlsx } = require('../src/xlsx');
@@ -4344,6 +4626,38 @@ async function waitForServer() {
         const org = (await admin('GET', '/org')).data;
         assert.deepEqual(['Sam Smoke', 'Tim Lead', 'Wendy Worker'].map((n) => org.links.find((l) => l.person === n)?.manager ?? '(top)'), ['(top)', 'Sam Smoke', 'Tim Lead'], 'the tree');
         assert.equal((await admin('PUT', `/org/${encodeURIComponent('Sam Smoke')}`, { manager: 'Wendy Worker' })).status, 400, 'no loops: Sam can\'t report to someone below him');
+        // 👤 the Notebook's Team: Sam's people (reporting straight to him); an overview kept is Sam's alone
+        { const ppl = (await sam('GET', '/notebook/people')).data;
+          assert.deepEqual([ppl.me, ppl.reports], ['Sam Smoke', ['Tim Lead']], 'Sam\'s team: Tim, not Wendy below him');
+          const tim = `/notebook/person/${encodeURIComponent('Tim Lead')}`;
+          assert.deepEqual([(await sam('GET', tim)).data.sithub.reports_to_me, (await sam('GET', tim)).data.sithub.reports], [true, ['Wendy Worker']]);
+          await sam('PUT', tim, { fields: { objectives: [{ text: 'Lead the line' }] } });
+          assert.equal((await admin('GET', tim)).data.profile, null, 'not the admin\'s to see');
+          assert.equal((await admin('GET', '/notebook/people')).data.profiles.length, 0);
+          await sam('DELETE', tim); }
+        // ⛔ stopping access: Sam, at the top of the tree, blocks Tim (straight below him); Tim's account can then do nothing
+        // but see who blocked it, until Sam releases it; Tim (who has a manager) can't stop Wendy
+        { const ta = (await admin('POST', '/accounts', { username: 'timl', person: 'Tim Lead', password: 'timl-pass-1' })).data;
+          const tim = as('timl'); await tim('POST', '/auth/login', { username: 'timl', password: 'timl-pass-1' });
+          await tim('POST', '/auth/password', { current: 'timl-pass-1', next: 'timl-pass-2' });
+          assert.deepEqual([(await sam('GET', '/auth/me')).data.account.top_manager, (await tim('GET', '/auth/me')).data.account.top_manager], [true, false], 'Sam is at the top; Tim isn\'t');
+          const ls = (await sam('GET', '/access-blocks')).data;
+          assert.deepEqual(ls.map((x) => [x.person, x.account, x.blocked]), [['Tim Lead', true, null]], 'straight below Sam: Tim, not Wendy');
+          assert.equal((await tim('POST', '/access-blocks', { person: 'Wendy Worker' })).status, 403, 'not at the top of a tree');
+          assert.equal((await sam('POST', '/access-blocks', { person: 'Wendy Worker' })).status, 400, 'only someone straight below');
+          assert.equal((await sam('POST', '/access-blocks', { person: 'tim lead' })).status, 201);
+          assert.equal((await sam('POST', '/access-blocks', { person: 'Tim Lead' })).status, 409, 'once');
+          const tw = await tim('POST', '/tasks', { title: 'While blocked' });
+          assert.deepEqual([tw.status, tw.data.blocked.by], [423, 'Sam Smoke'], 'blocked: refused, saying by whom');
+          assert.equal((await tim('GET', '/projects')).status, 423, 'reading too');
+          const tm = (await tim('GET', '/auth/me')); assert.deepEqual([tm.status, tm.data.account.blocked.by], [200, 'Sam Smoke'], 'who they are (for the blocked screen) still answers');
+          assert.equal((await admin('DELETE', `/access-blocks/${encodeURIComponent('Tim Lead')}`)).status, 403, 'only the manager who blocked it releases it — not even an admin');
+          assert.equal((await tim('POST', '/auth/password', { current: 'timl-pass-2', next: 'timl-pass-3' })).status, 423, 'nor their password: only signing out');
+          assert.equal((await sam('GET', '/access-blocks')).data[0].blocked.mine, true);
+          assert.equal((await sam('DELETE', `/access-blocks/${encodeURIComponent('Tim Lead')}`)).status, 200);
+          assert.equal((await tim('GET', '/projects')).status, 200, 'released: usable again');
+          assert.equal((await tim('GET', '/auth/me')).data.account.blocked, null);
+          await admin('DELETE', `/accounts/${ta.id}`); }
         let seen = await ids();
         assert.deepEqual([seen.includes(tTask.id), seen.includes(wTask.id), seen.includes(wDone.id), seen.includes(oTask.id)], [true, false, false, false], 'the people reporting straight to them: their open tasks; not further down (Tim\'s, as Wendy\'s manager), nor done ones, nor anyone else\'s');
         const me = (await sam('GET', '/auth/me')).data.account;
@@ -4502,6 +4816,7 @@ async function waitForServer() {
         assert.deepEqual(qa.areas, ['quality']);
         assert.deepEqual(await Promise.all(['/kpi/quality', '/kpi/ehs', '/kpi/snapshots', '/kpi/calc', '/kpi/weeks'].map(async (u) => (await qaCall('GET', u)).status)), [200, 200, 403, 403, 403],
           'Quality: its two pages, not the A3, its database or the sources');
+        assert.deepEqual([(await qaCall('POST', '/kpi/refresh', {})).status, (await qaCall('POST', '/kpi/calc/import', {})).status], [200, 403], 'Refresh on their dashboards, without Config\'s reading');
         const [ad, adCall] = await mk('adm', ['admin']);
         assert.deepEqual(ad.areas, ['contacts', 'kpi_sources']);
         assert.deepEqual(await Promise.all(['/kpi/calc', '/kpi/quality', '/kpi/snapshots'].map(async (u) => (await adCall('GET', u)).status)), [200, 403, 403], 'Admin: Sources (the files) only');

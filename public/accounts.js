@@ -30,6 +30,9 @@ document.addEventListener('DOMContentLoaded', () => pwEyes());
 const MOD_OF_VIEW = { team: 'team', capex: 'capex', kanban: 'projects', project: 'projects', ideas: 'ideas', idea: 'ideas', planning: 'planning', cpm: 'cpm', cards: 'planning', forecast: 'forecast', report: 'report', contacts: 'contacts' };
 // areas (projects, kpi, ideas, planning, report, contacts), each part of a module (Management: projects and kpi)
 const modOk = (area) => !ACCT.account || (ACCT.account.areas || []).includes(area);
+// 🗂 projects: with Management, all of them (that the account sees); without it, still the ones it's on (leads, sponsors,
+// is on the team of, made or was invited to: the only projects it sees anyway), but not the board or making new ones
+const projOk = () => modOk('projects') || (typeof state !== 'undefined' && state.projects.length > 0);
 // Reporting's tabs, each with the area (module) it needs: the Weekly SC Report, Database and Operations (Prod
 // Management), Quality and EHS (Quality), Sources (Admin). Reporting is in the top bar for any of them.
 const KPI_TABS = [['a3', 'Weekly SC Report', 'kpi', '#/kpi'], ['database', 'Database', 'kpi', '#/kpi/0/database'], ['operations', 'Operations', 'kpi', '#/kpi/operations'], ['otd', 'OTD', 'otd', '#/kpi/otd'], ['quality', 'Quality', 'quality', '#/kpi/quality'],
@@ -61,6 +64,7 @@ async function acctInit() {
     me.setName(ACCT.account.person); // who's here and who changed what: the account's person
     acctChrome(); modApply();
     if (ACCT.account.training) trainingBanner(); // 🎓 the training copy
+    if (ACCT.account.blocked) { acctBlocked(ACCT.account.blocked); return true; }
     if (ACCT.account.must_change) await acctPasswordDialog(true);
     acctPoll(); setInterval(acctPoll, 60000);
   }
@@ -71,7 +75,7 @@ function renderSignIn(msg = '') {
   document.body.classList.add('signin-page');
   document.getElementById('signin')?.remove();
   document.body.insertAdjacentHTML('beforeend', `<div class="signin" id="signin"><form class="card signin-card" id="signin-form">
-      <h1><img src="favicon.svg" alt="" class="brand-ico lg">SITHUB</h1><p class="muted small">Sign in with the account you were given.</p>
+      <h1><img src="favicon.svg" alt="" class="brand-ico lg">${brandName()}</h1><p class="muted small">Sign in with the account you were given.</p>
       <label class="f">Username<input type="text" name="username" autocomplete="username" required autofocus></label>
       <label class="f">Password<input type="password" name="password" autocomplete="current-password" required></label>
       <div class="signin-msg" id="signin-msg">${esc(msg)}</div>
@@ -173,6 +177,71 @@ async function acctPoll() {
     ACCT.newCount = w.new.length;
     const c = $('#mine-count'); if (c) { c.hidden = !w.new.length; c.textContent = w.new.length; }
   } catch { /* next time */ }
+}
+
+// ---- Access stopped -------------------------------------------------------------------------------------
+// The manager at the top of a management tree can stop the access of someone reporting straight to them (👥 People ›
+// Stop access). That person's SITHUB then shows this, over everything, and can't be closed: it's there again after a
+// refresh or the next sign-in, until the same manager releases it (checked every 20 seconds; the server refuses
+// everything else meanwhile). Signing out is still possible.
+const STOP_SVG = (size = 18) => `<svg class="stop-ico" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><polygon points="7,1 17,1 23,7 23,17 17,23 7,23 1,17 1,7" fill="#c62828" stroke="#fff" stroke-width="1.5"/><rect x="5.5" y="10.5" width="13" height="3" rx="0.6" fill="#fff"/></svg>`;
+let acctBlockTimer = null;
+function acctBlocked(b) {
+  let d = document.getElementById('acct-block');
+  if (!d) {
+    d = document.createElement('dialog'); d.id = 'acct-block'; d.className = 'acct-block';
+    d.addEventListener('cancel', (e) => e.preventDefault()); // Esc doesn't close it
+    d.addEventListener('close', () => { if (document.getElementById('acct-block') === d && d.dataset.released !== '1') d.showModal(); });
+    document.body.append(d);
+  }
+  d.innerHTML = `<div class="acct-block-in">${STOP_SVG(72)}
+    <h1>Your SITHUB is blocked</h1>
+    <p>Your activity in SITHUB has been stopped until it is released by <b>${esc(b.by)}</b>.</p>
+    <p class="small muted">Since ${esc(fmtDateTime(b.at))}. Only ${esc(b.by)} can release it; this screen goes by itself once they have.</p>
+    <div class="row" style="justify-content:center;gap:8px"><button type="button" id="acct-block-check">Check again</button><button type="button" id="acct-block-out">Sign out</button></div></div>`;
+  // nothing else on the page can be reached; other pop-ups closed
+  for (const x of document.querySelectorAll('dialog[open]')) if (x !== d) x.close();
+  for (const x of document.body.children) if (x !== d) x.inert = true;
+  if (!d.open) d.showModal();
+  d.querySelector('#acct-block-check').onclick = () => acctBlockCheck(true);
+  d.querySelector('#acct-block-out').onclick = async () => { try { await fetch('api/auth/logout', { method: 'POST', headers: { 'X-Requested-With': 'TaskManager', 'Content-Type': 'application/json' }, body: '{}' }); } catch { /* signed out anyway */ } location.reload(); };
+  clearInterval(acctBlockTimer); acctBlockTimer = setInterval(() => acctBlockCheck(false), 20000);
+}
+// released? Then the app is usable again (a fresh start of the page)
+async function acctBlockCheck(byHand) {
+  let m; try { m = await (await fetch('api/auth/me', { headers: { 'X-Requested-With': 'TaskManager' } })).json(); } catch { return; }
+  if (m.account && m.account.blocked) { if (byHand) acctBlocked(m.account.blocked); return; }
+  clearInterval(acctBlockTimer); const d = document.getElementById('acct-block'); if (d) { d.dataset.released = '1'; d.close(); }
+  location.reload();
+}
+
+// 👥 People › Stop access: the people reporting straight to you, a stop button each (asked twice), and Release for
+// those you blocked
+async function acctStopDialog() {
+  let list = [];
+  try { list = await api.get('/access-blocks'); } catch (err) { toast(err.message, 'error'); return; }
+  const row = (p) => { const b = p.blocked;
+    return `<div class="stop-row ${b ? 'is-blocked' : ''}" data-stop-person="${esc(p.person)}">${personDot(p.person)}<div class="stop-who"><b>${esc(p.person)}</b>
+      <div class="small muted">${b ? `Blocked ${esc(fmtDateTime(b.at))}${b.mine ? '' : ` by ${esc(b.by)}`}` : p.account ? 'Using SITHUB' : 'No SITHUB account'}${p.reports ? '' : ' · no longer reports to you'}</div></div>
+      <span class="spacer"></span>
+      ${b ? (b.mine ? '<button type="button" class="small" data-stop-release>Release</button>' : '<span class="small muted">only they can release it</span>')
+        : `<button type="button" class="stop-btn" data-stop-ask ${p.account ? '' : 'disabled'} title="${p.account ? `Stop ${esc(p.person)}'s SITHUB until you release it` : 'They have no account to stop'}">${STOP_SVG(20)}</button>`}</div>`; };
+  openModal(`<div class="modal-head"><h2 style="margin:0">Stop access</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <p class="small muted" style="margin-top:0">The people reporting straight to you. Stopping someone blocks their SITHUB at once (or when they next sign in) with a message that it's blocked until you release it. Only you can release it.</p>
+    <div class="stop-list">${list.map(row).join('') || '<div class="empty small">No one reports straight to you in the org chart.</div>'}</div>`);
+  for (const el of $$('.stop-row')) {
+    const person = el.dataset.stopPerson;
+    const ask = $('[data-stop-ask]', el);
+    if (ask) ask.onclick = () => {
+      // the second confirm, in the row: Stop / Cancel
+      const spot = ask.parentElement; ask.hidden = true;
+      spot.insertAdjacentHTML('beforeend', `<span class="stop-confirm"><span class="small"><b>Block ${esc(person)}?</b></span><button type="button" class="small danger" data-stop-yes>Yes, block</button><button type="button" class="small" data-stop-no>Cancel</button></span>`);
+      $('[data-stop-no]', el).onclick = () => { $('.stop-confirm', el).remove(); ask.hidden = false; };
+      $('[data-stop-yes]', el).onclick = async () => { try { await api.post('/access-blocks', { person }); toast(`${person}'s SITHUB is blocked until you release it`); acctStopDialog(); } catch (err) { toast(err.message, 'error'); } };
+    };
+    const rel = $('[data-stop-release]', el);
+    if (rel) rel.onclick = async () => { try { await api.del(`/access-blocks/${encodeURIComponent(person)}`); toast(`${person}'s SITHUB is released`); acctStopDialog(); } catch (err) { toast(err.message, 'error'); } };
+  }
 }
 
 // ---- My work ----------------------------------------------------------------------------------

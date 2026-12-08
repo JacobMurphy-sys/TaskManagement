@@ -81,7 +81,8 @@ const CPM_TECH_ICON = { DOD: '', Emboss: '', Laser: '' }; // (names without emoj
 // each technology's colour, as the CPM workbook colours its rows (DOD teal, Laser purple, Emboss dark)
 const cpmTc = (t) => ({ Matching: '#2563EB', OTTO: '#2563EB', 'Hand match': '#0EA5E9' }[t] || `var(--tech-${String(t).toLowerCase()}, var(--accent))`); // Matching: CPM_MATCH_COL; its two lines
 
-// 📐 the report tabs keep what was last generated (on the server) until ⟳ Regenerate, as the weekly report does;
+// 📐 the report tabs keep what was last generated (on the server) until Refresh (which reads what changed, then works the
+// tab out again: one button, it used to be Refresh and ⟳ Regenerate), as the weekly report does;
 // the editing tabs (Customers, Capacity, Scenarios) are always live. A change saved on a report tab (its own settings)
 // regenerates that tab when it's drawn again; anywhere else, the kept views show they're out of date.
 const CPM_KEPT = ['overview', 'site', 'headcount', 'day', 'flex'];
@@ -95,8 +96,8 @@ async function cpmGet(u) {
 function cpmShowGen(g) {
   const el = $('#cpm-gen'); if (!el || !g) return;
   const when = new Date(g.at).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  el.innerHTML = `${g.stale ? '<span class="pl-warn" title="A setting, customer, scenario or forecast it\'s worked out from has changed since: ⟳ Regenerate to bring it up to date">⚠ Out of date</span> · ' : ''}<span class="muted">Generated ${esc(when)}</span>`;
-  $('#cpm-regen')?.classList.toggle('primary', !!g.stale);
+  el.innerHTML = `${g.stale ? '<span class="pl-warn" title="A setting, customer, scenario or forecast it\'s worked out from has changed since: Refresh to bring it up to date">⚠ Out of date</span> · ' : ''}<span class="muted">Generated ${esc(when)}</span>`;
+  $('#cpm-refresh')?.classList.toggle('primary', !!g.stale);
 }
 // a change saved from Capacity planning: its tab is generated again when it's next drawn
 function cpmHookWrites() { // (installed when Capacity planning first opens: app.js, which makes api, loads after this file)
@@ -121,14 +122,18 @@ async function renderCpm(tab) {
   const kept = CPM_KEPT.includes(tab);
   const head = `<div class="kanban-tools"><h1 style="margin:0">Capacity planning</h1>
       <div class="pl-halves page-tabs cpm-tabs">${CPM_TABS.map(([k, l]) => `<div class="pl-half ${k === 'config' ? 'pl-half-cfg' : ''} ${k === top ? 'on' : ''}"><a href="#/cpm/${k}" class="button">${l}</a></div>`).join('')}</div>
-      <div class="spacer"></div>${kept ? `<span class="small cpm-gen" id="cpm-gen">${cpmRegenNext ? '<span class="muted">Generating…</span>' : ''}</span><button type="button" class="small" id="cpm-regen" title="Work this tab out again from the forecast, the production data and the settings as they are now (it's kept as it was last generated until then)">⟳ Regenerate</button>` : ''}<span class="cpm-foldall"><button type="button" class="icon" data-fold-all="1" title="Fold every section">⊟</button><button type="button" class="icon" data-fold-all="0" title="Open every section">⊞</button></span></div>`;
+      <div class="spacer"></div>${kept ? `<span class="small cpm-gen" id="cpm-gen">${cpmRegenNext ? '<span class="muted">Generating…</span>' : ''}</span>` : ''}${top !== 'config' ? `<button type="button" class="small" id="cpm-refresh" title="Read what changed since it was last read — the forecasts, the Reporting sources and the timing reports —${kept ? ' and work this tab out again from them and the settings as they are now (it\'s kept as it was last generated until then)' : ' and show this tab again from them'}">Refresh</button>` : ''}<span class="cpm-foldall"><button type="button" class="icon" data-fold-all="1" title="Fold every section">⊟</button><button type="button" class="icon" data-fold-all="0" title="Open every section">⊞</button></span></div>`;
   const sub = top === 'config' ? `<div class="seg cpm-subtabs" role="tablist" aria-label="Config">${CPM_CONFIG.map(([k, l]) => `<a href="#/cpm/${k}" class="button ${k === tab ? 'on' : ''}" role="tab" aria-selected="${k === tab}">${l}</a>`).join('')}</div><span class="cpm-cfg-line" title="Whose settings: perso's or Matching's — as the switch on CPM Monthly and CPM Daily">${cpmLineSeg()}</span>` : '';
   main().innerHTML = `${head}${sub}<div id="cpm-body"><p class="muted">Loading…</p></div>`;
   const body = $('#cpm-body'); cpmFoldable(body, tab);
   $('.cpm-cfg-line')?.addEventListener('click', (e) => { const b = e.target.closest('[data-cpm-line]'); if (!b || b.dataset.cpmLine === cpmLine()) return; store.set('cpmLine', b.dataset.cpmLine); renderCpm(tab); });
   const mCfg = top === 'config' && cpmLine() === 'match' && ['customers', 'capacity'].includes(tab);
   body.addEventListener('click', (e) => { const b = e.target.closest('[data-cpm-line]'); if (!b || b.dataset.cpmLine === cpmLine()) return; store.set('cpmLine', b.dataset.cpmLine); renderCpm(tab); });
-  const rg = $('#cpm-regen'); if (rg) rg.onclick = () => { cpmRegenNext = true; rg.disabled = true; rg.textContent = '⏳ Generating…'; renderCpm(tab); };
+  const rf = $('#cpm-refresh'); if (rf) rf.onclick = async () => {
+    rf.disabled = true; rf.textContent = 'Reading…';
+    try { sourcesReadToast(await api.post('/cpm/refresh', {})); } catch (err) { toast(err.message, 'error'); }
+    if (kept) cpmRegenNext = true; renderCpm(tab);
+  };
   try {
     if (tab === 'overview') await cpmOverview(body);
     else if (tab === 'site') await cpmSite(body);

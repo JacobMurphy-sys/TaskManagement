@@ -139,18 +139,28 @@ const meetingEnd = (m) => new Date(new Date(m.held_at).getTime() + (m.duration_m
 const meetingWhen = (m) => `${fmtDateTime(m.held_at)}–${pad(meetingEnd(m).getHours())}:${pad(meetingEnd(m).getMinutes())}`;
 const actionsLabel = (m) => (m.action_count ? `☑ ${m.actions_done}/${m.action_count} action${m.action_count === 1 ? '' : 's'}` : '');
 
-// The Meetings card on a project's Overview tab.
-function meetingsCard(p, list) {
+// The Meetings card on a project's Overview tab. wide: the room of the overview's main column — each meeting with who
+// was there, the start of its notes and its actions as a bar.
+const meetingSnippet = (html) => { const d = document.createElement('div'); d.innerHTML = String(html || '').replace(/<\/(p|li|div|h[1-6])>|<br\s*\/?>/gi, ' · '); const t = (d.textContent || '').replace(/\s+/g, ' ').replace(/(\s*·\s*)+/g, ' · ').replace(/^\s*·\s*|\s*·\s*$/g, '').trim(); return t.length > 180 ? `${t.slice(0, 177)}…` : t; };
+function meetingsCard(p, list, { wide = false } = {}) {
   const now = new Date().toISOString();
   const upcoming = list.filter((m) => m.held_at > now).sort((a, b) => a.held_at.localeCompare(b.held_at));
   const past = list.filter((m) => m.held_at <= now);
   const showAll = store.get(`allMeetings:${p.id}`, false);
   const shown = showAll ? past : past.slice(0, 5);
-  const row = (m) => `<li class="meeting-row" data-action="open-meeting" data-id="${m.id}" title="Open meeting">
+  const wideRow = (m) => { const snip = meetingSnippet(m.notes); const pct = m.action_count ? Math.round((m.actions_done / m.action_count) * 100) : null;
+    return `<li class="meeting-row mw-row" data-action="open-meeting" data-id="${m.id}" title="Open meeting">
+      <div class="mw-when"><b>${esc(fmtShortDate(m.held_at))}</b><span class="small muted">${esc(meetingWhen(m).split(', ').pop())}</span></div>
+      <div class="mw-main"><div><b>${esc(m.title)}</b>${m.task_title ? ` <span class="small muted">re: ${esc(m.task_title)}</span>` : ''}${m.location ? ` <span class="small muted">· ${esc(m.location)}</span>` : ''}</div>
+        ${m.attendees ? `<div class="small muted">With ${esc(m.attendees)}</div>` : ''}
+        ${snip ? `<div class="small mw-snip">${esc(snip)}</div>` : ''}</div>
+      <div class="mw-acts">${pct === null ? '<span class="small muted">no actions</span>' : `<span class="small">${m.actions_done}/${m.action_count} action${m.action_count === 1 ? '' : 's'} done</span><div class="mw-bar"><i style="width:${pct}%"></i></div>`}</div></li>`; };
+  const row = (m) => (wide ? wideRow(m) : rowNarrow(m));
+  const rowNarrow = (m) => `<li class="meeting-row" data-action="open-meeting" data-id="${m.id}" title="Open meeting">
       <div><b>${esc(m.title)}</b>${m.task_title ? ` <span class="small muted">re: ${esc(m.task_title)}</span>` : ''}
         <div class="small muted">${esc(meetingWhen(m))}${m.location ? ` · ${esc(m.location)}` : ''}</div></div>
       <span class="small muted nowrap">${actionsLabel(m)}</span></li>`;
-  return `<div class="card">
+  return `<div class="card${wide ? ' meetings-wide' : ''}">
     <div class="list-tools"><h2 style="margin:0">Meetings <span class="muted small">${list.length}</span></h2>
       <button data-action="new-meeting" data-project="${p.id}">＋ New meeting</button></div>
     ${upcoming.length ? `<div class="small muted" style="margin-top:6px">Coming up</div><ul class="meeting-list">${upcoming.map(row).join('')}</ul>` : ''}
@@ -213,12 +223,15 @@ async function meetingEditor(id, opts = {}) {
   const groups = await ownerOptions(m.project_id);
   const where = [m.project_name && `<a href="#/project/${m.project_id}" data-action="close-modal-go">${esc(m.project_name)}</a>`,
     m.task_title && `<a href="#" data-action="open-task" data-id="${m.task_id}">re: ${esc(m.task_title)}</a>`].filter(Boolean).join(' · ');
+  // each action: its owner's task. They (and whoever it's otherwise a task of) open and tick it; every attendee
+  // follows it here: its state, % done and the updates written on it
   const actionRow = (a) => `<tr class="${a.status === 'done' ? 'done' : ''}">
-      <td><input type="checkbox" data-mt-done="${a.id}" ${a.status === 'done' ? 'checked' : ''} title="Done"></td>
-      <td><span class="t" data-action="open-task" data-id="${a.id}">${esc(a.title)}</span></td>
+      <td>${a.open === false ? '' : `<input type="checkbox" data-mt-done="${a.id}" ${a.status === 'done' ? 'checked' : ''} title="Done">`}</td>
+      <td>${a.open === false ? `<span title="${esc(a.owner ? `${a.owner}'s task: followed here` : 'Followed here')}">${esc(a.title)}</span>` : `<span class="t" data-action="open-task" data-id="${a.id}">${esc(a.title)}</span>`}
+        ${a.updates?.length ? `<details class="mt-upd"><summary class="small muted">${a.updates.length} update${a.updates.length === 1 ? '' : 's'}</summary>${a.updates.map((u) => `<div class="mt-upd-row"><span class="small muted">${esc(fmtDateTime(u.at))}${u.author ? ` · ${esc(u.author)}` : ''}</span><div>${esc(u.body)}</div></div>`).join('')}</details>` : ''}</td>
       <td>${a.owner ? esc(a.owner) : '<span class="muted">—</span>'}</td>
       <td class="nowrap">${a.due_at ? dueChip(a) : '<span class="muted">—</span>'}</td>
-      <td>${statusChip(a.status)}</td></tr>`;
+      <td class="nowrap">${statusChip(a.status)}${a.progress !== null && a.progress !== undefined && a.status !== 'done' ? ` <span class="small muted">${a.progress}%</span>` : ''}</td></tr>`;
   openModal(`
     <div class="modal-head">
       <div class="small muted">Meeting${where ? ` · ${where}` : ''}</div>

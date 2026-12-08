@@ -38,7 +38,6 @@ if (!isMainThread && workerData?.bgread) {
     const db = require('./db'); const kd = require('./kpidata');
     const setting = (k) => db.get('SELECT value FROM settings WHERE key = ?', [k])?.value;
     kd.useScrapPref(() => { const p = setting('kpi_scrap_from') || 'auto'; return p === 'auto' && !String(setting('kpi_src_consumption') || '').trim() ? 'remakes' : p; });
-    kd.useOtdEntered(() => setting('kpi_otd_from') === 'entered');
   }
   parentPort.on('message', ({ id, task, args }) => {
     let msg;

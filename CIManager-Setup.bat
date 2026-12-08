@@ -34,7 +34,15 @@ if defined SITHUB_REPO set "REPO=%SITHUB_REPO%"
 REM This file can be replaced by the update, and cmd reads batch files as it
 REM goes, so run the rest from a temporary copy.
 if /i "%~1"=="--run" goto :main
-copy /y "%~f0" "%TEMP%\cimanager-setup.bat" >nul
+copy /y "%~f0" "%TEMP%\cimanager-setup.bat" >nul 2>&1
+if errorlevel 1 (
+  echo.
+  echo Another SITHUB setup or update is already running, or its window is still open.
+  echo Close that window ^(or wait for it to finish^), then run this again.
+  echo.
+  pause
+  exit /b 1
+)
 "%TEMP%\cimanager-setup.bat" --run "%~f0"
 
 :main
@@ -134,6 +142,14 @@ pause
 exit /b 1
 
 :backup
+REM anything else running SITHUB from here (the planner, a copy on another port) keeps its files busy too
+if exist "scripts\busy.js" (
+  node scripts\busy.js
+  if errorlevel 1 (
+    choice /m "      Stop it so the update can go ahead"
+    if errorlevel 2 (echo       Left running - the update may fail with "busy" or "Permission denied".) else (node scripts\busy.js --stop & timeout /t 2 /nobreak >nul)
+  )
+)
 echo       Backing up your data...
 node scripts\backup.js >nul 2>&1
 if errorlevel 1 (echo       WARNING: backup failed - continuing anyway.) else (echo       Backup done.)
@@ -142,6 +158,11 @@ rem package-lock.json is rewritten by npm install on this PC - drop that so the 
 git checkout -- package-lock.json >nul 2>&1
 for /f %%r in ('git rev-parse HEAD') do set "OLDREV=%%r"
 git pull --ff-only
+if errorlevel 1 (
+  echo       Trying again in 5 seconds...
+  timeout /t 5 /nobreak >nul
+  git pull --ff-only
+)
 if errorlevel 1 (
   echo       git pull failed - see the message above. Keeping the current version.
   set "FAILED=1"
@@ -154,6 +175,11 @@ git --no-pager log --oneline %OLDREV%..HEAD
 echo.
 echo [3/6] Installing dependencies...
 call npm install --no-save --no-audit --no-fund --loglevel=error
+if errorlevel 1 (
+  echo       Trying again in 5 seconds...
+  timeout /t 5 /nobreak >nul
+  call npm install --no-save --no-audit --no-fund --loglevel=error
+)
 if errorlevel 1 (
   echo       WARNING: npm install failed - see the message above.
   set "FAILED=1"

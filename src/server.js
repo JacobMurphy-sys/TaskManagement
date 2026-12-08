@@ -1,4 +1,5 @@
 const path = require('path');
+const fs = require('fs');
 const zlib = require('zlib');
 const express = require('express');
 const config = require('./config');
@@ -56,7 +57,7 @@ app.use('/api', (req, res, next) => {
 // Lets the launcher check that the app is already up.
 const collab = require('./collab');
 // shared: one copy several people use over the network; local: this browser is on the server itself
-app.get('/api/health', (req, res) => res.json({ app: 'taskmanager', ok: true, mode: config.mode, shared: config.shared, local: collab.isLocal(req), lock: require('./instancelock').info() }));
+app.get('/api/health', (req, res) => res.json({ app: 'taskmanager', ok: true, version: require('./changelog').current(), edition: require('./edition').edition().id, mode: config.mode, shared: config.shared, local: collab.isLocal(req), lock: require('./instancelock').info() }));
 
 // 🪪 which SITHUB answered (its computer and database, hashed — nothing readable), and never kept by a cache: the
 // page notices when two different copies answer at the same address (e.g. the server's own and a personal copy
@@ -184,6 +185,19 @@ app.use('/api', api);
     res.send(v ? src.replace(/\/\*activity\*\/[\s\S]*?\/\*end\*\//, `/*activity*/${v}/*end*/`) : src);
   });
   app.use('/timeline', express.static(DOCS));
+}
+// 🎨 which SITHUB this is (server, offline or dev: src/edition.js): its name and colours set before the page draws,
+// and the icon and installed app in its colours
+{ const ed = require('./edition').edition(); const PUB = path.join(config.ROOT, 'public');
+  const recolour = (text) => text.replace(/#7382e6/gi, ed.colors[0]).replace(/#430099/gi, ed.colors[1]);
+  app.get('/edition.js', (req, res) => res.type('application/javascript').set('Cache-Control', 'no-cache')
+    .send(`window.SITHUB_EDITION=${JSON.stringify({ id: ed.id, name: ed.name, tag: ed.tag })};document.documentElement.dataset.edition=${JSON.stringify(ed.id)};${ed.id === 'server' ? '' : `var m=document.querySelector('meta[name=theme-color]');if(m)m.content=${JSON.stringify(ed.colors[1])};`}`));
+  if (ed.id !== 'server') {
+    app.get('/favicon.svg', (req, res, next) => { try { res.type('image/svg+xml').set('Cache-Control', 'no-cache').send(recolour(fs.readFileSync(path.join(PUB, 'favicon.svg'), 'utf8'))); } catch { next(); } });
+    app.get('/manifest.webmanifest', (req, res, next) => {
+      try { const m = JSON.parse(fs.readFileSync(path.join(PUB, 'manifest.webmanifest'), 'utf8')); res.type('application/manifest+json').set('Cache-Control', 'no-cache').send(JSON.stringify({ ...m, name: ed.tag ? `${ed.name} ${ed.tag}` : ed.name, short_name: ed.tag ? `${ed.name} ${ed.tag}` : ed.name, theme_color: ed.colors[1] })); } catch { next(); }
+    });
+  }
 }
 app.use(express.static(path.join(config.ROOT, 'public')));
 // 📄 pdf.js, for turning a quote's PDF into a picture in the browser (💶 CAPEX's IR pack): served from the app, never a CDN

@@ -24,7 +24,7 @@ const BORDER_CSS = {
 // Wingdings letters Excel files often use for faces, ticks and arrows (for screens without the font).
 const WINGDINGS = { J: '☺', K: '😐', L: '☹', ü: '✔', û: '✘', ý: '☒', þ: '☑', o: '☐', l: '●', n: '■', è: '➔', ç: '⬅', é: '⬆', ê: '⬇', ñ: '▲', ò: '▼', '«': '★' };
 
-function sheetView(book, sheet, cf, { maxRows = 600, maxCols = 80 } = {}) {
+function sheetView(book, sheet, cf, { maxRows = 600, maxCols = 80, pictures = true, keep = null } = {}) {
   const st = book.styles;
   // How far the sheet visibly goes: values, or styled cells with a fill or border.
   let lastRow = 0; let lastCol = 0;
@@ -37,7 +37,7 @@ function sheetView(book, sheet, cf, { maxRows = 600, maxCols = 80 } = {}) {
     if (c.col > lastCol) lastCol = c.col;
   }
   for (const m of sheet.merges) { if (m.bottom > lastRow && m.top <= lastRow) lastRow = m.bottom; if (m.right > lastCol && m.left <= lastCol) lastCol = m.right; }
-  const drawing = book.drawing(sheet);
+  const drawing = pictures ? book.drawing(sheet) : { anchors: [] };
   const anchorEnd = (a) => (a.to ? { row: a.to.row + 1, col: a.to.col + 1 } : { row: (a.from?.row || 0) + 1, col: (a.from?.col || 0) + 1 });
   for (const a of drawing.anchors) { if (a.kind === 'shape' || a.hidden) continue; const e = anchorEnd(a); lastRow = Math.max(lastRow, e.row); lastCol = Math.max(lastCol, e.col); }
   lastRow = Math.min(lastRow, maxRows);
@@ -86,7 +86,7 @@ function sheetView(book, sheet, cf, { maxRows = 600, maxCols = 80 } = {}) {
     const sides = { top: border(c.row, c.col, 'top'), left: border(c.row, c.col, 'left'), bottom: border(bottom, c.col, 'bottom'), right: border(c.row, right, 'right') };
     const hasValue = c.v !== null && c.v !== '';
     const fillColor = over.fill?.color || fill?.color;
-    if (!hasValue && !fillColor && !sides.top && !sides.left && !sides.bottom && !sides.right) continue;
+    if (!hasValue && !fillColor && !sides.top && !sides.left && !sides.bottom && !sides.right && !keep?.has(c.r)) continue; // (keep: drawn even empty)
     const code = over.numFmt || st.numFmts[xf.numFmtId] || 'General';
     const value = c.t === 'e' ? c.v : c.v;
     let f = hasValue ? (c.t === 'e' ? { text: String(c.v), color: null } : formatValue(value, code, { date1904: book.date1904 })) : { text: '', color: null };
@@ -994,4 +994,13 @@ function exportTarget(set, week) {
   return { dir, name, path: path.join(dir, name) };
 }
 
-module.exports = { feedAmex, colLettersOf: (n) => colLetters(n), withJoins, joinTarget, joinsToPackage, withAddedRows, addRowTarget, addRowsToPackage, complaintsWriteUp, withAdded, loadWeek, buildWeek, applyEdits, editKinds, forecastSheet, symbolColours, SYMBOL_COLOURS, sheetView, prepareChart, buildA3Package, exportA3, weekParts, fillPattern, exportTarget, colPx, isErr, decode, parseRef, section, resolvePart, relsPathOf };
+// 📰 The cells of a saved A3 (a package) as the page draws them, for the commentary laid out on it: { cells, styles },
+// over the rows and columns of the week's view (base), without its pictures and charts (the week's view has those).
+function packageCells(pkg, base, keep = null) {
+  const book = readBook(pkg);
+  const sheet = book.sheet(book.sheets[0].name);
+  const v = sheetView(book, sheet, new Map(), { maxRows: base.rows.length, maxCols: base.cols.length, pictures: false, keep });
+  return { cells: v.cells, styles: v.styles };
+}
+
+module.exports = { packageCells, makeStyleBaker, feedAmex, colLettersOf: (n) => colLetters(n), withJoins, joinTarget, joinsToPackage, withAddedRows, addRowTarget, addRowsToPackage, complaintsWriteUp, withAdded, loadWeek, buildWeek, applyEdits, editKinds, forecastSheet, symbolColours, SYMBOL_COLOURS, sheetView, prepareChart, buildA3Package, exportA3, weekParts, fillPattern, exportTarget, colPx, isErr, decode, parseRef, section, resolvePart, relsPathOf };

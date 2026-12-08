@@ -314,7 +314,7 @@ function cxIrPanes(root, x, d = {}) {
       <div class="cxg-grid4">${lbl('Status', `<select data-f="status" ${locked ? 'disabled title="With its approvers: they decide (the Approval panel)"' : ''}>${Object.entries(S).map(([k, l]) => `<option value="${k}" ${k === F.status ? 'selected' : ''} ${byChain && ['submitted', 'approved'].includes(k) && k !== F.status ? 'disabled' : ''}>${esc(l)}</option>`).join('')}</select>`)}
         ${lbl('Approved on', fIn('approved_on', { type: 'date' }))}${lbl('Approved by', fIn('approved_by', { list: 'cx-names' }))}${lbl('Quote reference', fIn('quote_ref'))}
         ${lbl('PO number', fIn('po_number'))}${lbl(`Actual cost (${esc(cur())})`, fIn('actual_cost', { type: 'number' }))}</div>
-      ${q('▶ Next action', fIn('next_action', { attrs: 'maxlength="300"' }), 'One line, the talking point for the next review.')}
+      ${q('Next action', fIn('next_action', { attrs: 'maxlength="300"' }), 'One line, the talking point for the next review.')}
       ${q('Notes', fArea('notes', 2))}`; }, fills: '' },
     { k: 'done', title: 'Check and download', reqs: [], html: () => {
       const open = (p) => STEPS.flatMap((st) => st.reqs.filter(([pr, , ok, when]) => pr === p && (!when || when()) && !ok()).map(([, label]) => [st, label]));
