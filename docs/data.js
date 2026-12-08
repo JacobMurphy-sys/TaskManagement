@@ -57,7 +57,7 @@ window.TIMELINE = {
   PINS: [
   { id: 'kpi-refresh', date: '2026-12-08', area: 'reporting', title: 'Refresh on Reporting, Production and Capacity',
     text: 'Weekly SC Report, Database, Operations, OTD, Quality and EHS each have a Refresh button: the files that changed are read again and the page is shown from them, for anyone who can see it, not only those with Config.',
-    points: ['A week built by SITHUB is built again from what was read', 'Weeks loaded from Excel are left as they are', 'Production and Capacity have it too: the timing reports read straight away, and Capacity works the tab out again'] },
+    points: ['A week built by SITHUB is built again from what was read', 'Weeks loaded from Excel are left as they are', 'Production and Capacity have it too: the timing reports read straight away, and Capacity works the tab out again', 'On Capacity it replaces Regenerate: one button that reads and works the tab out again'] },
   { id: 'stop-access', date: '2026-12-07', area: 'platform', title: 'Stop access',
     text: 'A manager at the top of a management tree can block the SITHUB of someone reporting straight to them, from People, until they release it themselves.',
     points: ['A stop button per person, asked twice', 'The blocked person sees who blocked it; the screen cannot be closed and comes back after a refresh', 'Only the manager who blocked it can release it'] },
