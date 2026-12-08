@@ -20,6 +20,27 @@ window.addEventListener('hashchange', () => { if (kpiState.editing && location.h
 // where a page's week or month picker sits, kept on pages without one so the tabs never move
 const KPI_PICK_SLOT = '<span class="kpi-pick kpi-pick-slot" aria-hidden="true"></span>';
 // Reporting's tabs: only the ones the account's modules include (accounts.js KPI_TABS)
+// Refresh, on each dashboard: the source files (and forecasts) that changed read again, then the page drawn again from
+// them — for anyone with the dashboard, Config or not
+let kpiShown = null; // the Weekly SC / Database week on the page: { week, origin, view }
+const KPI_REFRESH_BTN = '<button type="button" class="kpi-refresh" data-kpi-refresh title="Read the source files and forecasts that changed since they were last read, and show this page again from them">Refresh</button>';
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-kpi-refresh]'); if (!b || b.disabled) return;
+  b.disabled = true; b.textContent = 'Reading…';
+  try {
+    const r = await api.post('/kpi/refresh', {});
+    const bad = r.read.filter((x) => x.status === 'error' || x.status === 'missing');
+    const done = r.read.filter((x) => x.status === 'imported');
+    const parts = [...done.map((x) => `${x.source}${x.rows !== undefined ? ` (${x.rows.toLocaleString('en-GB')} rows)` : ''}`), ...r.forecasts.map((f) => `${f.key} forecast`)];
+    toast(bad.length ? `Couldn't read ${bad.map((x) => `${x.source}: ${x.error || `can't find ${x.file}`}`).join(' · ')}${parts.length ? ` — read ${parts.join(', ')}` : ''}`
+      : parts.length ? `Read ${parts.join(', ')}` : 'Nothing changed since the files were last read', bad.length ? 'error' : '');
+    // the Weekly SC week shown, built by SITHUB: built again from what was just read (a week loaded from Excel stays as it is)
+    const shown = /^#\/kpi(\/\d+)?(\/database)?$/.test(location.hash) ? kpiShown : null;
+    if (parts.length && shown?.origin === 'ci' && !kpiState.editing) { await kpiBuild(shown.week, false, null, shown.view); return; }
+  } catch (err) { toast(err.message, 'error'); }
+  route();
+});
+
 function kpiTabsHtml(active, snapId = '') {
   // (the same tabs as Production and Capacity: Config — where everything is read from and set up — last)
   return `<div class="pl-halves page-tabs kpi-tabs">${KPI_TABS.filter(([k]) => kpiTabOk(k)).map(([k, l, , hash]) => {
@@ -39,6 +60,7 @@ async function renderKpi(arg, tab) {
   const id = Number(arg) || weeks[0]?.id || null;
   const view = tab === 'database' ? 'database' : 'a3';
   const snap = id ? await api.get(`/kpi/snapshots/${id}`).catch((err) => { toast(err.message, 'error'); return null; }) : null;
+  kpiShown = snap ? { week: snap.week, origin: snap.origin, view } : null; // (for Refresh)
   const setupMissing = !settings.kpi_workbook_path || !settings.kpi_export_dir;
   const notes = snap ? kpiNotices(snap) : { info: [], actions: [] };
   // Database tab: Source / KPI (the year's weekly figures) and Report tables (the week's). (The Whole sheet, the Database
@@ -63,7 +85,7 @@ async function renderKpi(arg, tab) {
           ${weeks.filter((w) => !year.weeks.some((y) => y.a3?.id === w.id)).map((w) => `<option value="${w.id}" ${w.id === snap?.id ? 'selected' : ''}>${esc(w.week)}${w.month ? ` · ${esc(w.month)}` : ''}</option>`).join('')}</select>`
         : weeks.length ? `<select id="kpi-week" class="kpi-pick" title="Reporting week">${weeks.map((w) => `<option value="${w.id}" ${w.id === snap?.id ? 'selected' : ''}>${esc(w.week)}${w.month ? ` · ${esc(w.month)}` : ''}</option>`).join('')}</select>` : KPI_PICK_SLOT}
       ${kpiTabsHtml(view, snap?.id)}
-      <div class="spacer"></div>
+      <div class="spacer"></div>${KPI_REFRESH_BTN}
       <a class="button primary" href="#/kpi/prepare" title="Read the latest exports, fill in the week, build its A3 and save it — step by step">▶ Prepare this week</a>
       ${ddMenu('⋯', `
         ${snap && view === 'a3' ? `<button data-kpi="save" ${settings.kpi_export_dir ? '' : 'disabled title="Set the export folder on Config first"'}>💾 Save the A3 to its folder</button>

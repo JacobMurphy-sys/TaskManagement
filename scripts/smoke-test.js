@@ -1895,6 +1895,9 @@ async function waitForServer() {
       assert.equal(imp[2].skipped, 1, 'rows without a date are counted, not used');
       assert.deepEqual((await call('POST', '/kpi/calc/import', {})).slice(0, 3).map((r) => r.status), ['unchanged', 'unchanged', 'unchanged'], 'unchanged files aren\'t read again');
       assert.equal((await call('POST', '/kpi/calc/import', { force: true }))[0].status, 'imported');
+      // Refresh (on every dashboard): what changed read again, nothing else
+      { const rf = await call('POST', '/kpi/refresh', {});
+        assert.ok(Array.isArray(rf.read) && Array.isArray(rf.forecasts) && rf.read.length && rf.read.every((r) => r.status !== 'imported'), 'nothing changed: nothing read again'); }
       let calc = await call('GET', '/kpi/calc?year=2026');
       const wkOf = (code) => calc.weeks.find((w) => w.week === code);
       assert.deepEqual([wkOf('W2614_1').perso_ps, wkOf('W2614_1').scrap], [1, 2], 'PS cards in kU; scrap in units');
@@ -4794,6 +4797,7 @@ async function waitForServer() {
         assert.deepEqual(qa.areas, ['quality']);
         assert.deepEqual(await Promise.all(['/kpi/quality', '/kpi/ehs', '/kpi/snapshots', '/kpi/calc', '/kpi/weeks'].map(async (u) => (await qaCall('GET', u)).status)), [200, 200, 403, 403, 403],
           'Quality: its two pages, not the A3, its database or the sources');
+        assert.deepEqual([(await qaCall('POST', '/kpi/refresh', {})).status, (await qaCall('POST', '/kpi/calc/import', {})).status], [200, 403], 'Refresh on their dashboards, without Config\'s reading');
         const [ad, adCall] = await mk('adm', ['admin']);
         assert.deepEqual(ad.areas, ['contacts', 'kpi_sources']);
         assert.deepEqual(await Promise.all(['/kpi/calc', '/kpi/quality', '/kpi/snapshots'].map(async (u) => (await adCall('GET', u)).status)), [200, 403, 403], 'Admin: Sources (the files) only');

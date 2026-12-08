@@ -56,6 +56,7 @@ const keysOf = (list) => new Set((Array.isArray(list) ? list : String(list || ''
 const MODULE_API = [
   [/^\/kpi\/(quality|ehs)(\/|$)/, ['quality']], // 🧪 Quality and ⛑ EHS
   [/^\/kpi\/otd(\/|$)/, ['otd']], // 🚚 OTD (Despatch)
+  [/^\/kpi\/refresh$/, ['kpi', 'quality', 'otd', 'kpi_sources']], // Refresh: on every Reporting dashboard
   [/^\/kpi\/calc(\/import|\/weekends)?$/, ['kpi', 'kpi_sources']], // the source files: Database and Sources both show them
 [/^\/vault(\/|$)/, ['kpi', 'quality', 'otd', 'kpi_sources']], // 🗄 the report vault: anyone with a Reporting tab
   [/^\/kpi(\/|$)/, ['kpi']], // the Weekly SC Report, its Database, Operations and Prepare

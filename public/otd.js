@@ -32,7 +32,7 @@ async function renderOtdTab() {
     <div class="kanban-tools kpi-tools"><h1 style="margin:0">Reporting</h1>
       <select id="otd-week" class="kpi-pick" title="The reporting week to show (how many delays are logged in it)">${d.weeks.map((w) => `<option value="${w.week}" ${w.week === d.week ? 'selected' : ''}>${esc(w.week)} · ${esc(w.month)}${w.n ? ` (${w.n})` : ''}</option>`).join('')}</select>
       ${kpiTabsHtml('otd')}
-      <div class="spacer"></div>
+      <div class="spacer"></div>${KPI_REFRESH_BTN}
       <span class="small muted" title="${esc(rep?.file ? `The OTD report: ${rep.file}${rep.read_at ? `, read ${fmtDateTime(rep.read_at)}` : ''}` : 'The OTD report isn\'t linked: only the delays logged here')}">Every report counts OTD from this tab${rep?.read_at ? ` · OTD report read ${esc(fmtDateTime(rep.read_at))}` : ''}</span>
     </div>
     ${note}
