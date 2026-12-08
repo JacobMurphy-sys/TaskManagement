@@ -3661,6 +3661,11 @@ async function waitForServer() {
       assert.deepEqual([r.first, r.last, r.days], ['2026-10-08', '2026-10-09', 2], 'what the report holds: two days (the M work order not counted)');
       r = await call('POST', '/prod/read', { source: 'perso' });
       assert.equal(r.added, 0, 'read again: the same runs are updated, not added twice'); assert.equal(r.updated, 34);
+      // Production's and Capacity's Refresh: the timing report read now when it's been saved again, not at the next 10 minutes
+      { const t = new Date(Date.now() + 60000); fs.utimesSync(file, t, t);
+        const pr = await call('POST', '/plan/refresh', {});
+        assert.deepEqual([pr.runs.find((x) => x.source === 'perso')?.status, Array.isArray(pr.read), Array.isArray(pr.forecasts)], ['read', true, true], 'Production: the saved report read');
+        assert.equal((await call('POST', '/cpm/refresh', {})).runs.find((x) => x.source === 'perso')?.status, 'unchanged', 'Capacity, straight after: nothing new'); }
       const v = await call('GET', '/prod?source=perso&from=2026-10-09&days=1');
       assert.equal((await call('GET', '/prod?source=perso')).from.slice(0, 10), '2026-10-09', 'no day asked for: the latest day with runs');
       assert.equal(v.runs.length, 33, 'the M work order is left out');

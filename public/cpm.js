@@ -121,13 +121,18 @@ async function renderCpm(tab) {
   const kept = CPM_KEPT.includes(tab);
   const head = `<div class="kanban-tools"><h1 style="margin:0">Capacity planning</h1>
       <div class="pl-halves page-tabs cpm-tabs">${CPM_TABS.map(([k, l]) => `<div class="pl-half ${k === 'config' ? 'pl-half-cfg' : ''} ${k === top ? 'on' : ''}"><a href="#/cpm/${k}" class="button">${l}</a></div>`).join('')}</div>
-      <div class="spacer"></div>${kept ? `<span class="small cpm-gen" id="cpm-gen">${cpmRegenNext ? '<span class="muted">Generating…</span>' : ''}</span><button type="button" class="small" id="cpm-regen" title="Work this tab out again from the forecast, the production data and the settings as they are now (it's kept as it was last generated until then)">⟳ Regenerate</button>` : ''}<span class="cpm-foldall"><button type="button" class="icon" data-fold-all="1" title="Fold every section">⊟</button><button type="button" class="icon" data-fold-all="0" title="Open every section">⊞</button></span></div>`;
+      <div class="spacer"></div>${top !== 'config' ? '<button type="button" class="small" id="cpm-refresh" title="Read what changed since it was last read — the forecasts, the Reporting sources and the timing reports — and work this tab out again from them">Refresh</button>' : ''}${kept ? `<span class="small cpm-gen" id="cpm-gen">${cpmRegenNext ? '<span class="muted">Generating…</span>' : ''}</span><button type="button" class="small" id="cpm-regen" title="Work this tab out again from the forecast, the production data and the settings as they are now (it's kept as it was last generated until then)">⟳ Regenerate</button>` : ''}<span class="cpm-foldall"><button type="button" class="icon" data-fold-all="1" title="Fold every section">⊟</button><button type="button" class="icon" data-fold-all="0" title="Open every section">⊞</button></span></div>`;
   const sub = top === 'config' ? `<div class="seg cpm-subtabs" role="tablist" aria-label="Config">${CPM_CONFIG.map(([k, l]) => `<a href="#/cpm/${k}" class="button ${k === tab ? 'on' : ''}" role="tab" aria-selected="${k === tab}">${l}</a>`).join('')}</div><span class="cpm-cfg-line" title="Whose settings: perso's or Matching's — as the switch on CPM Monthly and CPM Daily">${cpmLineSeg()}</span>` : '';
   main().innerHTML = `${head}${sub}<div id="cpm-body"><p class="muted">Loading…</p></div>`;
   const body = $('#cpm-body'); cpmFoldable(body, tab);
   $('.cpm-cfg-line')?.addEventListener('click', (e) => { const b = e.target.closest('[data-cpm-line]'); if (!b || b.dataset.cpmLine === cpmLine()) return; store.set('cpmLine', b.dataset.cpmLine); renderCpm(tab); });
   const mCfg = top === 'config' && cpmLine() === 'match' && ['customers', 'capacity'].includes(tab);
   body.addEventListener('click', (e) => { const b = e.target.closest('[data-cpm-line]'); if (!b || b.dataset.cpmLine === cpmLine()) return; store.set('cpmLine', b.dataset.cpmLine); renderCpm(tab); });
+  const rf = $('#cpm-refresh'); if (rf) rf.onclick = async () => {
+    rf.disabled = true; rf.textContent = 'Reading…';
+    try { sourcesReadToast(await api.post('/cpm/refresh', {})); } catch (err) { toast(err.message, 'error'); }
+    if (kept) cpmRegenNext = true; renderCpm(tab);
+  };
   const rg = $('#cpm-regen'); if (rg) rg.onclick = () => { cpmRegenNext = true; rg.disabled = true; rg.textContent = '⏳ Generating…'; renderCpm(tab); };
   try {
     if (tab === 'overview') await cpmOverview(body);

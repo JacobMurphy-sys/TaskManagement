@@ -21,12 +21,15 @@ function dplRange(q, since) {
 
 // The Insights tab: Production's tabs, then Learned / D+ due out.
 const plInsightsHead = (sub, extra = '') => `
-    <div class="kanban-tools"><h1 style="margin:0">Production</h1>${plHalvesHtml('insights')}</div>
+    <div class="kanban-tools"><h1 style="margin:0">Production</h1>${plHalvesHtml('insights')}<div class="spacer"></div><button type="button" data-pl-ins-refresh title="Read what changed since it was last read — the timing reports, the exports, the Reporting sources — and show this page again from them">Refresh</button></div>
     <div class="row pl-views"><div class="seg">${[['learn', 'Learned'], ['dplus', 'D+ due out'], ['timing', 'Timing'], ['optimise', 'Optimisation']].map(([k, l]) => `<button type="button" data-pl-insight="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}</div>${extra}</div>`;
 // a click on Production's tabs or Insights' own: true when handled
 function plInsightsClick(e) {
   const hf = e.target.closest('[data-pl-half]'); if (hf) { store.set('planHalf', hf.dataset.plHalf); renderPlanning(); return true; }
   const ins = e.target.closest('[data-pl-insight]'); if (ins) { store.set('planInsight', ins.dataset.plInsight); renderPlanInsights(); return true; }
+  const rf = e.target.closest('[data-pl-ins-refresh]');
+  if (rf) { if (rf.disabled) return true; rf.disabled = true; rf.textContent = 'Reading…';
+    api.post('/plan/refresh', {}).then(sourcesReadToast, (err) => toast(err.message, 'error')).then(() => renderPlanInsights()); return true; }
   return false;
 }
 async function renderPlanInsights() {
