@@ -2115,7 +2115,9 @@ router.post('/notes/:id/assign', h((req, res) => {
 }));
 
 router.patch('/notes/:id', h((req, res) => {
-  const row = fresh('notes', updateRow('notes', req.params.id, pick(req.body, ['body', 'title'])));
+  const f = pick(req.body, ['body', 'title']);
+  if ('body' in f) { f.body = String(f.body ?? '').replace(/\r\n?/g, '\n').trim(); if (!f.body) throw new HttpError(400, 'A note needs some text (delete it instead)'); }
+  const row = fresh('notes', updateRow('notes', req.params.id, f));
   if (!row) throw notFound('Note');
   res.json(row);
 }));
@@ -2333,6 +2335,15 @@ router.post('/ideas/:id/notes', h((req, res) => {
   if (!body) throw new HttpError(400, 'Note text is required');
   if (!db.get('SELECT 1 FROM ideas WHERE id = ?', [req.params.id])) throw notFound('Idea');
   res.status(201).json(insertRow('idea_notes', { idea_id: req.params.id, body }));
+}));
+
+// ✎ an idea's note, changed (its history keeps what it said)
+router.patch('/idea-notes/:id', h((req, res) => {
+  const body = String(req.body?.body ?? '').replace(/\r\n?/g, '\n').trim();
+  if (!body) throw new HttpError(400, 'A note needs some text (delete it instead)');
+  const row = fresh('idea_notes', updateRow('idea_notes', req.params.id, { body }));
+  if (!row) throw notFound('Note');
+  res.json(row);
 }));
 
 router.delete('/idea-notes/:id', h((req, res) => {
