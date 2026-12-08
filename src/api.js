@@ -2858,6 +2858,21 @@ router.post('/kpi/calc/import', h(async (req, res) => {
   res.json(results);
 }));
 
+// Refresh, on every Reporting dashboard (Weekly SC, Database, Operations, OTD, Quality, EHS): the source files and the
+// forecasts that changed since they were last read are read again, waiting for the whole read (not the 15 seconds a
+// dashboard waits when it opens), so the dashboard is drawn again from them. Anyone with a Reporting tab, not only those
+// with Config; never everything again (that stays on Config's Read all again).
+router.post('/kpi/refresh', h(async (req, res) => {
+  const set = getSettings();
+  const read = await bg.run('kpi', { paths: kpiPaths(set), workbook: set.kpi_workbook_path || null, force: false, splitWeekends: splitWeekends() });
+  let fc = null; try { fc = cpmRefresh(false); } catch (err) { log.warn('Refresh: forecasts', err.message); }
+  // (the forecasts actually read: new or changed since last time)
+  const forecasts = Object.entries(fc?.read || {}).filter(([, f]) => f && !f.error).map(([key, f]) => ({ key, file: f.file }));
+  const changed = (Array.isArray(read) ? read : []).filter((r) => r.status === 'imported');
+  log.info(`Reporting refreshed${req.account ? ` by ${req.account.username}` : ''}: ${changed.map((r) => r.source).join(', ') || 'no source changed'}${forecasts.length ? `; forecasts: ${forecasts.map((f) => f.key).join(', ')}` : ''}`);
+  res.json({ read: Array.isArray(read) ? read : [], forecasts });
+}));
+
 // 🗄 The report vault (vault.js): Reporting's sources kept month by month, so last year's figures outlive files that
 // start again on 1 January. Sealed a few days into each month (the source read once more first); kept the moment a
 // file stops covering a month that isn't sealed; by hand. Seeing it: anyone with Reporting; sealing and reopening:
