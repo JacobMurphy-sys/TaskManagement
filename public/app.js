@@ -1430,25 +1430,8 @@ async function renderProject(id, tab) {
         ${gantt ? '' : `<div class="small muted" style="margin-top:4px">${SHORTCUTS_HELP}</div>`}
       </div>
     <div class="proj-lower">
-      <div class="card proj-notes">
-        <div class="list-tools">
-          <h2 style="margin:0">Latest notes <span class="muted small">${nNotes}</span></h2>
-          <a class="button small" href="#/project/${p.id}/notes" title="Every note and meeting, searchable, with the project's change history">All notes &amp; history →</a>
-        </div>
-        <div class="quick-note proj-compose">
-          <textarea id="note-input" placeholder="Add a note… (Enter to save, Shift+Enter for a new line; lines starting [ ] become tasks)"></textarea>
-          <div class="proj-compose-side">
-            <select id="note-task" title="Attach the note to a task (optional)">
-              <option value="">Whole project</option>
-              ${p.tasks.filter((t) => t.status !== 'done').map((t) => `<option value="${t.id}">${esc(t.title)}</option>`).join('')}
-            </select>
-            <button class="primary" data-action="save-note">Add note</button>
-          </div>
-        </div>
-        ${(() => { const latest = timeline.filter((i) => i.type === 'note' || i.type === 'meeting').slice(0, 4);
-          return latest.length ? `<ul class="timeline">${latest.map(timelineItem).join('')}</ul>${timeline.filter((i) => i.type === 'note' || i.type === 'meeting').length > latest.length ? `<a class="small" href="#/project/${p.id}/notes">See all ${nNotes} notes →</a>` : ''}` : '<div class="empty">No notes yet — write the first one above.</div>'; })()}
-      </div>
-      <div class="stack proj-side">${teamCard(p)}${meetingsCard(p, meetings)}</div>
+      ${meetingsCard(p, meetings, { wide: true })}
+      <div class="stack proj-side">${teamCard(p)}</div>
     </div>`}`;
 
   // the next action: saved as it's typed (after a pause) and when leaving the box
@@ -1456,7 +1439,7 @@ async function renderProject(id, tab) {
   na.addEventListener('input', () => { clearTimeout(naT); naT = setTimeout(naSave, 1200); }); na.addEventListener('change', naSave); na.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); na.blur(); } });
   if (tab === 'charter') { renderCharterTab($('#charter-root'), p); return; }
   if (tab === 'notes') { projNotesWire(); return; }
-  $('#note-input').addEventListener('keydown', (e) => {
+  $('#note-input')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveProjectNote(); }
   });
   for (const id of ['#add-task-input', '#board-add']) {

@@ -56,7 +56,7 @@ window.TIMELINE = {
 
   PINS: [
   { id: 'project-overview-notes', date: '2026-12-08', area: 'projects', title: 'Project notes tab, notes editable',
-    text: 'A project has a Notes tab of its own: its notes and meetings by day, searchable, beside its change history. The overview keeps the latest notes beside the team and meetings, and every note now has a pencil to change its text.',
+    text: 'A project has a Notes tab of its own: its notes and meetings by day, searchable, beside its change history. The overview gives its meetings more room beside the team, and every note now has a pencil to change its text.',
     points: ['Search the notes, or show one task\'s', 'The change history a day at a time', 'Board cards no longer cut their titles short', 'Edit notes on projects, tasks and ideas'] },
   { id: 'quality-8d', date: '2026-12-08', area: 'reporting', title: 'Quality: 8D summary for each complaint',
     text: 'Each complaint on the Quality tab has an 8D button: its 8D summary, drawn as the Excel one used for the monthly report, copied as a picture or saved as a PNG like the charts.',
