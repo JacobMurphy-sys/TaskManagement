@@ -3219,3 +3219,4 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .q8d-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin-top: 10px; }
 .q8d-form textarea { width: 100%; }
 @media (max-width: 760px) { .q8d-form { grid-template-columns: 1fr; } }
+.a3ed-sugg-row > .a3ed-ok { margin-left: auto; } /* (then its Remove) */
