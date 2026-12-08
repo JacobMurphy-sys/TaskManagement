@@ -23,17 +23,25 @@ const KPI_PICK_SLOT = '<span class="kpi-pick kpi-pick-slot" aria-hidden="true"><
 // Refresh, on each dashboard: the source files (and forecasts) that changed read again, then the page drawn again from
 // them — for anyone with the dashboard, Config or not
 let kpiShown = null; // the Weekly SC / Database week on the page: { week, origin, view }
+// What a Refresh read (Reporting, Production, Capacity), said in a toast → the list of what was read
+function sourcesReadToast(r) {
+  const RUNS = { perso: 'Perso timing report', otto: 'Matching timing report', pdata: 'DailyPersoData' };
+  const runs = r.runs || [];
+  const bad = [...r.read.filter((x) => x.status === 'error' || x.status === 'missing'), ...runs.filter((x) => x.status === 'error').map((x) => ({ ...x, source: RUNS[x.source] || x.source }))];
+  const parts = [...r.read.filter((x) => x.status === 'imported').map((x) => `${x.source}${x.rows !== undefined ? ` (${x.rows.toLocaleString('en-GB')} rows)` : ''}`),
+    ...runs.filter((x) => x.status === 'read').map((x) => `${RUNS[x.source] || x.source}${x.added !== undefined ? ` (${x.added.toLocaleString('en-GB')} new runs)` : ''}`),
+    ...r.forecasts.map((f) => `${f.key} forecast`)];
+  toast(bad.length ? `Couldn't read ${bad.map((x) => `${x.source}: ${x.error || `can't find ${x.file}`}`).join(' · ')}${parts.length ? ` — read ${parts.join(', ')}` : ''}`
+    : parts.length ? `Read ${parts.join(', ')}` : 'Nothing changed since the files were last read', bad.length ? 'error' : '');
+  return parts;
+}
 const KPI_REFRESH_BTN = '<button type="button" class="kpi-refresh" data-kpi-refresh title="Read the source files and forecasts that changed since they were last read, and show this page again from them">Refresh</button>';
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-kpi-refresh]'); if (!b || b.disabled) return;
   b.disabled = true; b.textContent = 'Reading…';
   try {
     const r = await api.post('/kpi/refresh', {});
-    const bad = r.read.filter((x) => x.status === 'error' || x.status === 'missing');
-    const done = r.read.filter((x) => x.status === 'imported');
-    const parts = [...done.map((x) => `${x.source}${x.rows !== undefined ? ` (${x.rows.toLocaleString('en-GB')} rows)` : ''}`), ...r.forecasts.map((f) => `${f.key} forecast`)];
-    toast(bad.length ? `Couldn't read ${bad.map((x) => `${x.source}: ${x.error || `can't find ${x.file}`}`).join(' · ')}${parts.length ? ` — read ${parts.join(', ')}` : ''}`
-      : parts.length ? `Read ${parts.join(', ')}` : 'Nothing changed since the files were last read', bad.length ? 'error' : '');
+    const parts = sourcesReadToast(r);
     // the Weekly SC week shown, built by SITHUB: built again from what was just read (a week loaded from Excel stays as it is)
     const shown = /^#\/kpi(\/\d+)?(\/database)?$/.test(location.hash) ? kpiShown : null;
     if (parts.length && shown?.origin === 'ci' && !kpiState.editing) { await kpiBuild(shown.week, false, null, shown.view); return; }

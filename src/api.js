@@ -2862,16 +2862,28 @@ router.post('/kpi/calc/import', h(async (req, res) => {
 // forecasts that changed since they were last read are read again, waiting for the whole read (not the 15 seconds a
 // dashboard waits when it opens), so the dashboard is drawn again from them. Anyone with a Reporting tab, not only those
 // with Config; never everything again (that stays on Config's Read all again).
-router.post('/kpi/refresh', h(async (req, res) => {
+// The same reading behind Production's and Capacity's Refresh, which also read the ⏱ timing reports (DailyPersoTiming,
+// Matching's, DailyPersoData) rather than waiting for the next 10-minute read. → { read, forecasts, runs }
+async function readChanged(req, what, { runs = false } = {}) {
   const set = getSettings();
   const read = await bg.run('kpi', { paths: kpiPaths(set), workbook: set.kpi_workbook_path || null, force: false, splitWeekends: splitWeekends() });
   let fc = null; try { fc = cpmRefresh(false); } catch (err) { log.warn('Refresh: forecasts', err.message); }
   // (the forecasts actually read: new or changed since last time)
   const forecasts = Object.entries(fc?.read || {}).filter(([, f]) => f && !f.error).map(([key, f]) => ({ key, file: f.file }));
-  const changed = (Array.isArray(read) ? read : []).filter((r) => r.status === 'imported');
-  log.info(`Reporting refreshed${req.account ? ` by ${req.account.username}` : ''}: ${changed.map((r) => r.source).join(', ') || 'no source changed'}${forecasts.length ? `; forecasts: ${forecasts.map((f) => f.key).join(', ')}` : ''}`);
-  res.json({ read: Array.isArray(read) ? read : [], forecasts });
-}));
+  let reports = [];
+  if (runs) { try { reports = (await readProdReports()) || []; } catch (err) { reports = [{ source: 'runs', status: 'error', error: err.message }]; } }
+  const changed = (Array.isArray(read) ? read : []).filter((r) => r.status === 'imported').map((r) => r.source);
+  const runsRead = reports.filter((r) => r.status === 'read').map((r) => r.source);
+  log.info(`${what} refreshed${req.account ? ` by ${req.account.username}` : ''}: ${[...changed, ...runsRead.map((s) => `${s} timing`)].join(', ') || 'no source changed'}${forecasts.length ? `; forecasts: ${forecasts.map((f) => f.key).join(', ')}` : ''}`);
+  return { read: Array.isArray(read) ? read : [], forecasts, runs: reports.map(({ source, status, rows, added, error, file }) => ({ source, status, rows, added, error, file })) };
+}
+router.post('/kpi/refresh', h(async (req, res) => res.json(await readChanged(req, 'Reporting'))));
+// Production › Refresh: the timing reports and the sources read now; the exports (open work orders, Matching, Dispatch)
+// are read again as the page is drawn, if they changed
+router.post('/plan/refresh', h(async (req, res) => res.json(await readChanged(req, 'Production', { runs: true }))));
+// Capacity › Refresh: the same, then the tab is worked out again (the page asks for it)
+router.post('/cpm/refresh', h(async (req, res) => { const out = await readChanged(req, 'Capacity', { runs: true });
+  if (out.read.some((r) => r.status === 'imported') || out.forecasts.length || out.runs.some((r) => r.status === 'read')) cpmStale(); res.json(out); }));
 
 // 🗄 The report vault (vault.js): Reporting's sources kept month by month, so last year's figures outlive files that
 // start again on 1 January. Sealed a few days into each month (the source read once more first); kept the moment a
@@ -4448,6 +4460,7 @@ async function readProdReports() {
     if (r.status === 'read') log.info(r.source === 'pdata' ? `${what}: read ${r.rows} rows` : `${what}: read ${r.rows} runs (${r.added} new)`);
     else if (r.status === 'error') log.warn(`${what}: ${r.error}`);
   }
+  return results;
 }
 const readProdReportsSafe = () => readProdReports().catch((err) => log.warn('Production: reading the reports', err.message));
 setTimeout(() => { try { prod.purgeUncounted(); } catch (err) { log.warn('Production: tidying', err.message); } readProdReportsSafe(); }, 4000).unref();
