@@ -3211,3 +3211,11 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .stop-who { min-width: 0; } .stop-who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stop-btn { padding: 4px 6px; line-height: 0; border-radius: 8px; } .stop-btn[disabled] { opacity: .35; }
 .stop-confirm { display: inline-flex; align-items: center; gap: 6px; }
+
+/* 🧪 Quality › 8D summary: the card as copied (white, the Excel look), then the form */
+.q8d-btn { padding: 0 6px; font-size: 11px; margin-left: 4px; }
+.q8d-card { overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: #fff; padding: 8px; }
+.q8d-card svg { display: block; width: 100%; height: auto; min-width: 640px; }
+.q8d-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin-top: 10px; }
+.q8d-form textarea { width: 100%; }
+@media (max-width: 760px) { .q8d-form { grid-template-columns: 1fr; } }

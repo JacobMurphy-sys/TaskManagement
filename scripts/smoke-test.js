@@ -1990,6 +1990,12 @@ async function waitForServer() {
           'contained in April (the March case, a day after it was opened); both still open; the cost of April\'s cases');
         assert.deepEqual([q.cases.map((c) => c.ref), q.trend.length, q.trend[11].month, q.trend[11].Minor, q.trend[10].Major], [['00284947'], 12, '2026-04', 1, 1], 'the month\'s cases; 12 months up to it');
         assert.ok(q.months.some((m) => m.month === '2026-03') && q.months.some((m) => m.month === '2026-04'), 'months with cases to pick from');
+        // 🧪 a case's 8D summary: the export's fields; D3, D5&6 and changed wording kept in SITHUB (the export's left to the export)
+        { let e8 = await call('GET', '/kpi/quality/8d/284947');
+          assert.deepEqual([e8.case.ref, e8.saved], ['00284947', null], 'found without its leading zeros; nothing written yet');
+          e8 = await call('PUT', '/kpi/quality/8d/00284947', { d3: 'Stock blocked\r\nCustomer told', d56: 'Checklist changed', occurrence: null, bogus: 'x' });
+          assert.deepEqual([e8.saved.d3, e8.saved.d56, 'occurrence' in e8.saved, e8.saved.bogus], ['Stock blocked\nCustomer told', 'Checklist changed', false, undefined], 'kept; the export\'s root cause left to the export');
+          assert.equal((await fetch(`${BASE}/kpi/quality/8d/99999999`)).status, 404, 'not a complaint in the export'); }
         assert.deepEqual(q.breakdowns.customer.map((x) => [x.name, x.month, x.ytd]), [['Belfius Bank NV', 1, 1], ['Advanzia S A', 0, 1]], 'by customer: the month, then the year to date');
         assert.equal((await call('GET', '/kpi/quality?month=nonsense')).month.length, 7, 'a month that isn\'t one: the last full month');
         // 📈 the monthly slides: 13 months up to the chosen one, and the year to date

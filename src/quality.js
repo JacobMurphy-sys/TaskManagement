@@ -74,7 +74,7 @@ function quality(month) {
   });
   const caseOut = (c) => ({ ref: c.ref, day: c.day, customer: c.customer, severity: c.severity, kind: c.kind, status: c.status, category: c.category, summary: c.summary,
     defect: c.defect, origin: c.origin, failure_type: c.failure_type, owner: c.owner, target: c.target, contained: c.contained, closed: c.closed, parts: c.parts,
-    recurrence: c.recurrence, cost: c.cost, cause: c.cause, non_detection: c.non_detection,
+    recurrence: c.recurrence, cost: c.cost, cause: c.cause, non_detection: c.non_detection, failure: c.failure,
     age: daysBetween(c.day, c.closed || t), contain_late: !c.contained && c.target && c.target < t });
   return {
     source: sourceInfo('salesforce'), months, month: m, label: monthLabel(m), year: Number(y),
@@ -211,4 +211,14 @@ function ehs(month) {
   };
 }
 
-module.exports = { quality, ehs, monthLabel, addMonths, OCCURRENCE, EFFECT, PACK_TARGETS };
+// 🧪 one complaint, by its reference number, as the export has it (for its 8D summary) → the case, or null
+function caseByRef(ref) {
+  const want = String(ref || '').trim().replace(/^0+/, '');
+  if (!want) return null;
+  const c = rowsOf('salesforce').find((r) => String(r.ref || '').trim().replace(/^0+/, '') === want);
+  return c ? { ref: String(c.ref).trim(), day: c.day, customer: c.who, severity: severityOf(c.type), status: c.status, summary: c.summary || null, defect: c.defect || null,
+    failure: c.failure || null, failure_type: c.failure_type || null, parts: c.parts ?? null, cause: c.cause || null, non_detection: c.non_detection || null,
+    contained: c.contained || null, closed: c.closed || null, category: c.category || null, origin: c.origin || null } : null;
+}
+
+module.exports = { caseByRef, quality, ehs, monthLabel, addMonths, OCCURRENCE, EFFECT, PACK_TARGETS };

@@ -2734,6 +2734,30 @@ router.get('/kpi/quality', h(async (req, res) => {
   res.json({ ...qualityPages.quality(req.query.month), read, path_set: !!String(getSettings().kpi_src_salesforce || '').trim() });
 }));
 // the quality pack's targets: { otd: 0.98 (or 98), cpms, contain, communicate } — the Quality team's own, so their module sets them
+// 🧪 a complaint's 8D summary: the export's fields, and what's written in SITHUB (D3, D5&6, more on the problem, any
+// wording changed). Anyone with Quality reads and writes it.
+const Q8D_FIELDS = ['d1', 'd1_more', 'd3', 'occurrence', 'non_detection', 'd56'];
+function q8dOf(ref) {
+  const c = qualityPages.caseByRef(ref);
+  if (!c) throw new HttpError(404, `No complaint ${ref} in the Salesforce export`);
+  const row = db.get('SELECT fields, updated_at, updated_by FROM q_8d WHERE ref = ?', [c.ref]);
+  return { case: c, saved: row ? { ...(parseJson(row.fields) || {}), updated_at: row.updated_at, updated_by: row.updated_by } : null };
+}
+router.get('/kpi/quality/8d/:ref', h((req, res) => res.json(q8dOf(req.params.ref))));
+router.put('/kpi/quality/8d/:ref', h((req, res) => {
+  const { case: c } = q8dOf(req.params.ref);
+  const b = req.body || {}; const f = {};
+  for (const k of Q8D_FIELDS) {
+    if (b[k] === undefined || b[k] === null) continue;
+    const v = String(b[k]).replace(/\r\n?/g, '\n').slice(0, 8000);
+    f[k] = v;
+  }
+  const who = whoIs(req);
+  db.run(`INSERT INTO q_8d (ref, fields, updated_at, updated_by) VALUES (?, ?, ?, ?)
+    ON CONFLICT(ref) DO UPDATE SET fields = excluded.fields, updated_at = excluded.updated_at, updated_by = excluded.updated_by`, [c.ref, JSON.stringify(f), nowIso(), who]);
+  res.json(q8dOf(c.ref));
+}));
+
 router.put('/kpi/quality/targets', h((req, res) => {
   const b = req.body || {};
   for (const k of Object.keys(qualityPages.PACK_TARGETS)) {
