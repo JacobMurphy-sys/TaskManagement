@@ -434,7 +434,7 @@ async function waitForServer() {
       // the old HC Forecast workbook: other work (hours a day, or one-off months), people per month
       const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
       const days = [20, 20, 22, 21, 20, 22, 23, 21, 22, 22, 21, 22];
-      // 📐 kept as last generated: the same view again is the kept one (with when it was made), until ⟳ Regenerate;
+      // 📐 kept as last generated: the same view again is the kept one (with when it was made), until regenerated (Refresh);
       // a change marks it out of date; ?live=1 works it out without keeping it
       const k1 = await call('GET', '/cpm/headcount?year=2031&flex=0&regen=1');
       assert.ok(k1.generated && !k1.generated.stale && !k1.generated.kept, 'generated now');
