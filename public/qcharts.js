@@ -185,7 +185,7 @@ function qx8d(d) {
   const left = [
     { head: 'D1 Problem Description' }, box(d.d1, { min: 50 }), box(d.d1_more, { min: 50 }),
     { strip: [[`Failure Type:  ${d.failure_type ?? ''}`, `Defect Type:  ${d.defect ?? ''}`]], h: 18 }, { strip: [[`Defective Quantity: ${d.parts ?? ''}`]], h: 18 },
-    { head: 'D4 Analyses/ Root Cause' }, box(d.occurrence, { title: 'Occurance', min: 120 }), box(d.non_detection, { title: 'Non-Detection', min: 135 }),
+    { head: 'D4 Analyses/ Root Cause' }, box(d.occurrence, { title: 'Occurrence', min: 120 }), box(d.non_detection, { title: 'Non-Detection', min: 135 }),
   ];
   const right = [{ head: 'D3 Containment Actions' }, box(d.d3, { min: 200 }), { head: 'D5&6 Permanent Corrective Actions' }, box(d.d56, { min: 200 })];
   const hOf = (it) => (it.head ? HH : it.h);
