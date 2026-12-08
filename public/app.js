@@ -1049,6 +1049,49 @@ function baselineBox(p) {
   </div>`;
 }
 
+// ✎ a note: its tools (edit, delete) and "edited" when it was changed after it was written
+const noteTools = (kind, id, del) => `<button class="icon note-edit" data-action="edit-note" data-kind="${kind}" data-id="${id}" title="Edit the note">✎</button><button class="icon" data-action="${del}" data-id="${id}" title="Delete note">✕</button>`;
+const noteEdited = (n) => (n.updated_at && n.created_at && Date.parse(n.updated_at) - Date.parse(n.created_at) > 60000 ? ` <span class="small muted note-edited" title="Changed ${esc(fmtDateTime(n.updated_at))}">· edited</span>` : '');
+// the note's text becomes a box to change it in: Save (or Ctrl+Enter), Cancel (or Esc)
+function noteEditStart(btn) {
+  const li = btn.closest('[data-note-id]'); if (!li || li.querySelector('.note-editing')) return;
+  const body = li.querySelector('.note-body'); const kind = btn.dataset.kind; const id = btn.dataset.id;
+  const was = li.dataset.noteText ?? body.textContent;
+  body.hidden = true;
+  body.insertAdjacentHTML('afterend', `<div class="note-editing"><textarea rows="${Math.min(12, Math.max(2, was.split('\n').length + 1))}">${esc(was)}</textarea>
+    <div class="row" style="gap:6px;justify-content:flex-end"><span class="small muted">Ctrl+Enter saves · Esc cancels</span><button type="button" class="small" data-ne="cancel">Cancel</button><button type="button" class="small primary" data-ne="save">Save</button></div></div>`);
+  const box = li.querySelector('.note-editing'); const ta = box.querySelector('textarea');
+  ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  const close = () => { box.remove(); body.hidden = false; };
+  const save = async () => {
+    const v = ta.value.trim(); if (!v) { toast('A note needs some text — use ✕ to delete it', 'error'); return; }
+    if (v === was.trim()) { close(); return; }
+    try {
+      await api.patch(kind === 'idea' ? `/idea-notes/${id}` : `/notes/${id}`, { body: v });
+      toast('Note saved');
+      if (modal().open && $('#task-form')) { state.modalDirty = true; await taskModal($('#task-form').dataset.id); } else await refresh();
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  box.querySelector('[data-ne="cancel"]').onclick = close; box.querySelector('[data-ne="save"]').onclick = save;
+  ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } });
+}
+
+// the timeline with runs of changes folded: 4 or more in a row show as one line to open ("12 changes · 3 Dec"),
+// so the notes and meetings between them stand out
+function timelineGrouped(items) {
+  const out = []; let run = [];
+  const flush = () => {
+    if (run.length >= 4) {
+      const days = [...new Set(run.map((e) => fmtShortDate(e.at)))];
+      out.push(`<li class="event tl-fold"><details><summary>${run.length} changes <span class="muted">· ${esc(days.length > 1 ? `${days[days.length - 1]} – ${days[0]}` : days[0])}</span></summary><ul class="timeline">${run.map(timelineItem).join('')}</ul></details></li>`);
+    } else out.push(...run.map(timelineItem));
+    run = [];
+  };
+  for (const i of items) { if (i.type === 'event' || (!i.type && i.text)) run.push(i); else { flush(); out.push(timelineItem(i)); } }
+  flush();
+  return out.join('');
+}
+
 function timelineItem(i) {
   if (i.type === 'meeting') {
     return `<li class="note meeting-item" data-action="open-meeting" data-id="${i.id}" title="Open meeting">
@@ -1058,9 +1101,9 @@ function timelineItem(i) {
       ${i.attendees ? `<div class="small muted">With ${esc(i.attendees)}</div>` : ''}</li>`;
   }
   if (i.type === 'note') {
-    return `<li class="note"><div class="when"><span class="when-at">${esc(fmtDateTime(i.created_at))}</span>
+    return `<li class="note" data-note-id="${i.id}" data-note-kind="note" data-note-text="${esc(i.body)}"><div class="when"><span class="when-at">${esc(fmtDateTime(i.created_at))}</span>${noteEdited(i)}
         ${i.task_title ? `<span class="badge baseline" data-action="open-task" data-id="${i.task_id}" style="cursor:pointer" title="${esc(i.task_title)} — open the task">${esc(i.task_title)}</span>` : ''}
-        <span class="spacer"></span><button class="icon" data-action="delete-note" data-id="${i.id}" title="Delete note">✕</button></div>
+        <span class="spacer"></span>${noteTools('note', i.id, 'delete-note')}</div>
       <div class="note-body pre">${linkify(i.body)}</div></li>`;
   }
   return `<li class="event"><span title="${esc(fmtDateTime(i.at))}">${esc(fmtDateTime(i.at, { weekday: false }))}</span> — ${esc(i.text)}</li>`;
@@ -1287,7 +1330,7 @@ async function renderProject(id, tab) {
   const tree = buildTree(p.tasks);
   const shown = hideDone ? tree.filter((t) => t.status !== 'done') : tree;
   const done = p.tasks.filter((t) => t.status === 'done').length;
-  const items = notesOnly ? timeline.filter((i) => i.type === 'note') : timeline;
+  const items = notesOnly ? timeline.filter((i) => i.type === 'note' || i.type === 'meeting') : timeline;
 
   main().innerHTML = `
     <div class="project-head">
@@ -1321,16 +1364,7 @@ async function renderProject(id, tab) {
     ${tab === 'charter' ? '<div id="charter-root"></div>' : `
     ${projSummary(p)}
     ${p.charter.phases.length ? phasesBox(p) : ''}
-    <div class="quick-note">
-      <textarea id="note-input" placeholder="Add a note to this project… (Enter to save, Shift+Enter for a new line; lines starting [ ] become tasks)"></textarea>
-      <select id="note-task" title="Attach note to a task (optional)">
-        <option value="">Whole project</option>
-        ${p.tasks.filter((t) => t.status !== 'done').map((t) => `<option value="${t.id}">${esc(t.title)}</option>`).join('')}
-      </select>
-      <button class="primary" data-action="save-note">Add note</button>
-    </div>
-    <div class="grid ${board || gantt ? 'one' : 'two'}">
-      <div class="card">
+      <div class="card proj-tasks">
         <div class="list-tools">
           <h2 style="margin:0">Tasks <span class="muted small">${done}/${p.tasks.length} done</span></h2>
           <div class="row">
@@ -1351,14 +1385,28 @@ async function renderProject(id, tab) {
         </div>`}
         ${gantt ? '' : `<div class="small muted" style="margin-top:4px">${SHORTCUTS_HELP}</div>`}
       </div>
-      <div class="stack">${teamCard(p)}${meetingsCard(p, meetings)}
-      <div class="card">
+    <div class="proj-lower">
+      <div class="card proj-notes">
         <div class="list-tools">
-          <h2 style="margin:0">Timeline</h2>
-          <label class="small muted row"><input type="checkbox" data-action="toggle-notes-only" ${notesOnly ? 'checked' : ''}> Notes only</label>
+          <h2 style="margin:0">Notes &amp; timeline <span class="muted small">${timeline.filter((i) => i.type === 'note').length} note${timeline.filter((i) => i.type === 'note').length === 1 ? '' : 's'}</span></h2>
+          <div class="seg" role="group" aria-label="What the timeline shows">
+            <button data-action="timeline-mode" data-mode="notes" class="${notesOnly ? 'on' : ''}" title="The notes and meetings">Notes &amp; meetings</button>
+            <button data-action="timeline-mode" data-mode="all" class="${notesOnly ? '' : 'on'}" title="Also every change made to the project, its tasks, team and costs">Everything</button>
+          </div>
         </div>
-        ${items.length ? `<ul class="timeline">${items.map(timelineItem).join('')}</ul>` : '<div class="empty">Nothing yet.</div>'}
-      </div></div>
+        <div class="quick-note proj-compose">
+          <textarea id="note-input" placeholder="Add a note… (Enter to save, Shift+Enter for a new line; lines starting [ ] become tasks)"></textarea>
+          <div class="proj-compose-side">
+            <select id="note-task" title="Attach the note to a task (optional)">
+              <option value="">Whole project</option>
+              ${p.tasks.filter((t) => t.status !== 'done').map((t) => `<option value="${t.id}">${esc(t.title)}</option>`).join('')}
+            </select>
+            <button class="primary" data-action="save-note">Add note</button>
+          </div>
+        </div>
+        ${items.length ? `<ul class="timeline">${timelineGrouped(items)}</ul>` : `<div class="empty">${notesOnly ? 'No notes or meetings yet — write the first one above.' : 'Nothing yet.'}</div>`}
+      </div>
+      <div class="stack proj-side">${teamCard(p)}${meetingsCard(p, meetings)}</div>
     </div>`}`;
 
   // the next action: saved as it's typed (after a pause) and when leaving the box
@@ -1900,9 +1948,9 @@ async function renderIdea(id) {
         <h2>Notes <span class="muted small">${i.notes.length}</span></h2>
         <div class="quick-note"><textarea id="idea-note" placeholder="Add a note… (Enter to save, Shift+Enter for a new line)"></textarea>
           <button class="primary" data-action="save-idea-note">Add</button></div>
-        ${i.notes.length ? `<ul class="timeline">${i.notes.map((n) => `<li class="note">
-          <div class="when">🕘 ${esc(fmtDateTime(n.created_at))}<span class="spacer"></span>
-            <button class="icon" data-action="delete-idea-note" data-id="${n.id}" title="Delete note">✕</button></div>
+        ${i.notes.length ? `<ul class="timeline">${i.notes.map((n) => `<li class="note" data-note-id="${n.id}" data-note-kind="idea" data-note-text="${esc(n.body)}">
+          <div class="when">🕘 ${esc(fmtDateTime(n.created_at))}${noteEdited(n)}<span class="spacer"></span>
+            ${noteTools('idea', n.id, 'delete-idea-note')}</div>
           <div class="note-body pre">${linkify(n.body)}</div></li>`).join('')}</ul>` : '<div class="empty">No notes yet.</div>'}
         <details class="section"><summary class="muted">History (${i.history.length})</summary>
           <ul class="timeline" style="margin-top:8px">${i.history.map((e) => timelineItem({ type: 'event', ...e })).join('')}</ul></details>
@@ -2903,6 +2951,8 @@ const actions = {
   },
   'open-project': (el) => { location.hash = `#/project/${el.dataset.id}`; },
   'toggle-notes-only': (el) => { store.set('notesOnly', el.checked); route(); },
+  'timeline-mode': (el) => { store.set('notesOnly', el.dataset.mode === 'notes'); route(); },
+  'edit-note': (el) => noteEditStart(el),
   'project-field': async (el) => {
     await api.patch(`/projects/${state.project.id}`, { [el.dataset.field]: el.value });
     toast('Project updated');

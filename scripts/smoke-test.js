@@ -66,7 +66,10 @@ async function waitForServer() {
     assert.equal(reopened.completed_at, null, 'completed_at cleared on reopen');
 
     await call('POST', '/notes', { project_id: p.id, body: 'Progress update' });
-    await call('POST', '/notes', { task_id: added.id, body: 'Task-level note' });
+    const tnote = await call('POST', '/notes', { task_id: added.id, body: 'Task-level note' });
+    // ✎ a note changed: its text kept (trimmed), never emptied
+    assert.equal((await call('PATCH', `/notes/${tnote.id}`, { body: '  Task-level note, corrected\r\nsecond line ' })).body, 'Task-level note, corrected\nsecond line');
+    await assert.rejects(call('PATCH', `/notes/${tnote.id}`, { body: '   ' }), /needs some text/);
     const timeline = await call('GET', `/projects/${p.id}/timeline`);
     assert.equal(timeline.filter((i) => i.type === 'note').length, 3, 'three notes in timeline');
     { // 🎫 tickets: sent with where they came from and a screenshot; status and an answer set on them
@@ -509,7 +512,10 @@ async function waitForServer() {
     }
     await assert.rejects(call('DELETE', `/areas/${ops.id}`), /used by 1 idea/);
 
-    await call('POST', `/ideas/${idea1.id}/notes`, { body: 'Discussed with finance' });
+    const inote = await call('POST', `/ideas/${idea1.id}/notes`, { body: 'Discussed with finance' });
+    // ✎ an idea's note changed
+    assert.equal((await call('PATCH', `/idea-notes/${inote.id}`, { body: 'Discussed with finance: budget agreed' })).body, 'Discussed with finance: budget agreed');
+    await assert.rejects(call('PATCH', `/idea-notes/${inote.id}`, { body: '' }), /needs some text/);
     await call('PATCH', `/ideas/${idea1.id}`, { status: 'approved' });
     let ideaDetail = await call('GET', `/ideas/${idea1.id}`);
     assert.equal(ideaDetail.notes.length, 1);
@@ -528,7 +534,7 @@ async function waitForServer() {
     assert.equal(ep.escalated_from.ref, 'IDEA-0001', 'project links back to idea');
     const eTimeline = await call('GET', `/projects/${ep.id}/timeline`);
     assert.ok(eTimeline.some((t) => t.type === 'note' && /€1,250\.50/.test(t.body)), 'summary note with cost');
-    assert.ok(eTimeline.some((t) => t.type === 'note' && t.body === '[IDEA-0001] Discussed with finance'), 'idea notes copied');
+    assert.ok(eTimeline.some((t) => t.type === 'note' && t.body === '[IDEA-0001] Discussed with finance: budget agreed'), 'idea notes copied');
     ideaDetail = await call('GET', `/ideas/${idea1.id}`);
     assert.equal(ideaDetail.status, 'escalated');
     assert.equal(ideaDetail.project_id, ep.id);

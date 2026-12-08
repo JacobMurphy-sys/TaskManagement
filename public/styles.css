@@ -238,6 +238,7 @@ body.sidebar-hidden #sidebar { display: none; }
 .timeline .when .badge, .timeline .when .when-what { min-width: min(140px, 100%); max-width: 100%; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .timeline li.note .when { padding-right: 24px; }
 .timeline li.note .when > .icon { position: absolute; right: 0; top: 4px; }
+.timeline li.note .when > .icon.note-edit { right: 28px; } /* ✎ beside the ✕ */
 .timeline li { min-width: 0; }
 .timeline .note-body { overflow-wrap: anywhere; }
 .timeline .note-body { background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; margin-top: 3px; }
@@ -3271,3 +3272,33 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .q8d-form textarea { width: 100%; }
 @media (max-width: 760px) { .q8d-form { grid-template-columns: 1fr; } }
 .a3ed-sugg-row > .a3ed-ok { margin-left: auto; } /* (then its Remove) */
+
+/* 📁 the project overview: tasks full width; below, notes & timeline (the wider side) beside the team and meetings */
+.proj-tasks { margin-bottom: 14px; }
+.proj-lower { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: 14px; align-items: start; }
+.proj-side > * { margin: 0; }
+@media (max-width: 1100px) { .proj-lower { grid-template-columns: minmax(0, 1fr); } }
+.proj-compose { margin: 8px 0 12px; }
+.proj-compose textarea { min-height: 56px; height: 56px; }
+.proj-compose-side { display: flex; flex-direction: column; gap: 6px; flex: none; width: 190px; }
+.proj-compose-side select { width: 100%; }
+@media (max-width: 600px) { .proj-compose { flex-direction: column; align-items: stretch; } .proj-compose-side { width: auto; flex-direction: row; } .proj-compose-side select { flex: 1; } }
+.proj-notes .timeline li.note .note-body { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-top: 4px; }
+.timeline li.tl-fold { display: block; width: auto; }
+.tl-fold summary { display: block; text-align: left; cursor: pointer; color: var(--muted); font-size: 12.5px; list-style: none; }
+.tl-fold summary::-webkit-details-marker { display: none; }
+.tl-fold summary::before { content: '›'; display: inline-block; width: 12px; transition: transform .15s; }
+.tl-fold details[open] summary::before { transform: rotate(90deg); }
+.tl-fold details > .timeline { margin-top: 4px; }
+/* ✎ a note being changed */
+.note-editing { margin-top: 4px; display: flex; flex-direction: column; gap: 6px; }
+.note-editing textarea { width: 100%; font: inherit; }
+.note-edit { opacity: .55; } li.note:hover .note-edit, .note-edit:focus { opacity: 1; }
+/* ▦ board cards in narrow columns: the title gets the first line (two at most), its date and buttons the next */
+.tcard { container-type: inline-size; }
+@container (max-width: 300px) {
+  .tcard.shut .tc-head { flex-wrap: wrap; row-gap: 3px; }
+  .tcard.shut .tc-title { flex: 1 1 calc(100% - 30px); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .tcard.shut .tc-mini { margin-left: 23px; }
+  .tcard.shut .tc-exp { margin-left: auto; }
+}
