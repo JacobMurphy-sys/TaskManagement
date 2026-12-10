@@ -3338,6 +3338,7 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .inv-filters { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
 .inv-filter { display: flex; gap: 6px; align-items: center; }
 .inv-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 1fr); gap: 12px; align-items: start; }
+.inv-body > .card + .card { margin-top: 0; } /* side by side: the gap spaces them, so both tops line up */
 @media (max-width: 1000px) { .inv-body { grid-template-columns: minmax(0, 1fr); } }
 .inv-t tbody tr { cursor: pointer; } .inv-t tbody tr:hover { background: var(--panel-2); }
 .inv-row-low td:first-child { box-shadow: inset 3px 0 var(--warn); } .inv-row-empty td:first-child { box-shadow: inset 3px 0 var(--danger); }
