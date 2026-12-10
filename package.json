@@ -1,6 +1,6 @@
 {
   "name": "taskmanagement",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Personal project & task management system: baselines, additive notes, reminders, kanban, full audit log and backups.",
   "main": "src/server.js",
   "private": true,

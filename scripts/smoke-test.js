@@ -1496,7 +1496,8 @@ async function waitForServer() {
       const cl = await call('GET', '/changelog'); const latest = cl.releases[0];
       assert.ok(cl.version && latest.version === cl.version && latest.items.length && latest.items.every((i) => i.title && i.text), 'the latest update, its changes spelled out');
       assert.equal((await call('GET', '/health')).version, cl.version, 'the version in /health');
-      assert.ok(require('../package.json').version.startsWith(`${cl.version}.`), `package.json's version follows the latest update (${cl.version})`);
+      // (an update 1.2 is package version 1.2.0; a fix, 1.1.1, is 1.1.1)
+      assert.ok([cl.version, `${cl.version}.0`].includes(require('../package.json').version), `package.json's version follows the latest update (${cl.version})`);
       global.window = {}; eval(require('fs').readFileSync(require('path').join(__dirname, '..', 'docs', 'data.js'), 'utf8'));
       const pinIds = new Set(global.window.TIMELINE.PINS.map((p) => p.id)); const versions = global.window.TIMELINE.RELEASES.map((r) => r.version);
       assert.deepEqual(global.window.TIMELINE.RELEASES.flatMap((r) => r.pins).filter((id) => !pinIds.has(id)), [], 'every update names pins that exist');
