@@ -222,8 +222,8 @@ function page(week, { names = new Map(), splitWeekends = false, today = new Date
   });
   for (const e of entries) e.counted = e.origin !== 'report' || !weekLogged; // a week with a delay logged: those only
   const sum = (t) => entries.filter((e) => e.counted && e.type === t).reduce((s, e) => s + e.qty, 0);
-  // cards shipped that week (the shipped export, as the Weekly SC Report counts OTD against)
-  const shipped = safe(() => db.get("SELECT SUM(qty) AS q FROM kpi_rows WHERE source = 'shipped' AND week = ? AND lower(type) LIKE '%card%'", [wk]).q);
+  // cards and PIN mailers shipped that week (the shipped export, as the Weekly SC Report counts OTD against)
+  const shipped = safe(() => db.get("SELECT SUM(qty) AS q FROM kpi_rows WHERE source = 'shipped' AND week = ? AND (lower(type) LIKE '%card%' OR lower(type) LIKE '%pin%')", [wk]).q);
   const counts = new Map(db.all('SELECT week, COUNT(*) AS n FROM otd_entries GROUP BY week').map((r) => [r.week, r.n]));
   const reasons = db.all(`SELECT reason, COUNT(*) AS n FROM (SELECT reason FROM otd_entries UNION ALL
     SELECT json_extract(extra, '$.reason') AS reason FROM kpi_rows WHERE source = 'otd' AND json_extract(extra, '$.entry') IS NULL)
@@ -248,7 +248,7 @@ function daysOf(wk, today) {
     const d = new Date(`${end}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - i); const day = d.toISOString().slice(0, 10);
     if (kpiData.weekCode(day, { splitWeekends: true }) === wk && !days.includes(day)) days.push(day);
   }
-  const shipped = new Map(db.all(`SELECT day, SUM(qty) AS q FROM kpi_rows WHERE source = 'shipped' AND lower(type) LIKE '%card%' AND day IN (${days.map(() => '?').join(',')}) GROUP BY day`, days).map((r) => [r.day, r.q]));
+  const shipped = new Map(db.all(`SELECT day, SUM(qty) AS q FROM kpi_rows WHERE source = 'shipped' AND (lower(type) LIKE '%card%' OR lower(type) LIKE '%pin%') AND day IN (${days.map(() => '?').join(',')}) GROUP BY day`, days).map((r) => [r.day, r.q]));
   const weekLogged = !!db.get("SELECT 1 FROM otd_entries WHERE week = ? AND origin = 'entered' LIMIT 1", [wk]);
   const logged = db.all(`SELECT due, type, SUM(qty) AS q FROM otd_entries WHERE due IN (${days.map(() => '?').join(',')}) AND (origin = 'entered' OR ? = 0) GROUP BY due, type`, [...days, weekLogged ? 1 : 0]);
   const jobs = db.all(`SELECT substr(deadline, 1, 10) AS day, qty, done_at, late_minutes FROM plan_history_jobs WHERE substr(deadline, 1, 10) IN (${days.map(() => '?').join(',')})`, days);

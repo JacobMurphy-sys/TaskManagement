@@ -19,6 +19,8 @@ const addMonths = (m, n) => { const d = new Date(Date.UTC(Number(m.slice(0, 4)),
 const monthLabel = (m) => `${MONTH_NAMES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
 const validMonth = (m) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(String(m || '')) ? m : null);
 const isCard = (t) => /card/i.test(String(t || ''));
+// what OTD counts as shipped: cards and PIN mailers, as the OTD report does
+const isOtdShipped = (t) => /card|pin/i.test(String(t || ''));
 const isPin = (t) => /pin/i.test(String(t || ''));
 const isRenewal = (prio) => /^low/i.test(String(prio || '').trim());
 const norm = (s) => String(s || '').trim().toLowerCase();
@@ -112,13 +114,14 @@ function operations(month, { names = new Map(), today = new Date() } = {}) {
       renewal: typeof x.renewal === 'boolean' ? x.renewal : null }; }) // daily or renewal: known for delays logged against a work order (OTD), not for the report's rows
     .filter((r) => r.month);
   const delaysOf = (mm) => ({ internal: sumBy(delays.filter((r) => r.month === mm && r.internal), (r) => r.qty), external: sumBy(delays.filter((r) => r.month === mm && r.external), (r) => r.qty) });
-  const otdOf = (mm) => { const s = vol(shipped, mm); const d = delaysOf(mm); return { shipped: s, ...d, otd_sc: s ? 1 - d.internal / s : null, otd_c: s ? 1 - d.external / s : null }; };
+  const otdOf = (mm) => { const s = vol(shipped, mm, isOtdShipped); const d = delaysOf(mm); return { shipped: s, ...d, otd_sc: s ? 1 - d.internal / s : null, otd_c: s ? 1 - d.external / s : null }; };
   // the period's OTD: its months' delays against its cards shipped (a month: that month)
-  const otdPeriod = (mms) => { const sh = mms.reduce((t, mm) => t + vol(shipped, mm), 0); const dl = mms.reduce((t, mm) => { const x = delaysOf(mm); return { internal: t.internal + x.internal, external: t.external + x.external }; }, { internal: 0, external: 0 });
+  const otdPeriod = (mms) => { const sh = mms.reduce((t, mm) => t + vol(shipped, mm, isOtdShipped), 0); const dl = mms.reduce((t, mm) => { const x = delaysOf(mm); return { internal: t.internal + x.internal, external: t.external + x.external }; }, { internal: 0, external: 0 });
     return { shipped: sh, ...dl, otd_sc: sh ? 1 - dl.internal / sh : null, otd_c: sh ? 1 - dl.external / sh : null }; };
   const otdM = otdPeriod(periodMonths); const otdP = multi ? { otd_sc: null, otd_c: null } : otdOf(prevM);
   const ytdMonths = Array.from({ length: Number(m.slice(5, 7)) }, (_, i) => `${y}-${pad(i + 1)}`);
   const ytdShip = sumBy(ytdMonths, (mm) => vol(shipped, mm));
+  const ytdShipOtd = sumBy(ytdMonths, (mm) => vol(shipped, mm, isOtdShipped)); // (OTD: cards and PIN mailers)
   const ytdDel = ytdMonths.reduce((t, mm) => { const d = delaysOf(mm); return { internal: t.internal + d.internal, external: t.external + d.external }; }, { internal: 0, external: 0 });
   // per customer: the month's delays, against what the customer was shipped (matched by name)
   const shipByCust = new Map();
@@ -180,7 +183,7 @@ function operations(month, { names = new Map(), today = new Date() } = {}) {
     period: { ytd: !!ytdY, r12, multi, kind: r12 ? 'r12' : ytdY ? 'ytd' : 'month', from: pFrom, to: m, key: r12 ? 'r12' : ytdY ? `${y}-ytd` : m, months: periodMonths },
     sources: { perso: src('perso'), shipped: src('shipped'), otd: src('otd'), scrap: src(scrapFrom) },
     tiles: {
-      otd: { ...otdM, prev_sc: otdP.otd_sc, prev_c: otdP.otd_c, ytd_sc: ytdShip ? 1 - ytdDel.internal / ytdShip : null, ytd_c: ytdShip ? 1 - ytdDel.external / ytdShip : null, ytd_all: ytdShip ? 1 - (ytdDel.internal + ytdDel.external) / ytdShip : null },
+      otd: { ...otdM, prev_sc: otdP.otd_sc, prev_c: otdP.otd_c, ytd_sc: ytdShipOtd ? 1 - ytdDel.internal / ytdShipOtd : null, ytd_c: ytdShipOtd ? 1 - ytdDel.external / ytdShipOtd : null, ytd_all: ytdShipOtd ? 1 - (ytdDel.internal + ytdDel.external) / ytdShipOtd : null },
       on_time: tot,
       persoed: persoM, persoed_prev: persoP, persoed_pin: sumP((mm) => vol(perso, mm, isPin)), persoed_ytd: sumBy(ytdMonths, (mm) => vol(perso, mm)),
       shipped: shipM, shipped_prev: shipP, shipped_pin: sumP((mm) => vol(shipped, mm, isPin)), shipped_ytd: ytdShip,

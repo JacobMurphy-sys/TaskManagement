@@ -2016,6 +2016,21 @@ async function waitForServer() {
       assert.deepEqual(calc.otd_checks.map((c) => [c.customer, c.date, c.typed_week, c.date_week, c.swapped]), [['BEL', '2026-02-04', 'W2614_2', 'W2606', true]], 'day/month swap spotted');
       assert.deepEqual(calc.otd_uncounted.map((c) => [c.customer, c.qty, c.why]), [['X', 5, 'no week typed']], 'a row without a week isn\'t counted (as in Excel), but listed');
       assert.deepEqual((await call('GET', '/kpi/calc/otd?week=W2614_2')).map((r) => [r.customer, r.qty, r.date_week]), [['ICA', 100, null], ['BEL', 400, 'W2606']], 'the rows behind a week');
+      // OTD counts PIN mailers shipped as well as cards (as the OTD report does); CPMS and the cards shipped stay on cards
+      { const pinF = src('KPI_shipped_CI.xlsx', [['Customer'], ['Type'], ['duedate', 'date'], ['shipping Date', 'date'], ['QtyShipped', 'number']],
+          [['Bank A', 'Card', '2026-04-01', '2026-04-02', 800], ['Bank A', 'PIN', '2026-04-01', '2026-04-02', 200]]);
+        await call('POST', '/kpi/calc/import', { force: true });
+        const wk = (await call('GET', '/kpi/calc?year=2026')).weeks.find((w) => w.week === 'W2614_2');
+        assert.deepEqual([wk.shipped_total, wk.shipped_pin, wk.shipped_otd, wk.otd_sc, wk.otd_global], [0.8, 0.2, 1, 0.6, 0.5], 'the A3: 1 − 400 ÷ (800 cards + 200 PIN mailers)');
+        const ot = await call('GET', '/kpi/otd?week=W2614_2');
+        assert.deepEqual([ot.shipped, ot.otd_sc], [1000, 0.6], 'the OTD tab: the same');
+        const qm = (await call('GET', '/kpi/quality?month=2026-04')).pack.months.find((x) => x.month === '2026-04');
+        assert.deepEqual([qm.shipped, qm.cards, qm.otd_sc], [1000, 800, 0.6], 'the monthly OTD chart: the same; CPMS on the 800 cards');
+        const op = (await call('GET', '/kpi/operations?month=2026-04')).tiles.otd;
+        assert.deepEqual([op.shipped, op.otd_sc], [1000, 0.6], 'the Operations OTD tile: the same');
+        src('KPI_shipped_CI.xlsx', [['Customer'], ['Type'], ['duedate', 'date'], ['shipping Date', 'date'], ['QtyShipped', 'number']], [['Bank A', 'Card', '2026-04-01', '2026-04-02', 800]]); // (the file as it was, for what follows)
+        assert.equal(pinF, shipF);
+        await call('POST', '/kpi/calc/import', { force: true }); }
       // Salesforce complaints: one row per case, in the week it was opened; behind the complaint figures
       {
         const sfF = src('Salesforce.xlsx', [['Reference number'], ['Type'], ['Case Owner'], ['Account Name'], ['Opened Date'], ['Date contained'], ['Closed Date'], ['Status'], ['Severity'], ['Product category'], ['Summary of the issue'], ['Total cost (Euros)', 'number']], [
