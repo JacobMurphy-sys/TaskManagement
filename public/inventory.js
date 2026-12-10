@@ -29,14 +29,16 @@ async function renderInventory(sub) {
     <div class="kanban-tools"><h1 style="margin:0">Maintenance</h1>${mtTabsHtml('inventory')}<div class="spacer"></div>
       <button type="button" class="small" id="inv-lists" title="The machine groups, companies and categories offered as buttons">Lists</button>
       <button type="button" class="small" id="inv-report" title="Stock changes between any two days, one category or all: on screen, as a one-page PDF or in Excel">Report</button>
-      <button type="button" id="inv-week" title="Shelf cards back from the week: scan each one and type what was taken out">Enter shelf cards</button>
       <button type="button" class="primary" id="inv-add" title="A new part: its number is given and its label can be printed">+ Add a part</button></div>
     <div class="inv-scan"><input type="search" id="inv-q" placeholder="Scan a label, or search by name, number, machine group, company or where it's kept…" autocomplete="off" spellcheck="false" value="${esc(store.get('invQ', ''))}">
       <span class="small muted">A scanned label opens its part, here or anywhere in SITHUB.</span></div>
-    ${(() => { const rl = d.items.filter(invNeedsLabel).length; const t = wk?.totals; const wd = (x) => invDay(x).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+    ${(() => { const rl = d.items.filter(invNeedsLabel).length; const t = wk?.totals; const cards = new Set((wk?.moves || []).filter((m) => m.week_of === wkFrom).map((m) => m.part_id)).size; const wd = (x) => invDay(x).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
       return `<div class="inv-week card"><div class="inv-week-txt"><div class="small muted">${[1, 2].includes(new Date().getDay()) ? 'Last week' : 'This week'} · ${esc(wd(wkFrom))} to ${esc(wd(invYmd(invDay(wkFrom, 6))))}</div>
         <div class="inv-week-figs">${t ? `<span><b>${t.out}</b> taken out</span><span><b>${t.in}</b> put in</span><span><b>${t.parts}</b> part${t.parts === 1 ? '' : 's'} changed</span>${t.low + t.empty ? `<span class="warn"><b>${t.low + t.empty}</b> low or empty</span>` : ''}` : '<span class="muted">No figures</span>'}<span class="${rl ? 'warn' : ''}"><b id="inv-relabel-n">${rl}</b> shelf card${rl === 1 ? '' : 's'} to print</span></div></div>
-        <button type="button" class="primary inv-week-btn" id="inv-review" title="The week's stock changes, as a one-page PDF or in Excel, then new shelf cards for what changed">Review week</button></div>`; })()}
+        <div class="inv-week-steps">
+          <button type="button" class="${cards ? '' : 'primary'} inv-week-btn" id="inv-week" title="The shelf cards back from the week: scan each one and type what was taken out each day"><span class="inv-step">1</span>Enter shelf cards<small>${cards ? `${cards} entered for this week` : 'none entered for this week yet'}</small></button>
+          <span class="inv-week-arrow" aria-hidden="true">→</span>
+          <button type="button" class="${cards ? 'primary' : ''} inv-week-btn" id="inv-review" title="The week's stock changes, as a one-page PDF or in Excel, then new shelf cards for what changed"><span class="inv-step">2</span>Review week<small>export, then print new cards</small></button></div></div>`; })()}
     <div class="q-tiles inv-tiles">${tile('Parts', n(d.totals.parts))}${tile('On the shelves', n(d.totals.units), 'units in all')}
       ${tile('Low', n(d.totals.low), 'at or under their reorder level', d.totals.low ? 'warn' : '')}${tile('Empty', n(d.totals.empty), 'none left', d.totals.empty ? 'warn' : '')}</div>
     <div class="inv-cats"><button type="button" class="inv-cat inv-cat-all ${f.cat ? '' : 'on'}" data-inv-cat=""><span class="inv-cat-name">All categories</span><span class="inv-cat-n"><b>${n(d.totals.parts)}</b> parts</span></button>
