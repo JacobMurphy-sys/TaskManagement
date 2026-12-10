@@ -35,8 +35,8 @@ async function renderInventory(sub) {
       <span class="small muted">A scanned label opens its part, here or anywhere in SITHUB.</span></div>
     ${(() => { const rl = d.items.filter(invNeedsLabel).length; const t = wk?.totals; const wd = (x) => invDay(x).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
       return `<div class="inv-week card"><div class="inv-week-txt"><div class="small muted">${[1, 2].includes(new Date().getDay()) ? 'Last week' : 'This week'} · ${esc(wd(wkFrom))} to ${esc(wd(invYmd(invDay(wkFrom, 6))))}</div>
-        <div class="inv-week-figs">${t ? `<span><b>${t.out}</b> taken out</span><span><b>${t.in}</b> put in</span><span><b>${t.parts}</b> part${t.parts === 1 ? '' : 's'} changed</span>${t.low + t.empty ? `<span class="warn"><b>${t.low + t.empty}</b> low or empty</span>` : ''}` : '<span class="muted">No figures</span>'}<span class="${rl ? 'warn' : ''}"><b id="inv-relabel-n">${rl}</b> label${rl === 1 ? '' : 's'} to print again</span></div></div>
-        <button type="button" class="primary inv-week-btn" id="inv-review" title="The week's stock changes, as a one-page PDF or in Excel, then the labels to print again">Review week</button></div>`; })()}
+        <div class="inv-week-figs">${t ? `<span><b>${t.out}</b> taken out</span><span><b>${t.in}</b> put in</span><span><b>${t.parts}</b> part${t.parts === 1 ? '' : 's'} changed</span>${t.low + t.empty ? `<span class="warn"><b>${t.low + t.empty}</b> low or empty</span>` : ''}` : '<span class="muted">No figures</span>'}<span class="${rl ? 'warn' : ''}"><b id="inv-relabel-n">${rl}</b> shelf card${rl === 1 ? '' : 's'} to print</span></div></div>
+        <button type="button" class="primary inv-week-btn" id="inv-review" title="The week's stock changes, as a one-page PDF or in Excel, then new shelf cards for what changed">Review week</button></div>`; })()}
     <div class="q-tiles inv-tiles">${tile('Parts', n(d.totals.parts))}${tile('On the shelves', n(d.totals.units), 'units in all')}
       ${tile('Low', n(d.totals.low), 'at or under their reorder level', d.totals.low ? 'warn' : '')}${tile('Empty', n(d.totals.empty), 'none left', d.totals.empty ? 'warn' : '')}</div>
     <div class="inv-cats"><button type="button" class="inv-cat inv-cat-all ${f.cat ? '' : 'on'}" data-inv-cat=""><span class="inv-cat-name">All categories</span><span class="inv-cat-n"><b>${n(d.totals.parts)}</b> parts</span></button>
@@ -100,7 +100,7 @@ async function invOpen(key, pending = null) {
   const L = INV?.lists || { groups: [], sources: [], categories: [] }; const R = INV?.reasons || {};
   const opt = (list, v) => `<option value="">—</option>${[...new Set([...list, ...(v ? [v] : [])])].map((x) => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('')}`;
   openModal(`<div class="modal-head"><h2 style="margin:0"><span class="inv-urn">${esc(p.urn)}</span> ${esc(p.name)}${p.location ? `<span class="inv-loc">Kept at <b>${esc(p.location)}</b></span>` : ''}</h2>
-      <div class="row" style="gap:6px"><button type="button" class="small" id="inv-weekcard" title="Its shelf card is back: type what was taken out each day">Shelf card back</button><button type="button" class="small" id="inv-label">Print label</button><button class="icon" id="inv-close" title="Close">✕</button></div></div>
+      <div class="row" style="gap:6px"><button type="button" class="small" id="inv-weekcard" title="Its shelf card is back: type what was taken out each day">Shelf card back</button><button type="button" class="small" id="inv-label">Print shelf card</button><button class="icon" id="inv-close" title="Close">✕</button></div></div>
     <div class="inv-item">
       <div class="inv-stock card">
         <div class="inv-big"><span id="inv-qty">${p.quantity}</span><span class="inv-to" id="inv-to" hidden></span><span class="small muted">in stock${p.min_qty !== null && p.min_qty !== undefined ? ` · reorder at ${p.min_qty}` : ''}</span>${!p.quantity ? '<span class="pill inv-empty">Empty</span>' : p.low ? '<span class="pill inv-lowpill">Low</span>' : ''}</div>
@@ -173,7 +173,7 @@ async function invOpen(key, pending = null) {
     if (!confirm(`Delete ${p.urn} ${p.name}? Its stock changes go with it (the activity log keeps a record). Its number is never given again.`)) return;
     try { await api.del(`/maint/inv/${p.id}`); closeModal(); toast(`${p.urn} deleted`); if (location.hash.startsWith('#/maintenance/inventory')) { location.hash = '#/maintenance/inventory'; renderInventory(); } } catch (err) { toast(err.message, 'error'); }
   };
-  $('#inv-label').onclick = () => invPrintLabels([p], () => invOpen(p.urn));
+  $('#inv-label').onclick = () => invPrintLabels([p]);
   $('#inv-weekcard').onclick = () => invWeekDialog(p);
 }
 
@@ -194,7 +194,7 @@ function invAddDialog(keep = {}) {
       <details class="inv-more"><summary class="small">More: their part number, reorder level</summary>
         <div class="form-grid"><label class="f">Their part number<input type="text" name="supplier_ref"></label>
           <label class="f">Reorder at<input type="number" name="min_qty" min="0" step="1" placeholder="—"></label></div></details>
-      <div class="row" style="justify-content:flex-end;gap:6px;margin-top:10px"><button type="submit" data-then="open">Add</button><button type="submit" class="primary" data-then="label">Add and print its label</button></div>
+      <div class="row" style="justify-content:flex-end;gap:6px;margin-top:10px"><button type="submit" data-then="open">Add</button><button type="submit" class="primary" data-then="label">Add and print its shelf card</button></div>
     </form>`);
   const form = $('#inv-new'); form.name.focus();
   form.addEventListener('click', (e) => {
@@ -217,10 +217,10 @@ function invAddDialog(keep = {}) {
       const added = () => { openModal(`<div class="modal-head"><h2 style="margin:0">Added</h2><button class="icon" data-action="close-modal">✕</button></div>
         <div class="inv-added"><div class="inv-urn big">${esc(p.urn)}</div><div><b>${esc(p.name)}</b> · ${p.quantity} in stock</div>${p.location ? `<div class="inv-loc">Kept at <b>${esc(p.location)}</b></div>` : ''}
           <div class="small muted">Its number is on its label as a barcode: scanning it opens the part.</div>
-          <div class="row" style="gap:6px;justify-content:center;margin-top:12px"><button type="button" class="primary" id="inv-a-label">Print its label</button><button type="button" id="inv-a-open">Open it</button><button type="button" id="inv-a-more">Add another</button></div></div>`);
-      $('#inv-a-label').onclick = () => invPrintLabels([p], added); $('#inv-a-open').onclick = () => invOpen(p.urn); $('#inv-a-more').onclick = () => invAddDialog({ ...pick, location: p.location }); };
+          <div class="row" style="gap:6px;justify-content:center;margin-top:12px"><button type="button" class="primary" id="inv-a-label">Print its shelf card</button><button type="button" id="inv-a-open">Open it</button><button type="button" id="inv-a-more">Add another</button></div></div>`);
+      $('#inv-a-label').onclick = () => invPrintLabels([p]); $('#inv-a-open').onclick = () => invOpen(p.urn); $('#inv-a-more').onclick = () => invAddDialog({ ...pick, location: p.location }); };
       added();
-      if (then === 'label') invPrintLabels([p], added);
+      if (then === 'label') invPrintLabels([p]);
     } catch (err) { toast(err.message, 'error'); }
   };
 }
@@ -272,44 +272,25 @@ const INV_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 // (anything changed since it was printed: stock in or out, a card entered, any detail)
 const invNeedsLabel = (p) => !p.label_printed_at || p.updated_at > p.label_printed_at;
 
-// ---- printing: a shelf card with a week's tally, or a small label ---------------------------------------------
-// back: what to show again once printed (the part, the Added screen…); without it the window closes
-function invPrintLabels(parts, back) {
-  const kind = store.get('invLabelStyle', 'card');
-  openModal(`<div class="modal-head"><h2 style="margin:0">Print ${parts.length === 1 ? 'its label' : `${parts.length} labels`}</h2><button class="icon" data-action="close-modal">✕</button></div>
-    <form id="inv-pf">
-      <div class="small muted" style="margin-bottom:10px">${parts.slice(0, 6).map((p) => `<b>${esc(p.urn)}</b> ${esc(p.name)}`).join(' · ')}${parts.length > 6 ? ` and ${parts.length - 6} more` : ''}</div>
-      <label class="inv-style"><input type="radio" name="kind" value="card" ${kind === 'card' ? 'checked' : ''}><span><b>Shelf card with a week's tally</b>
-        <span class="small muted">95 × 65 mm, 8 to an A4 sheet. Where it's kept, the barcode, and a box for each day to write how many were taken out. The stock it starts with under Monday, no dates: it stays in use until the stock changes or it comes to the office written on.</span></span></label>
-      <label class="inv-style"><input type="radio" name="kind" value="label" ${kind === 'label' ? 'checked' : ''}><span><b>Small label</b>
-        <span class="small muted">70 × 36 mm. The name, barcode and where it's kept, for the part's box or bag.</span></span></label>
-      <div class="form-grid" style="margin-top:10px"><label class="f">Copies of each<input type="number" name="copies" min="1" max="60" value="1"></label></div>
-      <div class="row" style="justify-content:flex-end;gap:6px;margin-top:12px">${back ? '<button type="button" id="inv-pf-back">Back</button>' : ''}<button type="submit" class="primary">Print</button></div>
-    </form>`);
-  const form = $('#inv-pf'); const el = form.elements;
-  if (back) $('#inv-pf-back').onclick = back;
-  form.onsubmit = async (e) => {
-    e.preventDefault(); store.set('invLabelStyle', el.kind.value);
-    invPrintSheet(parts, el.kind.value, Math.max(1, Math.min(60, Number(el.copies.value) || 1)));
-    try { await api.post('/maint/inv/printed', { ids: parts.map((p) => p.id) }); } catch { /* printing still went ahead */ }
-    invRefresh();
-    if (back) back(); else closeModal();
-  };
+// ---- printing: the shelf card (one each, straight to the printer), then marked up to date ----------------------
+async function invPrintLabels(parts) {
+  if (!parts.length) return;
+  invPrintSheet(parts);
+  try { await api.post('/maint/inv/printed', { ids: parts.map((p) => p.id) }); } catch { /* printing still went ahead */ }
+  toast(`${parts.length} shelf card${parts.length === 1 ? '' : 's'} sent to print`); invRefresh();
 }
 // the inventory read again in the background (the page drawn again if it's showing)
 function invRefresh() {
   api.get('/maint/inv').then((d) => { INV = d; if (/^#\/maintenance\/inventory\/?$/.test(location.hash) && !$('#modal[open]')) renderInventory(); else if ($('#inv-relabel-n')) $('#inv-relabel-n').textContent = d.items.filter(invNeedsLabel).length; }).catch(() => {});
 }
 // no dates or stock on them, so they last until something on them changes or a card comes back written on
-function invPrintSheet(parts, kind, copies) {
+function invPrintSheet(parts) {
   const meta = (p) => [p.machine_group, p.source].filter(Boolean).map(esc).join(' · ');
-  const label = (p) => `<div class="lab"><div class="nm">${esc(p.name)}</div><div class="bc">${barcodeSvg(p.urn)}</div>${p.location ? `<div class="loc">${esc(p.location)}</div>` : `<div class="urn">${esc(p.urn)}</div>`}
-    <div class="meta">${[p.location ? `<span class="urn-s">${esc(p.urn)}</span>` : '', meta(p)].filter(Boolean).join(' · ')}</div></div>`;
   const card = (p) => `<div class="sc"><div class="nm">${esc(p.name)}</div>
     <div class="sc-row"><div class="sc-id"><div class="loc">${esc(p.location || '—')}</div><div class="meta"><span class="urn-s">${esc(p.urn)}</span>${meta(p) ? ` · ${meta(p)}` : ''}</div>
 </div><div class="bc">${barcodeSvg(p.urn, { height: 11 })}</div></div>
     <table class="days"><tr>${INV_DAYS.map((d) => `<th>${d}</th>`).join('')}</tr><tr>${INV_DAYS.map((x, i) => (i ? '<td></td>' : `<td class="start"><span>In stock</span><b>${p.quantity}</b></td>`)).join('')}</tr></table></div>`;
-  const css = kind === 'card' ? `
+  const css = `
     .sheet { display: grid; grid-template-columns: repeat(2, 95mm); gap: 3mm 4mm; }
     .sc { width: 95mm; height: 65mm; box-sizing: border-box; border: 0.3mm solid #000; padding: 2.5mm 3mm; display: flex; flex-direction: column; gap: 1.2mm; overflow: hidden; break-inside: avoid; }
     .nm { font-weight: 700; font-size: 10.5pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -318,17 +299,10 @@ function invPrintSheet(parts, kind, copies) {
     .meta { font-size: 7pt; color: #222; margin-top: .6mm; } .urn-s { font: 700 8.5pt 'Courier New', monospace; color: #000; }
     .bc svg { display: block; max-width: 46mm; } .wk { font-size: 7.5pt; }
     .days { width: 100%; border-collapse: collapse; table-layout: fixed; } .days th { font-size: 7pt; font-weight: 700; border: 0.25mm solid #000; padding: .4mm 0; background: #eee; }
-    .days { margin-top: auto; } .days td { height: 36mm; border: 0.25mm solid #000; vertical-align: top; } .days td.start { padding: .8mm 1mm; } .start span { display: block; font-size: 6pt; color: #444; } .start b { font-size: 11pt; } .foot { font-size: 6.5pt; color: #333; margin-top: auto; }`
-    : `
-    .sheet { display: flex; flex-wrap: wrap; gap: 4mm; }
-    .lab { width: 70mm; height: 36mm; box-sizing: border-box; border: 0.2mm dashed #999; padding: 2mm 3mm; display: flex; flex-direction: column; align-items: center; justify-content: space-between; overflow: hidden; break-inside: avoid; }
-    .nm { font-weight: 700; font-size: 10.5pt; text-align: center; line-height: 1.15; max-height: 2.4em; overflow: hidden; }
-    .bc svg { display: block; max-width: 64mm; } .urn { font: 700 12pt 'Courier New', monospace; letter-spacing: .5mm; } .meta { font-size: 7.5pt; color: #333; }
-    .loc { font-weight: 700; font-size: 15pt; line-height: 1.1; text-align: center; max-width: 64mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .urn-s { font: 700 8pt 'Courier New', monospace; color: #000; }`;
-  const one = kind === 'card' ? card : label;
+    .days { margin-top: auto; } .days td { height: 36mm; border: 0.25mm solid #000; vertical-align: top; } .days td.start { padding: .8mm 1mm; } .start span { display: block; font-size: 6pt; color: #444; } .start b { font-size: 11pt; } .foot { font-size: 6.5pt; color: #333; margin-top: auto; }`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Labels</title><style>
     @page { size: A4; margin: 8mm; } body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }${css}
-  </style></head><body><div class="sheet">${parts.flatMap((p) => Array.from({ length: copies }, () => one(p))).join('')}</div></body></html>`;
+  </style></head><body><div class="sheet">${parts.map(card).join('')}</div></body></html>`;
   const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.append(f);
   f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
   setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } finally { setTimeout(() => f.remove(), 60000); } }, 250);
@@ -377,7 +351,7 @@ function invWeekDialog(part) {
       let next; try { next = await api.get(`/maint/inv/${encodeURIComponent(v)}`); } catch (err) { toast(err.message, 'error'); scan.select(); return; }
       if (await save()) draw(next);
     });
-    if ($('#inv-wk-print')) $('#inv-wk-print').onclick = async () => { if (await save()) invPrintLabels(done, () => draw(null)); };
+    if ($('#inv-wk-print')) $('#inv-wk-print').onclick = async () => { if (await save()) invPrintLabels(done); };
     if (!form) { scan.focus(); return; }
     // a barcode scanned while in a day's box goes to the scan box (its letters can't go in a number)
     form.addEventListener('keydown', (e) => { if (e.target.type === 'number' && e.key.length === 1 && /[a-z]/i.test(e.key) && !e.ctrlKey && !e.metaKey) { e.preventDefault(); scan.value = e.key; scan.focus(); } });
@@ -390,7 +364,7 @@ function invWeekDialog(part) {
   draw(part || null);
 }
 
-// ---- 📊 the stock report: Review week (then the labels to print again), and Report (any days, any category) ----
+// ---- 📊 the stock report: Review week (then new shelf cards), and Report (any days, any category) ----
 // mode 'week': a week (Monday to Sunday) with ‹ › to step through, and the labels to print next; 'range': any two days
 async function invReportDialog(mode = 'range', o = {}) {
   const week = mode === 'week';
@@ -416,40 +390,17 @@ async function invReportDialog(mode = 'range', o = {}) {
         <td class="num">${x.start}</td><td class="num">${x.out ? `<b class="inv-chg out">${x.out}</b>` : '<span class="muted">–</span>'}</td><td class="num">${x.in ? `<b class="inv-chg in">${x.in}</b>` : '<span class="muted">–</span>'}</td><td class="num">${x.counted ? `${x.counted > 0 ? '+' : ''}${x.counted}` : '<span class="muted">–</span>'}</td>
         <td class="num"><b>${x.end}</b></td><td>${x.empty ? '<span class="pill inv-empty">Empty</span>' : x.low ? '<span class="pill inv-lowpill">Low</span>' : ''}</td><td class="muted">${esc(x.machines || '')}</td></tr>`).join('')}</tbody></table></div>`
       : `<div class="empty small">No stock changed ${week ? 'that week' : 'in those days'}${cat ? ` in ${esc(cat)}` : ''}.</div>`}
-    ${week ? `<div class="inv-rp-next"><div><b>Next: the labels to print again</b><div class="small muted">${relabel ? `${relabel} part${relabel === 1 ? '' : 's'} changed since ${relabel === 1 ? 'its' : 'their'} label was printed: print new ones to replace the old.` : 'Every label is up to date.'}</div></div>
-      <button type="button" class="primary" id="rp-relabel" ${relabel ? '' : 'disabled'}>Print the labels (${relabel})</button></div>` : ''}`, { wide: true });
+    ${week ? `<div class="inv-rp-next"><div><b>Next: new shelf cards</b><div class="small muted">${relabel ? `${relabel} part${relabel === 1 ? '' : 's'} changed since ${relabel === 1 ? 'its' : 'their'} label was printed: print new cards to replace the old.` : 'Every shelf card is up to date.'}</div></div>
+      <button type="button" class="primary" id="rp-relabel" ${relabel ? '' : 'disabled'}>Print the shelf cards (${relabel})</button></div>` : ''}`, { wide: true });
   const again = (x) => invReportDialog(mode, { from, to, cat, ...x });
   $('#rp-cat').onchange = (e) => { store.set('invRepCat', e.target.value); again({ cat: e.target.value }); };
   if (week) {
     $('#rp-prev').onclick = () => again({ from: invYmd(invDay(from, -7)) }); $('#rp-next').onclick = () => again({ from: invYmd(invDay(from, 7)) });
-    $('#rp-relabel').onclick = () => invRelabelDialog();
+    $('#rp-relabel').onclick = async () => { try { const d = await api.get('/maint/inv'); await invPrintLabels(d.items.filter(invNeedsLabel)); again({}); } catch (err) { toast(err.message, 'error'); } };
   } else {
     const go = () => { const f = $('#rp-from').value; const tt = $('#rp-to').value; if (f && tt) again({ from: f, to: tt }); };
     $('#rp-from').onchange = go; $('#rp-to').onchange = go;
   }
-}
-
-// ---- labels to print again: parts changed since their label was printed -------------------------------------
-async function invRelabelDialog(since = '') {
-  let d; try { d = await api.get(`/maint/inv/labels${since ? `?since=${since}` : ''}`); } catch (err) { toast(err.message, 'error'); return; }
-  const why = (p) => (!p.label_printed_at ? 'never printed' : `changed ${fmtDateTime(p.updated_at)}`);
-  openModal(`<div class="modal-head"><h2 style="margin:0">Labels to print again</h2><button class="icon" data-action="close-modal">✕</button></div>
-    <p class="small muted" style="margin-top:0">${since ? `Parts changed since ${esc(invWeekLabel(since))}, and any never printed.` : 'Every part changed in any way since its label was printed (stock in or out, a shelf card entered, a stock count, any of its details), and any never printed.'} Untick any you don't want.</p>
-    <div class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px">
-      <label class="f" style="margin:0">Or everything changed since<input type="date" id="inv-rl-since" value="${esc(since)}"></label>
-      ${since ? '<button type="button" class="small" id="inv-rl-clear">Since their label</button>' : ''}<div class="spacer"></div>
-      <label class="small row" style="gap:4px"><input type="checkbox" id="inv-rl-all" checked> all</label></div>
-    ${d.items.length ? `<div class="inv-rl"><table class="log small"><tbody>${d.items.map((p) => `<tr><td><input type="checkbox" data-rl="${p.id}" checked></td><td class="nowrap"><b>${esc(p.location || '—')}</b></td>
-      <td class="nowrap inv-urn">${esc(p.urn)}</td><td>${esc(p.name)}</td><td class="num">${p.quantity}</td><td class="muted">${esc(why(p))}</td></tr>`).join('')}</tbody></table></div>`
-      : '<div class="small muted">Every label is up to date.</div>'}
-    <div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="primary" id="inv-rl-print" ${d.items.length ? '' : 'disabled'}>Print ${d.items.length}</button></div>`, { wide: true });
-  const picked = () => d.items.filter((p) => $(`[data-rl="${p.id}"]`)?.checked);
-  const count = () => { const n = picked().length; $('#inv-rl-print').textContent = `Print ${n}`; $('#inv-rl-print').disabled = !n; };
-  $$('[data-rl]').forEach((c) => { c.onchange = count; });
-  $('#inv-rl-all').onchange = (e) => { $$('[data-rl]').forEach((c) => { c.checked = e.target.checked; }); count(); };
-  $('#inv-rl-since').onchange = (e) => invRelabelDialog(e.target.value);
-  if ($('#inv-rl-clear')) $('#inv-rl-clear').onclick = () => invRelabelDialog('');
-  $('#inv-rl-print').onclick = () => invPrintLabels(picked());
 }
 
 // ---- the scanner: a label scanned anywhere opens its part -----------------------------------------------------
