@@ -22,7 +22,7 @@ async function renderInventory(sub) {
   main().innerHTML = `
     <div class="kanban-tools"><h1 style="margin:0">Maintenance</h1>${mtTabsHtml('inventory')}<div class="spacer"></div>
       <button type="button" class="small" id="inv-lists" title="The machine groups, companies and categories offered as buttons">Lists</button>
-      <button type="button" class="small" id="inv-relabel" title="Parts changed since their label or shelf card was printed: print them again to replace the old ones">Labels to print again <span class="inv-count" id="inv-relabel-n">${d.items.filter(invNeedsLabel).length || ''}</span></button>
+      <button type="button" class="small" id="inv-relabel" title="Shelf cards entered, or a part's printed details changed, since its label was printed: print them again to replace the old ones">Labels to print again <span class="inv-count" id="inv-relabel-n">${d.items.filter(invNeedsLabel).length || ''}</span></button>
       <button type="button" id="inv-week" title="Shelf cards back from the week: scan each one and type what was taken out">Enter shelf cards</button>
       <button type="button" class="primary" id="inv-add" title="A new part: its number is given and its label can be printed">+ Add a part</button></div>
     <div class="inv-scan"><input type="search" id="inv-q" placeholder="Scan a label, or search by name, number, machine group, company or where it's kept…" autocomplete="off" spellcheck="false" value="${esc(store.get('invQ', ''))}">
@@ -231,12 +231,11 @@ function barcodeSvg(text, { module = 0.33, height = 12 } = {}) {
 const invYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const invDay = (ymd, add = 0) => { const [y, m, d] = String(ymd).split('-').map(Number); return new Date(y, m - 1, d + add); };
 const invMonday = (d = new Date(), weeks = 0) => invYmd(new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7) + weeks * 7));
-// a card printed from Friday on is for the next week; one brought back on a Monday or Tuesday is the last week's
-const invPrintWeek = () => invMonday(new Date(), [5, 6, 0].includes(new Date().getDay()) ? 1 : 0);
+// a card brought back on a Monday or Tuesday is the last week's
 const invEntryWeek = () => invMonday(new Date(), [1, 2].includes(new Date().getDay()) ? -1 : 0);
 const invWeekLabel = (wk) => invDay(wk).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const INV_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const invNeedsLabel = (p) => !p.label_printed_at || p.updated_at > p.label_printed_at;
+const invNeedsLabel = (p) => !p.label_printed_at || (p.label_changed_at && p.label_changed_at > p.label_printed_at);
 
 // ---- printing: a shelf card with a week's tally, or a small label ---------------------------------------------
 // back: what to show again once printed (the part, the Added screen…); without it the window closes
@@ -246,21 +245,17 @@ function invPrintLabels(parts, back) {
     <form id="inv-pf">
       <div class="small muted" style="margin-bottom:10px">${parts.slice(0, 6).map((p) => `<b>${esc(p.urn)}</b> ${esc(p.name)}`).join(' · ')}${parts.length > 6 ? ` and ${parts.length - 6} more` : ''}</div>
       <label class="inv-style"><input type="radio" name="kind" value="card" ${kind === 'card' ? 'checked' : ''}><span><b>Shelf card with a week's tally</b>
-        <span class="small muted">95 × 65 mm, 8 to an A4 sheet. Where it's kept, the barcode, and a box for each day to write how many were taken out. At the end of the week it comes to the office.</span></span></label>
+        <span class="small muted">95 × 65 mm, 8 to an A4 sheet. Where it's kept, the barcode, and a box for each day to write how many were taken out. No dates on it: it's used again until it comes to the office written on.</span></span></label>
       <label class="inv-style"><input type="radio" name="kind" value="label" ${kind === 'label' ? 'checked' : ''}><span><b>Small label</b>
         <span class="small muted">70 × 36 mm. The name, barcode and where it's kept, for the part's box or bag.</span></span></label>
-      <div class="form-grid" style="margin-top:10px"><label class="f">Copies of each<input type="number" name="copies" min="1" max="60" value="1"></label>
-        <label class="f" id="inv-pf-week">The card's week (from Monday)<input type="date" name="week" value="${invPrintWeek()}"></label></div>
+      <div class="form-grid" style="margin-top:10px"><label class="f">Copies of each<input type="number" name="copies" min="1" max="60" value="1"></label></div>
       <div class="row" style="justify-content:flex-end;gap:6px;margin-top:12px">${back ? '<button type="button" id="inv-pf-back">Back</button>' : ''}<button type="submit" class="primary">Print</button></div>
     </form>`);
   const form = $('#inv-pf'); const el = form.elements;
-  const sync = () => { $('#inv-pf-week').hidden = el.kind.value !== 'card'; };
-  form.addEventListener('change', sync); sync();
   if (back) $('#inv-pf-back').onclick = back;
   form.onsubmit = async (e) => {
     e.preventDefault(); store.set('invLabelStyle', el.kind.value);
-    const week = el.week.value ? invMonday(invDay(el.week.value)) : '';
-    invPrintSheet(parts, el.kind.value, Math.max(1, Math.min(60, Number(el.copies.value) || 1)), week);
+    invPrintSheet(parts, el.kind.value, Math.max(1, Math.min(60, Number(el.copies.value) || 1)));
     try { await api.post('/maint/inv/printed', { ids: parts.map((p) => p.id) }); } catch { /* printing still went ahead */ }
     invRefresh();
     if (back) back(); else closeModal();
@@ -270,17 +265,17 @@ function invPrintLabels(parts, back) {
 function invRefresh() {
   api.get('/maint/inv').then((d) => { INV = d; if (/^#\/maintenance\/inventory\/?$/.test(location.hash) && !$('#modal[open]')) renderInventory(); else if ($('#inv-relabel-n')) $('#inv-relabel-n').textContent = d.items.filter(invNeedsLabel).length || ''; }).catch(() => {});
 }
-function invPrintSheet(parts, kind, copies, week) {
-  const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+// no dates or stock on them, so they last until something on them changes or a card comes back written on
+function invPrintSheet(parts, kind, copies) {
   const meta = (p) => [p.machine_group, p.source].filter(Boolean).map(esc).join(' · ');
   const label = (p) => `<div class="lab"><div class="nm">${esc(p.name)}</div><div class="bc">${barcodeSvg(p.urn)}</div>${p.location ? `<div class="loc">${esc(p.location)}</div>` : `<div class="urn">${esc(p.urn)}</div>`}
     <div class="meta">${[p.location ? `<span class="urn-s">${esc(p.urn)}</span>` : '', meta(p)].filter(Boolean).join(' · ')}</div></div>`;
   const card = (p) => `<div class="sc"><div class="nm">${esc(p.name)}</div>
     <div class="sc-row"><div class="sc-id"><div class="loc">${esc(p.location || '—')}</div><div class="meta"><span class="urn-s">${esc(p.urn)}</span>${meta(p) ? ` · ${meta(p)}` : ''}</div>
-      <div class="meta">In stock when printed: <b>${p.quantity}</b> (${esc(today)})</div></div><div class="bc">${barcodeSvg(p.urn, { height: 11 })}</div></div>
-    <div class="wk">Week of <b>${week ? esc(invWeekLabel(week)) : '__________'}</b> · write how many you take out each day</div>
-    <table class="days"><tr>${INV_DAYS.map((d, i) => `<th>${d}${week ? ` ${invDay(week, i).getDate()}` : ''}</th>`).join('')}</tr><tr>${INV_DAYS.map(() => '<td></td>').join('')}</tr></table>
-    <div class="foot">At the end of the week, bring this card to the office: a new one replaces it.</div></div>`;
+</div><div class="bc">${barcodeSvg(p.urn, { height: 11 })}</div></div>
+    <div class="wk">Week of ____________ · write how many you take out each day</div>
+    <table class="days"><tr>${INV_DAYS.map((d) => `<th>${d}</th>`).join('')}</tr><tr>${INV_DAYS.map(() => '<td></td>').join('')}</tr></table>
+    <div class="foot">Written on? At the end of the week bring it to the office, and a new one replaces it.</div></div>`;
   const css = kind === 'card' ? `
     .sheet { display: grid; grid-template-columns: repeat(2, 95mm); gap: 3mm 4mm; }
     .sc { width: 95mm; height: 65mm; box-sizing: border-box; border: 0.3mm solid #000; padding: 2.5mm 3mm; display: flex; flex-direction: column; gap: 1.2mm; overflow: hidden; break-inside: avoid; }
@@ -290,7 +285,7 @@ function invPrintSheet(parts, kind, copies, week) {
     .meta { font-size: 7pt; color: #222; margin-top: .6mm; } .urn-s { font: 700 8.5pt 'Courier New', monospace; color: #000; }
     .bc svg { display: block; max-width: 46mm; } .wk { font-size: 7.5pt; }
     .days { width: 100%; border-collapse: collapse; table-layout: fixed; } .days th { font-size: 7pt; font-weight: 700; border: 0.25mm solid #000; padding: .4mm 0; background: #eee; }
-    .days td { height: 26mm; border: 0.25mm solid #000; } .foot { font-size: 6.5pt; color: #333; margin-top: auto; }`
+    .days td { height: 30mm; border: 0.25mm solid #000; } .foot { font-size: 6.5pt; color: #333; margin-top: auto; }`
     : `
     .sheet { display: flex; flex-wrap: wrap; gap: 4mm; }
     .lab { width: 70mm; height: 36mm; box-sizing: border-box; border: 0.2mm dashed #999; padding: 2mm 3mm; display: flex; flex-direction: column; align-items: center; justify-content: space-between; overflow: hidden; break-inside: avoid; }
@@ -365,9 +360,9 @@ function invWeekDialog(part) {
 // ---- labels to print again: parts changed since their label was printed -------------------------------------
 async function invRelabelDialog(since = '') {
   let d; try { d = await api.get(`/maint/inv/labels${since ? `?since=${since}` : ''}`); } catch (err) { toast(err.message, 'error'); return; }
-  const why = (p) => (!p.label_printed_at ? 'never printed' : `changed ${fmtDateTime(p.updated_at)}`);
+  const why = (p) => (!p.label_printed_at ? 'never printed' : `changed or card entered ${fmtDateTime(p.label_changed_at)}`);
   openModal(`<div class="modal-head"><h2 style="margin:0">Labels to print again</h2><button class="icon" data-action="close-modal">✕</button></div>
-    <p class="small muted" style="margin-top:0">${since ? `Parts changed since ${esc(invWeekLabel(since))}, and any never printed.` : 'Parts changed since their label was last printed (stock, name, where it\'s kept…), and any never printed.'} Untick any you don't want.</p>
+    <p class="small muted" style="margin-top:0">${since ? `Parts changed since ${esc(invWeekLabel(since))}, and any never printed.` : 'Parts whose shelf card came back written on, or whose name, place, machine group or source changed, since their label was printed; and any never printed. Stock changes alone don\'t need a new label.'} Untick any you don't want.</p>
     <div class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px">
       <label class="f" style="margin:0">Or everything changed since<input type="date" id="inv-rl-since" value="${esc(since)}"></label>
       ${since ? '<button type="button" class="small" id="inv-rl-clear">Since their label</button>' : ''}<div class="spacer"></div>
