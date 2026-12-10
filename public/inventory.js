@@ -273,9 +273,7 @@ function invPrintSheet(parts, kind, copies) {
   const card = (p) => `<div class="sc"><div class="nm">${esc(p.name)}</div>
     <div class="sc-row"><div class="sc-id"><div class="loc">${esc(p.location || '—')}</div><div class="meta"><span class="urn-s">${esc(p.urn)}</span>${meta(p) ? ` · ${meta(p)}` : ''}</div>
 </div><div class="bc">${barcodeSvg(p.urn, { height: 11 })}</div></div>
-    <div class="wk">Week of ____________ · write how many you take out each day</div>
-    <table class="days"><tr>${INV_DAYS.map((d) => `<th>${d}</th>`).join('')}</tr><tr>${INV_DAYS.map(() => '<td></td>').join('')}</tr></table>
-    <div class="foot">Written on? At the end of the week bring it to the office, and a new one replaces it.</div></div>`;
+    <table class="days"><tr>${INV_DAYS.map((d) => `<th>${d}</th>`).join('')}</tr><tr>${INV_DAYS.map(() => '<td></td>').join('')}</tr></table></div>`;
   const css = kind === 'card' ? `
     .sheet { display: grid; grid-template-columns: repeat(2, 95mm); gap: 3mm 4mm; }
     .sc { width: 95mm; height: 65mm; box-sizing: border-box; border: 0.3mm solid #000; padding: 2.5mm 3mm; display: flex; flex-direction: column; gap: 1.2mm; overflow: hidden; break-inside: avoid; }
@@ -285,7 +283,7 @@ function invPrintSheet(parts, kind, copies) {
     .meta { font-size: 7pt; color: #222; margin-top: .6mm; } .urn-s { font: 700 8.5pt 'Courier New', monospace; color: #000; }
     .bc svg { display: block; max-width: 46mm; } .wk { font-size: 7.5pt; }
     .days { width: 100%; border-collapse: collapse; table-layout: fixed; } .days th { font-size: 7pt; font-weight: 700; border: 0.25mm solid #000; padding: .4mm 0; background: #eee; }
-    .days td { height: 30mm; border: 0.25mm solid #000; } .foot { font-size: 6.5pt; color: #333; margin-top: auto; }`
+    .days { margin-top: auto; } .days td { height: 36mm; border: 0.25mm solid #000; } .foot { font-size: 6.5pt; color: #333; margin-top: auto; }`
     : `
     .sheet { display: flex; flex-wrap: wrap; gap: 4mm; }
     .lab { width: 70mm; height: 36mm; box-sizing: border-box; border: 0.2mm dashed #999; padding: 2mm 3mm; display: flex; flex-direction: column; align-items: center; justify-content: space-between; overflow: hidden; break-inside: avoid; }
