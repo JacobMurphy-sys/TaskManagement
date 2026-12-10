@@ -55,6 +55,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'otd-pin-mailers', date: '2026-12-10', area: 'reporting', title: 'OTD counts PIN mailers shipped too',
+    text: 'OTD is now worked out against everything shipped, cards and PIN mailers, as the OTD report always counted it: on the weekly report, the OTD tab, the Quality OTD chart and Operations.',
+    points: ['Complaints per million and productivity stay on cards only'] },
   { id: 'project-overview-notes', date: '2026-12-08', area: 'projects', title: 'Project notes tab, notes editable',
     text: 'A project has a Notes tab of its own: its notes and meetings by day, searchable, beside its change history. The overview gives its meetings more room beside the team, and every note now has a pencil to change its text.',
     points: ['Search the notes, or show one task\'s', 'The change history a day at a time', 'Board cards no longer cut their titles short', 'Edit notes on projects, tasks and ideas'] },

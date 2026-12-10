@@ -256,7 +256,7 @@ function qPackParts(d) {
           <label class="wide">Title: CPMS chart<input type="text" data-qtitle="cpms" value="${esc(tt.cpms || '')}" placeholder="CPMS Quality"></label>
           <label class="wide">Title: lead time chart<input type="text" data-qtitle="lead" value="${esc(tt.lead || '')}" placeholder="Lead Time Service Center"></label>
         </div>
-        <p class="small muted" style="margin:6px 0 0">Kept for everyone. OTD SC counts the Service Center's delays (internal), OTD C the customer's (external), each against the cards shipped. CPMS and the green bars count Customer Complaints only (not Inter-company).</p></div></details>`;
+        <p class="small muted" style="margin:6px 0 0">Kept for everyone. OTD SC counts the Service Center's delays (internal), OTD C the customer's (external), each against the cards and PIN mailers shipped. CPMS and the green bars count Customer Complaints only (not Inter-company).</p></div></details>`;
   return { charts, settings, missing, span: `For the monthly slides — OTD and CPMS: ${yr} and ${yr} YTD · lead time: ${qShort(first)} ${first.slice(0, 4)} to ${qShort(last)} ${last.slice(0, 4)}` };
 }
 document.addEventListener('click', async (e) => {

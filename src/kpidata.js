@@ -523,8 +523,11 @@ function derive(w, { totals = true } = {}) {
     // complaints not typed in count as none (0)
     w.complaints = (w.cc_critical || 0) + (w.cc_major || 0) + (w.cc_minor || 0);
   }
-  w.otd_sc = w.shipped_total ? 1 - w.otd_internal / w.shipped_total : null;
-  w.otd_global = w.shipped_total ? 1 - (w.otd_internal + w.otd_external) / w.shipped_total : null;
+  // OTD counts against everything shipped, cards and PIN mailers (as the OTD report always has); CPMS and productivity
+  // stay on cards
+  w.shipped_otd = (w.shipped_total || 0) + (w.shipped_pin || 0);
+  w.otd_sc = w.shipped_otd ? 1 - w.otd_internal / w.shipped_otd : null;
+  w.otd_global = w.shipped_otd ? 1 - (w.otd_internal + w.otd_external) / w.shipped_otd : null;
   w.cpms = w.shipped_total ? (w.complaints / (w.shipped_total * 1000)) * 1e6 : null;
   w.scrap_rate = ratio(w.scrap / 1000, w.perso_total);
   w.productivity = w.hours ? (w.shipped_total * 1000) / w.hours : null; // cards shipped an hour worked (CPMS is on shipped too; scrap rate on persoed)
