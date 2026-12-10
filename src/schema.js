@@ -1027,6 +1027,7 @@ const TABLES = {
     min_qty       INTEGER CHECK (min_qty IS NULL OR min_qty >= 0),
     location      TEXT,     -- where it's kept: shelf, bin…
     notes         TEXT,
+    label_printed_at TEXT,  -- when its label was last printed: changed since then, it wants a new one
     created_by    INTEGER,
     created_at    TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at    TEXT    NOT NULL DEFAULT (${NOW})`,
@@ -1042,6 +1043,8 @@ const TABLES = {
     machine     TEXT,
     note        TEXT,
     by_person   TEXT,
+    used_on     TEXT,     -- the day it was used, from a shelf card's week (YYYY-MM-DD); entered later, in the office
+    week_of     TEXT,     -- that card's week (its Monday), so the same card isn't entered twice
     created_at  TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
 

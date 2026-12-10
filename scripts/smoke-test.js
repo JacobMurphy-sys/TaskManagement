@@ -780,11 +780,26 @@ async function waitForServer() {
       await assert.rejects(call('POST', `/maint/inv/${ip.id}/stock`, { change: -2 }), /Only 1 in stock/);
       const counted = await call('POST', `/maint/inv/${ip.id}/stock`, { set: 7 });
       assert.ok(counted.quantity === 7 && counted.moves[0].reason === 'count' && counted.moves[0].change === 6, 'a stock count');
+      // a shelf card back from its week: what was taken out each day, dated to the day
+      const wk = await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-02', days: [1, 0, 2, 0, 0, 0, 0], machine: 'MX2' });
+      assert.ok(wk.week === '2026-11-30' && wk.total === 3 && wk.quantity === 4, 'the card\'s week from its Monday, the stock down by its total');
+      assert.deepEqual(wk.moves.filter((m) => m.week_of === '2026-11-30').map((m) => [m.used_on, m.change, m.reason]).sort(), [['2026-11-30', -1, 'used'], ['2026-12-02', -2, 'used']], 'one change per day used');
+      await assert.rejects(call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-11-30', days: [1] }), /already entered/);
+      assert.equal((await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-11-30', days: [0, 0, 0, 0, 1], again: true })).quantity, 3, 'entered again when meant');
+      await assert.rejects(call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-07', days: [9] }), /only 3 in stock/);
+      await assert.rejects(call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-07', days: [0, 0] }), /Nothing taken out/);
+      // labels to print again: never printed, then printed, then changed
+      const relabel = async (q = '') => (await call('GET', `/maint/inv/labels${q}`)).items.map((x) => x.id);
+      assert.ok((await relabel()).includes(ip.id), 'a part never printed wants a label');
+      await call('POST', '/maint/inv/printed', { ids: [ip.id] });
+      assert.ok(!(await relabel()).includes(ip.id) && (await relabel('?since=2000-01-01')).includes(ip.id), 'printed: up to date, unless asked since a day');
+      await new Promise((r) => setTimeout(r, 5)); await call('PATCH', `/maint/inv/${ip.id}`, { location: 'Shelf B3' });
+      assert.ok((await relabel()).includes(ip.id), 'moved: its label wants printing again');
       const lists = await call('PUT', '/maint/inv/lists', { groups: ['MX', 'Otto', 'MX', 'Laser'] });
       assert.deepEqual(lists.groups, ['MX', 'Otto', 'Laser'], 'the lists are kept, once each');
       const iv = await call('GET', '/maint/inv');
       const belts = iv.categories.find((c) => c.name === 'Belts & pulleys');
-      assert.ok(belts.parts === 1 && belts.units === 7 && iv.totals.parts === 1 && iv.recent.length === 3 && iv.lists.groups.includes('Laser'), 'the categories, totals and latest changes');
+      assert.ok(belts.parts === 1 && belts.units === 3 && iv.totals.parts === 1 && iv.recent.length === 6 && iv.lists.groups.includes('Laser'), 'the categories, totals and latest changes');
       await call('DELETE', `/maint/inv/${ip.id}`);
       await assert.rejects(call('GET', `/maint/inv/${ip.urn}`), /No part/);
       assert.ok((await call('GET', '/audit')).some((e) => e.table_name === 'maint_issues' && e.action === 'DELETE' && /Maintenance issue MNT-/.test(e.summary)), 'in the activity log');

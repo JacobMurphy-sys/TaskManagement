@@ -3366,3 +3366,15 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .otd-chip.inv-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .inv-dup { color: var(--warn); }
 .inv-added { text-align: center; padding: 10px 0; display: flex; flex-direction: column; gap: 6px; }
+
+/* 🔧 inventory: printing, shelf cards back, labels to print again */
+.inv-style { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 8px; cursor: pointer; }
+.inv-style:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.inv-style > span { display: flex; flex-direction: column; gap: 2px; } .inv-style input { margin-top: 3px; }
+.inv-wk-scan { font-size: 17px; padding: 9px 12px; }
+.inv-wk { margin-top: 12px; } .inv-wk .inv-loc { display: inline; margin-left: 10px; }
+.inv-wk-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.inv-wk-days input { font-size: 20px; text-align: center; padding: 8px 4px; }
+@media (max-width: 640px) { .inv-wk-days { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.inv-rl { max-height: 55vh; overflow: auto; } .inv-rl td { vertical-align: middle; }
+.inv-count:not(:empty) { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }

@@ -999,7 +999,7 @@ function invFind(key) {
   return p;
 }
 // a stock change: how many in (+) or out (−), or the count found (set); never below 0
-function invMove(p, { change, set, reason, machine, note }, req) {
+function invMove(p, { change, set, reason, machine, note, used_on, week_of }, req) {
   const q = Number(p.quantity) || 0;
   let d;
   if (set !== undefined && set !== null && set !== '') d = invInt(set, 'The count') - q;
@@ -1008,7 +1008,7 @@ function invMove(p, { change, set, reason, machine, note }, req) {
   const why = Object.keys(INV_REASONS).includes(reason) ? reason : set !== undefined && set !== null && set !== '' ? 'count' : d < 0 ? 'used' : 'received';
   db.tx(() => {
     db.run('UPDATE maint_parts SET quantity = ?, updated_at = ? WHERE id = ?', [q + d, nowIso(), p.id]);
-    insertRow('maint_stock', { part_id: p.id, change: d, qty_after: q + d, reason: why, machine: invText(machine, 80), note: invText(note, 500), by_person: whoIs(req) });
+    insertRow('maint_stock', { part_id: p.id, change: d, qty_after: q + d, reason: why, machine: invText(machine, 80), note: invText(note, 500), by_person: whoIs(req), used_on, week_of });
   });
 }
 const invPartFields = (b, creating) => {
@@ -1034,6 +1034,19 @@ router.put('/maint/inv/lists', h((req, res) => {
   for (const k of Object.keys(INV_LISTS_DEFAULT)) if (Array.isArray(b[k])) cur[k] = [...new Set(b[k].map((x) => invText(x, 60)).filter(Boolean))].slice(0, 60);
   setSetting('maint_inv_lists', JSON.stringify(cur)); res.json(cur);
 }));
+// the labels to print again: parts changed since their label was printed (or never printed), or changed since a day
+router.get('/maint/inv/labels', h((req, res) => {
+  const since = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.since || '')) ? req.query.since : null;
+  const rows = since ? db.all('SELECT * FROM maint_parts WHERE updated_at >= ? OR label_printed_at IS NULL ORDER BY location, lower(name)', [since])
+    : db.all('SELECT * FROM maint_parts WHERE label_printed_at IS NULL OR updated_at > label_printed_at ORDER BY location, lower(name)');
+  res.json({ items: rows.map(invOut), since });
+}));
+// labels printed: what they show is now up to date
+router.post('/maint/inv/printed', h((req, res) => {
+  const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(Number.isInteger).slice(0, 2000);
+  const at = nowIso(); db.tx(() => { for (const id of ids) db.run('UPDATE maint_parts SET label_printed_at = ? WHERE id = ?', [at, id]); });
+  res.json({ printed: ids.length, at });
+}));
 // one part (by its id or its label's number) with its stock changes
 router.get('/maint/inv/:key', h((req, res) => {
   const p = invFind(req.params.key);
@@ -1047,12 +1060,31 @@ router.post('/maint/inv', h((req, res) => {
 }));
 router.patch('/maint/inv/:id', h((req, res) => {
   const p = invFind(req.params.id); const f = invPartFields(req.body || {}, false);
-  if (Object.keys(f).length) updateRow('maint_parts', p.id, f);
+  if (Object.keys(f).length) updateRow('maint_parts', p.id, { ...f, updated_at: nowIso() });
   res.json(invOut(invFind(p.id)));
 }));
 router.post('/maint/inv/:id/stock', h((req, res) => {
   const p = invFind(req.params.id); invMove(p, req.body || {}, req);
   const n = invFind(p.id); res.json({ ...invOut(n), moves: db.all('SELECT * FROM maint_stock WHERE part_id = ? ORDER BY created_at DESC, id DESC LIMIT 200', [n.id]) });
+}));
+// a shelf card brought back: how many were taken out each day of its week (Monday first), one change per day
+const ymd = (dt) => dt.toISOString().slice(0, 10);
+router.post('/maint/inv/:id/week', h((req, res) => {
+  const p = invFind(req.params.id); const b = req.body || {};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.week || ''))) throw new HttpError(400, 'Which week is the card for?');
+  const mon = new Date(`${b.week}T00:00:00Z`); if (Number.isNaN(mon.getTime())) throw new HttpError(400, 'Which week is the card for?');
+  mon.setUTCDate(mon.getUTCDate() - ((mon.getUTCDay() + 6) % 7)); const week = ymd(mon); // its Monday
+  const days = Array.isArray(b.days) ? b.days.slice(0, 7).map((v) => invInt(v, 'Each day') || 0) : [];
+  const total = days.reduce((t, n) => t + n, 0);
+  if (!total) throw new HttpError(400, 'Nothing taken out on the card');
+  if (!b.again && db.get('SELECT 1 FROM maint_stock WHERE part_id = ? AND week_of = ? LIMIT 1', [p.id, week])) throw new HttpError(409, `A card for the week of ${week} is already entered for ${p.urn}`);
+  if (total > p.quantity) throw new HttpError(400, `The card says ${total} taken out, but only ${p.quantity} in stock: count the shelf (Set count) first`);
+  // the total was checked against the stock above, so each day's change goes through
+  days.forEach((n, i) => {
+    if (!n) return; const day = new Date(mon); day.setUTCDate(mon.getUTCDate() + i);
+    invMove(invFind(p.id), { change: -n, reason: 'used', machine: b.machine, note: ['Shelf card', invText(b.note, 400)].filter(Boolean).join(': '), used_on: ymd(day), week_of: week }, req);
+  });
+  const n = invFind(p.id); res.json({ ...invOut(n), week, total, moves: db.all('SELECT * FROM maint_stock WHERE part_id = ? ORDER BY created_at DESC, id DESC LIMIT 200', [n.id]) });
 }));
 router.delete('/maint/inv/:id', h((req, res) => {
   const p = invFind(req.params.id); db.run('DELETE FROM maint_parts WHERE id = ?', [p.id]); res.status(204).end();
