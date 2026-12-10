@@ -1097,15 +1097,17 @@ router.post('/maint/inv/:id/week', h((req, res) => {
   mon.setUTCDate(mon.getUTCDate() - ((mon.getUTCDay() + 6) % 7)); const week = ymd(mon); // its Monday
   const days = Array.isArray(b.days) ? b.days.slice(0, 7).map((v) => invInt(v, 'Each day') || 0) : [];
   const total = days.reduce((t, n) => t + n, 0);
-  if (!total) throw new HttpError(400, 'Nothing taken out on the card');
-  if (!b.again && db.get('SELECT 1 FROM maint_stock WHERE part_id = ? AND week_of = ? LIMIT 1', [p.id, week])) throw new HttpError(409, `A card for the week of ${week} is already entered for ${p.urn}`);
-  if (total > p.quantity) throw new HttpError(400, `The card says ${total} taken out, but only ${p.quantity} in stock: count the shelf (Set count) first`);
+  const received = invInt(b.received, 'Put in') || 0; // put in at the same time (a delivery, restocking): today, not on the card
+  if (!total && !received) throw new HttpError(400, 'Nothing taken out or put in');
+  if (total && !b.again && db.get('SELECT 1 FROM maint_stock WHERE part_id = ? AND week_of = ? LIMIT 1', [p.id, week])) throw new HttpError(409, `A card for the week of ${week} is already entered for ${p.urn}`);
+  if (total > p.quantity + received) throw new HttpError(400, `The card says ${total} taken out, but only ${p.quantity + received} in stock: count the shelf (Set count) first`);
+  if (received) invMove(p, { change: received, reason: 'received', note: invText(b.note, 400) }, req);
   // the total was checked against the stock above, so each day's change goes through
   days.forEach((n, i) => {
     if (!n) return; const day = new Date(mon); day.setUTCDate(mon.getUTCDate() + i);
     invMove(invFind(p.id), { change: -n, reason: 'used', machine: b.machine, note: ['Shelf card', invText(b.note, 400)].filter(Boolean).join(': '), used_on: ymd(day), week_of: week }, req);
   });
-  const n = invFind(p.id); res.json({ ...invOut(n), week, total, moves: db.all('SELECT * FROM maint_stock WHERE part_id = ? ORDER BY created_at DESC, id DESC LIMIT 200', [n.id]) });
+  const n = invFind(p.id); res.json({ ...invOut(n), week, total, received, moves: db.all('SELECT * FROM maint_stock WHERE part_id = ? ORDER BY created_at DESC, id DESC LIMIT 200', [n.id]) });
 }));
 router.delete('/maint/inv/:id', h((req, res) => {
   const p = invFind(req.params.id); db.run('DELETE FROM maint_parts WHERE id = ?', [p.id]); res.status(204).end();
