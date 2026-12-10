@@ -310,6 +310,9 @@ const TABLES = {
     person      TEXT,     -- who it's about (a contact), to file it by person; optional
     project_ref INTEGER REFERENCES projects(id) ON DELETE SET NULL, -- the project it's about, optional (not project_id:
                           -- that would put the note in the project's history, which the project's team sees)
+    section_id  INTEGER REFERENCES nb_sections(id) ON DELETE SET NULL, -- the section (of one of their books) it's a page of
+    parent_id   INTEGER REFERENCES notebook(id) ON DELETE SET NULL,    -- a subpage: the page it's under (same section)
+    sort        REAL,     -- its place in the section (pinned pages first)
     created_by  INTEGER,  -- 🔒 the account that wrote it: only theirs
     created_at  TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
@@ -526,6 +529,27 @@ const TABLES = {
   // 📓 A person's overview in someone's Notebook (Team): what a manager keeps about one of their people — the department
   // and role when SITHUB's don't fit, and fields (JSON: objectives, to-dos with them, start date, next review, notes).
   // owner: the account that keeps it (0 with accounts off); only theirs, like their notes. Not in the audit log.
+// 📓 Notebook books and their sections (OneNote-style: books › sections › pages), each person's own (owner = the
+  // account, 0 with accounts off, as nb_people). A note's section_id puts it in one; a note with none, or one not theirs,
+  // is filed in their first section when they open the Notebook.
+  nb_books: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner       INTEGER NOT NULL DEFAULT 0,
+    name        TEXT    NOT NULL,
+    color       TEXT,
+    sort        REAL    NOT NULL DEFAULT 0,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+  nb_sections: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner       INTEGER NOT NULL DEFAULT 0,
+    book_id     INTEGER NOT NULL REFERENCES nb_books(id) ON DELETE CASCADE,
+    name        TEXT    NOT NULL,
+    color       TEXT,
+    sort        REAL    NOT NULL DEFAULT 0,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+
   nb_people: `
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     owner       INTEGER NOT NULL DEFAULT 0,
