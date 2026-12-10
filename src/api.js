@@ -1007,7 +1007,8 @@ function invMove(p, { change, set, reason, machine, note, used_on, week_of }, re
   if (q + d < 0) throw new HttpError(400, `Only ${q} in stock`);
   const why = Object.keys(INV_REASONS).includes(reason) ? reason : set !== undefined && set !== null && set !== '' ? 'count' : d < 0 ? 'used' : 'received';
   db.tx(() => {
-    db.run('UPDATE maint_parts SET quantity = ?, updated_at = ? WHERE id = ?', [q + d, nowIso(), p.id]);
+    // (the shelf card shows the stock it starts the week with: a change wants a fresh card)
+    db.run('UPDATE maint_parts SET quantity = ?, updated_at = ?, label_changed_at = ? WHERE id = ?', [q + d, nowIso(), nowIso(), p.id]);
     insertRow('maint_stock', { part_id: p.id, change: d, qty_after: q + d, reason: why, machine: invText(machine, 80), note: invText(note, 500), by_person: whoIs(req), used_on, week_of });
   });
 }
@@ -1034,8 +1035,10 @@ router.put('/maint/inv/lists', h((req, res) => {
   for (const k of Object.keys(INV_LISTS_DEFAULT)) if (Array.isArray(b[k])) cur[k] = [...new Set(b[k].map((x) => invText(x, 60)).filter(Boolean))].slice(0, 60);
   setSetting('maint_inv_lists', JSON.stringify(cur)); res.json(cur);
 }));
-// the labels to print again: parts whose card came back written on or whose printed details changed since it was printed
-// (or never printed), or since a day. Stock changes alone don't count: the card shows no stock or dates, so it lasts
+// the labels to print again: parts whose card came back written on, whose stock moved or whose printed details changed
+// since it was printed
+// (or never printed), or since a day. The card shows the stock it starts with (on Monday) and no dates, so a part whose
+// stock hasn't moved keeps its card
 router.get('/maint/inv/labels', h((req, res) => {
   const since = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.since || '')) ? req.query.since : null;
   const rows = since ? db.all('SELECT * FROM maint_parts WHERE label_changed_at >= ? OR label_printed_at IS NULL ORDER BY location, lower(name)', [since])

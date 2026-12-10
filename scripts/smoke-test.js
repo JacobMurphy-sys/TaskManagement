@@ -827,8 +827,11 @@ async function waitForServer() {
       assert.ok((await relabel()).includes(ip.id), 'a part never printed wants a label');
       await call('POST', '/maint/inv/printed', { ids: [ip.id] });
       assert.ok(!(await relabel()).includes(ip.id) && (await relabel('?since=2000-01-01')).includes(ip.id), 'printed: up to date, unless asked since a day');
-      await call('POST', `/maint/inv/${ip.id}/stock`, { change: 1 }); await call('PATCH', `/maint/inv/${ip.id}`, { notes: 'spare in the cabinet', location: null });
-      assert.ok(!(await relabel()).includes(ip.id), 'stock and what isn\'t printed don\'t need a new label');
+      await call('PATCH', `/maint/inv/${ip.id}`, { notes: 'spare in the cabinet', min_qty: 1 });
+      assert.ok(!(await relabel()).includes(ip.id), 'what isn\'t printed doesn\'t need a new label');
+      await new Promise((r) => setTimeout(r, 5)); await call('POST', `/maint/inv/${ip.id}/stock`, { change: 1 });
+      assert.ok((await relabel()).includes(ip.id), 'its stock changed: the card\'s Monday figure wants printing again');
+      await call('POST', '/maint/inv/printed', { ids: [ip.id] }); await call('PATCH', `/maint/inv/${ip.id}`, { location: null });
       await new Promise((r) => setTimeout(r, 5)); await call('PATCH', `/maint/inv/${ip.id}`, { location: 'Shelf B3' });
       assert.ok((await relabel()).includes(ip.id), 'moved: its label wants printing again');
       await call('POST', '/maint/inv/printed', { ids: [ip.id] }); await new Promise((r) => setTimeout(r, 5));
