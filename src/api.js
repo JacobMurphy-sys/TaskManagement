@@ -1081,7 +1081,11 @@ router.patch('/maint/inv/:id', h((req, res) => {
   res.json(invOut(invFind(p.id)));
 }));
 router.post('/maint/inv/:id/stock', h((req, res) => {
-  const p = invFind(req.params.id); invMove(p, req.body || {}, req);
+  const p = invFind(req.params.id); const b = req.body || {};
+  // taken out (not a count): which machine it was used on is needed
+  const isSet = b.set !== undefined && b.set !== null && b.set !== '';
+  if (!isSet && Number(b.change) < 0 && !invText(b.machine, 80)) throw new HttpError(400, 'Which machine was it used on?');
+  invMove(p, b, req);
   const n = invFind(p.id); res.json({ ...invOut(n), moves: db.all('SELECT * FROM maint_stock WHERE part_id = ? ORDER BY created_at DESC, id DESC LIMIT 200', [n.id]) });
 }));
 // a shelf card brought back: how many were taken out each day of its week (Monday first), one change per day

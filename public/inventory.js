@@ -110,7 +110,7 @@ async function invOpen(key, pending = null) {
           <button type="button" data-inv-do="out">Take out</button><button type="button" data-inv-do="in">Put in</button><button type="button" data-inv-do="set" title="Set the number counted on the shelf">Set count</button></div>
         <div class="inv-pending" id="inv-pending" hidden><span id="inv-pend-what"></span><span class="spacer"></span>
           <button type="button" class="small" id="inv-pend-undo" title="Forget it: nothing is saved">Undo</button><button type="button" class="primary" id="inv-pend-save">Save</button></div>
-        <div class="row inv-why"><input type="text" id="inv-machine" list="inv-mlist" placeholder="Used on which machine? (optional)"><datalist id="inv-mlist">${(invMachines || []).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
+        <div class="row inv-why"><input type="text" id="inv-machine" list="inv-mlist" placeholder="Used on which machine? (needed to take out)"><datalist id="inv-mlist">${(invMachines || []).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
           <input type="text" id="inv-note" placeholder="Note (optional): ticket, delivery…"></div>
       </div>
       <form class="card inv-edit" id="inv-edit"><h3 style="margin:0 0 6px">Details</h3>
@@ -137,6 +137,7 @@ async function invOpen(key, pending = null) {
   const show = () => {
     const on = pend.set !== null ? pend.set !== p.quantity : pend.change !== 0; const n = after();
     $('#inv-pending').hidden = !on; $('#inv-to').hidden = !on; modalFormDirty = on;
+    $('#inv-machine').classList.toggle('inv-need', on && pend.set === null && pend.change < 0); // taking out: the machine is needed
     $('#inv-to').innerHTML = on ? `→ <b>${n}</b>` : '';
     $('#inv-pend-what').innerHTML = !on ? '' : pend.set !== null ? `Stock count: <b>${pend.set}</b> on the shelf (${n - p.quantity > 0 ? '+' : ''}${n - p.quantity}) · not saved yet`
       : `${pend.change < 0 ? 'Take out' : 'Put in'} <b>${Math.abs(pend.change)}</b>, leaving <b>${n}</b> · not saved yet`;
@@ -154,6 +155,7 @@ async function invOpen(key, pending = null) {
   $('#inv-pend-undo').onclick = () => { pend = { change: 0, set: null }; show(); };
   $('#inv-pend-save').onclick = async () => {
     const body = pend.set !== null ? { set: pend.set } : { change: pend.change };
+    if (body.change < 0 && !$('#inv-machine').value.trim()) { toast('Which machine was it used on?', 'error'); $('#inv-machine').focus(); return; }
     try {
       const r = await api.post(`/maint/inv/${p.id}/stock`, { ...body, machine: $('#inv-machine').value, note: $('#inv-note').value });
       modalFormDirty = false; invChanged = true; toast(`${r.name}: ${r.quantity} in stock`); invOpen(r.urn);

@@ -811,7 +811,8 @@ async function waitForServer() {
       assert.deepEqual((await call('GET', `/maint/inv/${ip.urn}`)).moves.map((m) => [m.reason, m.change, m.qty_after]), [['added', 3, 3]], 'adding it is the first stock change');
       const used = await call('POST', `/maint/inv/${ip.id}/stock`, { change: -2, machine: 'MX1', note: 'snapped' });
       assert.ok(used.quantity === 1 && used.low && used.moves[0].reason === 'used' && used.moves[0].machine === 'MX1', 'taking out: used, and now low');
-      await assert.rejects(call('POST', `/maint/inv/${ip.id}/stock`, { change: -2 }), /Only 1 in stock/);
+      await assert.rejects(call('POST', `/maint/inv/${ip.id}/stock`, { change: -1 }), /Which machine/);
+      await assert.rejects(call('POST', `/maint/inv/${ip.id}/stock`, { change: -2, machine: 'MX1' }), /Only 1 in stock/);
       const counted = await call('POST', `/maint/inv/${ip.id}/stock`, { set: 7 });
       assert.ok(counted.quantity === 7 && counted.moves[0].reason === 'count' && counted.moves[0].change === 6, 'a stock count');
       // a shelf card back from its week: what was taken out each day, dated to the day
