@@ -13,7 +13,8 @@ document.getElementById('modal')?.addEventListener('cancel', (e) => { if (!docum
 document.getElementById('modal')?.addEventListener('close', () => { if (invChanged) { invChanged = false; if (/^#\/maintenance\/inventory/.test(location.hash)) renderInventory(); } });
 
 async function renderInventory(sub) {
-  let d; try { d = await api.get('/maint/inv'); } catch (err) { main().innerHTML = `<div class="card">${esc(err.message)}</div>`; return; }
+  let d; let wk; const wkFrom = invEntryWeek();
+  try { [d, wk] = await Promise.all([api.get('/maint/inv'), api.get(`/maint/inv/report?from=${wkFrom}&to=${invYmd(invDay(wkFrom, 6))}`).catch(() => null)]); } catch (err) { main().innerHTML = `<div class="card">${esc(err.message)}</div>`; return; }
   INV = d;
   const f = { cat: store.get('invCat', ''), group: store.get('invGroup', ''), source: store.get('invSource', ''), low: store.get('invLow', false) };
   const n = (v) => Number(v || 0).toLocaleString('en-GB');
@@ -28,11 +29,14 @@ async function renderInventory(sub) {
     <div class="kanban-tools"><h1 style="margin:0">Maintenance</h1>${mtTabsHtml('inventory')}<div class="spacer"></div>
       <button type="button" class="small" id="inv-lists" title="The machine groups, companies and categories offered as buttons">Lists</button>
       <button type="button" class="small" id="inv-report" title="Stock changes between any two days, one category or all: on screen, as a one-page PDF or in Excel">Report</button>
-      <button type="button" class="small" id="inv-review" title="The week's stock changes, to export, then the labels to print again">Review week <span class="inv-count" id="inv-relabel-n" title="Labels to print again">${d.items.filter(invNeedsLabel).length || ''}</span></button>
       <button type="button" id="inv-week" title="Shelf cards back from the week: scan each one and type what was taken out">Enter shelf cards</button>
       <button type="button" class="primary" id="inv-add" title="A new part: its number is given and its label can be printed">+ Add a part</button></div>
     <div class="inv-scan"><input type="search" id="inv-q" placeholder="Scan a label, or search by name, number, machine group, company or where it's kept…" autocomplete="off" spellcheck="false" value="${esc(store.get('invQ', ''))}">
       <span class="small muted">A scanned label opens its part, here or anywhere in SITHUB.</span></div>
+    ${(() => { const rl = d.items.filter(invNeedsLabel).length; const t = wk?.totals; const wd = (x) => invDay(x).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+      return `<div class="inv-week card"><div class="inv-week-txt"><div class="small muted">${[1, 2].includes(new Date().getDay()) ? 'Last week' : 'This week'} · ${esc(wd(wkFrom))} to ${esc(wd(invYmd(invDay(wkFrom, 6))))}</div>
+        <div class="inv-week-figs">${t ? `<span><b>${t.out}</b> taken out</span><span><b>${t.in}</b> put in</span><span><b>${t.parts}</b> part${t.parts === 1 ? '' : 's'} changed</span>${t.low + t.empty ? `<span class="warn"><b>${t.low + t.empty}</b> low or empty</span>` : ''}` : '<span class="muted">No figures</span>'}<span class="${rl ? 'warn' : ''}"><b id="inv-relabel-n">${rl}</b> label${rl === 1 ? '' : 's'} to print again</span></div></div>
+        <button type="button" class="primary inv-week-btn" id="inv-review" title="The week's stock changes, as a one-page PDF or in Excel, then the labels to print again">Review week</button></div>`; })()}
     <div class="q-tiles inv-tiles">${tile('Parts', n(d.totals.parts))}${tile('On the shelves', n(d.totals.units), 'units in all')}
       ${tile('Low', n(d.totals.low), 'at or under their reorder level', d.totals.low ? 'warn' : '')}${tile('Empty', n(d.totals.empty), 'none left', d.totals.empty ? 'warn' : '')}</div>
     <div class="inv-cats"><button type="button" class="inv-cat inv-cat-all ${f.cat ? '' : 'on'}" data-inv-cat=""><span class="inv-cat-name">All categories</span><span class="inv-cat-n"><b>${n(d.totals.parts)}</b> parts</span></button>
@@ -292,7 +296,7 @@ function invPrintLabels(parts, back) {
 }
 // the inventory read again in the background (the page drawn again if it's showing)
 function invRefresh() {
-  api.get('/maint/inv').then((d) => { INV = d; if (/^#\/maintenance\/inventory\/?$/.test(location.hash) && !$('#modal[open]')) renderInventory(); else if ($('#inv-relabel-n')) $('#inv-relabel-n').textContent = d.items.filter(invNeedsLabel).length || ''; }).catch(() => {});
+  api.get('/maint/inv').then((d) => { INV = d; if (/^#\/maintenance\/inventory\/?$/.test(location.hash) && !$('#modal[open]')) renderInventory(); else if ($('#inv-relabel-n')) $('#inv-relabel-n').textContent = d.items.filter(invNeedsLabel).length; }).catch(() => {});
 }
 // no dates or stock on them, so they last until something on them changes or a card comes back written on
 function invPrintSheet(parts, kind, copies) {
@@ -407,7 +411,7 @@ async function invReportDialog(mode = 'range', o = {}) {
     <div class="q-tiles inv-rp-tiles">${tile('Parts changed', t.parts)}${tile('Taken out', t.out)}${tile('Put in', t.in)}${tile('Stock counts', `${t.counted > 0 ? '+' : ''}${t.counted}`)}${tile('Low now', t.low, t.low > 0)}${tile('Empty now', t.empty, t.empty > 0)}</div>
     ${r.rows.length ? `<div class="inv-rp-table"><table class="table small"><thead><tr><th>Number</th><th>Part</th><th>Kept where</th><th class="num">Start</th><th class="num">Out</th><th class="num">In</th><th class="num">Count</th><th class="num">End</th><th></th><th>Used on</th></tr></thead><tbody>
       ${r.rows.map((x) => `<tr><td class="nowrap"><a href="#/maintenance/inventory/${esc(x.urn)}" class="inv-urn">${esc(x.urn)}</a></td><td><b>${esc(x.name)}</b><div class="muted">${esc(x.category)}</div></td><td>${esc(x.location || '')}</td>
-        <td class="num">${x.start}</td><td class="num">${x.out ? `<b class="inv-chg out">${x.out}</b>` : ''}</td><td class="num">${x.in ? `<b class="inv-chg in">${x.in}</b>` : ''}</td><td class="num">${x.counted ? `${x.counted > 0 ? '+' : ''}${x.counted}` : ''}</td>
+        <td class="num">${x.start}</td><td class="num">${x.out ? `<b class="inv-chg out">${x.out}</b>` : '<span class="muted">–</span>'}</td><td class="num">${x.in ? `<b class="inv-chg in">${x.in}</b>` : '<span class="muted">–</span>'}</td><td class="num">${x.counted ? `${x.counted > 0 ? '+' : ''}${x.counted}` : '<span class="muted">–</span>'}</td>
         <td class="num"><b>${x.end}</b></td><td>${x.empty ? '<span class="pill inv-empty">Empty</span>' : x.low ? '<span class="pill inv-lowpill">Low</span>' : ''}</td><td class="muted">${esc(x.machines || '')}</td></tr>`).join('')}</tbody></table></div>`
       : `<div class="empty small">No stock changed ${week ? 'that week' : 'in those days'}${cat ? ` in ${esc(cat)}` : ''}.</div>`}
     ${week ? `<div class="inv-rp-next"><div><b>Next: the labels to print again</b><div class="small muted">${relabel ? `${relabel} part${relabel === 1 ? '' : 's'} changed since ${relabel === 1 ? 'its' : 'their'} label was printed: print new ones to replace the old.` : 'Every label is up to date.'}</div></div>

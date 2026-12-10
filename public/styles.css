@@ -3378,12 +3378,17 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .inv-wk-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .inv-wk-days input { font-size: 20px; text-align: center; padding: 8px 4px; }
 @media (max-width: 640px) { .inv-wk-days { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.inv-week { display: flex; align-items: center; gap: 16px; margin: 12px 0; padding: 14px 18px; border-left: 5px solid var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
+.inv-week-txt { flex: 1; min-width: 0; } .inv-week-figs { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 4px; font-size: 15px; }
+.inv-week-figs b { font-size: 22px; font-variant-numeric: tabular-nums; margin-right: 3px; } .inv-week-figs .warn b { color: var(--warn, #b86e00); }
+.inv-week-btn { font-size: 16px; padding: 10px 22px; flex: none; }
+@media (max-width: 700px) { .inv-week { flex-direction: column; align-items: stretch; } }
 .inv-rp-bar { gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px; } .inv-rp-bar .f { margin: 0; } .inv-rp-bar .button { margin: 0; }
 .inv-rp-span { font-size: 15px; padding: 0 4px 6px; } .inv-rp-bar #rp-prev, .inv-rp-bar #rp-next { margin-bottom: 4px; }
 .inv-rp-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-bottom: 10px; }
 @media (max-width: 800px) { .inv-rp-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .inv-rp-table { max-height: 46vh; overflow: auto; } .inv-rp-table table { width: 100%; border-collapse: collapse; }
-.inv-rp-table th { text-align: left; font-size: 12px; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--panel); } .inv-rp-table th.num { text-align: right; }
+.inv-rp-table th { text-align: left; font-size: 12px; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--panel); } .inv-rp-table th.num, .inv-rp-table td.num { text-align: right; width: 64px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .inv-rp-table td { vertical-align: top; padding: 6px 10px; border-bottom: 1px solid var(--border); }
 .inv-rp-next { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin-top: 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .inv-rl { max-height: 55vh; overflow: auto; } .inv-rl td { vertical-align: middle; }
