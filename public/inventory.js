@@ -86,7 +86,7 @@ async function invOpen(key) {
   if (!invMachines) { try { invMachines = (await api.get('/prod/maint')).machines || []; } catch { invMachines = []; } }
   const L = INV?.lists || { groups: [], sources: [], categories: [] }; const R = INV?.reasons || {};
   const opt = (list, v) => `<option value="">—</option>${[...new Set([...list, ...(v ? [v] : [])])].map((x) => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('')}`;
-  openModal(`<div class="modal-head"><h2 style="margin:0"><span class="inv-urn">${esc(p.urn)}</span> ${esc(p.name)}</h2>
+  openModal(`<div class="modal-head"><h2 style="margin:0"><span class="inv-urn">${esc(p.urn)}</span> ${esc(p.name)}${p.location ? `<span class="inv-loc">Kept at <b>${esc(p.location)}</b></span>` : ''}</h2>
       <div class="row" style="gap:6px"><button type="button" class="small" id="inv-label">Print label</button><button class="icon" data-action="close-modal">✕</button></div></div>
     <div class="inv-item">
       <div class="inv-stock card">
@@ -149,10 +149,11 @@ function invAddDialog(keep = {}) {
       ${chips('machine_group', L.groups, 'Machine group')}${chips('source', L.sources, 'From')}${chips('category', L.categories, 'Category')}
       <label class="f">Part name<input type="text" name="name" list="inv-names" required autocomplete="off" placeholder="e.g. Feeder belt 12 mm"><datalist id="inv-names">${names.map((x) => `<option value="${esc(x)}">`).join('')}</datalist></label>
       <div class="small inv-dup" id="inv-dup" hidden></div>
+      <label class="f">Kept where<input type="text" name="location" list="inv-locs" autocomplete="off" value="${esc(keep.location || '')}" placeholder="Shelf, bin… (printed large on its label)"><datalist id="inv-locs">${[...new Set((INV?.items || []).map((p) => p.location).filter(Boolean))].sort().map((x) => `<option value="${esc(x)}">`).join('')}</datalist></label>
       <div class="inv-pickrow"><span class="nb-flabel">Quantity</span><div class="row" style="gap:6px;flex-wrap:wrap"><input type="number" name="quantity" min="0" step="1" value="1" style="width:90px">
         <div class="otd-chips" style="margin:0">${[1, 2, 5, 10, 20, 50].map((k) => `<button type="button" class="otd-chip" data-qty="${k}">${k}</button>`).join('')}</div></div></div>
-      <details class="inv-more"><summary class="small">More: where it's kept, their part number, reorder level</summary>
-        <div class="form-grid"><label class="f">Kept where<input type="text" name="location" placeholder="Shelf, bin…"></label><label class="f">Their part number<input type="text" name="supplier_ref"></label>
+      <details class="inv-more"><summary class="small">More: their part number, reorder level</summary>
+        <div class="form-grid"><label class="f">Their part number<input type="text" name="supplier_ref"></label>
           <label class="f">Reorder at<input type="number" name="min_qty" min="0" step="1" placeholder="—"></label></div></details>
       <div class="row" style="justify-content:flex-end;gap:6px;margin-top:10px"><button type="submit" data-then="open">Add</button><button type="submit" class="primary" data-then="label">Add and print its label</button></div>
     </form>`);
@@ -175,10 +176,10 @@ function invAddDialog(keep = {}) {
       const p = await api.post('/maint/inv', { ...fd, ...pick });
       api.get('/maint/inv').then((d) => { INV = d; if (location.hash.startsWith('#/maintenance/inventory')) renderInventory(); }).catch(() => {});
       openModal(`<div class="modal-head"><h2 style="margin:0">Added</h2><button class="icon" data-action="close-modal">✕</button></div>
-        <div class="inv-added"><div class="inv-urn big">${esc(p.urn)}</div><div><b>${esc(p.name)}</b> · ${p.quantity} in stock</div>
+        <div class="inv-added"><div class="inv-urn big">${esc(p.urn)}</div><div><b>${esc(p.name)}</b> · ${p.quantity} in stock</div>${p.location ? `<div class="inv-loc">Kept at <b>${esc(p.location)}</b></div>` : ''}
           <div class="small muted">Its number is on its label as a barcode: scanning it opens the part.</div>
           <div class="row" style="gap:6px;justify-content:center;margin-top:12px"><button type="button" class="primary" id="inv-a-label">Print its label</button><button type="button" id="inv-a-open">Open it</button><button type="button" id="inv-a-more">Add another</button></div></div>`);
-      $('#inv-a-label').onclick = () => invPrintLabels([p]); $('#inv-a-open').onclick = () => invOpen(p.urn); $('#inv-a-more').onclick = () => invAddDialog(pick);
+      $('#inv-a-label').onclick = () => invPrintLabels([p]); $('#inv-a-open').onclick = () => invOpen(p.urn); $('#inv-a-more').onclick = () => invAddDialog({ ...pick, location: p.location });
       if (then === 'label') invPrintLabels([p]);
     } catch (err) { toast(err.message, 'error'); }
   };
@@ -224,14 +225,15 @@ function barcodeSvg(text, { module = 0.33, height = 12 } = {}) {
 function invPrintLabels(parts) {
   const copies = Math.max(1, Math.min(60, Number(prompt('How many labels of each? (1 for one)', '1')) || 0));
   if (!copies) return;
-  const label = (p) => `<div class="lab"><div class="nm">${esc(p.name)}</div><div class="bc">${barcodeSvg(p.urn)}</div><div class="urn">${esc(p.urn)}</div>
-    <div class="meta">${[p.machine_group, p.source, p.location].filter(Boolean).map(esc).join(' · ')}</div></div>`;
+  const label = (p) => `<div class="lab"><div class="nm">${esc(p.name)}</div><div class="bc">${barcodeSvg(p.urn)}</div>${p.location ? `<div class="loc">${esc(p.location)}</div>` : `<div class="urn">${esc(p.urn)}</div>`}
+    <div class="meta">${[p.location ? `<span class="urn-s">${esc(p.urn)}</span>` : '', ...[p.machine_group, p.source].filter(Boolean).map(esc)].filter(Boolean).join(' · ')}</div></div>`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Labels</title><style>
     @page { margin: 8mm; } body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; }
     .sheet { display: flex; flex-wrap: wrap; gap: 4mm; }
     .lab { width: 70mm; height: 36mm; box-sizing: border-box; border: 0.2mm dashed #999; padding: 2mm 3mm; display: flex; flex-direction: column; align-items: center; justify-content: space-between; overflow: hidden; break-inside: avoid; }
     .nm { font-weight: 700; font-size: 10.5pt; text-align: center; line-height: 1.15; max-height: 2.4em; overflow: hidden; }
     .bc svg { display: block; max-width: 64mm; } .urn { font: 700 12pt 'Courier New', monospace; letter-spacing: .5mm; } .meta { font-size: 7.5pt; color: #333; }
+    .loc { font-weight: 700; font-size: 15pt; line-height: 1.1; text-align: center; max-width: 64mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .urn-s { font: 700 8pt 'Courier New', monospace; color: #000; }
   </style></head><body><div class="sheet">${parts.flatMap((p) => Array.from({ length: copies }, () => label(p))).join('')}</div></body></html>`;
   const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.append(f);
   f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();

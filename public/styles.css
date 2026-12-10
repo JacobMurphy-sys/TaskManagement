@@ -3343,6 +3343,7 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .inv-t tbody tr { cursor: pointer; } .inv-t tbody tr:hover { background: var(--panel-2); }
 .inv-row-low td:first-child { box-shadow: inset 3px 0 var(--warn); } .inv-row-empty td:first-child { box-shadow: inset 3px 0 var(--danger); }
 .inv-urn { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; letter-spacing: .02em; }
+.inv-loc { display: block; font-size: 15px; font-weight: 400; color: var(--muted); margin-top: 2px; } .inv-loc b { color: var(--text); font-size: 17px; }
 .inv-urn.big { font-size: 34px; font-weight: 700; color: var(--accent); }
 .inv-qty-n { font-size: 16px; }
 .inv-q { padding: 1px 7px; margin-left: 2px; }
