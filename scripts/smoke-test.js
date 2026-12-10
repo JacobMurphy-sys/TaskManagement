@@ -840,6 +840,23 @@ async function waitForServer() {
       await call('POST', '/maint/inv/printed', { ids: [ip.id] }); await new Promise((r) => setTimeout(r, 5));
       await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-07', days: [1] });
       assert.ok((await relabel()).includes(ip.id), 'a card entered: a fresh one replaces it');
+      // 📊 the stock report: what changed between two days, by category; as a PDF and in Excel
+      { const rp = await call('POST', '/maint/inv', { name: 'Report fuse', category: 'Electrical', quantity: 10 });
+        await call('POST', `/maint/inv/${rp.id}/week`, { week: '2020-01-06', days: [2, 0, 1] });
+        const all = await call('GET', '/maint/inv/report?from=2020-01-01&to=2099-12-31');
+        const row = all.rows.find((x) => x.id === rp.id);
+        assert.deepEqual([row.start, row.out, row.in, row.end], [0, 3, 10, 7], 'start, out, in and end over the days');
+        const wk0 = (await call('GET', '/maint/inv/report?from=2020-01-06&to=2020-01-12')).rows.find((x) => x.id === rp.id);
+        assert.deepEqual([wk0.start, wk0.in, wk0.out, wk0.end], [0, 10, 3, 7], 'the stock it was added with: there before the card\'s days, never below nothing');
+        const wk = await call('GET', '/maint/inv/report?from=2020-01-12&to=2020-01-06&cat=Electrical');
+        assert.ok(wk.from === '2020-01-06' && wk.rows.length === 1 && wk.rows[0].out === 3 && wk.moves.length === 3, 'a week (days either way round): its shelf card days and the stock it was added with');
+        assert.equal((await call('GET', '/maint/inv/report?from=2020-01-06&to=2020-01-12&cat=Sensors')).rows.length, 0, 'another category: not in it');
+        await assert.rejects(call('GET', '/maint/inv/report?from=2020-01-06'), /first and last day/);
+        const q = 'from=2020-01-06&to=2020-01-12&cat=Electrical'; const H = { headers: { 'X-Requested-With': 'TaskManager' } };
+        const pr = await fetch(`${BASE}/maint/inv/report.pdf?${q}`, H); assert.ok(pr.ok && Buffer.from(await pr.arrayBuffer()).slice(0, 5).toString() === '%PDF-', 'the one-pager');
+        const xr = await fetch(`${BASE}/maint/inv/report.xlsx?${q}`, H); const { readBook } = require('../src/xlsxread'); const xb = readBook(Buffer.from(await xr.arrayBuffer()));
+        assert.ok([...xb.sheet('Stock review').cells.values()].some((c) => c.v === 'Report fuse') && xb.sheet('Changes'), 'the workbook');
+        await call('DELETE', `/maint/inv/${rp.id}`); }
       const lists = await call('PUT', '/maint/inv/lists', { groups: ['MX', 'Otto', 'MX', 'Laser'] });
       assert.deepEqual(lists.groups, ['MX', 'Otto', 'Laser'], 'the lists are kept, once each');
       const iv = await call('GET', '/maint/inv');

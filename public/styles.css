@@ -3378,6 +3378,14 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .inv-wk-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .inv-wk-days input { font-size: 20px; text-align: center; padding: 8px 4px; }
 @media (max-width: 640px) { .inv-wk-days { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.inv-rp-bar { gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px; } .inv-rp-bar .f { margin: 0; } .inv-rp-bar .button { margin: 0; }
+.inv-rp-span { font-size: 15px; padding: 0 4px 6px; } .inv-rp-bar #rp-prev, .inv-rp-bar #rp-next { margin-bottom: 4px; }
+.inv-rp-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-bottom: 10px; }
+@media (max-width: 800px) { .inv-rp-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.inv-rp-table { max-height: 46vh; overflow: auto; } .inv-rp-table table { width: 100%; border-collapse: collapse; }
+.inv-rp-table th { text-align: left; font-size: 12px; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--panel); } .inv-rp-table th.num { text-align: right; }
+.inv-rp-table td { vertical-align: top; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.inv-rp-next { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin-top: 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .inv-rl { max-height: 55vh; overflow: auto; } .inv-rl td { vertical-align: middle; }
 .inv-count:not(:empty) { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
 
