@@ -3427,5 +3427,18 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .nb-sw { width: 26px; height: 26px; border-radius: 50%; background: var(--sw); border: 2px solid transparent; cursor: pointer; padding: 0; }
 .nb-sw.on { border-color: var(--text); box-shadow: inset 0 0 0 2px var(--panel); }
 .nb-secdel { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 10px; }
+.nb-navtoggle { font-size: 16px; line-height: 1; padding: 4px 7px; }
+/* folded: a strip of the notebooks' icons (still click to open one, or drop a page or section on it) */
+@media (min-width: 1151px) {
+  .nb.nb-one.nav-shut { grid-template-columns: 56px minmax(0, 1fr); }
+  .nav-shut .nb-nav { padding: 10px 6px; align-items: center; }
+  .nav-shut .nb-nav > :not(.nb-navtop):not(.nb-books):not(.nb-addbook), .nav-shut .nb-navtop > :not(.nb-navtoggle) { display: none; }
+  .nav-shut .nb-books { margin-top: 10px; align-items: center; }
+  .nav-shut .nb-book { padding: 5px; justify-content: center; }
+  .nav-shut .nb-book-n, .nav-shut .nb-book .nb-count, .nav-shut .nb-book .nb-more, .nav-shut .nb-addbook-l { display: none; }
+  .nav-shut .nb-book-ic { width: 20px; height: 26px; }
+  .nav-shut .nb-addbook { align-self: center; padding: 4px 9px; }
+}
+@media (max-width: 1150px) { .nb-navtoggle { display: none; } }
 @media (max-width: 1150px) { .nb.nb-one { grid-template-columns: minmax(0, 1fr); } .nb-nav { position: static; max-height: none; } .nb-books { flex-direction: row; flex-wrap: wrap; } }
 @media (max-width: 800px) { .nb-split { grid-template-columns: minmax(0, 1fr); } .nb-pages { position: static; max-height: 45vh; } }
