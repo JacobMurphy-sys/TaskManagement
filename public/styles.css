@@ -3374,6 +3374,7 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .inv-wk-scan { font-size: 17px; padding: 9px 12px; }
 .inv-wk { margin-top: 12px; } .inv-wk .inv-loc { display: inline; margin-left: 10px; }
 .inv-wk-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.inv-wk-in { gap: 6px; align-items: center; margin: 0; font-weight: 600; } .inv-wk-in input { width: 90px; margin: 0; }
 .inv-wk-days input { font-size: 20px; text-align: center; padding: 8px 4px; }
 @media (max-width: 640px) { .inv-wk-days { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .inv-week { display: flex; align-items: center; gap: 16px; margin: 12px 0; padding: 14px 18px; border-left: 5px solid var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }

@@ -823,6 +823,11 @@ async function waitForServer() {
       assert.equal((await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-11-30', days: [0, 0, 0, 0, 1], again: true })).quantity, 3, 'entered again when meant');
       await assert.rejects(call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-07', days: [9] }), /only 3 in stock/);
       await assert.rejects(call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-07', days: [0, 0] }), /Nothing taken out/);
+      { const both = await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-14', days: [0, 4], received: 5 });
+        assert.ok(both.total === 4 && both.received === 5 && both.quantity === 4 && both.moves.some((m) => m.reason === 'received' && m.change === 5 && !m.week_of), 'put in too: more than was there can then come out');
+        const onlyIn = await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-14', received: 2 });
+        assert.ok(onlyIn.quantity === 6 && onlyIn.total === 0, 'only put in: no card needed, and not a second card for the week');
+        await call('POST', `/maint/inv/${ip.id}/stock`, { set: 3 }); }
       // labels to print again: never printed, then printed, then changed
       const relabel = async (q = '') => (await call('GET', `/maint/inv/labels${q}`)).items.map((x) => x.id);
       assert.ok((await relabel()).includes(ip.id), 'a part never printed wants a label');
@@ -862,7 +867,7 @@ async function waitForServer() {
       assert.deepEqual(lists.groups, ['MX', 'Otto', 'Laser'], 'the lists are kept, once each');
       const iv = await call('GET', '/maint/inv');
       const belts = iv.categories.find((c) => c.name === 'Belts & pulleys');
-      assert.ok(belts.parts === 1 && belts.units === 3 && iv.totals.parts === 1 && iv.recent.length === 8 && iv.lists.groups.includes('Laser'), 'the categories, totals and latest changes');
+      assert.ok(belts.parts === 1 && belts.units === 3 && iv.totals.parts === 1 && iv.recent.length === 12 && iv.lists.groups.includes('Laser'), 'the categories, totals and latest changes');
       await call('DELETE', `/maint/inv/${ip.id}`);
       await assert.rejects(call('GET', `/maint/inv/${ip.urn}`), /No part/);
       assert.ok((await call('GET', '/audit')).some((e) => e.table_name === 'maint_issues' && e.action === 'DELETE' && /Maintenance issue MNT-/.test(e.summary)), 'in the activity log');

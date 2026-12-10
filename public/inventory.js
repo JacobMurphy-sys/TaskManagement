@@ -317,7 +317,7 @@ function invWeekDialog(part) {
   const draw = (p) => {
     const wk = $('#inv-wk-week')?.value || store.get('invWeekEntry', '') || invEntryWeek();
     openModal(`<div class="modal-head"><h2 style="margin:0">Change stock from the shelf cards</h2><button class="icon" data-action="close-modal">✕</button></div>
-      <p class="small muted" style="margin-top:0">Scan each card's barcode and type how many were taken out each day: the stock goes down by the total, day by day. Scanning the next card saves the one on screen.</p>
+      <p class="small muted" style="margin-top:0">Scan each part's card (or type its number), then type how many were taken out each day and, if any came in, how many were put in. Scanning the next card saves the one on screen.</p>
       <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
         <label class="f" style="margin:0">The cards' week (from Monday)<input type="date" id="inv-wk-week" value="${esc(wk)}"></label>
         <label class="f" style="margin:0;flex:1;min-width:220px">Scan a card<input type="search" id="inv-wk-scan" class="inv-wk-scan" placeholder="Scan the barcode, or type its INV number" autocomplete="off" spellcheck="false"></label></div>
@@ -326,26 +326,28 @@ function invWeekDialog(part) {
             <div class="small muted"><b style="font-size:18px;color:var(--text)">${p.quantity}</b> in stock now</div></div>
           <div class="inv-wk-days">${INV_DAYS.map((d, i) => `<label class="f">${d} <span class="muted">${invDay(invMonday(invDay(wk)), i).getDate()}</span><input type="number" name="d${i}" min="0" step="1" inputmode="numeric" placeholder="0"></label>`).join('')}</div>
           <div class="row" style="gap:8px;flex-wrap:wrap"><input type="text" name="machine" list="inv-mlist" placeholder="Machine (optional)" style="flex:1;min-width:160px"><datalist id="inv-mlist">${(invMachines || []).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
+            <label class="row inv-wk-in" title="Put in at the same time: a delivery, restocking (today)">Put in <input type="number" name="received" min="0" step="1" inputmode="numeric" placeholder="0"></label>
             <input type="text" name="note" placeholder="Note (optional)" style="flex:2;min-width:180px"></div>
-          <div class="row" style="justify-content:space-between;align-items:center;margin-top:8px"><span class="small muted" id="inv-wk-total">Taken out: 0</span>
+          <div class="row" style="justify-content:space-between;align-items:center;margin-top:8px"><span class="small muted" id="inv-wk-total">Taken out <b>0</b> · put in <b>0</b> · leaving <b>${p.quantity}</b></span>
             <div class="row" style="gap:6px"><button type="button" id="inv-wk-skip">Skip</button><button type="submit" class="primary">Save, next card</button></div></div>
         </form>` : ''}
-      ${done.length ? `<div class="inv-wk-done"><h3 style="margin:10px 0 4px">Entered <span class="small muted">${done.length}</span></h3><ul class="inv-moves">${done.map((x) => `<li><b>${esc(x.urn)}</b> ${esc(x.name)} <span class="inv-chg out">−${x.total}</span> <span class="small muted">· ${x.quantity} left${x.low ? ' · low' : ''}</span></li>`).join('')}</ul>
+      ${done.length ? `<div class="inv-wk-done"><h3 style="margin:10px 0 4px">Entered <span class="small muted">${done.length}</span></h3><ul class="inv-moves">${done.map((x) => `<li><b>${esc(x.urn)}</b> ${esc(x.name)} ${x.total ? `<span class="inv-chg out">−${x.total}</span>` : ''}${x.received ? ` <span class="inv-chg in">+${x.received}</span>` : ''} <span class="small muted">· ${x.quantity} left${x.low ? ' · low' : ''}</span></li>`).join('')}</ul>
         <div class="row" style="justify-content:flex-end;margin-top:6px"><button type="button" id="inv-wk-print">Print their new cards</button></div></div>` : ''}`, { wide: true });
     $('#inv-wk-week').onchange = (e) => { store.set('invWeekEntry', e.target.value); draw(p); };
     const scan = $('#inv-wk-scan'); const form = $('#inv-wk');
     const days = () => INV_DAYS.map((_, i) => Number(form.elements[`d${i}`].value) || 0);
     const total = () => (form ? days().reduce((t, n) => t + n, 0) : 0);
+    const putIn = () => (form ? Math.max(0, Number(form.elements.received.value) || 0) : 0);
     // this card saved: true when done (or nothing to save)
     const save = async () => {
-      if (!form || !total()) return true;
-      const body = { week: invMonday(invDay($('#inv-wk-week').value)), days: days(), machine: form.elements.machine.value, note: form.elements.note.value };
+      if (!form || (!total() && !putIn())) return true;
+      const body = { week: invMonday(invDay($('#inv-wk-week').value)), days: days(), received: putIn(), machine: form.elements.machine.value, note: form.elements.note.value };
       let r;
       try { r = await api.post(`/maint/inv/${p.id}/week`, body); } catch (err) {
         if (!/already entered/.test(err.message) || !confirm(`${err.message}. Enter this card as well?`)) { toast(err.message, 'error'); return false; }
         try { r = await api.post(`/maint/inv/${p.id}/week`, { ...body, again: true }); } catch (err2) { toast(err2.message, 'error'); return false; }
       }
-      done.unshift(r); toast(`${r.urn}: ${r.total} taken out, ${r.quantity} left`); invRefresh(); return true;
+      done.unshift(r); invChanged = true; toast(`${r.urn}: ${[r.total ? `${r.total} taken out` : '', r.received ? `${r.received} put in` : ''].filter(Boolean).join(', ')}, ${r.quantity} in stock`); invRefresh(); return true;
     };
     // the next card scanned: the one on screen is saved first
     scan.addEventListener('keydown', async (e) => {
@@ -357,10 +359,10 @@ function invWeekDialog(part) {
     if (!form) { scan.focus(); return; }
     // a barcode scanned while in a day's box goes to the scan box (its letters can't go in a number)
     form.addEventListener('keydown', (e) => { if (e.target.type === 'number' && e.key.length === 1 && /[a-z]/i.test(e.key) && !e.ctrlKey && !e.metaKey) { e.preventDefault(); scan.value = e.key; scan.focus(); } });
-    form.addEventListener('input', () => { $('#inv-wk-total').innerHTML = `Taken out: <b>${total()}</b> of ${p.quantity}`; });
+    form.addEventListener('input', () => { $('#inv-wk-total').innerHTML = `Taken out <b>${total()}</b> · put in <b>${putIn()}</b> · leaving <b>${p.quantity + putIn() - total()}</b>`; });
     form.elements.d0.focus();
     $('#inv-wk-skip').onclick = () => draw(null);
-    form.onsubmit = async (e) => { e.preventDefault(); if (!total()) { toast('Nothing typed: Skip if the card is blank', 'error'); return; } if (await save()) draw(null); };
+    form.onsubmit = async (e) => { e.preventDefault(); if (!total() && !putIn()) { toast('Nothing typed: Skip if the card is blank', 'error'); return; } if (await save()) draw(null); };
   };
   if (!invMachines) api.get('/prod/maint').then((d) => { invMachines = d.machines || []; }).catch(() => { invMachines = []; });
   draw(part || null);
