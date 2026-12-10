@@ -57,6 +57,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'maintenance-module', date: '2026-12-10', area: 'production', title: 'Maintenance gets its own module, with a spare parts inventory',
+    text: 'Maintenance moves out of Production into its own module with two tabs: the machine tickets, and a new inventory of spare parts that works with a barcode scanner.',
+    points: ['Parts sorted into categories, with machine group and source company, each with its own INV number', 'Quick adding with buttons for the usual choices and quantities', 'A label to print for each part with its name, number and barcode', 'Scanning a label opens the part to take stock out or put it in, with its history kept', 'Low and empty parts stand out'] },
   { id: 'otd-pin-mailers', date: '2026-12-10', area: 'reporting', title: 'OTD counts PIN mailers shipped too',
     text: 'OTD is now worked out against everything shipped, cards and PIN mailers, as the OTD report always counted it: on the weekly report, the OTD tab, the Quality OTD chart and Operations.',
     points: ['Complaints per million and productivity stay on cards only'] },

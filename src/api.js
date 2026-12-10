@@ -137,7 +137,7 @@ function pick(body, keys) {
 
 // 🔢 universal numbers: from the site-wide id, given as the system (the trigger that gives them runs while the new row
 // isn't yet in its maker's list of what they can see, so it would be ignored for them)
-const REF_OF = { projects: ['project_code', 'PRJ-'], capex: ['ref', 'CAPEX-'], maint_issues: ['ref', 'MNT-'] };
+const REF_OF = { projects: ['project_code', 'PRJ-'], capex: ['ref', 'CAPEX-'], maint_issues: ['ref', 'MNT-'], maint_parts: ['urn', 'INV-'] };
 function stampRef(table, row) {
   const r = REF_OF[table]; if (!r || !row?.id) return row;
   const code = `${r[1]}${String(row.id).padStart(4, '0')}`;
@@ -980,6 +980,84 @@ function maintTellOwner(x, req, before = null) {
   try { db.run('INSERT INTO messages (to_person, kind, title, body, from_person, topic, link) VALUES (?, ?, ?, ?, ?, ?, ?)', [x.owner, 'message', `Maintenance issue for you: ${x.ref}`,
     `${req.account?.person || 'Someone'} gave you ${x.ref}${x.machine ? ` on ${x.machine}` : ''}: ${String(x.description).split('\n')[0].slice(0, 200)}`, req.account?.person || 'SITHUB', `maint-${x.id}`, `#/maint/${x.id}`]); } catch (err) { log.warn('🔧 message', err.message); }
 }
+// ---- 🔧 Maintenance › Inventory: the spare parts, their stock and its changes, labels to print and scan --------------
+// The lists offered as buttons when adding a part (Maintenance › Inventory › Lists): machine groups, where parts come
+// from, categories. Kept for everyone; anyone with Maintenance can change them.
+const INV_LISTS_DEFAULT = { groups: ['MX', 'Otto'], sources: ['Entrust', 'Otto Künnecke'],
+  categories: ['Belts & pulleys', 'Bearings & bushes', 'Sensors', 'Print heads & ribbons', 'Electrical', 'Pneumatics', 'Mechanical', 'Consumables', 'Other'] };
+const invLists = () => { const v = parseJson(getSetting('maint_inv_lists')) || {}; const out = {}; for (const k of Object.keys(INV_LISTS_DEFAULT)) out[k] = Array.isArray(v[k]) ? v[k] : INV_LISTS_DEFAULT[k]; return out; };
+const INV_REASONS = { added: 'Added', used: 'Used', received: 'Received', count: 'Stock count', other: 'Other' };
+const invText = (v, max = 200) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max); return t || null; };
+const invInt = (v, what) => { if (v === null || v === undefined || v === '') return null; const n = Number(v); if (!Number.isInteger(n) || n < 0 || n > 1e6) throw new HttpError(400, `${what}: a whole number, 0 or more`); return n; };
+const invOut = (p) => (p ? { ...p, low: p.min_qty !== null && p.min_qty !== undefined && p.quantity <= p.min_qty } : null);
+// a part by its id, or its number as read off a label (INV-0012, inv-12, 12: any case, any zeros)
+function invFind(key) {
+  const k = String(key ?? '').trim();
+  const m = k.match(/^(?:INV-?)?0*(\d+)$/i);
+  const p = m ? db.get('SELECT * FROM maint_parts WHERE id = ?', [Number(m[1])]) : db.get('SELECT * FROM maint_parts WHERE urn = ? COLLATE NOCASE', [k]);
+  if (!p) throw new HttpError(404, `No part ${k} in the inventory`);
+  return p;
+}
+// a stock change: how many in (+) or out (−), or the count found (set); never below 0
+function invMove(p, { change, set, reason, machine, note }, req) {
+  const q = Number(p.quantity) || 0;
+  let d;
+  if (set !== undefined && set !== null && set !== '') d = invInt(set, 'The count') - q;
+  else { d = Number(change); if (!Number.isInteger(d) || d === 0 || Math.abs(d) > 1e6) throw new HttpError(400, 'How many in or out?'); }
+  if (q + d < 0) throw new HttpError(400, `Only ${q} in stock`);
+  const why = Object.keys(INV_REASONS).includes(reason) ? reason : set !== undefined && set !== null && set !== '' ? 'count' : d < 0 ? 'used' : 'received';
+  db.tx(() => {
+    db.run('UPDATE maint_parts SET quantity = ?, updated_at = ? WHERE id = ?', [q + d, nowIso(), p.id]);
+    insertRow('maint_stock', { part_id: p.id, change: d, qty_after: q + d, reason: why, machine: invText(machine, 80), note: invText(note, 500), by_person: whoIs(req) });
+  });
+}
+const invPartFields = (b, creating) => {
+  const f = {};
+  for (const k of ['name', 'category', 'machine_group', 'source', 'supplier_ref', 'location']) if (k in b || creating) f[k] = invText(b[k], k === 'name' ? 200 : 120);
+  if ('notes' in b) f.notes = invText(b.notes, 2000);
+  if ('min_qty' in b) f.min_qty = invInt(b.min_qty, 'Reorder at');
+  if (creating || 'name' in f) if (!f.name) throw new HttpError(400, 'The part needs a name');
+  return f;
+};
+// everything, with the lists to offer and the categories counted (parts, how many on the shelves, how many low)
+router.get('/maint/inv', h((req, res) => {
+  const items = db.all('SELECT * FROM maint_parts ORDER BY lower(name), id').map(invOut);
+  const lists = invLists();
+  const cats = new Map(lists.categories.map((c) => [c, { name: c, parts: 0, units: 0, low: 0 }]));
+  for (const p of items) { const k = p.category || 'Not sorted'; if (!cats.has(k)) cats.set(k, { name: k, parts: 0, units: 0, low: 0 }); const c = cats.get(k); c.parts++; c.units += p.quantity; if (p.low) c.low++; }
+  const recent = db.all(`SELECT s.*, p.name, p.urn FROM maint_stock s JOIN maint_parts p ON p.id = s.part_id ORDER BY s.created_at DESC, s.id DESC LIMIT 12`);
+  res.json({ items, lists, categories: [...cats.values()], recent, reasons: INV_REASONS,
+    totals: { parts: items.length, units: items.reduce((t, p) => t + p.quantity, 0), low: items.filter((p) => p.low).length, empty: items.filter((p) => !p.quantity).length } });
+}));
+router.put('/maint/inv/lists', h((req, res) => {
+  const cur = invLists(); const b = req.body || {};
+  for (const k of Object.keys(INV_LISTS_DEFAULT)) if (Array.isArray(b[k])) cur[k] = [...new Set(b[k].map((x) => invText(x, 60)).filter(Boolean))].slice(0, 60);
+  setSetting('maint_inv_lists', JSON.stringify(cur)); res.json(cur);
+}));
+// one part (by its id or its label's number) with its stock changes
+router.get('/maint/inv/:key', h((req, res) => {
+  const p = invFind(req.params.key);
+  res.json({ ...invOut(p), moves: db.all('SELECT * FROM maint_stock WHERE part_id = ? ORDER BY created_at DESC, id DESC LIMIT 200', [p.id]) });
+}));
+router.post('/maint/inv', h((req, res) => {
+  const b = req.body || {}; const qty = invInt(b.quantity, 'Quantity') || 0;
+  const p = insertRow('maint_parts', { ...invPartFields(b, true), quantity: 0 });
+  if (qty) invMove(p, { change: qty, reason: 'added' }, req);
+  const out = invFind(p.id); res.status(201).json(invOut(out));
+}));
+router.patch('/maint/inv/:id', h((req, res) => {
+  const p = invFind(req.params.id); const f = invPartFields(req.body || {}, false);
+  if (Object.keys(f).length) updateRow('maint_parts', p.id, f);
+  res.json(invOut(invFind(p.id)));
+}));
+router.post('/maint/inv/:id/stock', h((req, res) => {
+  const p = invFind(req.params.id); invMove(p, req.body || {}, req);
+  const n = invFind(p.id); res.json({ ...invOut(n), moves: db.all('SELECT * FROM maint_stock WHERE part_id = ? ORDER BY created_at DESC, id DESC LIMIT 200', [n.id]) });
+}));
+router.delete('/maint/inv/:id', h((req, res) => {
+  const p = invFind(req.params.id); db.run('DELETE FROM maint_parts WHERE id = ?', [p.id]); res.status(204).end();
+}));
+
 // the issues (open first, then by priority and target), the machines to pick from and the choices
 router.get('/prod/maint', h((req, res) => {
   const items = db.all(`${MAINT_SELECT} ORDER BY CASE m.status WHEN 'closed' THEN 1 ELSE 0 END, m.priority DESC, coalesce(m.target_date, '9999'), m.id DESC`).map(maint.shape);
