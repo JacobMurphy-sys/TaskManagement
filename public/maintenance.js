@@ -1,13 +1,22 @@
 'use strict';
-// 🔧 Production › Maintenance: the machine issues register (src/maintenance.js). Each issue gets a permanent ID
+// 🔧 Maintenance › Machine tickets: the machine issues register (src/maintenance.js). Each issue gets a permanent ID
 // (MNT-0001) for the paper form, and goes restore production → find root cause → correct & prevent → verify
 // effectiveness. The tiles and the stage bar count the open ones; click a stage to see only those.
 
 let maintOpenId = null; // an issue to open once the tab is drawn (#/maint/12, e.g. from a ✉ message)
 const MT_STAGE_COL = { restore: 'var(--danger)', root_cause: 'var(--warn)', correct: 'var(--brand-2)', verify: '#0e7490', done: 'var(--ok)' };
 
+// 🔧 The Maintenance page: Machine tickets and Inventory (inventory.js). #/maintenance/tickets/12 opens a ticket,
+// #/maintenance/inventory/INV-00012 an item.
+const MT_TABS = [['tickets', 'Machine tickets'], ['inventory', 'Inventory']];
+const mtTabsHtml = (on) => `<div class="pl-halves page-tabs">${MT_TABS.map(([k, l]) => `<div class="pl-half ${on === k ? 'on' : ''}"><a href="#/maintenance/${k}" class="button">${l}</a></div>`).join('')}</div>`;
+async function renderMaintModule(tab, sub) {
+  if (tab === 'inventory') return renderInventory(sub);
+  if (tab !== 'tickets') { location.replace('#/maintenance/tickets'); return; }
+  if (sub) maintOpenId = sub;
+  return renderMaintenance();
+}
 async function renderMaintenance() {
-  store.set('planHalf', 'maint');
   const d = await api.get('/prod/maint');
   const f = { show: store.get('mtShow', 'open'), machine: store.get('mtMachine', ''), q: store.get('mtQ', ''), stage: store.get('mtStage', '') };
   const open = d.items.filter((x) => x.status !== 'closed');
@@ -29,7 +38,7 @@ async function renderMaintenance() {
       <td class="nowrap">${x.status === 'closed' ? '<span class="pill mt-closed">Closed</span>' : `<span class="pill" style="color:${MT_STAGE_COL[x.stage]}">${esc(d.stages[x.stage])}</span>${x.status !== 'open' ? `<div class="small muted">${esc(d.statuses[x.status])}</div>` : ''}`}</td>
     </tr>`;
   main().innerHTML = `
-    <div class="kanban-tools"><h1 style="margin:0">Production</h1>${plHalvesHtml('maint')}</div>
+    <div class="kanban-tools"><h1 style="margin:0">Maintenance</h1>${mtTabsHtml('tickets')}</div>
     <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 10px"><div><h2 style="margin:0">Maintenance issues</h2>
       <div class="small muted">Machine condition, recovery, root cause and prevention in one register. Use the issue ID on the paper form.</div></div>
       <span class="spacer"></span><a class="button" href="api/prod/maint/export.xlsx?${qs()}" download title="These issues, every field">Excel</a><a class="button" href="api/prod/maint/list.pdf?${qs()}" target="_blank" title="These issues as a list to print">PDF</a>
@@ -50,7 +59,6 @@ async function renderMaintenance() {
       <tbody>${list.map(row).join('')}</tbody></table></div>` : `<div class="empty">${d.items.length ? 'No issues match.' : 'No maintenance issues yet. ＋ New issue to record the first one.'}</div>`}`;
   const set = (k, v) => { store.set(k, v); renderMaintenance(); };
   main().onclick = (e) => {
-    const hf = e.target.closest('[data-pl-half]'); if (hf) { store.set('planHalf', hf.dataset.plHalf); renderPlanning(); return; }
     const sh = e.target.closest('[data-mt-show]'); if (sh) { set('mtShow', sh.dataset.mtShow); return; }
     const sg = e.target.closest('[data-mt-stage]'); if (sg) { store.set('mtStage', sg.dataset.mtStage); if (sg.dataset.mtStage) store.set('mtShow', 'open'); renderMaintenance(); return; }
     if (e.target.closest('#mt-new')) { maintForm(null, d); return; }

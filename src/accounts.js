@@ -39,7 +39,8 @@ const MODULES = [
   { key: 'basic', label: 'Basic pack', icon: '📋', what: 'Home, Tasks, Calendar, Notebook, Library, My work, quick notes and search', always: true, areas: [] },
   { key: 'management', label: 'Management', icon: '🗂', what: 'Projects (the board, every project page and charter it sees, the projects list in the sidebar; without it, the projects you\'re on still open), People (each person\'s open work and next action) and CAPEX (planned investments)', areas: ['projects', 'team', 'capex'] },
   { key: 'ci', label: 'Continuous Improvement', icon: '💡', what: 'Ideas: the ideas, their notes and the pipeline', areas: ['ideas'] },
-  { key: 'production', label: 'Prod Management', icon: '🏭', what: 'SIM (the daily briefing\'s KPIs); Production: perso, Matching, Insights (Learned, D+ due out, Timing), Maintenance (machine issues) and search; Capacity planning (forecasts, flex, scenarios); Reporting\'s Weekly SC Report (the A3), its Database, Operations and ▶ Prepare this week', areas: ['planning', 'cpm', 'kpi', 'sim'] },
+  { key: 'production', label: 'Prod Management', icon: '🏭', what: 'SIM (the daily briefing\'s KPIs); Production: perso, Matching, Insights (Learned, D+ due out, Timing) and search; Capacity planning (forecasts, flex, scenarios); Reporting\'s Weekly SC Report (the A3), its Database, Operations and ▶ Prepare this week', areas: ['planning', 'cpm', 'kpi', 'sim'] },
+  { key: 'maintenance', label: 'Maintenance', icon: '🔧', what: 'Maintenance: machine tickets (each issue from restoring production to the permanent fix) and the spare parts inventory, with barcode labels to print and scan', areas: ['maint'] },
   { key: 'quality', label: 'Quality', icon: '🛡', what: 'Reporting\'s Quality (customer complaints, from the Salesforce export) and EHS (safety concern forms), month by month', areas: ['quality'] },
   { key: 'despatch', label: 'Despatch', icon: '🚚', what: 'Reporting\'s OTD: logging late deliveries against the planner\'s work orders (internal or external, and why)', areas: ['otd'] },
   { key: 'forecast', label: 'Forecast', icon: '📈', what: 'Forecast: the customer forecasts sent in (who sent which, when), uploading one, and the upload link for the people who send them without an account; what\'s sent in goes into Capacity planning', areas: ['forecast'] },
@@ -54,6 +55,7 @@ const keysOf = (list) => new Set((Array.isArray(list) ? list : String(list || ''
 // the API paths each area owns (refused to an account without it): the first rule that matches decides,
 // and a rule open to several areas lets in an account with any of them
 const MODULE_API = [
+  [/^\/(prod\/maint|maint)(\/|$)/, ['maint']], // 🔧 Maintenance: machine tickets and the parts inventory
   [/^\/kpi\/(quality|ehs)(\/|$)/, ['quality']], // 🧪 Quality and ⛑ EHS
   [/^\/kpi\/otd(\/|$)/, ['otd']], // 🚚 OTD (Despatch)
   [/^\/kpi\/refresh$/, ['kpi', 'quality', 'otd', 'kpi_sources']], // Refresh: on every Reporting dashboard
@@ -114,6 +116,16 @@ const isOwner = (req) => !!req.account?.owner || !enabled();
 let ownerChecked = false;
 function ensureOwner() {
   if (ownerChecked) return; ownerChecked = true;
+  // 🔧 Maintenance became a module of its own (it was part of Prod Management): whoever had Prod Management keeps it,
+  // once; after that it's ticked on its own
+  try {
+    if (!db.get("SELECT 1 FROM settings WHERE key = 'maint_module_given'")) {
+      for (const a of db.all('SELECT id, modules FROM accounts WHERE modules IS NOT NULL')) {
+        const k = keysOf(a.modules); if (k.has('production') && !k.has('maintenance')) db.run('UPDATE accounts SET modules = ? WHERE id = ?', [[...k, 'maintenance'].join(','), a.id]);
+      }
+      db.run("INSERT INTO settings (key, value) VALUES ('maint_module_given', '1')");
+    }
+  } catch { /* the next start tries again */ }
   if (db.get('SELECT 1 FROM accounts WHERE owner = 1')) return;
   const a = db.get("SELECT id FROM accounts WHERE role = 'admin' AND active = 1 ORDER BY id LIMIT 1");
   if (a) db.run('UPDATE accounts SET owner = 1 WHERE id = ?', [a.id]);

@@ -1012,6 +1012,39 @@ const TABLES = {
     updated_by  TEXT,
     updated_at  TEXT`,
 
+  // 🔧 Maintenance › Inventory: the spare parts kept for the machines. urn: its permanent number (INV-0001, from its id,
+  // never typed or reused), printed on its label as a barcode; quantity: how many are on the shelf now (changed only
+  // through maint_stock, so every change is kept); min_qty: reorder when it gets this low (optional).
+  maint_parts: `
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    urn           TEXT UNIQUE,
+    name          TEXT    NOT NULL,
+    category      TEXT,
+    machine_group TEXT,     -- MX, Otto…
+    source        TEXT,     -- the company it comes from: Entrust, Otto Künnecke…
+    supplier_ref  TEXT,     -- their part number, optional
+    quantity      INTEGER NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+    min_qty       INTEGER CHECK (min_qty IS NULL OR min_qty >= 0),
+    location      TEXT,     -- where it's kept: shelf, bin…
+    notes         TEXT,
+    created_by    INTEGER,
+    created_at    TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at    TEXT    NOT NULL DEFAULT (${NOW})`,
+
+  // 🔧 Inventory: every stock change of a part — how many in (+) or out (−), how many after, why (added, used, received,
+  // count), on which machine it went, and who.
+  maint_stock: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    part_id     INTEGER NOT NULL REFERENCES maint_parts(id) ON DELETE CASCADE,
+    change      INTEGER NOT NULL,
+    qty_after   INTEGER NOT NULL,
+    reason      TEXT    NOT NULL DEFAULT 'used' CHECK (reason IN ('added', 'used', 'received', 'count', 'other')),
+    machine     TEXT,
+    note        TEXT,
+    by_person   TEXT,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+
   // 🔧 Production › Maintenance: machine issues — restore production, find the root cause, correct and prevent, verify
   maint_issues: `
     id               INTEGER PRIMARY KEY AUTOINCREMENT,

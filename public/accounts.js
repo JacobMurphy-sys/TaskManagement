@@ -27,7 +27,7 @@ new MutationObserver((list) => { // only what was just added is looked at
 document.addEventListener('DOMContentLoaded', () => pwEyes());
 
 // Modules: the parts of the app an account can see (admins and no-accounts: all of them).
-const MOD_OF_VIEW = { team: 'team', capex: 'capex', kanban: 'projects', project: 'projects', ideas: 'ideas', idea: 'ideas', planning: 'planning', cpm: 'cpm', sim: 'sim', cards: 'planning', forecast: 'forecast', report: 'report', contacts: 'contacts' };
+const MOD_OF_VIEW = { maintenance: 'maint', team: 'team', capex: 'capex', kanban: 'projects', project: 'projects', ideas: 'ideas', idea: 'ideas', planning: 'planning', cpm: 'cpm', sim: 'sim', cards: 'planning', forecast: 'forecast', report: 'report', contacts: 'contacts' };
 // areas (projects, kpi, ideas, planning, report, contacts), each part of a module (Management: projects and kpi)
 const modOk = (area) => !ACCT.account || (ACCT.account.areas || []).includes(area);
 // 🗂 projects: with Management, all of them (that the account sees); without it, still the ones it's on (leads, sponsors,
@@ -289,7 +289,7 @@ async function acctSettingsHtml() {
       ${a.role === 'admin' ? '' : `<div class="mod-ticks acct-rights">${ACCT.rights.map((r) => `<label title="${esc(`${r.label}: ${r.what}`)}"><input type="checkbox" data-right="${r.key}" ${a.rights.includes(r.key) ? 'checked' : ''}> ${r.icon} ${esc(r.label)}</label>`).join('')}</div>`}`;
   };
   const canEdit = (a) => !a.owner && (owner || a.role !== 'admin');
-  const presets = [['Basic pack only', []], ['Production: Basic + Prod Management', ['production']], ['Quality: Basic + Quality', ['quality']], ['Manager: everything', extra.map((m) => m.key)]];
+  const presets = [['Basic pack only', []], ['Production: Basic + Prod Management + Maintenance', ['production', 'maintenance']], ['Quality: Basic + Quality', ['quality']], ['Manager: everything', extra.map((m) => m.key)]];
   const form = (first) => `<form id="acct-form" class="row acct-form">
       <label class="f">Person <span class="muted small">(from the contacts)</span><input type="text" name="person" list="acct-people" required autocomplete="off" placeholder="e.g. Sam Taylor"></label>
       <label class="f">Username<input type="text" name="username" required pattern="[A-Za-z0-9._@\\-]{2,40}" placeholder="e.g. sam.taylor"></label>

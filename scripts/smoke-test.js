@@ -768,6 +768,25 @@ async function waitForServer() {
       const pr = await fetch(`${BASE}/prod/maint/list.pdf?status=open&machine=MX2`, { headers: { 'X-Requested-With': 'TaskManager' } }); const pb = Buffer.from(await pr.arrayBuffer());
       assert.ok(pr.ok && pb.slice(0, 5).toString() === '%PDF-', 'PDF: the list');
       await call('DELETE', `/prod/maint/${m2.id}`); await call('DELETE', `/prod/maint/${m1.id}`);
+      // the maintenance inventory: a label number for each part, stock in and out, never below nothing
+      await assert.rejects(call('POST', '/maint/inv', { name: '  ' }), /needs a name/);
+      const ip = await call('POST', '/maint/inv', { name: 'Feed belt 12mm', category: 'Belts & pulleys', machine_group: 'MX', source: 'Entrust', quantity: 3, min_qty: 2 });
+      assert.ok(/^INV-\d{4,}$/.test(ip.urn) && ip.quantity === 3 && !ip.low, 'a new part gets its INV- number and its stock');
+      const ipNo = String(Number(ip.urn.slice(4)));
+      for (const k of [ip.urn, `inv-${ipNo}`, ipNo]) assert.equal((await call('GET', `/maint/inv/${k}`)).id, ip.id, `found by ${k}`);
+      assert.deepEqual((await call('GET', `/maint/inv/${ip.urn}`)).moves.map((m) => [m.reason, m.change, m.qty_after]), [['added', 3, 3]], 'adding it is the first stock change');
+      const used = await call('POST', `/maint/inv/${ip.id}/stock`, { change: -2, machine: 'MX1', note: 'snapped' });
+      assert.ok(used.quantity === 1 && used.low && used.moves[0].reason === 'used' && used.moves[0].machine === 'MX1', 'taking out: used, and now low');
+      await assert.rejects(call('POST', `/maint/inv/${ip.id}/stock`, { change: -2 }), /Only 1 in stock/);
+      const counted = await call('POST', `/maint/inv/${ip.id}/stock`, { set: 7 });
+      assert.ok(counted.quantity === 7 && counted.moves[0].reason === 'count' && counted.moves[0].change === 6, 'a stock count');
+      const lists = await call('PUT', '/maint/inv/lists', { groups: ['MX', 'Otto', 'MX', 'Laser'] });
+      assert.deepEqual(lists.groups, ['MX', 'Otto', 'Laser'], 'the lists are kept, once each');
+      const iv = await call('GET', '/maint/inv');
+      const belts = iv.categories.find((c) => c.name === 'Belts & pulleys');
+      assert.ok(belts.parts === 1 && belts.units === 7 && iv.totals.parts === 1 && iv.recent.length === 3 && iv.lists.groups.includes('Laser'), 'the categories, totals and latest changes');
+      await call('DELETE', `/maint/inv/${ip.id}`);
+      await assert.rejects(call('GET', `/maint/inv/${ip.urn}`), /No part/);
       assert.ok((await call('GET', '/audit')).some((e) => e.table_name === 'maint_issues' && e.action === 'DELETE' && /Maintenance issue MNT-/.test(e.summary)), 'in the activity log');
     }
     // ---- 📑 CAPEX IR pack: the corporate financial model and IR deck filled in from an investment (stand-in templates,
@@ -4883,13 +4902,17 @@ async function waitForServer() {
         assert.deepEqual(await Promise.all(['/kpi/quality', '/kpi/ehs', '/kpi/snapshots', '/kpi/calc', '/kpi/weeks'].map(async (u) => (await qaCall('GET', u)).status)), [200, 200, 403, 403, 403],
           'Quality: its two pages, not the A3, its database or the sources');
         assert.deepEqual([(await qaCall('POST', '/kpi/refresh', {})).status, (await qaCall('POST', '/kpi/calc/import', {})).status], [200, 403], 'Refresh on their dashboards, without Config\'s reading');
+        assert.deepEqual([(await qaCall('GET', '/maint/inv')).status, (await qaCall('GET', '/prod/maint')).status], [403, 403], 'Maintenance is its own module');
+        const [mt, mtCall] = await mk('mt', ['maintenance']);
+        assert.deepEqual(mt.areas, ['maint']);
+        assert.deepEqual([(await mtCall('GET', '/maint/inv')).status, (await mtCall('GET', '/prod/maint')).status, (await mtCall('GET', '/kpi/quality')).status], [200, 200, 403], 'Maintenance: the tickets and the inventory only');
         const [ad, adCall] = await mk('adm', ['admin']);
         assert.deepEqual(ad.areas, ['contacts', 'kpi_sources']);
         assert.deepEqual(await Promise.all(['/kpi/calc', '/kpi/quality', '/kpi/snapshots'].map(async (u) => (await adCall('GET', u)).status)), [200, 403, 403], 'Admin: Sources (the files) only');
         assert.equal((await adCall('PATCH', '/settings', { kpi_src_ehs: 'X:\\elsewhere.xlsx' })).status, 403, 'changing where they are still takes the setup right');
         const [, mgCall] = await mk('mg', ['management']);
         assert.equal((await mgCall('GET', '/kpi/snapshots')).status, 403, 'Management no longer has Reporting');
-        for (const u of ['qa', 'adm', 'mg']) await admin('DELETE', `/accounts/${(await admin('GET', '/accounts')).data.find((a) => a.username === u).id}`);
+        for (const u of ['qa', 'mt', 'adm', 'mg']) await admin('DELETE', `/accounts/${(await admin('GET', '/accounts')).data.find((a) => a.username === u).id}`);
       }
       await admin('PATCH', `/accounts/${samId}`, { rights: [] });
       assert.equal((await sam('PATCH', '/settings', { currency: '£' })).status, 403, 'rights taken back');
