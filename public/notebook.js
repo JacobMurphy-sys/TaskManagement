@@ -69,16 +69,18 @@ async function renderNotebook(id, sub) {
     : `${tab === 'team' ? `<div class="row nb-findp"><input type="search" list="nb-people" id="nb-person" placeholder="Someone's overview…" title="Open the overview of anyone: type or pick a name, then Enter"><datalist id="nb-people">${(NB_PEOPLE || []).map((x) => `<option value="${esc(x.name || x)}">`).join('')}</datalist></div>` : ''}
       ${nbFolders(list.notes.filter(match), tab, note, (n) => pageRow(n, true), !!q, { team, who: person?.person || who }) || '<div class="empty small">No pages yet.</div>'}`;
   const count = (b) => list.notes.filter((n) => b.sections.some((s) => s.id === n.section_id)).length;
-  main().innerHTML = `<div class="nb nb-one">
+  const shut = !!store.get('nbNavShut', false); // the notebooks panel folded to a strip of their icons (remembered)
+  main().innerHTML = `<div class="nb nb-one ${shut ? 'nav-shut' : ''}">
     <aside class="nb-nav card">
-      <div class="row" style="gap:6px;align-items:center"><h2 style="margin:0">Notebook</h2><span class="spacer"></span><button type="button" class="small" id="nb-export" title="Download pages as a PDF or a Word document">Export</button></div>
+      <div class="row nb-navtop" style="gap:6px;align-items:center"><h2 style="margin:0">Notebook</h2><span class="spacer"></span><button type="button" class="small" id="nb-export" title="Download pages as a PDF or a Word document">Export</button>
+        <button type="button" class="icon nb-navtoggle" id="nb-navtoggle" title="${shut ? 'Open the notebooks panel' : 'Fold the notebooks panel away, for more room'}" aria-expanded="${!shut}">${shut ? '»' : '«'}</button></div>
       <input type="search" id="nb-q" placeholder="Search notebooks…" title="Searches every notebook and section" value="${esc(f.q)}" style="width:100%;margin:8px 0 6px">
       <select id="nb-prio" title="Priority" style="width:100%"><option value="">Any priority</option>${[4, 3, 2, 1].map((p) => `<option value="${p}" ${String(p) === f.prio ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select>
       <div class="nb-booklabel small muted">Notebooks</div>
       <div class="nb-books">${books.map((b) => `<div class="nb-book ${b.id === book.id ? 'on' : ''}" data-book="${b.id}" draggable="true" style="--bk:${esc(b.color || NB_SWATCH[0])}" title="${esc(b.name)}">
           <span class="nb-book-ic"></span><span class="nb-book-n">${esc(b.name)}</span><span class="nb-count">${count(b)}</span>
           <button type="button" class="icon nb-more" data-book-edit="${b.id}" title="Rename, colour or delete this notebook">⋯</button></div>`).join('')}</div>
-      <button type="button" class="small nb-addbook" id="nb-addbook">＋ Notebook</button>
+      <button type="button" class="small nb-addbook" id="nb-addbook" title="A new notebook">＋<span class="nb-addbook-l"> Notebook</span></button>
       <p class="small muted" style="margin:auto 0 0">Only you see your notebooks.</p>
     </aside>
     <section class="nb-work">
@@ -95,6 +97,7 @@ async function renderNotebook(id, sub) {
   const setF = (k, v) => { store.set('nbFilter', { ...f, [k]: v }); renderNotebook(id, sub); };
   $('#nb-q').oninput = (e) => { clearTimeout(nbSearchTimer); const v = e.target.value; nbSearchTimer = setTimeout(() => { if ($('#nb-q')?.value === v) { store.set('nbFilter', { ...store.get('nbFilter', f), q: v }); renderNotebook(id, sub).then(() => { const el = $('#nb-q'); if (el) { el.focus(); el.setSelectionRange(v.length, v.length); } }); } }, 250); };
   $('#nb-prio').onchange = (e) => setF('prio', e.target.value);
+  $('#nb-navtoggle').onclick = () => { store.set('nbNavShut', !shut); renderNotebook(id, sub); };
   if ($('#nb-new')) $('#nb-new').onclick = () => nbNewDialog({ section_id: sec.id });
   const findP = $('#nb-person'); if (findP) findP.onkeydown = (e) => { if (e.key === 'Enter' && findP.value.trim()) location.hash = `#/notebook/person/${encodeURIComponent(findP.value.trim())}`; };
   $$('[data-nb-tab]').forEach((b) => { b.onclick = () => { store.set('nbTab', b.dataset.nbTab); renderNotebook(id, sub); }; });
