@@ -1042,6 +1042,20 @@ router.get('/maint/inv/labels', h((req, res) => {
     : db.all('SELECT * FROM maint_parts WHERE label_printed_at IS NULL OR updated_at > label_printed_at ORDER BY location, lower(name)');
   res.json({ items: rows.map(invOut), since });
 }));
+// 📊 the stock report: the parts whose stock changed between two days (a week to review, or any), one category or all;
+// as figures, a one-page PDF or an Excel workbook (src/invreport.js)
+const invRep = require('./invreport');
+function invReport(q) {
+  const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null);
+  let from = day(q.from); let to = day(q.to); if (!from || !to) throw new HttpError(400, 'Pick the first and last day');
+  if (from > to) [from, to] = [to, from];
+  const moves = db.all(`SELECT s.*, coalesce(s.used_on, substr(s.created_at, 1, 10)) AS day, p.urn, p.name FROM maint_stock s JOIN maint_parts p ON p.id = s.part_id`);
+  return invRep.build(db.all('SELECT * FROM maint_parts ORDER BY lower(name), id'), moves, { from, to, cat: String(q.cat || '').trim().slice(0, 60) });
+}
+const invRepName = (r, ext) => `Maintenance stock ${r.from === r.to ? r.from : `${r.from} to ${r.to}`}${r.cat ? ` ${r.cat}` : ''}.${ext}`.replace(/[\\/:*?"<>|]/g, ' ');
+router.get('/maint/inv/report', h((req, res) => res.json(invReport(req.query))));
+router.get('/maint/inv/report.pdf', h(async (req, res) => { const r = invReport(req.query); sendFile(res, await invRep.onePager(r, { stamp: capexStamp() }), 'application/pdf', invRepName(r, 'pdf')); }));
+router.get('/maint/inv/report.xlsx', h((req, res) => { const r = invReport(req.query); sendFile(res, invRep.workbook(r, { stamp: capexStamp() }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', invRepName(r, 'xlsx')); }));
 // labels printed: what they show is now up to date
 router.post('/maint/inv/printed', h((req, res) => {
   const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(Number.isInteger).slice(0, 2000);

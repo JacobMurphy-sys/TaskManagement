@@ -27,7 +27,8 @@ async function renderInventory(sub) {
   main().innerHTML = `
     <div class="kanban-tools"><h1 style="margin:0">Maintenance</h1>${mtTabsHtml('inventory')}<div class="spacer"></div>
       <button type="button" class="small" id="inv-lists" title="The machine groups, companies and categories offered as buttons">Lists</button>
-      <button type="button" class="small" id="inv-relabel" title="Every part changed since its label was printed: print them again to replace the old ones">Labels to print again <span class="inv-count" id="inv-relabel-n">${d.items.filter(invNeedsLabel).length || ''}</span></button>
+      <button type="button" class="small" id="inv-report" title="Stock changes between any two days, one category or all: on screen, as a one-page PDF or in Excel">Report</button>
+      <button type="button" class="small" id="inv-review" title="The week's stock changes, to export, then the labels to print again">Review week <span class="inv-count" id="inv-relabel-n" title="Labels to print again">${d.items.filter(invNeedsLabel).length || ''}</span></button>
       <button type="button" id="inv-week" title="Shelf cards back from the week: scan each one and type what was taken out">Enter shelf cards</button>
       <button type="button" class="primary" id="inv-add" title="A new part: its number is given and its label can be printed">+ Add a part</button></div>
     <div class="inv-scan"><input type="search" id="inv-q" placeholder="Scan a label, or search by name, number, machine group, company or where it's kept…" autocomplete="off" spellcheck="false" value="${esc(store.get('invQ', ''))}">
@@ -62,7 +63,8 @@ async function renderInventory(sub) {
   $('#inv-low').onchange = (e) => { store.set('invLow', e.target.checked); renderInventory(); };
   $('#inv-add').onclick = () => invAddDialog();
   $('#inv-lists').onclick = () => invListsDialog();
-  $('#inv-relabel').onclick = () => invRelabelDialog();
+  $('#inv-review').onclick = () => invReportDialog('week');
+  $('#inv-report').onclick = () => invReportDialog('range');
   $('#inv-week').onclick = () => invWeekDialog();
   if (sub) invOpen(sub);
 }
@@ -380,6 +382,45 @@ function invWeekDialog(part) {
   };
   if (!invMachines) api.get('/prod/maint').then((d) => { invMachines = d.machines || []; }).catch(() => { invMachines = []; });
   draw(part || null);
+}
+
+// ---- 📊 the stock report: Review week (then the labels to print again), and Report (any days, any category) ----
+// mode 'week': a week (Monday to Sunday) with ‹ › to step through, and the labels to print next; 'range': any two days
+async function invReportDialog(mode = 'range', o = {}) {
+  const week = mode === 'week';
+  const from = o.from || (week ? invEntryWeek() : invYmd(new Date(Date.now() - 27 * 864e5)));
+  const to = week ? invYmd(invDay(from, 6)) : (o.to || invYmd(new Date()));
+  const cat = o.cat ?? store.get('invRepCat', '');
+  const qs = new URLSearchParams({ from, to, ...(cat ? { cat } : {}) }).toString();
+  let r; try { r = await api.get(`/maint/inv/report?${qs}`); } catch (err) { toast(err.message, 'error'); return; }
+  const cats = [...new Set([...(INV?.lists?.categories || []), ...(INV?.categories || []).map((c) => c.name)])];
+  const day = (d) => invDay(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const t = r.totals; const relabel = (INV?.items || []).filter(invNeedsLabel).length;
+  const tile = (l, v, warn = false) => `<div class="q-tile ${warn ? 'warn' : ''}"><div class="q-tile-l">${l}</div><div class="q-tile-v">${v}</div></div>`;
+  openModal(`<div class="modal-head"><h2 style="margin:0">${week ? 'Review the week' : 'Stock report'}</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <div class="row inv-rp-bar">
+      ${week ? `<button type="button" class="small" id="rp-prev" title="The week before">‹</button><b class="inv-rp-span">${esc(day(from))} to ${esc(day(to))}</b><button type="button" class="small" id="rp-next" title="The week after">›</button>`
+        : `<label class="f">From<input type="date" id="rp-from" value="${from}"></label><label class="f">To<input type="date" id="rp-to" value="${to}"></label>`}
+      <label class="f">Category<select id="rp-cat"><option value="">All categories</option>${cats.map((c) => `<option ${c === cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <span class="spacer"></span>
+      <a class="button" href="api/maint/inv/report.pdf?${qs}" target="_blank" title="These figures on one page">PDF one-pager</a><a class="button" href="api/maint/inv/report.xlsx?${qs}" download title="Every part that changed, and every stock change">Excel</a></div>
+    <div class="q-tiles inv-rp-tiles">${tile('Parts changed', t.parts)}${tile('Taken out', t.out)}${tile('Put in', t.in)}${tile('Stock counts', `${t.counted > 0 ? '+' : ''}${t.counted}`)}${tile('Low now', t.low, t.low > 0)}${tile('Empty now', t.empty, t.empty > 0)}</div>
+    ${r.rows.length ? `<div class="inv-rp-table"><table class="table small"><thead><tr><th>Number</th><th>Part</th><th>Kept where</th><th class="num">Start</th><th class="num">Out</th><th class="num">In</th><th class="num">Count</th><th class="num">End</th><th></th><th>Used on</th></tr></thead><tbody>
+      ${r.rows.map((x) => `<tr><td class="nowrap"><a href="#/maintenance/inventory/${esc(x.urn)}" class="inv-urn">${esc(x.urn)}</a></td><td><b>${esc(x.name)}</b><div class="muted">${esc(x.category)}</div></td><td>${esc(x.location || '')}</td>
+        <td class="num">${x.start}</td><td class="num">${x.out ? `<b class="inv-chg out">${x.out}</b>` : ''}</td><td class="num">${x.in ? `<b class="inv-chg in">${x.in}</b>` : ''}</td><td class="num">${x.counted ? `${x.counted > 0 ? '+' : ''}${x.counted}` : ''}</td>
+        <td class="num"><b>${x.end}</b></td><td>${x.empty ? '<span class="pill inv-empty">Empty</span>' : x.low ? '<span class="pill inv-lowpill">Low</span>' : ''}</td><td class="muted">${esc(x.machines || '')}</td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="empty small">No stock changed ${week ? 'that week' : 'in those days'}${cat ? ` in ${esc(cat)}` : ''}.</div>`}
+    ${week ? `<div class="inv-rp-next"><div><b>Next: the labels to print again</b><div class="small muted">${relabel ? `${relabel} part${relabel === 1 ? '' : 's'} changed since ${relabel === 1 ? 'its' : 'their'} label was printed: print new ones to replace the old.` : 'Every label is up to date.'}</div></div>
+      <button type="button" class="primary" id="rp-relabel" ${relabel ? '' : 'disabled'}>Print the labels (${relabel})</button></div>` : ''}`, { wide: true });
+  const again = (x) => invReportDialog(mode, { from, to, cat, ...x });
+  $('#rp-cat').onchange = (e) => { store.set('invRepCat', e.target.value); again({ cat: e.target.value }); };
+  if (week) {
+    $('#rp-prev').onclick = () => again({ from: invYmd(invDay(from, -7)) }); $('#rp-next').onclick = () => again({ from: invYmd(invDay(from, 7)) });
+    $('#rp-relabel').onclick = () => invRelabelDialog();
+  } else {
+    const go = () => { const f = $('#rp-from').value; const tt = $('#rp-to').value; if (f && tt) again({ from: f, to: tt }); };
+    $('#rp-from').onchange = go; $('#rp-to').onchange = go;
+  }
 }
 
 // ---- labels to print again: parts changed since their label was printed -------------------------------------
