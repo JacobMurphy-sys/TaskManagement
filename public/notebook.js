@@ -294,7 +294,8 @@ document.addEventListener('click', (e) => {
   const mb = e.target.closest('[data-nb-meeting]');
   if (mb) { e.preventDefault(); const id = Number(mb.dataset.id); const title = mb.dataset.title || 'Meeting';
     const when = mb.dataset.when ? new Date(mb.dataset.when) : new Date(); const day = when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-    const newNote = { title: `${title} — ${day}`.slice(0, 200), template: 'meeting', category: 'Meetings', fields: { when: nbLocalDT(when), attendees: mb.dataset.who || '' } };
+    // (its notes and actions are filled in from the meeting by the server)
+    const newNote = { title: `${title} — ${day}`.slice(0, 200), template: 'meeting', category: 'Meetings', fields: { when: nbLocalDT(when), attendees: mb.dataset.who || '' }, from_meeting: id };
     if (mb.dataset.nbMeeting === 'new') { (async () => { try { const r = await api.post('/notebook', newNote); await api.post(`/notebook/${r.id}/links`, { kind: 'meeting', ref_id: id }); closeModal(); location.hash = `#/notebook/${r.id}`; } catch (err) { toast(err.message, 'error'); } })(); return; }
     nbPickNote({ heading: `Link a note to “${title}”`, kind: 'meeting', refId: id, exclude: nbJson(mb.dataset.linked), back: () => meetingEditor(id), newNote }); }
 });
