@@ -22,6 +22,8 @@ async function renderInventory(sub) {
   main().innerHTML = `
     <div class="kanban-tools"><h1 style="margin:0">Maintenance</h1>${mtTabsHtml('inventory')}<div class="spacer"></div>
       <button type="button" class="small" id="inv-lists" title="The machine groups, companies and categories offered as buttons">Lists</button>
+      <button type="button" class="small" id="inv-relabel" title="Parts changed since their label or shelf card was printed: print them again to replace the old ones">Labels to print again <span class="inv-count" id="inv-relabel-n">${d.items.filter(invNeedsLabel).length || ''}</span></button>
+      <button type="button" id="inv-week" title="Shelf cards back from the week: scan each one and type what was taken out">Enter shelf cards</button>
       <button type="button" class="primary" id="inv-add" title="A new part: its number is given and its label can be printed">+ Add a part</button></div>
     <div class="inv-scan"><input type="search" id="inv-q" placeholder="Scan a label, or search by name, number, machine group, company or where it's kept…" autocomplete="off" spellcheck="false" value="${esc(store.get('invQ', ''))}">
       <span class="small muted">A scanned label opens its part, here or anywhere in SITHUB.</span></div>
@@ -55,6 +57,8 @@ async function renderInventory(sub) {
   $('#inv-low').onchange = (e) => { store.set('invLow', e.target.checked); renderInventory(); };
   $('#inv-add').onclick = () => invAddDialog();
   $('#inv-lists').onclick = () => invListsDialog();
+  $('#inv-relabel').onclick = () => invRelabelDialog();
+  $('#inv-week').onclick = () => invWeekDialog();
   if (sub) invOpen(sub);
 }
 // a part as read off its label (INV-0012, inv-12)
@@ -87,7 +91,7 @@ async function invOpen(key) {
   const L = INV?.lists || { groups: [], sources: [], categories: [] }; const R = INV?.reasons || {};
   const opt = (list, v) => `<option value="">—</option>${[...new Set([...list, ...(v ? [v] : [])])].map((x) => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('')}`;
   openModal(`<div class="modal-head"><h2 style="margin:0"><span class="inv-urn">${esc(p.urn)}</span> ${esc(p.name)}${p.location ? `<span class="inv-loc">Kept at <b>${esc(p.location)}</b></span>` : ''}</h2>
-      <div class="row" style="gap:6px"><button type="button" class="small" id="inv-label">Print label</button><button class="icon" data-action="close-modal">✕</button></div></div>
+      <div class="row" style="gap:6px"><button type="button" class="small" id="inv-weekcard" title="Its shelf card is back: type what was taken out each day">Shelf card back</button><button type="button" class="small" id="inv-label">Print label</button><button class="icon" data-action="close-modal">✕</button></div></div>
     <div class="inv-item">
       <div class="inv-stock card">
         <div class="inv-big"><span id="inv-qty">${p.quantity}</span><span class="small muted">in stock${p.min_qty !== null && p.min_qty !== undefined ? ` · reorder at ${p.min_qty}` : ''}</span>${!p.quantity ? '<span class="pill inv-empty">Empty</span>' : p.low ? '<span class="pill inv-lowpill">Low</span>' : ''}</div>
@@ -112,7 +116,7 @@ async function invOpen(key) {
         <div class="row" style="justify-content:space-between;margin-top:6px"><button type="button" class="small danger" id="inv-del">Delete the part</button><button type="submit" class="primary small">Save details</button></div>
       </form>
       <div class="card inv-hist"><h3 style="margin:0 0 6px">Stock changes <span class="small muted">${p.moves.length}</span></h3>
-        ${p.moves.length ? `<table class="log small"><tbody>${p.moves.map((m) => `<tr><td class="nowrap">${esc(fmtDateTime(m.created_at))}</td><td class="num"><b class="inv-chg ${m.change < 0 ? 'out' : 'in'}">${m.change > 0 ? '+' : ''}${m.change}</b></td><td class="num">${m.qty_after}</td>
+        ${p.moves.length ? `<table class="log small"><tbody>${p.moves.map((m) => `<tr><td class="nowrap">${m.used_on ? `${esc(fmtDate(m.used_on + 'T12:00:00'))}<div class="muted">entered ${esc(fmtDate(m.created_at))}</div>` : esc(fmtDateTime(m.created_at))}</td><td class="num"><b class="inv-chg ${m.change < 0 ? 'out' : 'in'}">${m.change > 0 ? '+' : ''}${m.change}</b></td><td class="num">${m.qty_after}</td>
           <td>${esc(R[m.reason] || m.reason)}${m.machine ? ` · ${esc(m.machine)}` : ''}${m.note ? `<div class="muted">${esc(m.note)}</div>` : ''}</td><td class="muted">${esc(m.by_person || '')}</td></tr>`).join('')}</tbody></table>` : '<div class="small muted">None yet.</div>'}</div>
     </div>`, { wide: true });
   const move = async (body) => {
@@ -135,7 +139,8 @@ async function invOpen(key) {
     if (!confirm(`Delete ${p.urn} ${p.name}? Its stock changes go with it (the activity log keeps a record). Its number is never given again.`)) return;
     try { await api.del(`/maint/inv/${p.id}`); closeModal(); toast(`${p.urn} deleted`); if (location.hash.startsWith('#/maintenance/inventory')) { location.hash = '#/maintenance/inventory'; renderInventory(); } } catch (err) { toast(err.message, 'error'); }
   };
-  $('#inv-label').onclick = () => invPrintLabels([p]);
+  $('#inv-label').onclick = () => invPrintLabels([p], () => invOpen(p.urn));
+  $('#inv-weekcard').onclick = () => invWeekDialog(p);
 }
 
 // ---- adding a part: buttons for what's usual, a name, how many ----------------------------------------------
@@ -175,12 +180,13 @@ function invAddDialog(keep = {}) {
     try {
       const p = await api.post('/maint/inv', { ...fd, ...pick });
       api.get('/maint/inv').then((d) => { INV = d; if (location.hash.startsWith('#/maintenance/inventory')) renderInventory(); }).catch(() => {});
-      openModal(`<div class="modal-head"><h2 style="margin:0">Added</h2><button class="icon" data-action="close-modal">✕</button></div>
+      const added = () => { openModal(`<div class="modal-head"><h2 style="margin:0">Added</h2><button class="icon" data-action="close-modal">✕</button></div>
         <div class="inv-added"><div class="inv-urn big">${esc(p.urn)}</div><div><b>${esc(p.name)}</b> · ${p.quantity} in stock</div>${p.location ? `<div class="inv-loc">Kept at <b>${esc(p.location)}</b></div>` : ''}
           <div class="small muted">Its number is on its label as a barcode: scanning it opens the part.</div>
           <div class="row" style="gap:6px;justify-content:center;margin-top:12px"><button type="button" class="primary" id="inv-a-label">Print its label</button><button type="button" id="inv-a-open">Open it</button><button type="button" id="inv-a-more">Add another</button></div></div>`);
-      $('#inv-a-label').onclick = () => invPrintLabels([p]); $('#inv-a-open').onclick = () => invOpen(p.urn); $('#inv-a-more').onclick = () => invAddDialog({ ...pick, location: p.location });
-      if (then === 'label') invPrintLabels([p]);
+      $('#inv-a-label').onclick = () => invPrintLabels([p], added); $('#inv-a-open').onclick = () => invOpen(p.urn); $('#inv-a-more').onclick = () => invAddDialog({ ...pick, location: p.location }); };
+      added();
+      if (then === 'label') invPrintLabels([p], added);
     } catch (err) { toast(err.message, 'error'); }
   };
 }
@@ -221,23 +227,162 @@ function barcodeSvg(text, { module = 0.33, height = 12 } = {}) {
   for (let i = 0; i < bits.length;) { if (bits[i] === '1') { let j = i; while (bits[j] === '1') j++; rects += `<rect x="${((x + i - 0) * module).toFixed(3)}" y="0" width="${((j - i) * module).toFixed(3)}" height="${height}"/>`; i = j; } else i++; }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w.toFixed(3)} ${height}" width="${w.toFixed(2)}mm" height="${height}mm" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><g fill="#000">${rects}</g></svg>`;
 }
-// labels to print: one per part (copies asked), 70 × 36 mm, set out on the page as many as fit
-function invPrintLabels(parts) {
-  const copies = Math.max(1, Math.min(60, Number(prompt('How many labels of each? (1 for one)', '1')) || 0));
-  if (!copies) return;
+// ---- weeks: a shelf card is for one week, Monday to Sunday ----------------------------------------------------
+const invYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const invDay = (ymd, add = 0) => { const [y, m, d] = String(ymd).split('-').map(Number); return new Date(y, m - 1, d + add); };
+const invMonday = (d = new Date(), weeks = 0) => invYmd(new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7) + weeks * 7));
+// a card printed from Friday on is for the next week; one brought back on a Monday or Tuesday is the last week's
+const invPrintWeek = () => invMonday(new Date(), [5, 6, 0].includes(new Date().getDay()) ? 1 : 0);
+const invEntryWeek = () => invMonday(new Date(), [1, 2].includes(new Date().getDay()) ? -1 : 0);
+const invWeekLabel = (wk) => invDay(wk).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const INV_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const invNeedsLabel = (p) => !p.label_printed_at || p.updated_at > p.label_printed_at;
+
+// ---- printing: a shelf card with a week's tally, or a small label ---------------------------------------------
+// back: what to show again once printed (the part, the Added screen…); without it the window closes
+function invPrintLabels(parts, back) {
+  const kind = store.get('invLabelStyle', 'card');
+  openModal(`<div class="modal-head"><h2 style="margin:0">Print ${parts.length === 1 ? 'its label' : `${parts.length} labels`}</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <form id="inv-pf">
+      <div class="small muted" style="margin-bottom:10px">${parts.slice(0, 6).map((p) => `<b>${esc(p.urn)}</b> ${esc(p.name)}`).join(' · ')}${parts.length > 6 ? ` and ${parts.length - 6} more` : ''}</div>
+      <label class="inv-style"><input type="radio" name="kind" value="card" ${kind === 'card' ? 'checked' : ''}><span><b>Shelf card with a week's tally</b>
+        <span class="small muted">95 × 65 mm, 8 to an A4 sheet. Where it's kept, the barcode, and a box for each day to write how many were taken out. At the end of the week it comes to the office.</span></span></label>
+      <label class="inv-style"><input type="radio" name="kind" value="label" ${kind === 'label' ? 'checked' : ''}><span><b>Small label</b>
+        <span class="small muted">70 × 36 mm. The name, barcode and where it's kept, for the part's box or bag.</span></span></label>
+      <div class="form-grid" style="margin-top:10px"><label class="f">Copies of each<input type="number" name="copies" min="1" max="60" value="1"></label>
+        <label class="f" id="inv-pf-week">The card's week (from Monday)<input type="date" name="week" value="${invPrintWeek()}"></label></div>
+      <div class="row" style="justify-content:flex-end;gap:6px;margin-top:12px">${back ? '<button type="button" id="inv-pf-back">Back</button>' : ''}<button type="submit" class="primary">Print</button></div>
+    </form>`);
+  const form = $('#inv-pf'); const el = form.elements;
+  const sync = () => { $('#inv-pf-week').hidden = el.kind.value !== 'card'; };
+  form.addEventListener('change', sync); sync();
+  if (back) $('#inv-pf-back').onclick = back;
+  form.onsubmit = async (e) => {
+    e.preventDefault(); store.set('invLabelStyle', el.kind.value);
+    const week = el.week.value ? invMonday(invDay(el.week.value)) : '';
+    invPrintSheet(parts, el.kind.value, Math.max(1, Math.min(60, Number(el.copies.value) || 1)), week);
+    try { await api.post('/maint/inv/printed', { ids: parts.map((p) => p.id) }); } catch { /* printing still went ahead */ }
+    invRefresh();
+    if (back) back(); else closeModal();
+  };
+}
+// the inventory read again in the background (the page drawn again if it's showing)
+function invRefresh() {
+  api.get('/maint/inv').then((d) => { INV = d; if (/^#\/maintenance\/inventory\/?$/.test(location.hash) && !$('#modal[open]')) renderInventory(); else if ($('#inv-relabel-n')) $('#inv-relabel-n').textContent = d.items.filter(invNeedsLabel).length || ''; }).catch(() => {});
+}
+function invPrintSheet(parts, kind, copies, week) {
+  const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const meta = (p) => [p.machine_group, p.source].filter(Boolean).map(esc).join(' · ');
   const label = (p) => `<div class="lab"><div class="nm">${esc(p.name)}</div><div class="bc">${barcodeSvg(p.urn)}</div>${p.location ? `<div class="loc">${esc(p.location)}</div>` : `<div class="urn">${esc(p.urn)}</div>`}
-    <div class="meta">${[p.location ? `<span class="urn-s">${esc(p.urn)}</span>` : '', ...[p.machine_group, p.source].filter(Boolean).map(esc)].filter(Boolean).join(' · ')}</div></div>`;
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Labels</title><style>
-    @page { margin: 8mm; } body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; }
+    <div class="meta">${[p.location ? `<span class="urn-s">${esc(p.urn)}</span>` : '', meta(p)].filter(Boolean).join(' · ')}</div></div>`;
+  const card = (p) => `<div class="sc"><div class="nm">${esc(p.name)}</div>
+    <div class="sc-row"><div class="sc-id"><div class="loc">${esc(p.location || '—')}</div><div class="meta"><span class="urn-s">${esc(p.urn)}</span>${meta(p) ? ` · ${meta(p)}` : ''}</div>
+      <div class="meta">In stock when printed: <b>${p.quantity}</b> (${esc(today)})</div></div><div class="bc">${barcodeSvg(p.urn, { height: 11 })}</div></div>
+    <div class="wk">Week of <b>${week ? esc(invWeekLabel(week)) : '__________'}</b> · write how many you take out each day</div>
+    <table class="days"><tr>${INV_DAYS.map((d, i) => `<th>${d}${week ? ` ${invDay(week, i).getDate()}` : ''}</th>`).join('')}</tr><tr>${INV_DAYS.map(() => '<td></td>').join('')}</tr></table>
+    <div class="foot">At the end of the week, bring this card to the office: a new one replaces it.</div></div>`;
+  const css = kind === 'card' ? `
+    .sheet { display: grid; grid-template-columns: repeat(2, 95mm); gap: 3mm 4mm; }
+    .sc { width: 95mm; height: 65mm; box-sizing: border-box; border: 0.3mm solid #000; padding: 2.5mm 3mm; display: flex; flex-direction: column; gap: 1.2mm; overflow: hidden; break-inside: avoid; }
+    .nm { font-weight: 700; font-size: 10.5pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sc-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 2mm; }
+    .sc-id { min-width: 0; } .loc { font-weight: 700; font-size: 17pt; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45mm; }
+    .meta { font-size: 7pt; color: #222; margin-top: .6mm; } .urn-s { font: 700 8.5pt 'Courier New', monospace; color: #000; }
+    .bc svg { display: block; max-width: 46mm; } .wk { font-size: 7.5pt; }
+    .days { width: 100%; border-collapse: collapse; table-layout: fixed; } .days th { font-size: 7pt; font-weight: 700; border: 0.25mm solid #000; padding: .4mm 0; background: #eee; }
+    .days td { height: 26mm; border: 0.25mm solid #000; } .foot { font-size: 6.5pt; color: #333; margin-top: auto; }`
+    : `
     .sheet { display: flex; flex-wrap: wrap; gap: 4mm; }
     .lab { width: 70mm; height: 36mm; box-sizing: border-box; border: 0.2mm dashed #999; padding: 2mm 3mm; display: flex; flex-direction: column; align-items: center; justify-content: space-between; overflow: hidden; break-inside: avoid; }
     .nm { font-weight: 700; font-size: 10.5pt; text-align: center; line-height: 1.15; max-height: 2.4em; overflow: hidden; }
     .bc svg { display: block; max-width: 64mm; } .urn { font: 700 12pt 'Courier New', monospace; letter-spacing: .5mm; } .meta { font-size: 7.5pt; color: #333; }
-    .loc { font-weight: 700; font-size: 15pt; line-height: 1.1; text-align: center; max-width: 64mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .urn-s { font: 700 8pt 'Courier New', monospace; color: #000; }
-  </style></head><body><div class="sheet">${parts.flatMap((p) => Array.from({ length: copies }, () => label(p))).join('')}</div></body></html>`;
+    .loc { font-weight: 700; font-size: 15pt; line-height: 1.1; text-align: center; max-width: 64mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .urn-s { font: 700 8pt 'Courier New', monospace; color: #000; }`;
+  const one = kind === 'card' ? card : label;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Labels</title><style>
+    @page { size: A4; margin: 8mm; } body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }${css}
+  </style></head><body><div class="sheet">${parts.flatMap((p) => Array.from({ length: copies }, () => one(p))).join('')}</div></body></html>`;
   const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.append(f);
   f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
   setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } finally { setTimeout(() => f.remove(), 60000); } }, 250);
+}
+
+// ---- shelf cards back in the office: scan each card, type what's written on it ---------------------------------
+// part: start on this part (from its window); otherwise scan the first card
+function invWeekDialog(part) {
+  const done = [];
+  const draw = (p) => {
+    const wk = $('#inv-wk-week')?.value || store.get('invWeekEntry', '') || invEntryWeek();
+    openModal(`<div class="modal-head"><h2 style="margin:0">Shelf cards back from the week</h2><button class="icon" data-action="close-modal">✕</button></div>
+      <p class="small muted" style="margin-top:0">Scan each card's barcode and type how many were taken out each day: the stock goes down by the total, day by day. Scanning the next card saves the one on screen.</p>
+      <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
+        <label class="f" style="margin:0">The cards' week (from Monday)<input type="date" id="inv-wk-week" value="${esc(wk)}"></label>
+        <label class="f" style="margin:0;flex:1;min-width:220px">Scan a card<input type="search" id="inv-wk-scan" class="inv-wk-scan" placeholder="Scan the barcode, or type its INV number" autocomplete="off" spellcheck="false"></label></div>
+      ${p ? `<form id="inv-wk" class="card inv-wk">
+          <div class="row" style="justify-content:space-between;align-items:baseline"><div><span class="inv-urn">${esc(p.urn)}</span> <b>${esc(p.name)}</b>${p.location ? `<span class="inv-loc">Kept at <b>${esc(p.location)}</b></span>` : ''}</div>
+            <div class="small muted"><b style="font-size:18px;color:var(--text)">${p.quantity}</b> in stock now</div></div>
+          <div class="inv-wk-days">${INV_DAYS.map((d, i) => `<label class="f">${d} <span class="muted">${invDay(invMonday(invDay(wk)), i).getDate()}</span><input type="number" name="d${i}" min="0" step="1" inputmode="numeric" placeholder="0"></label>`).join('')}</div>
+          <div class="row" style="gap:8px;flex-wrap:wrap"><input type="text" name="machine" list="inv-mlist" placeholder="Machine (optional)" style="flex:1;min-width:160px"><datalist id="inv-mlist">${(invMachines || []).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
+            <input type="text" name="note" placeholder="Note (optional)" style="flex:2;min-width:180px"></div>
+          <div class="row" style="justify-content:space-between;align-items:center;margin-top:8px"><span class="small muted" id="inv-wk-total">Taken out: 0</span>
+            <div class="row" style="gap:6px"><button type="button" id="inv-wk-skip">Skip</button><button type="submit" class="primary">Save, next card</button></div></div>
+        </form>` : ''}
+      ${done.length ? `<div class="inv-wk-done"><h3 style="margin:10px 0 4px">Entered <span class="small muted">${done.length}</span></h3><ul class="inv-moves">${done.map((x) => `<li><b>${esc(x.urn)}</b> ${esc(x.name)} <span class="inv-chg out">−${x.total}</span> <span class="small muted">· ${x.quantity} left${x.low ? ' · low' : ''}</span></li>`).join('')}</ul>
+        <div class="row" style="justify-content:flex-end;margin-top:6px"><button type="button" id="inv-wk-print">Print their new cards</button></div></div>` : ''}`, { wide: true });
+    $('#inv-wk-week').onchange = (e) => { store.set('invWeekEntry', e.target.value); draw(p); };
+    const scan = $('#inv-wk-scan'); const form = $('#inv-wk');
+    const days = () => INV_DAYS.map((_, i) => Number(form.elements[`d${i}`].value) || 0);
+    const total = () => (form ? days().reduce((t, n) => t + n, 0) : 0);
+    // this card saved: true when done (or nothing to save)
+    const save = async () => {
+      if (!form || !total()) return true;
+      const body = { week: invMonday(invDay($('#inv-wk-week').value)), days: days(), machine: form.elements.machine.value, note: form.elements.note.value };
+      let r;
+      try { r = await api.post(`/maint/inv/${p.id}/week`, body); } catch (err) {
+        if (!/already entered/.test(err.message) || !confirm(`${err.message}. Enter this card as well?`)) { toast(err.message, 'error'); return false; }
+        try { r = await api.post(`/maint/inv/${p.id}/week`, { ...body, again: true }); } catch (err2) { toast(err2.message, 'error'); return false; }
+      }
+      done.unshift(r); toast(`${r.urn}: ${r.total} taken out, ${r.quantity} left`); invRefresh(); return true;
+    };
+    // the next card scanned: the one on screen is saved first
+    scan.addEventListener('keydown', async (e) => {
+      if (e.key !== 'Enter') return; e.preventDefault(); const v = scan.value.trim(); if (!v) return;
+      let next; try { next = await api.get(`/maint/inv/${encodeURIComponent(v)}`); } catch (err) { toast(err.message, 'error'); scan.select(); return; }
+      if (await save()) draw(next);
+    });
+    if ($('#inv-wk-print')) $('#inv-wk-print').onclick = async () => { if (await save()) invPrintLabels(done, () => draw(null)); };
+    if (!form) { scan.focus(); return; }
+    // a barcode scanned while in a day's box goes to the scan box (its letters can't go in a number)
+    form.addEventListener('keydown', (e) => { if (e.target.type === 'number' && e.key.length === 1 && /[a-z]/i.test(e.key) && !e.ctrlKey && !e.metaKey) { e.preventDefault(); scan.value = e.key; scan.focus(); } });
+    form.addEventListener('input', () => { $('#inv-wk-total').innerHTML = `Taken out: <b>${total()}</b> of ${p.quantity}`; });
+    form.elements.d0.focus();
+    $('#inv-wk-skip').onclick = () => draw(null);
+    form.onsubmit = async (e) => { e.preventDefault(); if (!total()) { toast('Nothing typed: Skip if the card is blank', 'error'); return; } if (await save()) draw(null); };
+  };
+  if (!invMachines) api.get('/prod/maint').then((d) => { invMachines = d.machines || []; }).catch(() => { invMachines = []; });
+  draw(part || null);
+}
+
+// ---- labels to print again: parts changed since their label was printed -------------------------------------
+async function invRelabelDialog(since = '') {
+  let d; try { d = await api.get(`/maint/inv/labels${since ? `?since=${since}` : ''}`); } catch (err) { toast(err.message, 'error'); return; }
+  const why = (p) => (!p.label_printed_at ? 'never printed' : `changed ${fmtDateTime(p.updated_at)}`);
+  openModal(`<div class="modal-head"><h2 style="margin:0">Labels to print again</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <p class="small muted" style="margin-top:0">${since ? `Parts changed since ${esc(invWeekLabel(since))}, and any never printed.` : 'Parts changed since their label was last printed (stock, name, where it\'s kept…), and any never printed.'} Untick any you don't want.</p>
+    <div class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px">
+      <label class="f" style="margin:0">Or everything changed since<input type="date" id="inv-rl-since" value="${esc(since)}"></label>
+      ${since ? '<button type="button" class="small" id="inv-rl-clear">Since their label</button>' : ''}<div class="spacer"></div>
+      <label class="small row" style="gap:4px"><input type="checkbox" id="inv-rl-all" checked> all</label></div>
+    ${d.items.length ? `<div class="inv-rl"><table class="log small"><tbody>${d.items.map((p) => `<tr><td><input type="checkbox" data-rl="${p.id}" checked></td><td class="nowrap"><b>${esc(p.location || '—')}</b></td>
+      <td class="nowrap inv-urn">${esc(p.urn)}</td><td>${esc(p.name)}</td><td class="num">${p.quantity}</td><td class="muted">${esc(why(p))}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="small muted">Every label is up to date.</div>'}
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="primary" id="inv-rl-print" ${d.items.length ? '' : 'disabled'}>Print ${d.items.length}</button></div>`, { wide: true });
+  const picked = () => d.items.filter((p) => $(`[data-rl="${p.id}"]`)?.checked);
+  const count = () => { const n = picked().length; $('#inv-rl-print').textContent = `Print ${n}`; $('#inv-rl-print').disabled = !n; };
+  $$('[data-rl]').forEach((c) => { c.onchange = count; });
+  $('#inv-rl-all').onchange = (e) => { $$('[data-rl]').forEach((c) => { c.checked = e.target.checked; }); count(); };
+  $('#inv-rl-since').onchange = (e) => invRelabelDialog(e.target.value);
+  if ($('#inv-rl-clear')) $('#inv-rl-clear').onclick = () => invRelabelDialog('');
+  $('#inv-rl-print').onclick = () => invPrintLabels(picked());
 }
 
 // ---- the scanner: a label scanned anywhere opens its part -----------------------------------------------------
@@ -252,6 +397,9 @@ function invPrintLabels(parts) {
     if (e.key === 'Enter') {
       const v = buf; buf = '';
       const inBox = e.target.closest?.('input, textarea, select, [contenteditable="true"]');
+      // shelf cards being entered: the scan goes to their scan box, so the card on screen is saved, not lost
+      const wk = document.getElementById('inv-wk-scan');
+      if (!inBox && wk && fast >= 5 && /^INV-?\d+$/i.test(v)) { e.preventDefault(); wk.value = v; wk.focus(); wk.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return; }
       if (!inBox && fast >= 5 && /^INV-?\d+$/i.test(v)) { e.preventDefault(); location.hash = `#/maintenance/inventory/${v.toUpperCase()}`; if (location.hash === `#/maintenance/inventory/${v.toUpperCase()}`) invOpen(v); }
       return;
     }
