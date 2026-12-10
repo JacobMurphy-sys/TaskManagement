@@ -2070,7 +2070,19 @@ function nbFull(n) {
   return { ...rest, template: nbTemplateKey(n), answers: nbAnswers(n), pinned: !!n.pinned, links, backlinks, tasks: made, project_name: proj?.name || null, project_code: proj?.project_code || null };
 }
 router.get('/notebook/:id', h((req, res) => res.json(nbFull(nbGet(req.params.id)))));
-router.post('/notebook', h((req, res) => { const n = insertRow('notebook', nbFields(req.body, true)); res.status(201).json(nbFull(n)); }));
+// a meeting note made from a meeting (from_meeting: its id): what was written in the meeting's notes and its actions
+// (each ticked when its task is done, and opening that task), beside the title, date and attendees given
+function nbFromMeeting(b) {
+  const id = Number(b?.from_meeting); if (!id) return b;
+  const m = db.get('SELECT * FROM meetings WHERE id = ?', [id]); if (!m) return b;
+  const given = typeof b.fields === 'string' ? (() => { try { return JSON.parse(b.fields); } catch { return {}; } })() : { ...(b.fields || {}) };
+  if (!given.attendees && m.attendees) given.attendees = m.attendees;
+  if (!given.notes && m.notes) given.notes = m.notes;
+  const acts = meetingActions(m.id);
+  if (acts.length && !(Array.isArray(given.actions) && given.actions.length)) given.actions = acts.map((a) => ({ text: a.title, done: a.status === 'done', task_id: a.id }));
+  return { ...b, fields: given };
+}
+router.post('/notebook', h((req, res) => { const n = insertRow('notebook', nbFields(nbFromMeeting(req.body), true)); res.status(201).json(nbFull(n)); }));
 router.patch('/notebook/:id', h((req, res) => {
   const old = nbGet(req.params.id); const f = nbFields(req.body, false, old); if (!Object.keys(f).length) return res.json(nbFull(old));
   res.json(nbFull(updateRow('notebook', Number(req.params.id), { ...f, updated_at: nowIso() })));

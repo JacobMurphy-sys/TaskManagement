@@ -375,6 +375,17 @@ async function waitForServer() {
         full = await call('POST', `/notebook/${nb.id}/links`, { kind: 'meeting', ref_id: mt.id });
         assert.deepEqual(full.links.map((l) => l.kind).sort(), ['meeting', 'note', 'task']);
         assert.deepEqual((await call('GET', `/meetings/${mt.id}`)).notebook.map((x) => x.id), [nb.id], 'the meeting lists the notes linked to it');
+        // ＋ New meeting note: the meeting's notes and actions copied in, beside its title, date and attendees
+        { const mm = await call('POST', '/meetings', { title: 'Trial review', held_at: '2031-05-02T09:00:00.000Z', attendees: 'Sam, Alex', notes: '<p>Night shift: <b>22 min</b></p><ul><li>clamps slow</li></ul>' });
+          const a1 = await call('POST', `/meetings/${mm.id}/actions`, { title: 'Order new clamps' });
+          const a2 = await call('POST', `/meetings/${mm.id}/actions`, { title: 'Write the SOP' }); await call('PATCH', `/tasks/${a2.id}`, { status: 'done' });
+          const mn = await call('POST', '/notebook', { template: 'meeting', title: 'Trial review — 2 May', fields: { when: '2031-05-02T10:00' }, from_meeting: mm.id });
+          assert.deepEqual([mn.answers.attendees, /22 min/.test(mn.answers.notes) && /clamps slow/.test(mn.answers.notes), mn.answers.when],
+            ['Sam, Alex', true, '2031-05-02T10:00'], 'the meeting\'s attendees and notes (with their formatting); the date as given');
+          assert.deepEqual(mn.answers.actions.map((x) => [x.text, x.done, x.task_id]), [['Order new clamps', false, a1.id], ['Write the SOP', true, a2.id]], 'its actions, done or not, each its task');
+          const again = await call('POST', `/notebook/${mn.id}/tasks`, { from_checklist: true }).catch((e) => e.message);
+          assert.match(String(again), /No open checklist items/, 'the actions are tasks already: none made twice');
+          await call('DELETE', `/notebook/${mn.id}`); for (const t of [a1, a2]) await call('DELETE', `/tasks/${t.id}`); await call('DELETE', `/meetings/${mm.id}`); }
         // 👤 a person's overview (Team): SITHUB's facts, what's kept about them, their notes
         { const P = `/notebook/person/${encodeURIComponent('Pat Person')}`;
           let pv = await call('GET', P);

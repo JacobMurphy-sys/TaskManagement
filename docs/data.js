@@ -57,6 +57,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'meeting-note-copy', date: '2026-12-10', area: 'knowledge', title: 'Meeting notes in the Notebook bring the meeting with them',
+    text: 'A new meeting note made from a meeting now copies in what was written in the meeting\'s notes and its actions, as well as its title, date and attendees.',
+    points: ['Actions come in as a checklist, ticked when done, each opening its task', 'The formatting of the meeting\'s notes is kept'] },
   { id: 'otd-pin-mailers', date: '2026-12-10', area: 'reporting', title: 'OTD counts PIN mailers shipped too',
     text: 'OTD is now worked out against everything shipped, cards and PIN mailers, as the OTD report always counted it: on the weekly report, the OTD tab, the Quality OTD chart and Operations.',
     points: ['Complaints per million and productivity stay on cards only'] },
