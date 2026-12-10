@@ -1051,8 +1051,7 @@ const TABLES = {
     min_qty       INTEGER CHECK (min_qty IS NULL OR min_qty >= 0),
     location      TEXT,     -- where it's kept: shelf, bin…
     notes         TEXT,
-    label_printed_at TEXT,  -- when its label was last printed
-    label_changed_at TEXT,  -- when what's printed on it changed (name, place, group, source) or its card came back written on: after the print, it wants a new one
+    label_printed_at TEXT,  -- when its label was last printed: changed after (updated_at), it wants a new one
     created_by    INTEGER,
     created_at    TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at    TEXT    NOT NULL DEFAULT (${NOW})`,
