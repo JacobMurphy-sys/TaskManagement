@@ -101,7 +101,7 @@ function otdWeekHtml(d) {
     <div class="otd-sum">
       <div class="q-tile"><div class="q-tile-l">Internal</div><div class="q-tile-v">${OTDN(d.internal)}</div><div class="q-tile-s">cards late, the Service Center's</div></div>
       <div class="q-tile"><div class="q-tile-l">External</div><div class="q-tile-v">${OTDN(d.external)}</div><div class="q-tile-s">cards late, the customer's</div></div>
-      <div class="q-tile"><div class="q-tile-l">OTD SC this week</div><div class="q-tile-v">${pct(d.otd_sc)}</div><div class="q-tile-s">${d.shipped ? `of ${OTDN(d.shipped)} cards shipped · OTD C ${pct(d.otd_c)}` : 'cards shipped not read yet'}</div></div>
+      <div class="q-tile"><div class="q-tile-l">OTD SC this week</div><div class="q-tile-v">${pct(d.otd_sc)}</div><div class="q-tile-s">${d.shipped ? `of ${OTDN(d.shipped)} cards and PIN mailers shipped · OTD C ${pct(d.otd_c)}` : 'cards shipped not read yet'}</div></div>
     </div>
     ${d.entries.length ? `<div class="kdb-scroll"><table class="log otd-table"><thead><tr><th>Work order</th><th title="Daily, or renewal (the planner's Low priority)">Kind</th><th>Customer</th><th class="num">Cards</th><th>Due out</th><th title="The shipper's next cut-off on a working day (or, once finished, the one it went with)">Next pickup</th><th>Delay</th><th>Reason</th><th>Logged</th><th></th></tr></thead><tbody>
       ${d.entries.map((e) => `<tr class="${e.counted ? '' : 'otd-uncounted'}" ${e.counted ? '' : 'title="Not counted: this week has delays logged here"'}><td>${e.wo ? `<b>${esc(e.wo)}</b>` : '<span class="otd-src">OTD report</span>'}${e.counted ? '' : '<div class="small muted">not counted</div>'}</td><td>${e.renewal === null || e.renewal === undefined ? '<span class="muted" title="The planner doesn\'t know this work order any more">—</span>' : `<span class="chip${e.renewal ? ' ops-renewal' : ''}" title="${esc(`Priority: ${e.prio || 'not given'}`)}">${e.renewal ? 'Renewal' : 'Daily'}</span>`}</td><td>${esc(e.customer || '')}${e.name ? `<div class="small muted">${esc(e.name)}</div>` : ''}</td>
@@ -121,13 +121,13 @@ function otdDaysHtml(d) {
   const pct = (v) => (v === null || v === undefined ? '<span class="muted">—</span>' : `<span class="ops-pct ${v >= 0.98 ? 'good' : v >= 0.9 ? 'warn' : 'bad'}">${(v * 100).toFixed(1)}%</span>`);
   const dayName = (s) => new Date(`${s}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
   return `<h3 class="otd-days-h">Day by day</h3>
-    <div class="kdb-scroll"><table class="log otd-days"><thead><tr><th>Day</th><th class="num">Cards shipped</th><th class="num">Internal</th><th class="num">External</th><th class="num">OTD SC</th><th class="num">OTD C</th>
+    <div class="kdb-scroll"><table class="log otd-days"><thead><tr><th>Day</th><th class="num" title="Cards and PIN mailers shipped">Shipped</th><th class="num">Internal</th><th class="num">External</th><th class="num">OTD SC</th><th class="num">OTD C</th>
       <th class="num" title="From the planner: of the cards on work orders due out that day and finished, the share finished by their deadline">Planner on time</th></tr></thead><tbody>
       ${days.map((x) => `<tr class="${x.future ? 'muted' : ''}"><td class="nowrap"><b>${esc(dayName(x.day))}</b></td>
         <td class="num">${x.shipped ? OTDN(x.shipped) : '<span class="muted">—</span>'}</td><td class="num">${x.internal ? OTDN(x.internal) : ''}</td><td class="num">${x.external ? OTDN(x.external) : ''}</td>
         <td class="num">${x.shipped ? pct(x.otd_sc) : '<span class="muted">—</span>'}</td><td class="num">${x.shipped ? pct(x.otd_c) : '<span class="muted">—</span>'}</td>
         <td class="num" title="${esc(`${OTDN(x.due)} cards due: ${OTDN(x.on_time)} on time, ${OTDN(x.late)} late, ${OTDN(x.open)} not finished`)}">${pct(x.planner_pct)}${x.due ? `<span class="small muted"> of ${OTDN(x.due)}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
-    <div class="small muted" style="margin:6px 0 0">OTD per day = 1 − cards logged late (by due-out day) ÷ cards shipped that day: as complete as what's logged. <i>Planner on time</i> needs no logging (hover a day for its cards).</div>`;
+    <div class="small muted" style="margin:6px 0 0">OTD per day = 1 − cards logged late (by due-out day) ÷ cards and PIN mailers shipped that day: as complete as what's logged. <i>Planner on time</i> needs no logging (hover a day for its cards).</div>`;
 }
 
 function wireOtd(d) {

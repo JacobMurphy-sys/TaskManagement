@@ -46,6 +46,8 @@ window.TIMELINE = {
   // brought (by id) and smaller changes in a line each. SITHUB shows them under ⋯ › What's new (with the text for
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
+    { version: '1.1.1', date: '2026-12-10', summary: 'A fix: OTD now counts PIN mailers shipped as well as cards, as the OTD report always has.',
+      pins: ['otd-pin-mailers'], also: [] },
     { version: '1.1', date: '2026-12-08', summary: 'The Weekly SC commentary written in a form beside the A3 with suggestions, a Refresh on every dashboard, an 8D summary for each complaint, a Notes tab on projects with every note editable, CAPEX approval up the management tree, a Maintenance register, and moving your own work onto the server.',
       pins: ['capex-chain', 'capex-one-form', 'capex-top', 'universal-numbers', 'maintenance', 'move-work', 'manager-people-only', 'config-tabs', 'cpm-scenario-weeks', 'notebook-folders', 'otd-one-flow', 'meeting-actions-owner', 'editions', 'update-busy', 'a3-commentary', 'a3-week-to-week', 'projects-for-members', 'a3-suggestions', 'complaints-from-salesforce', 'a3-one-way', 'notebook-person', 'find-perso', 'stop-access', 'kpi-refresh', 'quality-8d', 'project-overview-notes', 'whats-new', 'menu-light'],
       also: ['A task\'s % done can be set straight from the list or the board', 'Notes exported to PDF or Word no longer mention the template they came from', 'Floating bars that no longer served a purpose are gone, and Headcount\'s hint no longer floats over the page', 'In a task\'s pop-out, the start date now comes before the due date'] },
@@ -55,6 +57,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'otd-pin-mailers', date: '2026-12-10', area: 'reporting', title: 'OTD counts PIN mailers shipped too',
+    text: 'OTD is now worked out against everything shipped, cards and PIN mailers, as the OTD report always counted it: on the weekly report, the OTD tab, the Quality OTD chart and Operations.',
+    points: ['Complaints per million and productivity stay on cards only'] },
   { id: 'project-overview-notes', date: '2026-12-08', area: 'projects', title: 'Project notes tab, notes editable',
     text: 'A project has a Notes tab of its own: its notes and meetings by day, searchable, beside its change history. The overview gives its meetings more room beside the team, and every note now has a pencil to change its text.',
     points: ['Search the notes, or show one task\'s', 'The change history a day at a time', 'Board cards no longer cut their titles short', 'Edit notes on projects, tasks and ideas'] },

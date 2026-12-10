@@ -114,10 +114,12 @@ function pack(m, cases) {
   const months = Array.from({ length: 13 }, (_, i) => addMonths(m, i - 12));
   const y = Number(m.slice(0, 4));
   const ytdMonths = Array.from({ length: Number(m.slice(5, 7)) }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`);
-  // cards shipped by month (the shipped export: cards, not PIN mailers)
-  const shipped = new Map(db.all(`SELECT substr(day, 1, 7) AS m, SUM(qty) AS q FROM kpi_rows WHERE source = 'shipped' AND lower(type) LIKE '%card%' AND day >= ? AND day < ? GROUP BY m`,
-    [`${months[0]}-01`, `${addMonths(m, 1)}-01`]).map((r) => [r.m, r.q || 0]));
-  for (const mm of ytdMonths) if (!shipped.has(mm)) shipped.set(mm, 0);
+  // shipped by month (the shipped export): cards for CPMS; cards and PIN mailers for OTD, as the OTD report counts them
+  const shipRows = db.all(`SELECT substr(day, 1, 7) AS m, SUM(CASE WHEN lower(type) LIKE '%card%' THEN qty ELSE 0 END) AS cards,
+      SUM(CASE WHEN lower(type) LIKE '%card%' OR lower(type) LIKE '%pin%' THEN qty ELSE 0 END) AS otd
+    FROM kpi_rows WHERE source = 'shipped' AND day >= ? AND day < ? GROUP BY m`, [`${months[0]}-01`, `${addMonths(m, 1)}-01`]);
+  const shipped = new Map(shipRows.map((r) => [r.m, r.cards || 0])); const shippedOtd = new Map(shipRows.map((r) => [r.m, r.otd || 0]));
+  for (const mm of ytdMonths) { if (!shipped.has(mm)) shipped.set(mm, 0); if (!shippedOtd.has(mm)) shippedOtd.set(mm, 0); }
   // OTD delays by month: each row in the month of the reporting week typed against it (as the A3 counts them by week)
   const weekMonth = new Map();
   for (const yy of [y - 1, y]) for (const w of kpiData.weeksOf(yy)) weekMonth.set(w.week, `${yy}-${String(kpiData.monthIndex(w.month) + 1).padStart(2, '0')}`);
@@ -133,21 +135,22 @@ function pack(m, cases) {
     const v = list.map((c) => (c[key] !== null && c[key] !== undefined && c[key] !== '' && Number.isFinite(Number(c[key])) ? Number(c[key]) : from ? from(c) : null)).filter((x) => x !== null);
     return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : 0;
   };
-  const row = (mm, list, ship, dl) => ({
-    month: mm, shipped: ship, internal: dl.internal, external: dl.external,
-    otd_sc: ship ? 1 - dl.internal / ship : null, otd_c: ship ? 1 - dl.external / ship : null,
+  // ship: cards (CPMS); shipOtd: cards and PIN mailers (OTD, and the OTD chart's shipped bars)
+  const row = (mm, list, ship, dl, shipOtd = ship) => ({
+    month: mm, shipped: shipOtd, cards: ship, internal: dl.internal, external: dl.external,
+    otd_sc: shipOtd ? 1 - dl.internal / shipOtd : null, otd_c: shipOtd ? 1 - dl.external / shipOtd : null,
     cc: list.length, cpms: ship ? (list.length / ship) * 1e6 : null,
     contain: avgOf(list, 'age_containment', (c) => daysBetween(c.day, c.contained)), communicate: avgOf(list, 'days_to_communicate'),
   });
   const sum = (mms, f) => mms.reduce((t, mm) => t + f(mm), 0);
-  const monthsOut = months.map((mm) => row(mm, cc.filter((c) => monthOf(c.day) === mm), shipped.get(mm) || 0, delays.get(mm) || { internal: 0, external: 0 }));
+  const monthsOut = months.map((mm) => row(mm, cc.filter((c) => monthOf(c.day) === mm), shipped.get(mm) || 0, delays.get(mm) || { internal: 0, external: 0 }, shippedOtd.get(mm) || 0));
   // the calendar year (OTD and CPMS): January to December, the months after the chosen one left empty
   const yearOut = Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`).map((mm) => (mm > m
     ? { month: mm, future: true, shipped: null, internal: null, external: null, otd_sc: null, otd_c: null, cc: null, cpms: null, contain: null, communicate: null }
-    : row(mm, cc.filter((c) => monthOf(c.day) === mm), shipped.get(mm) || 0, delays.get(mm) || { internal: 0, external: 0 })));
+    : row(mm, cc.filter((c) => monthOf(c.day) === mm), shipped.get(mm) || 0, delays.get(mm) || { internal: 0, external: 0 }, shippedOtd.get(mm) || 0)));
   const ytdShip = sum(ytdMonths, (mm) => shipped.get(mm) || 0);
   const ytd = row(`${y}-YTD`, cc.filter((c) => c.day.slice(0, 4) === String(y) && monthOf(c.day) <= m), ytdShip,
-    { internal: sum(ytdMonths, (mm) => delays.get(mm)?.internal || 0), external: sum(ytdMonths, (mm) => delays.get(mm)?.external || 0) });
+    { internal: sum(ytdMonths, (mm) => delays.get(mm)?.internal || 0), external: sum(ytdMonths, (mm) => delays.get(mm)?.external || 0) }, sum(ytdMonths, (mm) => shippedOtd.get(mm) || 0));
   const titles = Object.fromEntries(['otd', 'cpms', 'lead'].map((k) => [k, db.get('SELECT value FROM settings WHERE key = ?', [`quality_title_${k}`])?.value || null]));
   return { months: monthsOut, year: yearOut, ytd, targets: packTargets(), titles, shipped_read: !!db.get("SELECT 1 FROM kpi_sources WHERE source = 'shipped'"), otd_read: !!db.get("SELECT 1 FROM kpi_sources WHERE source = 'otd'") };
 }

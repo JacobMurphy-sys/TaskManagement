@@ -35,12 +35,13 @@ expense, nothing company-internal.
 ## Update numbers and What's new (every release to the server)
 
 Each release to the `server` branch is an **update** with its own number (1.1, 1.2, …; a big change of how SITHUB
-works can start 2.0). With every release:
+works can start 2.0; a small fix on its own, a third number: 1.1.1). With every release:
 
 1. Add an entry at the top of `RELEASES` in `docs/data.js`: `{ version, date, summary, pins: [...], also: [...] }` —
    `pins` names the `PINS` (by id) that went out in it (the pins dated since the last update that are on `server`;
    dev-only work such as SIM stays out), `also` the smaller visible changes, a line each. Plain words, as for pins.
-2. Set `version` in `package.json` (and the two own entries at the top of `package-lock.json`) to `<update>.0`.
+2. Set `version` in `package.json` (and the two own entries at the top of `package-lock.json`) to `<update>.0` (a fix such
+   as 1.1.1: as it is).
 3. Give the user the announcement: `node scripts/changelog.js` prints the email (subject and body) to paste.
 
 In SITHUB, ⋯ › What's new shows every update with **Copy for email**, and people see a note once after an update.
