@@ -57,6 +57,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'notebook-books', date: '2026-12-10', area: 'knowledge', title: 'The Notebook works like OneNote: notebooks, sections and pages',
+    text: 'Notes are now kept in notebooks, each with coloured section tabs holding pages and subpages. Everyone\'s existing notes were filed in a first notebook, a section for each category they used.',
+    points: ['Several notebooks down the left, each with its colour', 'Sections as tabs across the top, pages and subpages beside the page', 'Drag pages to reorder them, under another page, or onto a section or notebook; sections and notebooks too', 'Search, Team and Projects look across every notebook', 'Still only yours'] },
   { id: 'maintenance-module', date: '2026-12-10', area: 'production', title: 'Maintenance gets its own module, with a spare parts inventory',
     text: 'Maintenance moves out of Production into its own module with two tabs: the machine tickets, and a new inventory of spare parts that works with a barcode scanner.',
     points: ['Parts sorted into categories, with machine group and source company, each with its own INV number', 'Quick adding with buttons for the usual choices and quantities', 'A label to print for each part with its name, barcode, number and where it is kept, in large print', 'Scanning a label opens the part to take stock out or put it in, with its history kept', 'Low and empty parts stand out', 'Shelf cards for production with a box for each day of the week, entered in the office by scanning each card when it comes back', 'Shelf cards carry no dates, so only the ones written on or changed need printing again, listed and printed in one go'] },

@@ -76,7 +76,7 @@ function partsOf(n) {
 const tilesOf = (n) => [
   ...(n.person ? [['Person', n.person]] : []),
   ...(n.project_name ? [['Project', [n.project_code, n.project_name].filter(Boolean).join(' ')]] : []),
-  ['Category', n.category || '—'],
+  ['Filed in', [n.book_name, n.section_name].filter(Boolean).join(' › ') || n.category || '—'],
   ['Made', day(n.created_at)],
   ['Last changed', day(n.updated_at)],
   ['Tasks made from it', (n.tasks || []).length ? `${n.tasks.filter((t) => t.status !== 'done').length} open of ${n.tasks.length}` : 'None'],
@@ -121,7 +121,7 @@ async function toPdf(notes, { stamp = '' } = {}) {
   for (const n of notes) {
     current = ''; doc.addPage(); current = n.title;
     const pill = Object.assign(new String(`${PRIORITY[n.priority] || ''} priority`), { col: PRIO_COL[n.priority] || '#ffffff33' });
-    band(doc, pdfText(n.title), pdfText(['Notebook', n.category].filter(Boolean).join(' · ')), pill);
+    band(doc, pdfText(n.title), pdfText([n.book_name || 'Notebook', n.section_name || n.category].filter(Boolean).join(' › ')), pill);
     // its facts as tiles, as the one-pagers
     const W = doc.page.width; const y0 = 92; const tiles = tilesOf(n); const tw = (W - 72 - (tiles.length - 1) * 8) / tiles.length;
     tiles.forEach(([l, v], i) => {
@@ -203,7 +203,7 @@ const NOBORDERS = '<w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bot
 function docxNote(n) {
   const out = [];
   // the band: the title on the purple, the blue stripe under it, the priority on the right
-  const sub = ['Notebook', n.category].filter(Boolean).join(' · ');
+  const sub = [n.book_name || 'Notebook', n.section_name || n.category].filter(Boolean).join(' › ');
   out.push(`<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>${NOBORDERS}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="160" w:type="dxa"/><w:left w:w="220" w:type="dxa"/><w:bottom w:w="140" w:type="dxa"/><w:right w:w="220" w:type="dxa"/></w:tblCellMar></w:tblPr>
     <w:tblGrid><w:gridCol w:w="8166"/><w:gridCol w:w="2300"/></w:tblGrid><w:tr>
     <w:tc><w:tcPr><w:tcW w:w="8166" w:type="dxa"/>${cellBorders({ bottom: [36, BRAND2] })}<w:shd w:val="clear" w:color="auto" w:fill="${hex(BRAND)}"/></w:tcPr>

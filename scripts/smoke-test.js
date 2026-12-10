@@ -405,6 +405,40 @@ async function waitForServer() {
           await call('DELETE', P); pv = await call('GET', P);
           assert.deepEqual([pv.profile, pv.notes.length], [null, 1], 'the overview gone, the notes stay');
           await call('DELETE', `/notebook/${pn.id}`); await call('DELETE', `/tasks/${tk.id}`); }
+        // 📓 books › sections › pages: the notes filed in My notebook, a section per category
+        { let L = await call('GET', '/notebook'); const my = L.books[0];
+          assert.ok(my.name === 'My notebook' && my.sections.length, 'a first notebook, with its sections');
+          assert.ok(L.notes.every((x) => my.sections.some((y) => y.id === x.section_id)), 'every note filed');
+          const mtg = (await call('POST', '/notebook/sections', { book_id: my.id, name: 'Meetings' })).id;
+          const fromMtg = await call('POST', '/notebook', { template: 'meeting', category: 'Meetings', title: 'From a meeting' });
+          assert.equal(fromMtg.section_id, mtg, 'a page made elsewhere: in the section named as its category');
+          await call('DELETE', `/notebook/${fromMtg.id}`); await call('DELETE', `/notebook/sections/${mtg}`);
+          const bk = await call('POST', '/notebook/books', { name: 'Line 3' }); L = await call('GET', '/notebook');
+          const b3 = L.books.find((x) => x.id === bk.id); assert.equal(b3.sections.length, 1, 'a new notebook starts with a section');
+          await assert.rejects(call('POST', '/notebook/books', { name: ' ' }), /name/);
+          const sB = (await call('POST', '/notebook/sections', { book_id: bk.id, name: 'Suppliers' })).id; const sA = b3.sections[0].id;
+          const pg = await call('POST', '/notebook', { title: 'Trial plan', section_id: sA });
+          assert.ok(pg.section_id === sA && pg.section_name && pg.book_name === 'Line 3', 'a page in the section asked for, with where it is');
+          const sp = await call('POST', '/notebook', { title: 'Week 1', parent_id: pg.id });
+          assert.ok(sp.parent_id === pg.id && sp.section_id === sA, 'a subpage, in its page\'s section');
+          await assert.rejects(call('PATCH', `/notebook/${pg.id}`, { parent_id: sp.id }), /subpage/);
+          const other = await call('POST', '/notebook', { title: 'Elsewhere', section_id: sB });
+          await assert.rejects(call('PATCH', `/notebook/${other.id}`, { parent_id: pg.id }), /same section/);
+          const was = (await call('GET', `/notebook/${pg.id}`)).updated_at;
+          const mv = await call('PATCH', `/notebook/${pg.id}`, { section_id: sB, sort: 0.5 });
+          assert.ok(mv.section_id === sB && mv.updated_at === was, 'moved, not changed');
+          assert.equal((await call('GET', `/notebook/${sp.id}`)).section_id, sB, 'its subpage went with it');
+          await assert.rejects(call('DELETE', `/notebook/sections/${sB}`), /holds 3 pages/);
+          await call('DELETE', `/notebook/sections/${sB}?move_to=${sA}`);
+          assert.ok([pg, sp, other].every(() => true) && (await call('GET', '/notebook')).notes.filter((x) => x.section_id === sA).length === 3, 'a section deleted, its pages moved');
+          await assert.rejects(call('DELETE', `/notebook/sections/${sA}`), /at least one section/);
+          await call('PATCH', `/notebook/sections/${sA}`, { name: 'Trials', color: '#16a085' });
+          assert.equal((await call('GET', '/notebook')).books.find((x) => x.id === bk.id).sections[0].name, 'Trials', 'renamed');
+          await assert.rejects(call('DELETE', `/notebook/books/${bk.id}`), /holds 3 pages/);
+          await call('DELETE', `/notebook/books/${bk.id}?pages=delete`);
+          L = await call('GET', '/notebook');
+          assert.ok(!L.books.some((x) => x.id === bk.id) && !L.notes.some((x) => [pg.id, sp.id, other.id].includes(x.id)), 'a notebook deleted with its pages');
+          await assert.rejects(call('DELETE', `/notebook/books/${my.id}?pages=delete`), /last notebook/); }
         const sr = await call('GET', `/search?q=${encodeURIComponent('Volumes')}`); // (none yet)
         assert.deepEqual(sr.notebook, []);
         const sr2 = await call('GET', `/search?q=${encodeURIComponent('minutes')}`);
@@ -4340,6 +4374,11 @@ async function waitForServer() {
         assert.ok(!(await sam('GET', `/search?q=${encodeURIComponent('Boss private')}`)).data.notebook.some((n) => n.id === an.id), 'nor found by their search');
         assert.ok((await sam('GET', `/search?q=${encodeURIComponent('Sam private')}`)).data.notebook.some((n) => n.id === sn.id), 'their own: found');
         assert.equal((await sam('PATCH', `/notebook/${an.id}`, { title: 'hijack' })).status, 404, 'nor changed');
+        { const ab = (await admin('GET', '/notebook')).data.books; const sb = (await sam('GET', '/notebook')).data.books;
+          assert.ok(!sb.some((b) => ab.some((x) => x.id === b.id)), 'each has their own notebooks');
+          assert.equal((await sam('PATCH', `/notebook/books/${ab[0].id}`, { name: 'mine now' })).status, 404, 'someone else\'s notebook: not theirs to change');
+          assert.equal((await sam('POST', '/notebook', { title: 'x', section_id: ab[0].sections[0].id })).status, 404, 'nor to put a page in');
+          assert.equal((await sam('PATCH', `/notebook/${sn.id}`, { section_id: ab[0].sections[0].id })).status, 404, 'nor to move one to'); }
         assert.equal((await sam('POST', `/notebook/${an.id}/links`, { kind: 'note', ref_id: sn.id })).status, 404, 'nor linked from');
         await sam('DELETE', `/notebook/${sn.id}`); await admin('DELETE', `/notebook/${an.id}`);
       }
