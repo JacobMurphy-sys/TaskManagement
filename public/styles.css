@@ -3371,9 +3371,6 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .inv-added { text-align: center; padding: 10px 0; display: flex; flex-direction: column; gap: 6px; }
 
 /* 🔧 inventory: printing, shelf cards back, labels to print again */
-.inv-style { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 8px; cursor: pointer; }
-.inv-style:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
-.inv-style > span { display: flex; flex-direction: column; gap: 2px; } .inv-style input { margin-top: 3px; }
 .inv-wk-scan { font-size: 17px; padding: 9px 12px; }
 .inv-wk { margin-top: 12px; } .inv-wk .inv-loc { display: inline; margin-left: 10px; }
 .inv-wk-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
@@ -3392,7 +3389,6 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .inv-rp-table th { text-align: left; font-size: 12px; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--panel); } .inv-rp-table th.num, .inv-rp-table td.num { text-align: right; width: 64px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .inv-rp-table td { vertical-align: top; padding: 6px 10px; border-bottom: 1px solid var(--border); }
 .inv-rp-next { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin-top: 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
-.inv-rl { max-height: 55vh; overflow: auto; } .inv-rl td { vertical-align: middle; }
 .inv-count:not(:empty) { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
 
 /* 📓 Notebook, OneNote-style: notebooks down the left, the notebook's sections as tabs, its pages beside the page */
