@@ -1007,8 +1007,7 @@ function invMove(p, { change, set, reason, machine, note, used_on, week_of }, re
   if (q + d < 0) throw new HttpError(400, `Only ${q} in stock`);
   const why = Object.keys(INV_REASONS).includes(reason) ? reason : set !== undefined && set !== null && set !== '' ? 'count' : d < 0 ? 'used' : 'received';
   db.tx(() => {
-    // (the shelf card shows the stock it starts the week with: a change wants a fresh card)
-    db.run('UPDATE maint_parts SET quantity = ?, updated_at = ?, label_changed_at = ? WHERE id = ?', [q + d, nowIso(), nowIso(), p.id]);
+    db.run('UPDATE maint_parts SET quantity = ?, updated_at = ? WHERE id = ?', [q + d, nowIso(), p.id]);
     insertRow('maint_stock', { part_id: p.id, change: d, qty_after: q + d, reason: why, machine: invText(machine, 80), note: invText(note, 500), by_person: whoIs(req), used_on, week_of });
   });
 }
@@ -1035,14 +1034,12 @@ router.put('/maint/inv/lists', h((req, res) => {
   for (const k of Object.keys(INV_LISTS_DEFAULT)) if (Array.isArray(b[k])) cur[k] = [...new Set(b[k].map((x) => invText(x, 60)).filter(Boolean))].slice(0, 60);
   setSetting('maint_inv_lists', JSON.stringify(cur)); res.json(cur);
 }));
-// the labels to print again: parts whose card came back written on, whose stock moved or whose printed details changed
-// since it was printed
-// (or never printed), or since a day. The card shows the stock it starts with (on Monday) and no dates, so a part whose
-// stock hasn't moved keeps its card
+// the labels to print again: every part changed in any way since its label was printed (stock in or out from anywhere, a
+// shelf card entered, a count, any detail), and those never printed; or everything changed since a day
 router.get('/maint/inv/labels', h((req, res) => {
   const since = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.since || '')) ? req.query.since : null;
-  const rows = since ? db.all('SELECT * FROM maint_parts WHERE label_changed_at >= ? OR label_printed_at IS NULL ORDER BY location, lower(name)', [since])
-    : db.all('SELECT * FROM maint_parts WHERE label_printed_at IS NULL OR label_changed_at > label_printed_at ORDER BY location, lower(name)');
+  const rows = since ? db.all('SELECT * FROM maint_parts WHERE updated_at >= ? OR label_printed_at IS NULL ORDER BY location, lower(name)', [since])
+    : db.all('SELECT * FROM maint_parts WHERE label_printed_at IS NULL OR updated_at > label_printed_at ORDER BY location, lower(name)');
   res.json({ items: rows.map(invOut), since });
 }));
 // labels printed: what they show is now up to date
@@ -1064,8 +1061,9 @@ router.post('/maint/inv', h((req, res) => {
 }));
 router.patch('/maint/inv/:id', h((req, res) => {
   const p = invFind(req.params.id); const f = invPartFields(req.body || {}, false);
-  const printed = ['name', 'location', 'machine_group', 'source'].some((k) => k in f && (f[k] ?? null) !== (p[k] ?? null));
-  if (Object.keys(f).length) updateRow('maint_parts', p.id, { ...f, updated_at: nowIso(), ...(printed ? { label_changed_at: nowIso() } : {}) });
+  // only what actually differs: Save details pressed with nothing changed leaves the part (and its label) as it was
+  for (const k of Object.keys(f)) if ((f[k] ?? null) === (p[k] ?? null)) delete f[k];
+  if (Object.keys(f).length) updateRow('maint_parts', p.id, { ...f, updated_at: nowIso() });
   res.json(invOut(invFind(p.id)));
 }));
 router.post('/maint/inv/:id/stock', h((req, res) => {
@@ -1089,7 +1087,6 @@ router.post('/maint/inv/:id/week', h((req, res) => {
     if (!n) return; const day = new Date(mon); day.setUTCDate(mon.getUTCDate() + i);
     invMove(invFind(p.id), { change: -n, reason: 'used', machine: b.machine, note: ['Shelf card', invText(b.note, 400)].filter(Boolean).join(': '), used_on: ymd(day), week_of: week }, req);
   });
-  db.run('UPDATE maint_parts SET label_changed_at = ? WHERE id = ?', [nowIso(), p.id]); // the card is written on: a fresh one replaces it
   const n = invFind(p.id); res.json({ ...invOut(n), week, total, moves: db.all('SELECT * FROM maint_stock WHERE part_id = ? ORDER BY created_at DESC, id DESC LIMIT 200', [n.id]) });
 }));
 router.delete('/maint/inv/:id', h((req, res) => {
