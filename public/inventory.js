@@ -36,7 +36,7 @@ async function renderInventory(sub) {
       return `<div class="inv-week card"><div class="inv-week-txt"><div class="small muted">${[1, 2].includes(new Date().getDay()) ? 'Last week' : 'This week'} · ${esc(wd(wkFrom))} to ${esc(wd(invYmd(invDay(wkFrom, 6))))}</div>
         <div class="inv-week-figs">${t ? `<span><b>${t.out}</b> taken out</span><span><b>${t.in}</b> put in</span><span><b>${t.parts}</b> part${t.parts === 1 ? '' : 's'} changed</span>${t.low + t.empty ? `<span class="warn"><b>${t.low + t.empty}</b> low or empty</span>` : ''}` : '<span class="muted">No figures</span>'}<span class="${rl ? 'warn' : ''}"><b id="inv-relabel-n">${rl}</b> shelf card${rl === 1 ? '' : 's'} to print</span></div></div>
         <div class="inv-week-steps">
-          <button type="button" class="${cards ? '' : 'primary'} inv-week-btn" id="inv-week" title="The shelf cards back from the week: scan each one and type what was taken out each day"><span class="inv-step">1</span>Enter shelf cards<small>${cards ? `${cards} entered for this week` : 'none entered for this week yet'}</small></button>
+          <button type="button" class="${cards ? '' : 'primary'} inv-week-btn" id="inv-week" title="The shelf cards back from the week: scan each one and type what was taken out each day"><span class="inv-step">1</span>Change stock<small>from the shelf cards · ${cards ? `${cards} entered for this week` : 'none entered yet'}</small></button>
           <span class="inv-week-arrow" aria-hidden="true">→</span>
           <button type="button" class="${cards ? 'primary' : ''} inv-week-btn" id="inv-review" title="The week's stock changes, as a one-page PDF or in Excel, then new shelf cards for what changed"><span class="inv-step">2</span>Review week<small>export, then print new cards</small></button></div></div>`; })()}
     <div class="q-tiles inv-tiles">${tile('Parts', n(d.totals.parts))}${tile('On the shelves', n(d.totals.units), 'units in all')}
@@ -316,7 +316,7 @@ function invWeekDialog(part) {
   const done = [];
   const draw = (p) => {
     const wk = $('#inv-wk-week')?.value || store.get('invWeekEntry', '') || invEntryWeek();
-    openModal(`<div class="modal-head"><h2 style="margin:0">Shelf cards back from the week</h2><button class="icon" data-action="close-modal">✕</button></div>
+    openModal(`<div class="modal-head"><h2 style="margin:0">Change stock from the shelf cards</h2><button class="icon" data-action="close-modal">✕</button></div>
       <p class="small muted" style="margin-top:0">Scan each card's barcode and type how many were taken out each day: the stock goes down by the total, day by day. Scanning the next card saves the one on screen.</p>
       <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
         <label class="f" style="margin:0">The cards' week (from Monday)<input type="date" id="inv-wk-week" value="${esc(wk)}"></label>
