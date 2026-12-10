@@ -6,6 +6,11 @@
 
 let INV = null; // the last list read, for the search box and the scanner
 let invMachines = null; // machine names offered when taking a part out (from the machine tickets' list)
+let invChanged = false; // stock saved in a part's window: the page is drawn again when it closes
+const invLeave = () => !modalFormDirty || confirm('Close without saving the stock change? It won\'t be recorded.');
+// Esc in a part's window with a stock change not saved: asked first (other windows as they were)
+document.getElementById('modal')?.addEventListener('cancel', (e) => { if (!document.getElementById('inv-pending')) return; if (!invLeave()) e.preventDefault(); else modalFormDirty = false; });
+document.getElementById('modal')?.addEventListener('close', () => { if (invChanged) { invChanged = false; if (/^#\/maintenance\/inventory/.test(location.hash)) renderInventory(); } });
 
 async function renderInventory(sub) {
   let d; try { d = await api.get('/maint/inv'); } catch (err) { main().innerHTML = `<div class="card">${esc(err.message)}</div>`; return; }
@@ -52,7 +57,7 @@ async function renderInventory(sub) {
     const c = e.target.closest('[data-inv-cat]'); if (c) { store.set('invCat', c.dataset.invCat); renderInventory(); return; }
     const fb = e.target.closest('[data-inv-f]'); if (fb) { store.set(fb.dataset.invF === 'group' ? 'invGroup' : 'invSource', fb.dataset.v); renderInventory(); return; }
     const row = e.target.closest('[data-inv-open]'); if (row && !e.target.closest('[data-inv-q]')) { invOpen(row.dataset.invOpen); return; }
-    const qb = e.target.closest('[data-inv-q]'); if (qb) { e.stopPropagation(); invQuick(qb.dataset.invQ, Number(qb.dataset.n)); }
+    const qb = e.target.closest('[data-inv-q]'); if (qb) { e.stopPropagation(); invOpen(qb.dataset.invQ, { change: Number(qb.dataset.n) }); }
   };
   $('#inv-low').onchange = (e) => { store.set('invLow', e.target.checked); renderInventory(); };
   $('#inv-add').onclick = () => invAddDialog();
@@ -76,29 +81,29 @@ function invDrawTable() {
     ${list.map((p) => `<tr data-inv-open="${esc(p.urn)}" class="${!p.quantity ? 'inv-row-empty' : p.low ? 'inv-row-low' : ''}"><td class="nowrap"><b class="inv-urn">${esc(p.urn)}</b></td><td><b>${esc(p.name)}</b>${p.supplier_ref ? `<div class="small muted">${esc(p.supplier_ref)}</div>` : ''}</td>
       <td class="small">${esc(p.category || '')}</td><td class="small">${esc(p.machine_group || '')}</td><td class="small">${esc(p.source || '')}</td><td class="small">${esc(p.location || '')}</td>
       <td class="num nowrap"><b class="inv-qty-n">${p.quantity}</b>${p.min_qty !== null && p.min_qty !== undefined ? `<div class="small muted">reorder at ${p.min_qty}</div>` : ''}</td>
-      <td class="nowrap">${state(p)} <button type="button" class="small inv-q" data-inv-q="${esc(p.urn)}" data-n="-1" title="Take one out" ${p.quantity ? '' : 'disabled'}>−1</button><button type="button" class="small inv-q" data-inv-q="${esc(p.urn)}" data-n="1" title="Put one in">+1</button></td></tr>`).join('')}
+      <td class="nowrap">${state(p)} <button type="button" class="small inv-q" data-inv-q="${esc(p.urn)}" data-n="-1" title="Take one out: opens it, ready to save" ${p.quantity ? '' : 'disabled'}>−1</button><button type="button" class="small inv-q" data-inv-q="${esc(p.urn)}" data-n="1" title="Put one in: opens it, ready to save">+1</button></td></tr>`).join('')}
     </tbody></table></div><div class="small muted" style="margin-top:6px">${list.length} of ${INV.items.length} part${INV.items.length === 1 ? '' : 's'} · click a part to change its stock, details or print its label</div>`
     : `<div class="empty">${INV.items.length ? 'No part matches.' : 'No parts yet — + Add a part to start.'}</div>`;
 }
-async function invQuick(urn, nChange) {
-  try { const r = await api.post(`/maint/inv/${encodeURIComponent(urn)}/stock`, { change: nChange }); toast(`${r.name}: ${nChange > 0 ? '+' : ''}${nChange}, ${r.quantity} in stock`); renderInventory(); } catch (err) { toast(err.message, 'error'); }
-}
 
 // ---- one part: its stock, taken out or put in; its details; its label ---------------------------------------
-async function invOpen(key) {
+// pending: a change to start with, not yet saved ({ change } or { set })
+async function invOpen(key, pending = null) {
   let p; try { p = await api.get(`/maint/inv/${encodeURIComponent(key)}`); } catch (err) { toast(err.message, 'error'); return; }
   if (!invMachines) { try { invMachines = (await api.get('/prod/maint')).machines || []; } catch { invMachines = []; } }
   const L = INV?.lists || { groups: [], sources: [], categories: [] }; const R = INV?.reasons || {};
   const opt = (list, v) => `<option value="">—</option>${[...new Set([...list, ...(v ? [v] : [])])].map((x) => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('')}`;
   openModal(`<div class="modal-head"><h2 style="margin:0"><span class="inv-urn">${esc(p.urn)}</span> ${esc(p.name)}${p.location ? `<span class="inv-loc">Kept at <b>${esc(p.location)}</b></span>` : ''}</h2>
-      <div class="row" style="gap:6px"><button type="button" class="small" id="inv-weekcard" title="Its shelf card is back: type what was taken out each day">Shelf card back</button><button type="button" class="small" id="inv-label">Print label</button><button class="icon" data-action="close-modal">✕</button></div></div>
+      <div class="row" style="gap:6px"><button type="button" class="small" id="inv-weekcard" title="Its shelf card is back: type what was taken out each day">Shelf card back</button><button type="button" class="small" id="inv-label">Print label</button><button class="icon" id="inv-close" title="Close">✕</button></div></div>
     <div class="inv-item">
       <div class="inv-stock card">
-        <div class="inv-big"><span id="inv-qty">${p.quantity}</span><span class="small muted">in stock${p.min_qty !== null && p.min_qty !== undefined ? ` · reorder at ${p.min_qty}` : ''}</span>${!p.quantity ? '<span class="pill inv-empty">Empty</span>' : p.low ? '<span class="pill inv-lowpill">Low</span>' : ''}</div>
+        <div class="inv-big"><span id="inv-qty">${p.quantity}</span><span class="inv-to" id="inv-to" hidden></span><span class="small muted">in stock${p.min_qty !== null && p.min_qty !== undefined ? ` · reorder at ${p.min_qty}` : ''}</span>${!p.quantity ? '<span class="pill inv-empty">Empty</span>' : p.low ? '<span class="pill inv-lowpill">Low</span>' : ''}</div>
         <div class="inv-presets"><span class="small muted">Take out</span>${[1, 2, 5].map((k) => `<button type="button" class="inv-pre out" data-inv-chg="${-k}">−${k}</button>`).join('')}
           <span class="small muted" style="margin-left:8px">Put in</span>${[1, 5, 10].map((k) => `<button type="button" class="inv-pre in" data-inv-chg="${k}">+${k}</button>`).join('')}</div>
         <div class="row inv-custom"><input type="number" id="inv-n" min="0" step="1" placeholder="How many" style="width:110px">
           <button type="button" data-inv-do="out">Take out</button><button type="button" data-inv-do="in">Put in</button><button type="button" data-inv-do="set" title="Set the number counted on the shelf">Set count</button></div>
+        <div class="inv-pending" id="inv-pending" hidden><span id="inv-pend-what"></span><span class="spacer"></span>
+          <button type="button" class="small" id="inv-pend-undo" title="Forget it: nothing is saved">Undo</button><button type="button" class="primary" id="inv-pend-save">Save</button></div>
         <div class="row inv-why"><input type="text" id="inv-machine" list="inv-mlist" placeholder="Used on which machine? (optional)"><datalist id="inv-mlist">${(invMachines || []).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
           <input type="text" id="inv-note" placeholder="Note (optional): ticket, delivery…"></div>
       </div>
@@ -119,18 +124,39 @@ async function invOpen(key) {
         ${p.moves.length ? `<table class="log small"><tbody>${p.moves.map((m) => `<tr><td class="nowrap">${m.used_on ? `${esc(fmtDate(m.used_on + 'T12:00:00'))}<div class="muted">entered ${esc(fmtDate(m.created_at))}</div>` : esc(fmtDateTime(m.created_at))}</td><td class="num"><b class="inv-chg ${m.change < 0 ? 'out' : 'in'}">${m.change > 0 ? '+' : ''}${m.change}</b></td><td class="num">${m.qty_after}</td>
           <td>${esc(R[m.reason] || m.reason)}${m.machine ? ` · ${esc(m.machine)}` : ''}${m.note ? `<div class="muted">${esc(m.note)}</div>` : ''}</td><td class="muted">${esc(m.by_person || '')}</td></tr>`).join('')}</tbody></table>` : '<div class="small muted">None yet.</div>'}</div>
     </div>`, { wide: true });
-  const move = async (body) => {
-    try {
-      const r = await api.post(`/maint/inv/${p.id}/stock`, { ...body, machine: $('#inv-machine').value, note: $('#inv-note').value });
-      toast(`${r.name}: ${r.quantity} in stock`); invOpen(r.urn); if (location.hash.startsWith('#/maintenance/inventory')) api.get('/maint/inv').then((d) => { INV = d; }).catch(() => {});
-    } catch (err) { toast(err.message, 'error'); }
+  // the change being made: the buttons add up (−1, −1, +1 is −1), a count replaces it; nothing is saved or logged
+  // until Save, so a slip and its correction are never in the history
+  let pend = { change: 0, set: null };
+  const after = () => (pend.set !== null ? pend.set : p.quantity + pend.change);
+  const show = () => {
+    const on = pend.set !== null ? pend.set !== p.quantity : pend.change !== 0; const n = after();
+    $('#inv-pending').hidden = !on; $('#inv-to').hidden = !on; modalFormDirty = on;
+    $('#inv-to').innerHTML = on ? `→ <b>${n}</b>` : '';
+    $('#inv-pend-what').innerHTML = !on ? '' : pend.set !== null ? `Stock count: <b>${pend.set}</b> on the shelf (${n - p.quantity > 0 ? '+' : ''}${n - p.quantity}) · not saved yet`
+      : `${pend.change < 0 ? 'Take out' : 'Put in'} <b>${Math.abs(pend.change)}</b>, leaving <b>${n}</b> · not saved yet`;
+    $$('[data-inv-chg]').forEach((b) => { b.disabled = after() + Number(b.dataset.invChg) < 0; });
   };
-  $$('[data-inv-chg]').forEach((b) => { b.onclick = () => move({ change: Number(b.dataset.invChg) }); });
+  const add = (k) => { const base = pend.set !== null ? { change: pend.set - p.quantity, set: null } : pend; const c = base.change + k;
+    if (p.quantity + c < 0) { toast(`Only ${p.quantity} in stock`, 'error'); return; } pend = { change: c, set: null }; show(); };
+  $$('[data-inv-chg]').forEach((b) => { b.onclick = () => add(Number(b.dataset.invChg)); });
   $$('[data-inv-do]').forEach((b) => { b.onclick = () => {
     const k = Number($('#inv-n').value); const how = b.dataset.invDo;
     if (!(Number.isInteger(k) && (k > 0 || (how === 'set' && k === 0)))) { toast('How many? A whole number', 'error'); $('#inv-n').focus(); return; }
-    move(how === 'set' ? { set: k } : { change: how === 'out' ? -k : k });
+    if (how === 'set') { pend = { change: 0, set: k }; show(); } else add(how === 'out' ? -k : k);
+    $('#inv-n').value = '';
   }; });
+  $('#inv-pend-undo').onclick = () => { pend = { change: 0, set: null }; show(); };
+  $('#inv-pend-save').onclick = async () => {
+    const body = pend.set !== null ? { set: pend.set } : { change: pend.change };
+    try {
+      const r = await api.post(`/maint/inv/${p.id}/stock`, { ...body, machine: $('#inv-machine').value, note: $('#inv-note').value });
+      modalFormDirty = false; invChanged = true; toast(`${r.name}: ${r.quantity} in stock`); invOpen(r.urn);
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  // closing with a change not saved (✕, Esc or outside the window): asked first
+  $('#inv-close').onclick = () => { if (invLeave()) { modalFormDirty = false; closeModal(); } };
+  if (pending) { if (pending.set !== undefined && pending.set !== null) pend = { change: 0, set: pending.set }; else add(Number(pending.change) || 0); }
+  show();
   $('#inv-edit').onsubmit = async (e) => {
     e.preventDefault(); const fd = new FormData(e.target);
     try { const r = await api.patch(`/maint/inv/${p.id}`, Object.fromEntries(fd.entries())); toast('Saved'); invOpen(r.urn); } catch (err) { toast(err.message, 'error'); }
