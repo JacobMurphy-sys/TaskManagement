@@ -439,7 +439,15 @@ async function invReportDialog(mode = 'range', o = {}) {
     if (e.key === 'Enter') {
       const v = buf.trim(); buf = '';
       const inBox = e.target.closest?.('input, textarea, select, [contenteditable="true"]');
-      if (inBox || fast < 5 || !v) return;
+      if (fast < 5 || !v) return;
+      // a search box (pages put the cursor in one): a scan there is a scan, its code taken back out of the box. Other
+      // boxes keep what's scanned into them (Change stock's scan box and Planning's search handle their own)
+      if (inBox) {
+        if (!inBox.matches('input[type=search]') || inBox.id === 'inv-wk-scan' || inBox.closest('#pf-bar')) return;
+        if (!/^INV-?\d+$/i.test(v) && !(v.length >= 6 && (typeof modOk !== 'function' || modOk('planning')))) return;
+        const val = inBox.value; if (val.toUpperCase().endsWith(v.toUpperCase())) { inBox.value = val.slice(0, val.length - v.length); inBox.dispatchEvent(new Event('input', { bubbles: true })); }
+        e.stopImmediatePropagation();
+      }
       const may = (m) => typeof modOk !== 'function' || modOk(m);
       if (/^INV-?\d+$/i.test(v)) {
         if (!may('maint')) return;
@@ -452,7 +460,11 @@ async function invReportDialog(mode = 'range', o = {}) {
       // a work order's barcode
       if (v.length >= 6 && may('planning') && typeof pfOpen === 'function') {
         e.preventDefault();
-        api.get(`/plan/find/scan?code=${encodeURIComponent(v)}`).then((r) => { pfBack.length = 0; pfCurrent = null; pfOpen('wo', r.wo); }).catch((err) => toast(err.message, 'error'));
+        // to Production, with the work order open (as a part's label goes to the part)
+        api.get(`/plan/find/scan?code=${encodeURIComponent(v)}`).then((r) => {
+          const to = `#/planning/wo/${encodeURIComponent(r.wo)}`;
+          if (location.hash === to) { pfBack.length = 0; pfCurrent = null; pfOpen('wo', r.wo); } else location.hash = to;
+        }).catch((err) => toast(err.message, 'error'));
       }
       return;
     }
