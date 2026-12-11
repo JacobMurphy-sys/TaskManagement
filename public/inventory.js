@@ -112,8 +112,9 @@ async function invOpen(key, pending = null) {
           <button type="button" data-inv-do="out">Take out</button><button type="button" data-inv-do="in">Put in</button><button type="button" data-inv-do="set" title="Set the number counted on the shelf">Set count</button></div>
         <div class="inv-pending" id="inv-pending" hidden><span id="inv-pend-what"></span><span class="spacer"></span>
           <button type="button" class="small" id="inv-pend-undo" title="Forget it: nothing is saved">Undo</button><button type="button" class="primary" id="inv-pend-save">Save</button></div>
-        <div class="row inv-why"><input type="text" id="inv-machine" list="inv-mlist" placeholder="Used on which machine? (needed to take out)"><datalist id="inv-mlist">${(invMachines || []).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
-          <input type="text" id="inv-note" placeholder="Note (optional): ticket, delivery…"></div>
+        <div class="row inv-why"><input type="text" id="inv-machine" list="inv-mlist" placeholder="Machine (needed to take out)" title="The machine it was used on: needed when taking out"><datalist id="inv-mlist">${(invMachines || []).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
+          <input type="text" id="inv-note" placeholder="Note (optional): ticket, delivery…">
+          <label class="row inv-on" title="The day it happened: today, or earlier for a delivery or use booked in later">Date <input type="date" id="inv-on" value="${invYmd(new Date())}" max="${invYmd(new Date())}"></label></div>
       </div>
       <form class="card inv-edit" id="inv-edit"><h3 style="margin:0 0 6px">Details</h3>
         <div class="form-grid">
@@ -159,7 +160,7 @@ async function invOpen(key, pending = null) {
     const body = pend.set !== null ? { set: pend.set } : { change: pend.change };
     if (body.change < 0 && !$('#inv-machine').value.trim()) { toast('Which machine was it used on?', 'error'); $('#inv-machine').focus(); return; }
     try {
-      const r = await api.post(`/maint/inv/${p.id}/stock`, { ...body, machine: $('#inv-machine').value, note: $('#inv-note').value });
+      const on = $('#inv-on').value; const r = await api.post(`/maint/inv/${p.id}/stock`, { ...body, machine: $('#inv-machine').value, note: $('#inv-note').value, ...(on && on !== invYmd(new Date()) ? { on } : {}) });
       modalFormDirty = false; invChanged = true; toast(`${r.name}: ${r.quantity} in stock`); invOpen(r.urn);
     } catch (err) { toast(err.message, 'error'); }
   };
@@ -333,13 +334,14 @@ function invWeekDialog(part) {
           <div class="row" style="justify-content:space-between;align-items:baseline"><div><span class="inv-urn">${esc(p.urn)}</span> <b>${esc(p.name)}</b>${p.location ? `<span class="inv-loc">Kept at <b>${esc(p.location)}</b></span>` : ''}</div>
             <div class="small muted"><b style="font-size:18px;color:var(--text)">${p.quantity}</b> in stock now</div></div>
           <div class="inv-wk-list"><datalist id="inv-mlist">${(invMachines || []).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
-            <div class="inv-wk-row head"><span>Day</span><span>Taken out</span><span>Machine</span><span>Note</span></div>
+            <div class="inv-wk-row head"><span>Day</span><span>Taken out</span><span>Machine / date</span><span>Note</span></div>
             ${INV_DAYS.map((dn, i) => `<div class="inv-wk-row"><span class="inv-wk-day">${dn} <span class="muted">${invDay(invMonday(invDay(wk)), i).getDate()}</span></span>
               <input type="number" name="d${i}" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="${dn}: taken out">
               <input type="text" name="m${i}" list="inv-mlist" placeholder="Machine" aria-label="${dn}: machine" autocomplete="off">
               <input type="text" name="n${i}" placeholder="Note" aria-label="${dn}: note" autocomplete="off"></div>`).join('')}
-            <div class="inv-wk-row in" title="Put in at the same time: a delivery, restocking (recorded today)"><span class="inv-wk-day">Put in <span class="muted">today</span></span>
-              <input type="number" name="received" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Put in"><span></span>
+            <div class="inv-wk-row in" title="Put in at the same time: a delivery, restocking, on the day it came in"><span class="inv-wk-day">Put in</span>
+              <input type="number" name="received" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Put in">
+              <input type="date" name="received_on" value="${invYmd(new Date())}" max="${invYmd(new Date())}" aria-label="Put in: the day it came in" title="The day it came in">
               <input type="text" name="note" placeholder="Note: delivery, order…" aria-label="Put in: note" autocomplete="off"></div></div>
           <div class="row" style="justify-content:space-between;align-items:center;margin-top:8px"><span class="small muted" id="inv-wk-total">Taken out <b>0</b> · put in <b>0</b> · leaving <b>${p.quantity}</b></span>
             <div class="row" style="gap:6px"><button type="button" id="inv-wk-skip">Skip</button><button type="submit" class="primary">Save, next card</button></div></div>
@@ -354,7 +356,7 @@ function invWeekDialog(part) {
     // this card saved: true when done (or nothing to save)
     const save = async () => {
       if (!form || (!total() && !putIn())) return true;
-      const body = { week: invMonday(invDay($('#inv-wk-week').value)), days: INV_DAYS.map((_, i) => ({ n: days()[i], machine: form.elements[`m${i}`].value, note: form.elements[`n${i}`].value })), received: putIn(), note: form.elements.note.value };
+      const body = { week: invMonday(invDay($('#inv-wk-week').value)), days: INV_DAYS.map((_, i) => ({ n: days()[i], machine: form.elements[`m${i}`].value, note: form.elements[`n${i}`].value })), received: putIn(), received_on: form.elements.received_on.value || undefined, note: form.elements.note.value };
       let r;
       try { r = await api.post(`/maint/inv/${p.id}/week`, body); } catch (err) {
         if (!/already entered/.test(err.message) || !confirm(`${err.message}. Enter this card as well?`)) { toast(err.message, 'error'); return false; }

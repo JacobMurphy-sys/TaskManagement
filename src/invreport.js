@@ -14,16 +14,18 @@ const span = (r) => (r.from === r.to ? dmy(r.from) : `${dmy(r.from)} to ${dmy(r.
 function build(parts, moves, { from, to, cat = '' }) {
   const byPart = new Map(); for (const m of moves) { if (!byPart.has(m.part_id)) byPart.set(m.part_id, []); byPart.get(m.part_id).push(m); }
   // the stock a part was added with was there before anything recorded as used from it (a shelf card's days can be
-  // earlier than the day the part was typed in): it counts from its first change's day
+  // earlier than the day the part was typed in): for the figures it counts from the day before its first change. Only the
+  // figures: every change keeps its real date (m.day) for the lists and the Excel
+  const dayBefore = (d) => { const t = new Date(`${d}T12:00:00Z`); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); };
   for (const ms of byPart.values()) { const first = ms.filter((m) => m.reason !== 'added').reduce((a, m) => (!a || m.day < a ? m.day : a), null);
-    if (first) for (const m of ms) if (m.reason === 'added' && m.day > first) m.day = first; }
+    for (const m of ms) m.calc = m.reason === 'added' && first && m.day >= first ? dayBefore(first) : m.day; }
   const rows = [];
   for (const p of parts) {
     if (cat && (p.category || 'Not sorted') !== cat) continue;
-    const ms = byPart.get(p.id) || []; const inRange = ms.filter((m) => m.day >= from && m.day <= to);
+    const ms = byPart.get(p.id) || []; const inRange = ms.filter((m) => m.calc >= from && m.calc <= to);
     if (!inRange.length) continue;
     const sum = (list) => list.reduce((t, m) => t + m.change, 0);
-    const start = p.quantity - sum(ms.filter((m) => m.day >= from)); const end = p.quantity - sum(ms.filter((m) => m.day > to));
+    const start = p.quantity - sum(ms.filter((m) => m.calc >= from)); const end = p.quantity - sum(ms.filter((m) => m.calc > to));
     const out = -sum(inRange.filter((m) => m.change < 0 && m.reason !== 'count'));
     const into = sum(inRange.filter((m) => m.change > 0 && m.reason !== 'count'));
     const counted = sum(inRange.filter((m) => m.reason === 'count'));
@@ -34,7 +36,7 @@ function build(parts, moves, { from, to, cat = '' }) {
       machines: Object.entries(machines).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ') });
   }
   rows.sort((a, b) => b.out - a.out || a.name.localeCompare(b.name));
-  const list = moves.filter((m) => m.day >= from && m.day <= to && rows.some((r) => r.id === m.part_id))
+  const list = moves.filter((m) => m.calc >= from && m.calc <= to && rows.some((r) => r.id === m.part_id))
     .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.id - b.id));
   const totals = { parts: rows.length, out: rows.reduce((t, r) => t + r.out, 0), in: rows.reduce((t, r) => t + r.in, 0), counted: rows.reduce((t, r) => t + r.counted, 0),
     changes: list.length, low: rows.filter((r) => r.low && !r.empty).length, empty: rows.filter((r) => r.empty).length };
@@ -43,6 +45,8 @@ function build(parts, moves, { from, to, cat = '' }) {
 
 // ---- Excel: the parts that changed, and every change
 function workbook(r, { stamp = '' } = {}) {
+  // a stamp (UTC) as an Excel date and time, in local time
+  const xlDateTime = (iso) => { const t = new Date(iso); if (Number.isNaN(t.getTime())) return null; return (t.getTime() - t.getTimezoneOffset() * 60000) / 86400000 + 25569; };
   const toDate = (d) => (d ? Math.round((Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 86400000) : null);
   const sum = sheet('Stock review');
   sum.set(1, 1, 'Maintenance stock review', 'title');
@@ -57,17 +61,17 @@ function workbook(r, { stamp = '' } = {}) {
   sum.freeze = { row: H + 1, col: 3 };
   const ch = sheet('Changes');
   ch.set(1, 1, 'Every stock change', 'title'); ch.set(2, 1, `${span(r)} · ${r.cat || 'All categories'}`, 'note');
-  const cc = [['Day', 'day', 12, 'date'], ['Number', 'urn', 11, 'text'], ['Part', 'name', 32, 'text'], ['Change', 'change', 9, 'int'], ['Left', 'qty_after', 8, 'int'], ['Why', 'reason', 13, 'text'],
-    ['Machine', 'machine', 14, 'text'], ['Note', 'note', 36, 'wrap'], ['By', 'by_person', 16, 'text'], ['Entered', 'entered', 12, 'date']];
+  const cc = [['Date', 'day', 12, 'date'], ['Number', 'urn', 11, 'text'], ['Part', 'name', 32, 'text'], ['Change', 'change', 9, 'int'], ['Left', 'qty_after', 8, 'int'], ['Why', 'reason', 13, 'text'],
+    ['Machine', 'machine', 14, 'text'], ['Note', 'note', 36, 'wrap'], ['By', 'by_person', 16, 'text'], ['Entered', 'entered', 16, 'datetime']];
   cc.forEach(([h, , w, st], i) => { ch.set(H, i + 1, h, st === 'int' ? 'headerNum' : 'header'); ch.width(i + 1, w); });
   r.moves.forEach((m, k) => cc.forEach(([, key, , st], i) => {
-    const v = key === 'day' ? toDate(m.day) : key === 'entered' ? toDate(String(m.created_at).slice(0, 10)) : key === 'reason' ? REASONS[m.reason] || m.reason : m[key];
+    const v = key === 'day' ? toDate(m.day) : key === 'entered' ? xlDateTime(m.created_at) : key === 'reason' ? REASONS[m.reason] || m.reason : m[key];
     ch.set(H + 1 + k, i + 1, v ?? null, st);
   }));
   ch.freeze = { row: H + 1, col: 1 };
   const how = howSheet('Maintenance stock review', 'The spare parts whose stock changed between the two days, from the inventory\'s stock changes.', [
     ['Stock review', 'One row per part that changed: where it started and ended, what was taken out, put in and corrected by a stock count, and the machines it went to. Most used first.'],
-    ['Changes', 'Every stock change in those days. A shelf card\'s changes are on the day they were used; Entered is when the office typed them in.'],
+    ['Changes', 'Every stock change in those days, on the date it happened: a shelf card\'s on the day used, a delivery on the day it came in. Entered is when it was typed into SITHUB (date and time).'],
     ['At the start / end', 'The stock at the start of the first day and the end of the last, worked back from today\'s stock and the changes since.'],
   ], { inputs: false });
   return buildBook([sum, ch, how], { active: 0 });
