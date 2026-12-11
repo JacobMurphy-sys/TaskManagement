@@ -479,7 +479,7 @@ async function route() {
     else if (view === 'settings') await renderSettings();
     else if (view === 'report') await renderReport(rest[0]);
     else if (view === 'kpi') await renderKpi(rest[0], rest[1]);
-    else if (view === 'planning') await renderPlanning();
+    else if (view === 'planning') { await renderPlanning(); if (rest[0] === 'wo' && rest[1]) { pfBack.length = 0; pfCurrent = null; pfOpen('wo', decodeURIComponent(rest[1])); } } // #/planning/wo/<work order>: Production, with it open
     else if (view === 'cpm') await renderCpm(rest[0]);
     else if (view === 'sim') await renderSim(rest[0]);
     else if (view === 'forecast') await renderForecast();
