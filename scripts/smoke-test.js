@@ -2827,6 +2827,10 @@ async function waitForServer() {
         const indD = pdp.jobs[0];
         assert.deepEqual([indD.perso.map((x) => x.key), indD.matching.map((x) => x.name)], [['CINDS26100602/0001'], ['CINDS26100602MAT0001']], 'its perso and Matching jobs');
         assert.ok((await call('GET', '/plan/find/wo/CINDS26100602')).dispatch.some((x) => x.name === 'CINDS26100602DES0001'), 'the work order window shows its dispatch job');
+        // 📷 a work order's barcode: the work order, or one of its jobs, finds the work order
+        for (const code of ['CINDS26100602', 'cinds26100602', 'CINDS26100602DES0001', 'CINDS26100602MAT0001', 'CINDS26100602/0001', '*CINDS26100602*'])
+          assert.equal((await call('GET', `/plan/find/scan?code=${encodeURIComponent(code)}`)).wo, 'CINDS26100602', `scanned ${code}`);
+        await assert.rejects(call('GET', '/plan/find/scan?code=ZZZZ99999999'), /No work order found/);
         // ⏱ Dispatch delays: a new date for a customer + original due date, one work order's own date wins
         assert.ok(pdp.jobs.every((j) => j.delayed), 'overdue dispatch jobs are delayed');
         const nd = new Date(Date.now() + 3 * 86400000); const ndIso = `${nd.getFullYear()}-${String(nd.getMonth() + 1).padStart(2, '0')}-${String(nd.getDate()).padStart(2, '0')}`;

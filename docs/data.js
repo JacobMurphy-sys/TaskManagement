@@ -57,6 +57,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'scan-work-orders', date: '2026-12-11', area: 'production', title: 'Scan a work order to open it',
+    text: 'A barcode scanner now finds work orders too: scanning a work order\'s paperwork on any page opens everything known about it, as the Planning search does.',
+    points: ['Works with the work order or any of its jobs (perso, Matching, Dispatch)', 'The same scanner opens spare parts by their label', 'A scan no longer sets off keyboard shortcuts on the way'] },
   { id: 'notebook-books', date: '2026-12-10', area: 'knowledge', title: 'The Notebook works like OneNote: notebooks, sections and pages',
     text: 'Notes are now kept in notebooks, each with coloured section tabs holding pages and subpages. Everyone\'s existing notes were filed in a first notebook, a section for each category they used.',
     points: ['Several notebooks down the left, each with its colour', 'Sections as tabs across the top, pages and subpages beside the page', 'Drag pages to reorder them, under another page, or onto a section or notebook; sections and notebooks too', 'Search, Team and Projects look across every notebook', 'Still only yours'] },

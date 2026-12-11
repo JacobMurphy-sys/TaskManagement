@@ -512,6 +512,7 @@ The Perso tab turns the open perso work orders export (`OpenPersoWorkorders_PerA
     - Click a column heading to sort. **Over time** shows the selection by day (up to two months) or by week. **Runs from** switches to the Matching runs. **⬇ CSV** saves the table as shown.
   - **⬇ Excel** saves all of it as a workbook. Nothing in Config changes until you apply it, and each change is in the audit log.
 - **Find a work order or card:** the search bar floats at the bottom right of every Planning page. Press **F** to jump to it.
+- **Scan a work order's barcode:** with a barcode scanner, scan the work order's paperwork on any page of SITHUB (outside a text box) and its window opens: its cards, lines, perso, Matching, Dispatch, history and runs. The barcode can hold the work order itself or one of its jobs (`…/0001`, `…MAT0001`, `…DES0001`): either way the work order opens. A code SITHUB doesn't know says so. Scanning into the Planning search bar works too. (Accounts with Planning; a part's INV label opens the part, as before.)
   - **Suggestions as you type** (two characters or more): work orders and cards from the open work orders, the Matching export, the plan history, the ⏱ production runs and the card database, open ones first. A card can also be found by its name. Use ↑/↓ and Enter, or click.
   - **A work order** shows:
     - its customer, due date and cut-off, shipper and priority;

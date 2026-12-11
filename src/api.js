@@ -4666,6 +4666,12 @@ function findCtx(withModel = false) {
     ...(withModel ? { model: planLearn.modelFor({ cards, cardsKey: `${dbc.file}|${dbc.modified}|${dbc.count}` }), predict: planLearn.predict } : {}) };
 }
 router.get('/plan/find', h((req, res) => res.json(planFind.suggest(String(req.query.q || '').slice(0, 60), findCtx()))));
+// 📷 a work order's barcode, scanned: the work order it's for
+router.get('/plan/find/scan', h((req, res) => {
+  const wo = planFind.fromScan(String(req.query.code || ''), findCtx());
+  if (!wo) throw new HttpError(404, `No work order found for “${String(req.query.code || '').slice(0, 60)}”`);
+  res.json({ wo });
+}));
 router.get('/plan/find/wo/:wo', h((req, res) => res.json(planFind.workorder(req.params.wo, findCtx()))));
 router.get('/plan/find/item/:ax', h((req, res) => res.json(planFind.item(req.params.ax, findCtx(true)))));
 // 🔎 Explode: one of its tables opened up over any dates, grouped by anything, with each row's share.
