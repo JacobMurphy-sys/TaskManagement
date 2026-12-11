@@ -332,10 +332,15 @@ function invWeekDialog(part) {
       ${p ? `<form id="inv-wk" class="card inv-wk">
           <div class="row" style="justify-content:space-between;align-items:baseline"><div><span class="inv-urn">${esc(p.urn)}</span> <b>${esc(p.name)}</b>${p.location ? `<span class="inv-loc">Kept at <b>${esc(p.location)}</b></span>` : ''}</div>
             <div class="small muted"><b style="font-size:18px;color:var(--text)">${p.quantity}</b> in stock now</div></div>
-          <div class="inv-wk-days">${INV_DAYS.map((d, i) => `<label class="f">${d} <span class="muted">${invDay(invMonday(invDay(wk)), i).getDate()}</span><input type="number" name="d${i}" min="0" step="1" inputmode="numeric" placeholder="0"></label>`).join('')}</div>
-          <div class="row" style="gap:8px;flex-wrap:wrap"><input type="text" name="machine" list="inv-mlist" placeholder="Machine (optional)" style="flex:1;min-width:160px"><datalist id="inv-mlist">${(invMachines || []).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
-            <label class="row inv-wk-in" title="Put in at the same time: a delivery, restocking (today)">Put in <input type="number" name="received" min="0" step="1" inputmode="numeric" placeholder="0"></label>
-            <input type="text" name="note" placeholder="Note (optional)" style="flex:2;min-width:180px"></div>
+          <div class="inv-wk-list"><datalist id="inv-mlist">${(invMachines || []).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
+            <div class="inv-wk-row head"><span>Day</span><span>Taken out</span><span>Machine</span><span>Note</span></div>
+            ${INV_DAYS.map((dn, i) => `<div class="inv-wk-row"><span class="inv-wk-day">${dn} <span class="muted">${invDay(invMonday(invDay(wk)), i).getDate()}</span></span>
+              <input type="number" name="d${i}" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="${dn}: taken out">
+              <input type="text" name="m${i}" list="inv-mlist" placeholder="Machine" aria-label="${dn}: machine" autocomplete="off">
+              <input type="text" name="n${i}" placeholder="Note" aria-label="${dn}: note" autocomplete="off"></div>`).join('')}
+            <div class="inv-wk-row in" title="Put in at the same time: a delivery, restocking (recorded today)"><span class="inv-wk-day">Put in <span class="muted">today</span></span>
+              <input type="number" name="received" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Put in"><span></span>
+              <input type="text" name="note" placeholder="Note: delivery, order…" aria-label="Put in: note" autocomplete="off"></div></div>
           <div class="row" style="justify-content:space-between;align-items:center;margin-top:8px"><span class="small muted" id="inv-wk-total">Taken out <b>0</b> · put in <b>0</b> · leaving <b>${p.quantity}</b></span>
             <div class="row" style="gap:6px"><button type="button" id="inv-wk-skip">Skip</button><button type="submit" class="primary">Save, next card</button></div></div>
         </form>` : ''}
@@ -349,7 +354,7 @@ function invWeekDialog(part) {
     // this card saved: true when done (or nothing to save)
     const save = async () => {
       if (!form || (!total() && !putIn())) return true;
-      const body = { week: invMonday(invDay($('#inv-wk-week').value)), days: days(), received: putIn(), machine: form.elements.machine.value, note: form.elements.note.value };
+      const body = { week: invMonday(invDay($('#inv-wk-week').value)), days: INV_DAYS.map((_, i) => ({ n: days()[i], machine: form.elements[`m${i}`].value, note: form.elements[`n${i}`].value })), received: putIn(), note: form.elements.note.value };
       let r;
       try { r = await api.post(`/maint/inv/${p.id}/week`, body); } catch (err) {
         if (!/already entered/.test(err.message) || !confirm(`${err.message}. Enter this card as well?`)) { toast(err.message, 'error'); return false; }
@@ -370,7 +375,10 @@ function invWeekDialog(part) {
     form.addEventListener('input', () => { $('#inv-wk-total').innerHTML = `Taken out <b>${total()}</b> · put in <b>${putIn()}</b> · leaving <b>${p.quantity + putIn() - total()}</b>`; });
     form.elements.d0.focus();
     $('#inv-wk-skip').onclick = () => draw(null);
-    form.onsubmit = async (e) => { e.preventDefault(); if (!total() && !putIn()) { toast('Nothing typed: Skip if the card is blank', 'error'); return; } if (await save()) draw(null); };
+    form.onsubmit = async (e) => { e.preventDefault();
+      const caught = [...form.querySelectorAll('input[type=text]')].find((el) => /INV-?\d+$/i.test(el.value.trim()));
+      if (caught) { const v = caught.value.trim().match(/INV-?\d+$/i)[0]; caught.value = caught.value.trim().slice(0, -v.length).trim(); scan.value = v; scan.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return; }
+      if (!total() && !putIn()) { toast('Nothing typed: Skip if the card is blank', 'error'); return; } if (await save()) draw(null); };
   };
   if (!invMachines) api.get('/prod/maint').then((d) => { invMachines = d.machines || []; }).catch(() => { invMachines = []; });
   draw(part || null);

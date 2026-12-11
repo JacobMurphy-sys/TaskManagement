@@ -825,6 +825,9 @@ async function waitForServer() {
       await assert.rejects(call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-07', days: [0, 0] }), /Nothing taken out/);
       { const both = await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-14', days: [0, 4], received: 5 });
         assert.ok(both.total === 4 && both.received === 5 && both.quantity === 4 && both.moves.some((m) => m.reason === 'received' && m.change === 5 && !m.week_of), 'put in too: more than was there can then come out');
+        const perDay = await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-21', days: [{ n: 1, machine: 'MX3', note: 'jam' }, 0, { n: 1, machine: 'Otto 1' }], received: 2, note: 'Delivery 9', again: true });
+        assert.deepEqual(perDay.moves.filter((m) => m.week_of === '2026-12-21').map((m) => [m.used_on, m.machine, m.note]).sort(), [['2026-12-21', 'MX3', 'Shelf card: jam'], ['2026-12-23', 'Otto 1', 'Shelf card']], 'each day its own machine and note');
+        await call('POST', `/maint/inv/${ip.id}/stock`, { set: 4 });
         const onlyIn = await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-14', received: 2 });
         assert.ok(onlyIn.quantity === 6 && onlyIn.total === 0, 'only put in: no card needed, and not a second card for the week');
         await call('POST', `/maint/inv/${ip.id}/stock`, { set: 3 }); }

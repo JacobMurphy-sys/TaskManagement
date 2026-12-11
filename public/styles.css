@@ -3374,10 +3374,12 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 /* 🔧 inventory: printing, shelf cards back, labels to print again */
 .inv-wk-scan { font-size: 17px; padding: 9px 12px; }
 .inv-wk { margin-top: 12px; } .inv-wk .inv-loc { display: inline; margin-left: 10px; }
-.inv-wk-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
-.inv-wk-in { gap: 6px; align-items: center; margin: 0; font-weight: 600; } .inv-wk-in input { width: 90px; margin: 0; }
-.inv-wk-days input { font-size: 20px; text-align: center; padding: 8px 4px; }
-@media (max-width: 640px) { .inv-wk-days { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.inv-wk-list { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
+.inv-wk-row { display: grid; grid-template-columns: 90px 90px minmax(120px, 1fr) minmax(160px, 2fr); gap: 8px; align-items: center; }
+.inv-wk-row input { margin: 0; width: 100%; } .inv-wk-row input[type=number] { font-size: 18px; text-align: center; padding: 5px 4px; }
+.inv-wk-row.head { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.inv-wk-day { font-weight: 600; } .inv-wk-row.in { margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--border); }
+@media (max-width: 640px) { .inv-wk-row { grid-template-columns: 70px 70px 1fr; } .inv-wk-row > :nth-child(4) { grid-column: 2 / -1; } }
 .inv-week { display: flex; align-items: center; gap: 16px; margin: 12px 0; padding: 14px 18px; border-left: 5px solid var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
 .inv-week-txt { flex: 1; min-width: 0; } .inv-week-figs { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 4px; font-size: 15px; }
 .inv-week-figs b { font-size: 22px; font-variant-numeric: tabular-nums; margin-right: 3px; } .inv-week-figs .warn b { color: var(--warn, #b86e00); }
