@@ -275,12 +275,20 @@ const INV_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const invNeedsLabel = (p) => !p.label_printed_at || p.updated_at > p.label_printed_at;
 
 // ---- printing: the shelf card (one each, straight to the printer), then marked up to date ----------------------
-async function invPrintLabels(parts) {
+// later: marked printed only when the window it was printed from closes (Review week: a print that failed can be
+// sent again, the count still showing them)
+let invPrintPending = new Set();
+async function invPrintLabels(parts, { later = false } = {}) {
   if (!parts.length) return;
   invPrintSheet(parts);
+  if (later) { parts.forEach((p) => invPrintPending.add(p.id)); toast(`${parts.length} shelf card${parts.length === 1 ? '' : 's'} sent to print: marked done when you close this window`); return; }
   try { await api.post('/maint/inv/printed', { ids: parts.map((p) => p.id) }); } catch { /* printing still went ahead */ }
   toast(`${parts.length} shelf card${parts.length === 1 ? '' : 's'} sent to print`); invRefresh();
 }
+document.getElementById('modal')?.addEventListener('close', () => {
+  if (!invPrintPending.size) return; const ids = [...invPrintPending]; invPrintPending = new Set();
+  api.post('/maint/inv/printed', { ids }).then(() => invRefresh()).catch((err) => toast(err.message, 'error'));
+});
 // the inventory read again in the background (the page drawn again if it's showing)
 function invRefresh() {
   api.get('/maint/inv').then((d) => { INV = d; if (/^#\/maintenance\/inventory\/?$/.test(location.hash) && !$('#modal[open]')) renderInventory(); else if ($('#inv-relabel-n')) $('#inv-relabel-n').textContent = d.items.filter(invNeedsLabel).length; }).catch(() => {});
@@ -400,7 +408,9 @@ async function invReportDialog(mode = 'range', o = {}) {
   $('#rp-cat').onchange = (e) => { store.set('invRepCat', e.target.value); again({ cat: e.target.value }); };
   if (week) {
     $('#rp-prev').onclick = () => again({ from: invYmd(invDay(from, -7)) }); $('#rp-next').onclick = () => again({ from: invYmd(invDay(from, 7)) });
-    $('#rp-relabel').onclick = async () => { try { const d = await api.get('/maint/inv'); await invPrintLabels(d.items.filter(invNeedsLabel)); again({}); } catch (err) { toast(err.message, 'error'); } };
+    $('#rp-relabel').onclick = async () => {
+      try { const d = await api.get('/maint/inv'); const due = d.items.filter(invNeedsLabel); await invPrintLabels(due, { later: true });
+        $('#rp-relabel').textContent = `Print again (${due.length})`; } catch (err) { toast(err.message, 'error'); } };
   } else {
     const go = () => { const f = $('#rp-from').value; const tt = $('#rp-to').value; if (f && tt) again({ from: f, to: tt }); };
     $('#rp-from').onchange = go; $('#rp-to').onchange = go;
