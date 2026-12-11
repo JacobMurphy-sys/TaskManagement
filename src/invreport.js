@@ -30,7 +30,7 @@ function build(parts, moves, { from, to, cat = '' }) {
     const into = sum(inRange.filter((m) => m.change > 0 && m.reason !== 'count'));
     const counted = sum(inRange.filter((m) => m.reason === 'count'));
     const machines = {}; for (const m of inRange) if (m.change < 0 && m.machine) machines[m.machine] = (machines[m.machine] || 0) - m.change;
-    const low = p.min_qty !== null && p.min_qty !== undefined && end <= p.min_qty;
+    const low = end > 0 && p.min_qty !== null && p.min_qty !== undefined && end <= p.min_qty; // (none left: empty, not low)
     rows.push({ id: p.id, urn: p.urn, name: p.name, category: p.category || 'Not sorted', machine_group: p.machine_group, source: p.source, location: p.location,
       min_qty: p.min_qty, start, out, in: into, counted, end, low, empty: end <= 0, changes: inRange.length,
       machines: Object.entries(machines).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ') });

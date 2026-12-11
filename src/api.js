@@ -989,7 +989,8 @@ const invLists = () => { const v = parseJson(getSetting('maint_inv_lists')) || {
 const INV_REASONS = { added: 'Added', used: 'Used', received: 'Received', count: 'Stock count', other: 'Other' };
 const invText = (v, max = 200) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max); return t || null; };
 const invInt = (v, what) => { if (v === null || v === undefined || v === '') return null; const n = Number(v); if (!Number.isInteger(n) || n < 0 || n > 1e6) throw new HttpError(400, `${what}: a whole number, 0 or more`); return n; };
-const invOut = (p) => (p ? { ...p, low: p.min_qty !== null && p.min_qty !== undefined && p.quantity <= p.min_qty } : null);
+// low: some left, at or under the reorder level; none left is empty, not low as well
+const invOut = (p) => (p ? { ...p, low: p.quantity > 0 && p.min_qty !== null && p.min_qty !== undefined && p.quantity <= p.min_qty } : null);
 // the day a change happened, when it isn't today (a delivery booked in later): YYYY-MM-DD, not in the future
 const invOn = (v) => {
   if (v === undefined || v === null || v === '') return null;
@@ -1031,8 +1032,8 @@ const invPartFields = (b, creating) => {
 router.get('/maint/inv', h((req, res) => {
   const items = db.all('SELECT * FROM maint_parts ORDER BY lower(name), id').map(invOut);
   const lists = invLists();
-  const cats = new Map(lists.categories.map((c) => [c, { name: c, parts: 0, units: 0, low: 0 }]));
-  for (const p of items) { const k = p.category || 'Not sorted'; if (!cats.has(k)) cats.set(k, { name: k, parts: 0, units: 0, low: 0 }); const c = cats.get(k); c.parts++; c.units += p.quantity; if (p.low) c.low++; }
+  const cats = new Map(lists.categories.map((c) => [c, { name: c, parts: 0, units: 0, low: 0, empty: 0 }]));
+  for (const p of items) { const k = p.category || 'Not sorted'; if (!cats.has(k)) cats.set(k, { name: k, parts: 0, units: 0, low: 0, empty: 0 }); const c = cats.get(k); c.parts++; c.units += p.quantity; if (p.low) c.low++; if (!p.quantity) c.empty++; }
   const recent = db.all(`SELECT s.*, p.name, p.urn FROM maint_stock s JOIN maint_parts p ON p.id = s.part_id ORDER BY s.created_at DESC, s.id DESC LIMIT 12`);
   res.json({ items, lists, categories: [...cats.values()], recent, reasons: INV_REASONS,
     totals: { parts: items.length, units: items.reduce((t, p) => t + p.quantity, 0), low: items.filter((p) => p.low).length, empty: items.filter((p) => !p.quantity).length } });
