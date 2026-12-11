@@ -102,7 +102,7 @@ async function invOpen(key, pending = null) {
   const L = INV?.lists || { groups: [], sources: [], categories: [] }; const R = INV?.reasons || {};
   const opt = (list, v) => `<option value="">—</option>${[...new Set([...list, ...(v ? [v] : [])])].map((x) => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('')}`;
   openModal(`<div class="modal-head"><h2 style="margin:0"><span class="inv-urn">${esc(p.urn)}</span> ${esc(p.name)}${p.location ? `<span class="inv-loc">Kept at <b>${esc(p.location)}</b></span>` : ''}</h2>
-      <div class="row" style="gap:6px"><button type="button" class="small" id="inv-weekcard" title="Its shelf card is back: type what was taken out each day">Shelf card back</button><button type="button" class="small" id="inv-label">Print shelf card</button><button class="icon" id="inv-close" title="Close">✕</button></div></div>
+      <div class="row" style="gap:6px"><button type="button" class="small" id="inv-weekcard" title="Change stock from its shelf card: what was taken out each day, and any put in">Adjust stock</button><button type="button" class="small" id="inv-label">Print shelf card</button><button class="icon" id="inv-close" title="Close">✕</button></div></div>
     <div class="inv-item">
       <div class="inv-stock card">
         <div class="inv-big"><span id="inv-qty">${p.quantity}</span><span class="inv-to" id="inv-to" hidden></span><span class="small muted">in stock${p.min_qty !== null && p.min_qty !== undefined ? ` · reorder at ${p.min_qty}` : ''}</span>${!p.quantity ? '<span class="pill inv-empty">Empty</span>' : p.low ? '<span class="pill inv-lowpill">Low</span>' : ''}</div>
