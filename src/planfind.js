@@ -124,6 +124,19 @@ function persoJobs({ open, history, perso }) {
 }
 
 /** Everything about a work order. ctx as suggest(). */
+// 📷 a code read off a work order's barcode → the work order it's for. The barcode may hold the work order itself
+// (CINDS26100602) or one of its jobs: a perso line (CINDS26100602/0001), Matching (…MAT0001), Dispatch (…DES0001), or
+// PER… after it. Tried in turn: the code as it is, then without what follows the work order; else the longest work
+// order SITHUB knows (the plan, Matching, Dispatch, the history) that the code starts with. null: none known
+function fromScan(codeIn, ctx = {}) {
+  const code = String(codeIn || '').toUpperCase().replace(/[\s*]/g, '').replace(/[^A-Z0-9/_.-]/g, '').slice(0, 60);
+  if (code.length < 4) return null;
+  const tries = [...new Set([code, code.split('/')[0], code.replace(/(DES|MAT|PER)\d+$/, ''), code.split('/')[0].replace(/(DES|MAT|PER)\d+$/, '')])].filter((c) => c.length >= 4);
+  for (const c of tries) if (workorder(c, ctx).found) return c;
+  const known = new Set([...(ctx.lines || []), ...(ctx.otto || []), ...(ctx.disp || [])].map((x) => String(x.wo || '').toUpperCase()).filter((w) => w.length >= 4));
+  for (const r of db.all("SELECT DISTINCT upper(wo) AS wo FROM plan_history_jobs WHERE length(wo) >= 4 AND ? LIKE upper(wo) || '%'", [code])) known.add(r.wo);
+  return [...known].filter((w) => code.startsWith(w)).sort((a, b) => b.length - a.length)[0] || null;
+}
 function workorder(woIn, { lines = [], otto = [], disp = [], cards = null } = {}) {
   const wo = String(woIn || '').trim().toUpperCase();
   const open = lines.filter((l) => String(l.wo).toUpperCase() === wo).map((l) => {
@@ -181,4 +194,4 @@ function item(axIn, { lines = [], cards = null, model = null, predict = null } =
     jobs: [...new Set(runs.map((r) => planning.woOfName(r.job)))].slice(-30).reverse() };
 }
 
-module.exports = { perNo, persoJobs, suggest, workorder, item };
+module.exports = { fromScan, perNo, persoJobs, suggest, workorder, item };

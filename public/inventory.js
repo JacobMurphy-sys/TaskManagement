@@ -427,24 +427,40 @@ async function invReportDialog(mode = 'range', o = {}) {
   }
 }
 
-// ---- the scanner: a label scanned anywhere opens its part -----------------------------------------------------
-// A barcode scanner types the number fast and ends with Enter. Keys arriving that fast, ending in Enter and reading as
-// a part's number, open the part — unless they were typed into a box (the inventory's own search box handles them).
+// ---- the scanner: a barcode scanned anywhere opens what it's for --------------------------------------------
+// A barcode scanner types the code fast and ends with Enter. Keys arriving that fast and ending in Enter, outside a text
+// box, are a scan: a part's label (INV-0012) opens the part (Maintenance); anything else is looked up as a work order
+// (its paperwork's barcode: the work order, or one of its jobs) and opens it (Planning). In a box, the box has it.
 (() => {
   let buf = ''; let last = 0; let fast = 0;
   document.addEventListener('keydown', (e) => {
-    if (typeof modOk === 'function' && !modOk('maint')) return;
     const now = Date.now(); const gap = now - last; last = now;
     if (gap > 80) { buf = ''; fast = 0; } else fast++;
     if (e.key === 'Enter') {
-      const v = buf; buf = '';
+      const v = buf.trim(); buf = '';
       const inBox = e.target.closest?.('input, textarea, select, [contenteditable="true"]');
-      // shelf cards being entered: the scan goes to their scan box, so the card on screen is saved, not lost
-      const wk = document.getElementById('inv-wk-scan');
-      if (!inBox && wk && fast >= 5 && /^INV-?\d+$/i.test(v)) { e.preventDefault(); wk.value = v; wk.focus(); wk.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return; }
-      if (!inBox && fast >= 5 && /^INV-?\d+$/i.test(v)) { e.preventDefault(); location.hash = `#/maintenance/inventory/${v.toUpperCase()}`; if (location.hash === `#/maintenance/inventory/${v.toUpperCase()}`) invOpen(v); }
+      if (inBox || fast < 5 || !v) return;
+      const may = (m) => typeof modOk !== 'function' || modOk(m);
+      if (/^INV-?\d+$/i.test(v)) {
+        if (!may('maint')) return;
+        // shelf cards being entered: the scan goes to their scan box, so the card on screen is saved, not lost
+        const wk = document.getElementById('inv-wk-scan');
+        if (wk) { e.preventDefault(); wk.value = v; wk.focus(); wk.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return; }
+        e.preventDefault(); location.hash = `#/maintenance/inventory/${v.toUpperCase()}`; if (location.hash === `#/maintenance/inventory/${v.toUpperCase()}`) invOpen(v);
+        return;
+      }
+      // a work order's barcode
+      if (v.length >= 6 && may('planning') && typeof pfOpen === 'function') {
+        e.preventDefault();
+        api.get(`/plan/find/scan?code=${encodeURIComponent(v)}`).then((r) => { pfBack.length = 0; pfCurrent = null; pfOpen('wo', r.wo); }).catch((err) => toast(err.message, 'error'));
+      }
       return;
     }
-    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) buf = (buf + e.key).slice(-40);
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      buf = (buf + e.key).slice(-60);
+      // a scan under way (keys faster than anyone types), outside a box: its characters aren't the keyboard shortcuts
+      // (/ search, N note, T task, [ sidebar, F Planning's search), which would take the rest of the code elsewhere
+      if (gap <= 50 && !e.target.closest?.('input, textarea, select, [contenteditable="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }
   }, true);
 })();
