@@ -811,6 +811,10 @@ async function waitForServer() {
       assert.deepEqual((await call('GET', `/maint/inv/${ip.urn}`)).moves.map((m) => [m.reason, m.change, m.qty_after]), [['added', 3, 3]], 'adding it is the first stock change');
       const used = await call('POST', `/maint/inv/${ip.id}/stock`, { change: -2, machine: 'MX1', note: 'snapped' });
       assert.ok(used.quantity === 1 && used.low && used.moves[0].reason === 'used' && used.moves[0].machine === 'MX1', 'taking out: used, and now low');
+      { const z = await call('POST', '/maint/inv', { name: 'Empty one', category: 'Sensors', quantity: 0, min_qty: 2 }); const iv0 = await call('GET', '/maint/inv');
+        const sc = iv0.categories.find((c) => c.name === 'Sensors');
+        assert.ok(!z.low && iv0.totals.empty >= 1 && !iv0.items.find((x) => x.id === z.id).low && sc.empty === 1 && sc.low === 0, 'none left: empty, not low as well');
+        await call('DELETE', `/maint/inv/${z.id}`); }
       await assert.rejects(call('POST', `/maint/inv/${ip.id}/stock`, { change: -1 }), /Which machine/);
       await assert.rejects(call('POST', `/maint/inv/${ip.id}/stock`, { change: -2, machine: 'MX1' }), /Only 1 in stock/);
       const counted = await call('POST', `/maint/inv/${ip.id}/stock`, { set: 7 });

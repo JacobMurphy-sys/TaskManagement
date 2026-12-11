@@ -3335,7 +3335,7 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .inv-cat-name { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; }
 .inv-cat-n { font-size: 12px; color: var(--muted); }
 .inv-cat-bar { width: 100%; height: 5px; border-radius: 3px; background: var(--border); overflow: hidden; } .inv-cat-bar i { display: block; height: 100%; background: var(--accent); }
-.inv-low-tag { flex: none; font-size: 11px; font-weight: 700; color: var(--warn); white-space: nowrap; }
+.inv-low-tag { flex: none; font-size: 11px; font-weight: 700; color: var(--warn); white-space: nowrap; } .inv-low-tag.inv-tag-none { color: var(--danger); }
 .inv-filters { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
 .inv-filter { display: flex; gap: 6px; align-items: center; }
 .inv-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 1fr); gap: 12px; align-items: start; }
