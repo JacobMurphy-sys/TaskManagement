@@ -21,8 +21,8 @@ async function renderInventory(sub) {
   const tile = (l, v, s = '', cls = '') => `<div class="q-tile ${cls}"><div class="q-tile-l">${l}</div><div class="q-tile-v">${v}</div>${s ? `<div class="q-tile-s">${s}</div>` : ''}</div>`;
   const maxUnits = Math.max(1, ...d.categories.map((c) => c.units));
   const catCard = (c) => `<button type="button" class="inv-cat ${f.cat === c.name ? 'on' : ''} ${c.parts ? '' : 'empty'}" data-inv-cat="${esc(c.name)}" title="${esc(c.name)}: only these parts">
-      <span class="inv-cat-name">${esc(c.name)}</span><span class="inv-cat-n"><b>${n(c.parts)}</b> part${c.parts === 1 ? '' : 's'} · ${n(c.units)} on the shelf</span>
-      <span class="inv-cat-bar"><i style="width:${Math.round((c.units / maxUnits) * 100)}%"></i></span>${c.low ? `<span class="inv-low-tag">${c.low} low</span>` : ''}</button>`;
+      <span class="inv-cat-top"><span class="inv-cat-name">${esc(c.name)}</span>${c.low ? `<span class="inv-low-tag">${c.low} low</span>` : ''}</span><span class="inv-cat-n"><b>${n(c.parts)}</b> part${c.parts === 1 ? '' : 's'} · ${n(c.units)} on the shelf</span>
+      <span class="inv-cat-bar"><i style="width:${Math.round((c.units / maxUnits) * 100)}%"></i></span></button>`;
   const chips = (key, list, label) => `<div class="inv-filter"><span class="small muted">${label}</span><div class="seg">${['', ...list].map((v) => `<button type="button" data-inv-f="${key}" data-v="${esc(v)}" class="${f[key] === v ? 'on' : ''}">${esc(v || 'All')}</button>`).join('')}</div></div>`;
   const reason = (r) => esc(d.reasons[r] || r);
   main().innerHTML = `
