@@ -990,6 +990,14 @@ const INV_REASONS = { added: 'Added', used: 'Used', received: 'Received', count:
 const invText = (v, max = 200) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max); return t || null; };
 const invInt = (v, what) => { if (v === null || v === undefined || v === '') return null; const n = Number(v); if (!Number.isInteger(n) || n < 0 || n > 1e6) throw new HttpError(400, `${what}: a whole number, 0 or more`); return n; };
 const invOut = (p) => (p ? { ...p, low: p.min_qty !== null && p.min_qty !== undefined && p.quantity <= p.min_qty } : null);
+// the day a change happened, when it isn't today (a delivery booked in later): YYYY-MM-DD, not in the future
+const invOn = (v) => {
+  if (v === undefined || v === null || v === '') return null;
+  const s = String(v).slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(`${s}T12:00:00Z`))) throw new HttpError(400, 'The date: as YYYY-MM-DD');
+  if (s > new Date(Date.now() + 14 * 3600e3).toISOString().slice(0, 10)) throw new HttpError(400, 'That date is still to come');
+  if (s < '2000-01-01') throw new HttpError(400, 'That date is too far back');
+  return s;
+};
 // a part by its id, or its number as read off a label (INV-0012, inv-12, 12: any case, any zeros)
 function invFind(key) {
   const k = String(key ?? '').trim();
@@ -1085,7 +1093,7 @@ router.post('/maint/inv/:id/stock', h((req, res) => {
   // taken out (not a count): which machine it was used on is needed
   const isSet = b.set !== undefined && b.set !== null && b.set !== '';
   if (!isSet && Number(b.change) < 0 && !invText(b.machine, 80)) throw new HttpError(400, 'Which machine was it used on?');
-  invMove(p, b, req);
+  invMove(p, { ...b, used_on: invOn(b.on) || undefined, week_of: undefined }, req);
   const n = invFind(p.id); res.json({ ...invOut(n), moves: db.all('SELECT * FROM maint_stock WHERE part_id = ? ORDER BY created_at DESC, id DESC LIMIT 200', [n.id]) });
 }));
 // a shelf card brought back: how many were taken out each day of its week (Monday first), one change per day
@@ -1102,7 +1110,8 @@ router.post('/maint/inv/:id/week', h((req, res) => {
   if (!total && !received) throw new HttpError(400, 'Nothing taken out or put in');
   if (total && !b.again && db.get('SELECT 1 FROM maint_stock WHERE part_id = ? AND week_of = ? LIMIT 1', [p.id, week])) throw new HttpError(409, `A card for the week of ${week} is already entered for ${p.urn}`);
   if (total > p.quantity + received) throw new HttpError(400, `The card says ${total} taken out, but only ${p.quantity + received} in stock: count the shelf (Set count) first`);
-  if (received) invMove(p, { change: received, reason: 'received', note: invText(b.note, 400) }, req);
+  const receivedOn = invOn(b.received_on);
+  if (received) invMove(p, { change: received, reason: 'received', note: invText(b.note, 400), used_on: receivedOn || undefined }, req);
   // the total was checked against the stock above, so each day's change goes through
   days.forEach((x, i) => {
     if (!x.n) return; const day = new Date(mon); day.setUTCDate(mon.getUTCDate() + i);

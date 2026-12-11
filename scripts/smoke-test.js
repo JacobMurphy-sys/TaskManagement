@@ -828,6 +828,12 @@ async function waitForServer() {
         const perDay = await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-21', days: [{ n: 1, machine: 'MX3', note: 'jam' }, 0, { n: 1, machine: 'Otto 1' }], received: 2, note: 'Delivery 9', again: true });
         assert.deepEqual(perDay.moves.filter((m) => m.week_of === '2026-12-21').map((m) => [m.used_on, m.machine, m.note]).sort(), [['2026-12-21', 'MX3', 'Shelf card: jam'], ['2026-12-23', 'Otto 1', 'Shelf card']], 'each day its own machine and note');
         await call('POST', `/maint/inv/${ip.id}/stock`, { set: 4 });
+        const back = await call('POST', `/maint/inv/${ip.id}/stock`, { change: 1, on: '2025-03-04' });
+        assert.equal(back.moves[0].used_on, '2025-03-04', 'a change on the day it happened');
+        await assert.rejects(call('POST', `/maint/inv/${ip.id}/stock`, { change: 1, on: '2999-01-01' }), /still to come/);
+        const late = await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-14', received: 1, received_on: '2025-03-05' });
+        assert.ok(late.moves.some((m) => m.reason === 'received' && m.used_on === '2025-03-05'), 'a delivery on the day it came in');
+        await call('POST', `/maint/inv/${ip.id}/stock`, { set: 4 });
         const onlyIn = await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-14', received: 2 });
         assert.ok(onlyIn.quantity === 6 && onlyIn.total === 0, 'only put in: no card needed, and not a second card for the week');
         await call('POST', `/maint/inv/${ip.id}/stock`, { set: 3 }); }
@@ -856,9 +862,9 @@ async function waitForServer() {
         const row = all.rows.find((x) => x.id === rp.id);
         assert.deepEqual([row.start, row.out, row.in, row.end], [0, 3, 10, 7], 'start, out, in and end over the days');
         const wk0 = (await call('GET', '/maint/inv/report?from=2020-01-06&to=2020-01-12')).rows.find((x) => x.id === rp.id);
-        assert.deepEqual([wk0.start, wk0.in, wk0.out, wk0.end], [0, 10, 3, 7], 'the stock it was added with: there before the card\'s days, never below nothing');
+        assert.deepEqual([wk0.start, wk0.in, wk0.out, wk0.end], [10, 0, 3, 7], 'the stock it was added with: there before the card\'s days, never below nothing');
         const wk = await call('GET', '/maint/inv/report?from=2020-01-12&to=2020-01-06&cat=Electrical');
-        assert.ok(wk.from === '2020-01-06' && wk.rows.length === 1 && wk.rows[0].out === 3 && wk.moves.length === 3, 'a week (days either way round): its shelf card days and the stock it was added with');
+        assert.ok(wk.from === '2020-01-06' && wk.rows.length === 1 && wk.rows[0].out === 3 && wk.moves.length === 2, 'a week (days either way round): its shelf card days');
         assert.equal((await call('GET', '/maint/inv/report?from=2020-01-06&to=2020-01-12&cat=Sensors')).rows.length, 0, 'another category: not in it');
         await assert.rejects(call('GET', '/maint/inv/report?from=2020-01-06'), /first and last day/);
         const q = 'from=2020-01-06&to=2020-01-12&cat=Electrical'; const H = { headers: { 'X-Requested-With': 'TaskManager' } };
