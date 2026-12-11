@@ -69,6 +69,11 @@ The smoke test checks the numbers match and every named pin exists.
   - `npm test`, push. The user then downloads the branch's zip and copies it onto the server.
 - Releasing to `main` never takes anything from `server`, unless the user asks for a piece of it.
 
+## Plans on hold
+
+`plans/` holds plans agreed with the user but not built yet (what's decided, what's still open). Read the
+relevant one before picking a topic back up, and update it as decisions are made.
+
 ## House rules
 
 - **No new emoji, except on the top bar.** Nothing people see gets an emoji: not tab or page names, headings, buttons,
