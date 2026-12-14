@@ -200,12 +200,13 @@ function panelBox(p, i, at = '') {
       <div class="pn-minis" style="${layout}">${keys.map(mini).join('')}${panelEdit && keys.length < 4 ? `<button type="button" class="pn-mini pn-mini-add" data-pn-more="${i}" title="Add another shortcut (up to 4)">+</button>` : ''}</div>${grip}</section>`;
   }
   const more = PANEL_MORE[p.type];
-  if (p.type === 'focus') {
+  if (p.type === 'focus' || p.type === 'meetings') {
     const k = p.when === 'week' ? 'week' : 'day'; const now = new Date(); const mon = new Date(now); mon.setDate(now.getDate() - ((now.getDay() + 6) % 7)); const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
     const dShort = (x) => x.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
     const kicker = k === 'day' ? now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) : `${dShort(mon)} – ${dShort(sun)}`;
-    return `<section class="pn-cell pn-panel pn-focus fx-${k}" style="${at}" data-cell="${i}" data-panel="1"><header class="pn-h fx-head"><div><div class="fx-kicker">${esc(kicker)}</div><h3>${esc(panelTitle(p))} <span class="ck-n" data-pn-n="${i}"></span></h3></div>
-      ${panelEdit ? tools : `<button type="button" class="fx-add" data-pnfx-add="${i}" title="Add to the focus of ${k === 'day' ? 'today' : 'this week'}">＋</button>`}</header>
+    const meet = p.type === 'meetings';
+    return `<section class="pn-cell pn-panel pn-focus ${meet ? 'pn-meetings' : ''} fx-${k}" style="${at}" data-cell="${i}" data-panel="1"><header class="pn-h fx-head"><div><div class="fx-kicker">${esc(kicker)}</div><h3>${esc(panelTitle(p))} <span class="ck-n" data-pn-n="${i}"></span></h3></div>
+      ${panelEdit ? tools : meet ? `<span class="pn-hx"><a class="small" href="#/calendar">Calendar</a><button type="button" class="fx-add" data-action="new-meeting" title="Plan a meeting">＋</button></span>` : `<button type="button" class="fx-add" data-pnfx-add="${i}" title="Add to the focus of ${k === 'day' ? 'today' : 'this week'}">＋</button>`}</header>
       <div class="pn-body" data-pn-body="${i}"><div class="small muted">Loading…</div></div>${grip}</section>`;
   }
   return `<section class="pn-cell pn-panel pn-${p.type}" style="${at}" data-cell="${i}" data-panel="1"><header class="pn-h"><h3>${esc(panelTitle(p))} <span class="ck-n" data-pn-n="${i}"></span></h3>${more && !panelEdit ? `<a class="small" href="${more}">Open</a>` : ''}${tools}</header>
@@ -250,7 +251,12 @@ async function panelFill(p, i, dashP) {
           ${left.length ? `<details class="fx-sugg"><summary>Suggested <b>${left.length}</b></summary><ul class="fx-slist">${left.map((x) => `<li class="fx-srow"><button type="button" class="icon fx-pick" data-pnfx-pick="${k}" data-kind="${x.kind === 'project' ? 'project' : 'task'}" data-id="${x.id}" title="Add to the focus">＋</button>
             <span class="fx-stitle" data-action="${x.kind === 'project' ? 'open-project' : 'open-task'}" data-id="${x.id}">${esc(x.title)}</span></li>`).join('')}</ul></details>` : ''}`, xs.filter((x) => !x.done_at).length);
       }
-      if (p.type === 'meetings') { const ms = (p.when === 'week' ? d.meetings_week : d.meetings_day) || []; put(list(ms.map((m) => `<li><a href="#" data-action="open-meeting" data-id="${m.id}">${esc(m.title)}</a><span class="pn-when">${esc(new Date(m.held_at).toLocaleString('en-GB', p.when === 'week' ? { weekday: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' }))}</span></li>`)), ms.length); }
+      if (p.type === 'meetings') {
+        const wk = p.when === 'week'; const ms = (wk ? d.meetings_week : d.meetings_day) || []; const now = new Date();
+        const row = (m) => `<li class="fx-mrow ${new Date(m.held_at) < now ? 'past' : ''}"><span class="fx-mwhen">${wk ? `${esc(new Date(m.held_at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }))} · ` : ''}${esc(new Date(m.held_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }))}</span>
+          <span class="fx-mt" data-action="open-meeting" data-id="${m.id}" title="Open the meeting">${esc(m.title)}</span>${m.project_name ? `<a class="ck-proj" href="#/project/${m.project_id}">${esc(m.project_name)}</a>` : ''}</li>`;
+        put(ms.length ? `<ul class="fx-mlist">${ms.map(row).join('')}</ul>` : `<div class="ck-empty">No meetings planned ${wk ? 'this week' : 'today'}.</div>`, ms.length);
+      }
       if (p.type === 'notes') { const ns = d.quick_notes || []; put(list(ns.map((x) => `<li><span>${esc(String(x.body || x.title || '').replace(/\s+/g, ' ').slice(0, 120))}</span></li>`)), ns.length); }
       if (p.type === 'reminders') { const rs = d.reminders || []; put(list(rs.map((x) => `<li>${x.task_id ? `<a href="#" data-action="open-task" data-id="${x.task_id}">${esc(x.message || x.task_title || 'Reminder')}</a>` : esc(x.message || 'Reminder')}${when(x.remind_at)}</li>`)), rs.length); }
       return;

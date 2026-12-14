@@ -3528,3 +3528,8 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 /* a narrow tasks panel: the title before the project */
 .pn-tasks .pn-body { container-type: inline-size; }
 @container (max-width: 520px) { .pn-tasks .ck-proj { display: none; } }
+
+/* the meetings panels: Home's meeting rows under the focus panels' header */
+.pn-hx { display: flex; align-items: center; gap: 8px; flex: none; }
+.pn-meetings .fx-mrow { padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+.pn-meetings .fx-mt { flex: 1; } .pn-meetings .ck-empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
