@@ -113,6 +113,9 @@ function ensureShadow(c) {
   if (shadowed.has(c)) return;
   const inT = 'IN (SELECT id FROM temp.vis_t)'; const inP = 'IN (SELECT id FROM temp.vis_p)'; const inM = 'IN (SELECT id FROM temp.vis_m)';
   const acc = '(SELECT acc FROM temp.vis_who)'; const fa = '(SELECT fa FROM temp.vis_who)';
+  // 📓 the Notebook is each account's own, even for an admin seeing "All work": every page only for the server's own
+  // work (no account), otherwise the account's pages
+  const NB_ALL = `(${ALL_SQL} AND ${acc} IS NULL)`;
   const childOfP = (t) => `CREATE TEMP VIEW ${t} AS SELECT * FROM main.${t} WHERE ${ALL_SQL} OR project_id ${inP};`;
   const guardP = (t) => ['UPDATE', 'DELETE'].map((op) => `CREATE TEMP TRIGGER g_${t}_${op[0]} BEFORE ${op} ON main.${t} WHEN NOT ${ALL_SQL} AND OLD.project_id NOT ${inP} BEGIN SELECT RAISE(IGNORE); END;`).join('\n')
     + `\nCREATE TEMP TRIGGER g_${t}_i BEFORE INSERT ON main.${t} WHEN NOT ${ALL_SQL} AND NEW.project_id NOT ${inP} BEGIN SELECT RAISE(ABORT, 'Project not found'); END;`;
@@ -132,11 +135,11 @@ function ensureShadow(c) {
     ${['UPDATE', 'DELETE'].map((op) => `CREATE TEMP TRIGGER g_meetings_${op[0]} BEFORE ${op} ON main.meetings WHEN NOT ${ALL_SQL} AND OLD.id NOT ${inM} BEGIN SELECT RAISE(IGNORE); END;`).join('\n')}
     CREATE TEMP TRIGGER g_meetings_i BEFORE INSERT ON main.meetings WHEN NOT ${ALL_SQL} AND ((NEW.task_id IS NOT NULL AND NEW.task_id NOT ${inT}) OR (NEW.task_id IS NULL AND NEW.project_id IS NOT NULL AND NEW.project_id NOT ${inP})) BEGIN SELECT RAISE(ABORT, 'Not found'); END;
     CREATE TEMP VIEW reminders AS SELECT * FROM main.reminders WHERE ${ALL_SQL} OR coalesce(created_by, ${fa}) = ${acc};
-    CREATE TEMP VIEW notebook AS SELECT * FROM main.notebook WHERE ${ALL_SQL} OR coalesce(created_by, ${fa}) = ${acc};
-    ${['UPDATE', 'DELETE'].map((op) => `CREATE TEMP TRIGGER g_notebook_${op[0]} BEFORE ${op} ON main.notebook WHEN NOT ${ALL_SQL} AND coalesce(OLD.created_by, ${fa}) IS NOT ${acc} BEGIN SELECT RAISE(IGNORE); END;`).join('\n')}
-    CREATE TEMP VIEW notebook_links AS SELECT * FROM main.notebook_links WHERE ${ALL_SQL} OR note_id IN (SELECT id FROM main.notebook WHERE coalesce(created_by, ${fa}) = ${acc});
-    CREATE TEMP TRIGGER g_notebook_links_i BEFORE INSERT ON main.notebook_links WHEN NOT ${ALL_SQL} AND NEW.note_id NOT IN (SELECT id FROM main.notebook WHERE coalesce(created_by, ${fa}) = ${acc}) BEGIN SELECT RAISE(ABORT, 'Note not found'); END;
-    CREATE TEMP TRIGGER g_notebook_links_d BEFORE DELETE ON main.notebook_links WHEN NOT ${ALL_SQL} AND OLD.note_id NOT IN (SELECT id FROM main.notebook WHERE coalesce(created_by, ${fa}) = ${acc}) BEGIN SELECT RAISE(IGNORE); END;
+    CREATE TEMP VIEW notebook AS SELECT * FROM main.notebook WHERE ${NB_ALL} OR coalesce(created_by, ${fa}) = ${acc};
+    ${['UPDATE', 'DELETE'].map((op) => `CREATE TEMP TRIGGER g_notebook_${op[0]} BEFORE ${op} ON main.notebook WHEN NOT ${NB_ALL} AND coalesce(OLD.created_by, ${fa}) IS NOT ${acc} BEGIN SELECT RAISE(IGNORE); END;`).join('\n')}
+    CREATE TEMP VIEW notebook_links AS SELECT * FROM main.notebook_links WHERE ${NB_ALL} OR note_id IN (SELECT id FROM main.notebook WHERE coalesce(created_by, ${fa}) = ${acc});
+    CREATE TEMP TRIGGER g_notebook_links_i BEFORE INSERT ON main.notebook_links WHEN NOT ${NB_ALL} AND NEW.note_id NOT IN (SELECT id FROM main.notebook WHERE coalesce(created_by, ${fa}) = ${acc}) BEGIN SELECT RAISE(ABORT, 'Note not found'); END;
+    CREATE TEMP TRIGGER g_notebook_links_d BEFORE DELETE ON main.notebook_links WHEN NOT ${NB_ALL} AND OLD.note_id NOT IN (SELECT id FROM main.notebook WHERE coalesce(created_by, ${fa}) = ${acc}) BEGIN SELECT RAISE(IGNORE); END;
     ${['project_costs', 'project_team', 'project_kpis', 'project_phases'].map(childOfP).join('\n')}
     CREATE TEMP VIEW task_links AS SELECT * FROM main.task_links WHERE ${ALL_SQL} OR (task_id ${inT} AND depends_on_id ${inT});
     CREATE TEMP VIEW attachments AS SELECT * FROM main.attachments WHERE ${ALL_SQL} OR (CASE WHEN task_id IS NOT NULL THEN task_id ${inT} WHEN meeting_id IS NOT NULL THEN meeting_id ${inM} WHEN project_id IS NOT NULL THEN project_id ${inP} ELSE 1 END);
@@ -171,8 +174,12 @@ function dropShadow(c) {
 function syncViewer(c) {
   if (!shadowed.has(c)) return;
   const v = viewer(); const st = shadowState.get(c);
-  const key = v && v.id && !v.all ? `a${v.id}|${String(v.person || '').toLowerCase()}` : 'ALL';
-  if (key === 'ALL') { if (st.key !== 'ALL') { c.prepare('UPDATE temp.vis_who SET allv = 1').run(); st.key = 'ALL'; } return; }
+  const key = v && v.id && !v.all ? `a${v.id}|${String(v.person || '').toLowerCase()}` : v && v.id ? `ALL|${v.id}` : 'ALL';
+  if (key.startsWith('ALL')) {
+    if (st.key !== key) { const fa = v?.id ? c.prepare("SELECT min(id) AS id FROM main.accounts WHERE role = 'admin'").get()?.id ?? null : null;
+      c.prepare('UPDATE temp.vis_who SET allv = 1, acc = ?, fa = ?').run(v?.id ? Number(v.id) : null, fa); st.key = key; }
+    return;
+  }
   if (st.key === key && st.version === dataVersion) return;
   const ck = `${key}|${dataVersion}`; let sets = visCache.get(ck);
   if (!sets) {
@@ -218,9 +225,9 @@ function owned(sql, fn) {
   let out;
   try { out = fn(); } finally { if (WATCH.test(sql)) dataVersion++; }
   if (before !== null) {
-    const allv = shadowed.has(c) ? c.prepare('SELECT allv FROM temp.vis_who').get().allv : 1;
-    if (shadowed.has(c)) c.prepare('UPDATE temp.vis_who SET allv = 1').run(); // stamping its own new row
-    try { c.prepare(`UPDATE main.${m[1]} SET created_by = ? WHERE id > ? AND created_by IS NULL`).run(Number(v.id), before); } finally { if (shadowed.has(c)) c.prepare('UPDATE temp.vis_who SET allv = ?').run(allv); }
+    const was = shadowed.has(c) ? c.prepare('SELECT allv, acc FROM temp.vis_who').get() : null;
+    if (was) c.prepare('UPDATE temp.vis_who SET allv = 1, acc = NULL').run(); // stamping its own new row
+    try { c.prepare(`UPDATE main.${m[1]} SET created_by = ? WHERE id > ? AND created_by IS NULL`).run(Number(v.id), before); } finally { if (was) c.prepare('UPDATE temp.vis_who SET allv = ?, acc = ?').run(was.allv, was.acc); }
     dataVersion++;
   }
   return out;

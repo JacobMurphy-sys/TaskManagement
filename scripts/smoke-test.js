@@ -4868,6 +4868,21 @@ async function waitForServer() {
         assert.equal((await sam('PUT', '/me/see-all', { on: true })).status, 403, 'only an admin sees all');
         await admin('PUT', '/me/see-all', { on: true });
         assert.deepEqual([(await ids(admin)).includes(samOwn.id), (await admin('GET', '/auth/me')).data.account.see_all], [true, true], 'All work: everything');
+        // ... but not the Notebook: Sam's page stays Sam's (not shown to the admin, not filed into the admin's sections)
+        { await admin('PUT', '/me/see-all', { on: false });
+          let L = (await sam('GET', '/notebook')).data; const sb = L.books[0];
+          const work = (await sam('POST', '/notebook/sections', { book_id: sb.id, name: 'Work' })).data;
+          const pg = (await sam('POST', '/notebook', { template: 'blank', title: 'Sam private page', section_id: work.id })).data;
+          await admin('PUT', '/me/see-all', { on: true });
+          const A = (await admin('GET', '/notebook')).data;
+          assert.ok(!A.notes.some((n) => n.id === pg.id), 'All work doesn\'t show another\'s notebook');
+          assert.equal((await admin('GET', `/notebook/${pg.id}`)).status, 404);
+          const mine = (await admin('POST', '/notebook', { template: 'blank', title: 'Admin page while seeing all' })).data;
+          assert.ok((await admin('GET', '/notebook')).data.notes.some((n) => n.id === mine.id), 'the admin\'s own page, made while seeing all, is theirs');
+          L = (await sam('GET', '/notebook')).data;
+          assert.equal(L.notes.find((n) => n.id === pg.id).section_id, work.id, 'Sam\'s page still in the section it was made in');
+          assert.ok(!L.notes.some((n) => n.id === mine.id), 'and the admin\'s isn\'t Sam\'s');
+          await admin('DELETE', `/notebook/${mine.id}`); await sam('DELETE', `/notebook/${pg.id}`); }
         await admin('PUT', '/me/see-all', { on: false });
         assert.equal((await ids(admin)).includes(samOwn.id), false, 'and off again');
         for (const t of [own, given, parent]) await admin('DELETE', `/tasks/${t.id}`);

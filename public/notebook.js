@@ -360,6 +360,8 @@ function nbWire(n) {
   const flush = async () => { if (nbSaveTimer) { clearTimeout(nbSaveTimer); nbSaveTimer = null; await saveForm(); } };
   const soon = () => { clearTimeout(nbSaveTimer); nbSaveTimer = setTimeout(() => { nbSaveTimer = null; saveForm(); }, 700); };
   $('#nb-title').onchange = (e) => save({ title: e.target.value }, true);
+  // the page list follows the title as it's typed (saved when you leave the box)
+  $('#nb-title').oninput = (e) => { const t = $(`.nb-page[data-page="${n.id}"] .nb-page-t`); if (t) t.textContent = e.target.value.trim() || 'Untitled'; };
   $('#nb-prio-f').onchange = (e) => save({ priority: Number(e.target.value) }, true);
   $('#nb-sub').onclick = () => nbNewDialog({ section_id: n.section_id, parent_id: n.parent_id || n.id });
   $('#nb-move').onclick = () => nbMoveDialog(n);
