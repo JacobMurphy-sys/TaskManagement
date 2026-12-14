@@ -34,7 +34,7 @@ async function waitForServer() {
     env: {
       ...process.env, PORT: String(PORT), BACKUP_INTERVAL_HOURS: '0', VAULT_AUTO: '0', CARDWRITE_TEST_LOG: path.join(tmp, 'cardwrite-server.log'),
       DATA_DIR: tmp, DB_FILE: path.join(tmp, 'test.db'), BACKUP_DIR: path.join(tmp, 'backups'), LOG_DIR: path.join(tmp, 'logs'),
-      DEFAULTS_FILE: path.join(tmp, 'share', 'cimanager-defaults.json'), OUTLOOK_SYNC: '0',
+      DEFAULTS_FILE: path.join(tmp, 'share', 'cimanager-defaults.json'), OUTLOOK_SYNC: '0', OUTLOOK_RETRY_MS: '50,50',
     },
     stdio: 'inherit',
   });
@@ -520,6 +520,14 @@ async function waitForServer() {
             body = body.replace('SUMMARY:Supplier call', 'SUMMARY:Supplier call (moved)');
             assert.equal((await call('POST', '/me/outlook/sync')).events, 3);
             assert.ok((await call('GET', '/dashboard')).outlook_day.some((e) => e.title === 'Supplier call (moved)'), 'read again');
+            // Outlook failing for a moment: tried again (a calendar app's headers sent)
+            let fails = 2; let ua = '';
+            srv.removeAllListeners('request'); srv.on('request', (req, res) => { ua = req.headers['user-agent'] || ''; if (fails-- > 0) { res.writeHead(500); res.end(); return; } res.writeHead(status, { 'Content-Type': 'text/calendar' }); res.end(status === 200 ? body : ''); });
+            const retried = await call('POST', '/me/outlook/sync');
+            assert.ok(!retried.error && retried.events === 3 && /Mozilla/.test(ua), `a 500 tried again: ${JSON.stringify(retried)}`);
+            fails = 9; const down = await call('POST', '/me/outlook/sync');
+            assert.ok(/error 500, tried 3 times/.test(down.error) && /browser/.test(down.error) && down.error.length <= 300, `still failing: said what to check: ${down.error}`);
+            fails = 0;
             // publishing stopped: said so, the events last read kept
             status = 404; const bad = await call('POST', '/me/outlook/sync');
             assert.ok(bad.error && /isn't published/.test(bad.error) && bad.last_ok, `a dead link said so: ${bad.error}`);

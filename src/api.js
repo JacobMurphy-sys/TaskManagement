@@ -642,13 +642,29 @@ function outlookUrl(v) {
 }
 // a link shown without giving it away: the site and the last few characters
 const outlookHint = (u) => { try { const x = new URL(u); return `${x.host} …${x.pathname.slice(-10)}`; } catch { return 'a link'; } };
+// fetching it as a calendar app does (some servers refuse a bare request), trying again after a server error or a
+// dropped connection: 3 tries, a few seconds apart
+const OUTLOOK_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 SITHUB-Calendar/1.0';
+async function outlookFetch(url) {
+  const waits = String(process.env.OUTLOOK_RETRY_MS || '2000,5000').split(',').map(Number);
+  for (let i = 0; ; i++) {
+    let res = null; let err = null;
+    try { res = await fetch(url, { headers: { Accept: 'text/calendar, text/plain, */*', 'User-Agent': OUTLOOK_UA, 'Accept-Language': 'en-GB,en;q=0.9', 'Cache-Control': 'no-cache' }, redirect: 'follow', signal: AbortSignal.timeout(30000) }); } catch (e) { err = e; }
+    const again = (err && err.name !== 'TimeoutError') || (res && res.status >= 500);
+    if (!again || i >= waits.length) { if (err) throw err; return res; }
+    await new Promise((r) => setTimeout(r, waits[i]));
+  }
+}
 // reading a link: the events from a month back to six months ahead, replacing those kept; how it went is kept too
 async function outlookRead(owner) {
   const link = db.get('SELECT * FROM outlook_links WHERE owner = ?', [owner]); if (!link) return null;
   const now = new Date(); const from = new Date(now.getTime() - OUTLOOK_BACK * 86400000); const to = new Date(now.getTime() + OUTLOOK_AHEAD * 86400000);
   try {
-    const res = await fetch(link.url, { headers: { Accept: 'text/calendar, */*' }, redirect: 'follow', signal: AbortSignal.timeout(30000) });
-    if (!res.ok) throw new Error(res.status === 404 || res.status === 410 ? 'The calendar isn\'t published at this link any more (it may have been stopped in Outlook)' : `Outlook answered ${res.status}`);
+    const res = await outlookFetch(link.url);
+    if (!res.ok) throw new Error(res.status === 404 || res.status === 410 ? 'The calendar isn\'t published at this link any more (it may have been stopped in Outlook)'
+      : res.status >= 500 ? `Outlook had a problem giving the calendar (error ${res.status}, tried 3 times). It's usually brief: try again in a few minutes. If it keeps failing, open the ICS link in a browser; if it fails there too, publish the calendar again in Outlook.`
+        : res.status === 401 || res.status === 403 ? `Outlook refused the link (${res.status}): check it's the ICS link from Publish a calendar, and that publishing is still on`
+          : `Outlook answered ${res.status}`);
     const body = await res.text(); if (body.length > 20e6) throw new Error('The calendar is too big to read');
     if (!/BEGIN:VCALENDAR/i.test(body)) throw new Error('That link doesn\'t give a calendar (use the ICS link, not the HTML one)');
     const evs = ical.events(body, { from, to }).slice(0, 5000);
