@@ -4526,6 +4526,13 @@ router.get('/plan/learn.xlsx', h((req, res) => {
   sheets.push(howList('What Planning has learned', ['What Production has learned from the history: a sheet per finding (Findings first) — machine speeds, OEE, cards off their kind, jobs over their time, remakes, what ran late and Matching speeds — with the figures behind each.', 'Use it to check a speed or OEE before setting it in Production › Config.']));
   res.send(buildXlsx(sheets));
 }));
+// 📊 Production's Dashboard tab: done today (and yesterday), today's output by the hour, the KPI wastage (src/proddash.js)
+const prodDash = require('./proddash');
+router.get('/plan/dashboard', h(async (req, res) => {
+  const half = String(req.query.half || 'perso');
+  if (half !== 'disp') { try { await refreshSource('perso', ['remakes', 'consumption']); } catch { /* the figures as last read */ } }
+  res.json(prodDash.dashboard(half, { operations: (m) => operationsPage.operations(m, { names: customerNames() }) }));
+}));
 router.get('/plan/history', h((req, res) => {
   res.json(planHistory.summary({ days: Math.min(366, Math.max(7, Number(req.query.days) || 14)), half: String(req.query.half || 'perso') }));
 }));
