@@ -3515,3 +3515,10 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .pn-mini-add { border-style: dashed; font-size: 22px; color: var(--muted); cursor: pointer; background: transparent; }
 .pn-sc-list { max-height: 320px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 12px; }
 .pn-sc { display: flex; gap: 6px; align-items: center; padding: 3px 0; margin: 0; font-size: 13.5px; } .pn-sc input { width: auto; margin: 0; }
+
+/* the focus panels: Home's colours (today in the accent, the week in teal) */
+.pn-focus { padding: 0; overflow: hidden; }
+.pn-focus .pn-h.fx-head { align-items: flex-start; padding: 10px 12px 8px; margin: 0; }
+.pn-focus .pn-h.fx-head > div { flex: 1; min-width: 0; } .pn-focus .fx-head h3 { font-size: 15px; margin-top: 1px; }
+.pn-focus .pn-body { padding: 4px 12px 8px; overflow: auto; }
+.pn-focus .fx-new { margin: 4px 0; }

@@ -105,6 +105,10 @@ async function renderPanels() {
   const needDash = grid.some((p) => p && ['tasks', 'focus', 'meetings', 'notes', 'reminders'].includes(p.type));
   const dash = needDash ? api.get('/dashboard').catch(() => null) : null;
   grid.forEach((p, i) => { if (p) panelFill(p, i, dash); });
+  main().onchange = (e) => { const c = e.target.closest('[data-pnfx-done]'); if (c) panelFx(() => api.patch(`/focus-items/${c.dataset.pnfxDone}`, { done: c.checked })); };
+  main().onsubmit = (e) => { const f = e.target.closest('[data-pnfx-new]'); if (!f) return; e.preventDefault(); const text = f.querySelector('input').value.trim(); if (!text) return;
+    panelFx(() => api.post('/focus-items', { scope: f.dataset.pnfxNew, ...(f.dataset.period ? { period: f.dataset.period } : {}), text })); };
+  main().onkeydown = (e) => { const f = e.target.closest('[data-pnfx-new]'); if (f && e.key === 'Escape') { e.target.value = ''; f.hidden = true; } };
   $('#pn-edit').onclick = () => { panelEdit = !panelEdit; if (!panelEdit) panelsSave(true); renderPanels(); };
   $('#pn-home').onchange = (e) => { PANELS.home = e.target.checked; panelsSave(true); toast(e.target.checked ? 'Home opens on the panels (Classic is a click away)' : 'Home opens on Classic'); };
   $('[data-pn-classic]').onclick = () => { location.hash = '#/dashboard/classic'; };
@@ -113,6 +117,7 @@ async function renderPanels() {
     const cell = e.target.closest('.pn-empty[data-cell]'); if (cell && panelEdit) { panelPicker(Number(cell.dataset.cell)); return; }
     const rm = e.target.closest('[data-pn-rm]'); if (rm) { grid[Number(rm.dataset.pnRm)] = null; panelsSave(); renderPanels(); return; }
     const more = e.target.closest('[data-pn-more]'); if (more) { panelShortPicker(Number(more.dataset.pnMore)); return; }
+    if (panelFocusClick(e)) return;
     const set = e.target.closest('[data-pn-set]'); if (set) { const i = Number(set.dataset.pnSet); panelSettings(grid[i], i); return; }
     const sc = e.target.closest('[data-pn-go]'); if (sc && !panelEdit) { e.preventDefault(); panelGo(sc.dataset.pnGo); }
   };
@@ -195,6 +200,14 @@ function panelBox(p, i, at = '') {
       <div class="pn-minis" style="${layout}">${keys.map(mini).join('')}${panelEdit && keys.length < 4 ? `<button type="button" class="pn-mini pn-mini-add" data-pn-more="${i}" title="Add another shortcut (up to 4)">+</button>` : ''}</div>${grip}</section>`;
   }
   const more = PANEL_MORE[p.type];
+  if (p.type === 'focus') {
+    const k = p.when === 'week' ? 'week' : 'day'; const now = new Date(); const mon = new Date(now); mon.setDate(now.getDate() - ((now.getDay() + 6) % 7)); const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+    const dShort = (x) => x.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    const kicker = k === 'day' ? now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) : `${dShort(mon)} – ${dShort(sun)}`;
+    return `<section class="pn-cell pn-panel pn-focus fx-${k}" style="${at}" data-cell="${i}" data-panel="1"><header class="pn-h fx-head"><div><div class="fx-kicker">${esc(kicker)}</div><h3>${esc(panelTitle(p))} <span class="ck-n" data-pn-n="${i}"></span></h3></div>
+      ${panelEdit ? tools : `<button type="button" class="fx-add" data-pnfx-add="${i}" title="Add to the focus of ${k === 'day' ? 'today' : 'this week'}">＋</button>`}</header>
+      <div class="pn-body" data-pn-body="${i}"><div class="small muted">Loading…</div></div>${grip}</section>`;
+  }
   return `<section class="pn-cell pn-panel pn-${p.type}" style="${at}" data-cell="${i}" data-panel="1"><header class="pn-h"><h3>${esc(panelTitle(p))} <span class="ck-n" data-pn-n="${i}"></span></h3>${more && !panelEdit ? `<a class="small" href="${more}">Open</a>` : ''}${tools}</header>
     <div class="pn-body" data-pn-body="${i}">${p.type === 'text' ? `<textarea data-pn-text="${i}" placeholder="Type anything to keep in view…">${esc(p.body || '')}</textarea>`
       : p.type === 'link' ? panelLinkHtml(p) : '<div class="small muted">Loading…</div>'}</div>${grip}</section>`;
@@ -213,7 +226,20 @@ async function panelFill(p, i, dashP) {
     if (['tasks', 'focus', 'meetings', 'notes', 'reminders'].includes(p.type)) {
       const d = await dashP; if (!d) { put('<div class="small muted">Couldn\'t load it.</div>'); return; }
       if (p.type === 'tasks') { const ts = d[p.list] || []; put(list(ts.map((t) => `<li class="p${t.priority || 2}"><a href="#" data-action="open-task" data-id="${t.id}">${esc(t.title)}</a>${when(t.due_at)}</li>`)), ts.length); }
-      if (p.type === 'focus') { const xs = (d.focus_items?.[p.when === 'week' ? 'week' : 'day'] || []); put(list(xs.map((x) => `<li class="${x.done_at ? 'done' : ''}">${x.task_id ? `<a href="#" data-action="open-task" data-id="${x.task_id}">${esc(x.text)}</a>` : esc(x.text)}</li>`)), xs.filter((x) => !x.done_at).length); }
+      if (p.type === 'focus') {
+        // as on Home: tick when done, ✎ to change, ✕ to take off, ＋ (in the header) to add, ＋ on a suggestion to take it in
+        const k = p.when === 'week' ? 'week' : 'day'; const fi = d.focus_items || {}; const xs = fi[k] || [];
+        const period = k === 'week' ? fi.monday : fi.today;
+        const item = (f) => `<li class="fx-item ${f.done_at ? 'done' : ''}" data-fx-id="${f.id}"><input type="checkbox" data-pnfx-done="${f.id}" ${f.done_at ? 'checked' : ''} title="${f.done_at ? 'Not done after all' : 'Done'}">
+          <span class="fx-text" ${f.task_id ? `data-action="open-task" data-id="${f.task_id}" title="Open the task"` : f.project_id ? `data-action="open-project" data-id="${f.project_id}" title="Open the project"` : ''}>${esc(f.text)}</span>
+          ${f.carried ? '<span class="fx-carry" title="Set earlier, not done yet">↻</span>' : ''}<button type="button" class="icon fx-edit" data-pnfx-edit="${f.id}" title="Change">✎</button><button type="button" class="icon fx-del" data-pnfx-del="${f.id}" title="Remove from the focus">✕</button></li>`;
+        const picked = new Set([...(fi.day || []), ...(fi.week || [])].filter((f) => !f.done_at).map((f) => (f.task_id ? `t${f.task_id}` : f.project_id ? `p${f.project_id}` : '')));
+        const left = (d.focus?.[k] || []).filter((x) => !picked.has(`${x.kind === 'project' ? 'p' : 't'}${x.id}`));
+        put(`<form class="fx-new" data-pnfx-new="${k}" data-period="${esc(period || '')}" hidden><input type="text" maxlength="300" placeholder="What ${k === 'day' ? 'needs doing today' : 'matters this week'}? (Enter · Esc)" autocomplete="off"></form>
+          <ul class="fx-list">${xs.length ? xs.map(item).join('') : `<li class="fx-none">Nothing set yet — ＋ adds what ${k === 'day' ? 'today' : 'this week'} is for.</li>`}</ul>
+          ${left.length ? `<details class="fx-sugg"><summary>Suggested <b>${left.length}</b></summary><ul class="fx-slist">${left.map((x) => `<li class="fx-srow"><button type="button" class="icon fx-pick" data-pnfx-pick="${k}" data-kind="${x.kind === 'project' ? 'project' : 'task'}" data-id="${x.id}" title="Add to the focus">＋</button>
+            <span class="fx-stitle" data-action="${x.kind === 'project' ? 'open-project' : 'open-task'}" data-id="${x.id}">${esc(x.title)}</span></li>`).join('')}</ul></details>` : ''}`, xs.filter((x) => !x.done_at).length);
+      }
       if (p.type === 'meetings') { const ms = (p.when === 'week' ? d.meetings_week : d.meetings_day) || []; put(list(ms.map((m) => `<li><a href="#" data-action="open-meeting" data-id="${m.id}">${esc(m.title)}</a><span class="pn-when">${esc(new Date(m.held_at).toLocaleString('en-GB', p.when === 'week' ? { weekday: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' }))}</span></li>`)), ms.length); }
       if (p.type === 'notes') { const ns = d.quick_notes || []; put(list(ns.map((x) => `<li><span>${esc(String(x.body || x.title || '').replace(/\s+/g, ' ').slice(0, 120))}</span></li>`)), ns.length); }
       if (p.type === 'reminders') { const rs = d.reminders || []; put(list(rs.map((x) => `<li>${x.task_id ? `<a href="#" data-action="open-task" data-id="${x.task_id}">${esc(x.message || x.task_title || 'Reminder')}</a>` : esc(x.message || 'Reminder')}${when(x.remind_at)}</li>`)), rs.length); }
@@ -300,4 +326,17 @@ function panelShortPicker(i) {
   $('#pn-find').oninput = (e) => { const q = e.target.value.trim().toLowerCase(); $$('#pn-shorts .pn-choice').forEach((b) => { b.hidden = q && !b.textContent.toLowerCase().includes(q); }); };
   $('#pn-find').focus();
   $$('[data-pn-add-sc]').forEach((b) => { b.onclick = () => { const { target, ...rest } = p; grid[i] = { ...rest, targets: [...have, b.dataset.pnAddSc].slice(0, 4) }; panelsSave(true); closeModal(); renderPanels(); }; });
+}
+
+// the focus panels: a change, then the panels again
+async function panelFx(fn) { try { await fn(); renderPanels(); } catch (err) { toast(err.message, 'error'); } }
+function panelFocusClick(e) {
+  const add = e.target.closest('[data-pnfx-add]');
+  if (add) { const f = $(`[data-pn-body="${add.dataset.pnfxAdd}"] [data-pnfx-new]`); if (f) { f.hidden = !f.hidden; if (!f.hidden) f.querySelector('input').focus(); } return true; }
+  const del = e.target.closest('[data-pnfx-del]'); if (del) { panelFx(() => api.del(`/focus-items/${del.dataset.pnfxDel}`)); return true; }
+  const ed = e.target.closest('[data-pnfx-edit]');
+  if (ed) { const cur = ed.closest('.fx-item')?.querySelector('.fx-text')?.textContent || ''; const text = prompt('Focus on', cur); if (text && text.trim()) panelFx(() => api.patch(`/focus-items/${ed.dataset.pnfxEdit}`, { text: text.trim() })); return true; }
+  const pick = e.target.closest('[data-pnfx-pick]');
+  if (pick) { panelFx(() => api.post('/focus-items', { scope: pick.dataset.pnfxPick, [pick.dataset.kind === 'project' ? 'project_id' : 'task_id']: Number(pick.dataset.id) })); return true; }
+  return false;
 }
