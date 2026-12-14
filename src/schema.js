@@ -550,6 +550,32 @@ const TABLES = {
     created_at  TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
 
+// 📅 Outlook, one way: each account's published calendar link (an ICS address; private, like a password: never sent back
+  // whole), when it was last read and how that went
+  outlook_links: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner       INTEGER NOT NULL DEFAULT 0 UNIQUE,
+    url         TEXT    NOT NULL,
+    last_sync   TEXT,
+    last_ok     TEXT,
+    last_error  TEXT,
+    events      INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+
+  // its events as last read (each repeat worked out), from a month back to six months ahead; replaced at each read.
+  // Timed: starts_at / ends_at are UTC times; all day: dates (YYYY-MM-DD, the end not included)
+  outlook_events: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner       INTEGER NOT NULL DEFAULT 0,
+    uid         TEXT,
+    starts_at   TEXT    NOT NULL,
+    ends_at     TEXT    NOT NULL,
+    all_day     INTEGER NOT NULL DEFAULT 0,
+    title       TEXT    NOT NULL DEFAULT '',
+    location    TEXT,
+    private     INTEGER NOT NULL DEFAULT 0`,
+
   nb_people: `
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     owner       INTEGER NOT NULL DEFAULT 0,
@@ -1163,6 +1189,7 @@ const TABLES = {
 
 const INDEXES = `
   CREATE INDEX IF NOT EXISTS tasks_project_idx ON tasks(project_id);
+  CREATE INDEX IF NOT EXISTS outlook_events_idx ON outlook_events(owner, starts_at);
   CREATE INDEX IF NOT EXISTS tasks_parent_idx  ON tasks(parent_id);
   CREATE INDEX IF NOT EXISTS tasks_due_idx     ON tasks(due_at);
   CREATE INDEX IF NOT EXISTS reschedules_idx ON reschedules(kind, record_id);

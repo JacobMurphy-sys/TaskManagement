@@ -626,6 +626,81 @@ router.delete('/org/:person', h((req, res) => {
   res.status(204).end();
 }));
 
+// 📅 Outlook, one way: a published calendar's ICS link per account, read now and every 15 minutes; its events shown
+// in the Calendar and the meetings on Home, read-only (nothing goes back to Outlook)
+const ical = require('./ical');
+const OUTLOOK_BACK = 35; const OUTLOOK_AHEAD = 185; // days
+// the link as pasted: webcal:// is https://, Outlook's HTML page link is its ICS link with another ending
+function outlookUrl(v) {
+  let u = String(v || '').trim().replace(/^webcals?:\/\//i, 'https://');
+  if (!u) throw new HttpError(400, 'Paste the calendar\'s ICS link');
+  let url; try { url = new URL(u); } catch { throw new HttpError(400, 'That isn\'t a web address'); }
+  const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(url.hostname);
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) throw new HttpError(400, 'The link should start with https://');
+  if (/\.html?$/i.test(url.pathname)) url.pathname = url.pathname.replace(/\.html?$/i, '.ics');
+  return url.toString();
+}
+// a link shown without giving it away: the site and the last few characters
+const outlookHint = (u) => { try { const x = new URL(u); return `${x.host} …${x.pathname.slice(-10)}`; } catch { return 'a link'; } };
+// reading a link: the events from a month back to six months ahead, replacing those kept; how it went is kept too
+async function outlookRead(owner) {
+  const link = db.get('SELECT * FROM outlook_links WHERE owner = ?', [owner]); if (!link) return null;
+  const now = new Date(); const from = new Date(now.getTime() - OUTLOOK_BACK * 86400000); const to = new Date(now.getTime() + OUTLOOK_AHEAD * 86400000);
+  try {
+    const res = await fetch(link.url, { headers: { Accept: 'text/calendar, */*' }, redirect: 'follow', signal: AbortSignal.timeout(30000) });
+    if (!res.ok) throw new Error(res.status === 404 || res.status === 410 ? 'The calendar isn\'t published at this link any more (it may have been stopped in Outlook)' : `Outlook answered ${res.status}`);
+    const body = await res.text(); if (body.length > 20e6) throw new Error('The calendar is too big to read');
+    if (!/BEGIN:VCALENDAR/i.test(body)) throw new Error('That link doesn\'t give a calendar (use the ICS link, not the HTML one)');
+    const evs = ical.events(body, { from, to }).slice(0, 5000);
+    db.tx(() => {
+      db.run('DELETE FROM outlook_events WHERE owner = ?', [owner]);
+      for (const e of evs) db.run('INSERT INTO outlook_events (owner, uid, starts_at, ends_at, all_day, title, location, private) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [owner, String(e.uid || '').slice(0, 300), e.start, e.end, e.allDay ? 1 : 0, String(e.title || '').slice(0, 300), e.location ? String(e.location).slice(0, 300) : null, e.private ? 1 : 0]);
+      db.run('UPDATE outlook_links SET last_sync = ?, last_ok = ?, last_error = NULL, events = ? WHERE owner = ?', [nowIso(), nowIso(), evs.length, owner]);
+    });
+  } catch (err) {
+    const msg = err.name === 'TimeoutError' ? 'Outlook didn\'t answer in time' : /fetch failed|ENOTFOUND|ECONNREFUSED|EAI_AGAIN/i.test(`${err.message} ${err.cause?.code || ''}`) ? 'Couldn\'t reach Outlook from the SITHUB server' : err.message;
+    db.run('UPDATE outlook_links SET last_sync = ?, last_error = ? WHERE owner = ?', [nowIso(), String(msg).slice(0, 300), owner]);
+    log.warn('Outlook calendar not read', { owner, error: String(msg).slice(0, 200) });
+  }
+  return db.get('SELECT * FROM outlook_links WHERE owner = ?', [owner]);
+}
+const outlookState = (link) => (link ? { connected: true, hint: outlookHint(link.url), last_sync: link.last_sync, last_ok: link.last_ok, error: link.last_error, events: link.events } : { connected: false });
+// an account's Outlook events touching [from, to): those already in SITHUB as a meeting (same start, same title) left out
+function outlookFor(owner, from, to) {
+  const fromDay = from.slice(0, 10); const toDay = to.slice(0, 10);
+  const rows = db.all(`SELECT id, starts_at, ends_at, all_day, title, location, private FROM outlook_events WHERE owner = ?
+    AND ((all_day = 0 AND ends_at > ? AND starts_at < ?) OR (all_day = 1 AND ends_at > ? AND starts_at <= ?)) ORDER BY starts_at`, [owner, from, to, fromDay, toDay]);
+  if (!rows.length) return [];
+  const ours = new Set(db.all('SELECT held_at, title FROM meetings WHERE held_at >= ? AND held_at < ?', [from, to]).map((m) => `${new Date(m.held_at).toISOString().slice(0, 16)}|${String(m.title).trim().toLowerCase()}`));
+  return rows.filter((e) => e.all_day || !ours.has(`${e.starts_at.slice(0, 16)}|${String(e.title).trim().toLowerCase()}`))
+    .map((e) => ({ id: `o${e.id}`, outlook: true, all_day: !!e.all_day, held_at: e.all_day ? e.starts_at : e.starts_at, ends_at: e.ends_at,
+      duration_min: e.all_day ? 0 : Math.max(5, Math.round((new Date(e.ends_at) - new Date(e.starts_at)) / 60000)), title: e.title, location: e.location || '', private: !!e.private }));
+}
+router.get('/me/outlook', h((req, res) => res.json(outlookState(db.get('SELECT * FROM outlook_links WHERE owner = ?', [nbOwner(req)])))));
+router.put('/me/outlook', h(async (req, res) => {
+  const url = outlookUrl(req.body?.url); const owner = nbOwner(req);
+  db.run(`INSERT INTO outlook_links (owner, url, updated_at) VALUES (?, ?, ?) ON CONFLICT(owner) DO UPDATE SET url = excluded.url, updated_at = excluded.updated_at, last_error = NULL`, [owner, url, nowIso()]);
+  res.json(outlookState(await outlookRead(owner)));
+}));
+router.post('/me/outlook/sync', h(async (req, res) => {
+  const link = await outlookRead(nbOwner(req)); if (!link) throw new HttpError(404, 'No Outlook calendar linked');
+  res.json(outlookState(link));
+}));
+router.delete('/me/outlook', h((req, res) => {
+  const owner = nbOwner(req);
+  db.tx(() => { db.run('DELETE FROM outlook_events WHERE owner = ?', [owner]); db.run('DELETE FROM outlook_links WHERE owner = ?', [owner]); });
+  res.json({ connected: false });
+}));
+router.get('/me/outlook/events', h((req, res) => res.json(outlookFor(nbOwner(req), toIso(req.query.from, 'from'), toIso(req.query.to, 'to')))));
+// every linked calendar read again every 15 minutes, one after another
+let outlookBusy = false;
+async function outlookReadAll() {
+  if (outlookBusy) return; outlookBusy = true;
+  try { for (const { owner } of db.all('SELECT owner FROM outlook_links ORDER BY last_sync')) await outlookRead(owner); } catch (err) { log.warn('Outlook calendars not read', { error: err.message }); } finally { outlookBusy = false; }
+}
+if (process.env.OUTLOOK_SYNC !== '0') { setTimeout(outlookReadAll, 60 * 1000).unref(); setInterval(outlookReadAll, 15 * 60 * 1000).unref(); }
+
 // 👁 an admin's "All work": every task and project, while it's on (written to the activity log, for everyone to see)
 router.put('/me/see-all', h((req, res) => {
   if (!req.account || req.account.role !== 'admin') throw new HttpError(403, 'Only an admin can see all work');
@@ -2503,6 +2578,11 @@ router.get('/dashboard', h((req, res) => {
       return meetingList(`m.held_at >= ? AND m.held_at < ? AND (p.id IS NULL OR p.status <> 'archived')`, [mon.toISOString(), sun.toISOString()], 'm.held_at, m.id'); })(),
     meetings_day: (() => { const d0 = new Date(`${fxDate(req.query.fx_day) || localDay()}T00:00:00`); const d1 = new Date(d0); d1.setDate(d1.getDate() + 1);
       return meetingList(`m.held_at >= ? AND m.held_at < ? AND (p.id IS NULL OR p.status <> 'archived')`, [d0.toISOString(), d1.toISOString()], 'm.held_at, m.id'); })(),
+    // 📅 the account's own Outlook events (if a calendar is linked), the same day and week
+    outlook_week: (() => { const mon = new Date(`${fxDate(req.query.fx_week) ? mondayOf(new Date(`${req.query.fx_week}T12:00:00`)) : mondayOf()}T00:00:00`); const sun = new Date(mon); sun.setDate(sun.getDate() + 7);
+      return outlookFor(nbOwner(req), mon.toISOString(), sun.toISOString()); })(),
+    outlook_day: (() => { const d0 = new Date(`${fxDate(req.query.fx_day) || localDay()}T00:00:00`); const d1 = new Date(d0); d1.setDate(d1.getDate() + 1);
+      return outlookFor(nbOwner(req), d0.toISOString(), d1.toISOString()); })(),
     // 🎯 the focus typed in: the person shown (or the account's own), for the day and week picked
     focus_items: focusItems(focusPerson(req, req.query.focus_person || undefined), { day: req.query.fx_day, week: req.query.fx_week }),
     recent_notes: db.all(`SELECT n.*, p.name AS project_name, t.title AS task_title FROM notes n

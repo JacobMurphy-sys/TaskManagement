@@ -34,7 +34,7 @@ async function waitForServer() {
     env: {
       ...process.env, PORT: String(PORT), BACKUP_INTERVAL_HOURS: '0', VAULT_AUTO: '0', CARDWRITE_TEST_LOG: path.join(tmp, 'cardwrite-server.log'),
       DATA_DIR: tmp, DB_FILE: path.join(tmp, 'test.db'), BACKUP_DIR: path.join(tmp, 'backups'), LOG_DIR: path.join(tmp, 'logs'),
-      DEFAULTS_FILE: path.join(tmp, 'share', 'cimanager-defaults.json'),
+      DEFAULTS_FILE: path.join(tmp, 'share', 'cimanager-defaults.json'), OUTLOOK_SYNC: '0',
     },
     stdio: 'inherit',
   });
@@ -462,6 +462,73 @@ async function waitForServer() {
           L = await call('GET', '/notebook');
           assert.ok(!L.books.some((x) => x.id === bk.id) && !L.notes.some((x) => [pg.id, sp.id, other.id].includes(x.id)), 'a notebook deleted with its pages');
           await assert.rejects(call('DELETE', `/notebook/books/${my.id}?pages=delete`), /last notebook/); }
+        // 📅 Outlook, one way: reading a published calendar (time zones, repeats, exceptions), then linking one
+        { const ical = require('../src/ical');
+          const TZ = 'BEGIN:VTIMEZONE\nTZID:W. Europe Standard Time\nBEGIN:STANDARD\nDTSTART:16010101T030000\nTZOFFSETFROM:+0200\nTZOFFSETTO:+0100\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10\nEND:STANDARD\nBEGIN:DAYLIGHT\nDTSTART:16010101T020000\nTZOFFSETFROM:+0100\nTZOFFSETTO:+0200\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3\nEND:DAYLIGHT\nEND:VTIMEZONE';
+          const ev = (lines) => `BEGIN:VEVENT\n${lines.join('\n')}\nEND:VEVENT`;
+          const cal = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${TZ}\n${[
+            ev(['UID:w', 'SUMMARY:Weekly\\, ops', 'DTSTART;TZID=W. Europe Standard Time:20270301T090000', 'DTEND;TZID=W. Europe Standard Time:20270301T100000', 'RRULE:FREQ=WEEKLY;UNTIL=20270426T070000Z;BYDAY=MO', 'EXDATE;TZID=W. Europe Standard Time:20270315T090000']),
+            ev(['UID:w', 'RECURRENCE-ID;TZID=W. Europe Standard Time:20270322T090000', 'SUMMARY:Moved', 'DTSTART;TZID=W. Europe Standard Time:20270322T140000', 'DTEND;TZID=W. Europe Standard Time:20270322T150000']),
+            ev(['UID:p', 'SUMMARY:Doctor', 'CLASS:PRIVATE', 'LOCATION:Clinic', 'DTSTART:20270302T100000Z', 'DTEND:20270302T110000Z']),
+            ev(['UID:a', 'SUMMARY:Shutdown', 'DTSTART;VALUE=DATE:20270310', 'DTEND;VALUE=DATE:20270312']),
+            ev(['UID:x', 'SUMMARY:Off', 'STATUS:CANCELLED', 'DTSTART:20270303T090000Z', 'DTEND:20270303T100000Z']),
+            ev(['UID:m', 'SUMMARY:Last weekday', 'DTSTART;TZID=W. Europe Standard Time:20270129T160000', 'DURATION:PT1H', 'RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=4']),
+            ev(['UID:f', 'SUMMARY:A title folded over', '  two lines', 'DTSTART:20270304T150000Z', 'DTEND:20270304T154500Z'])].join('\n')}\nEND:VCALENDAR`;
+          const E = ical.events(cal, { from: new Date('2027-01-01T00:00:00Z'), to: new Date('2027-07-01T00:00:00Z') });
+          const w = E.filter((e) => e.uid === 'w');
+          assert.deepEqual(w.map((e) => e.start.slice(0, 16)), ['2027-03-01T08:00', '2027-03-08T08:00', '2027-03-22T13:00', '2027-03-29T07:00', '2027-04-05T07:00', '2027-04-12T07:00', '2027-04-19T07:00', '2027-04-26T07:00'],
+            '09:00 in its zone both sides of the clocks changing, the 15th taken out, the 22nd moved to 14:00, up to its UTC end');
+          assert.equal(w[0].title, 'Weekly, ops'); assert.equal(w[2].title, 'Moved'); assert.equal(w[0].end.slice(11, 16), '09:00');
+          const pv = E.find((e) => e.uid === 'p'); assert.ok(pv.private && pv.title === 'Busy' && !pv.location, 'a private event: busy, nothing more');
+          assert.deepEqual(E.filter((e) => e.uid === 'a').map((e) => [e.allDay, e.start, e.end]), [[true, '2027-03-10', '2027-03-12']], 'all day, by dates');
+          assert.ok(!E.some((e) => e.uid === 'x'), 'a cancelled one left out');
+          assert.deepEqual(E.filter((e) => e.uid === 'm').map((e) => e.start.slice(0, 10)), ['2027-01-29', '2027-02-26', '2027-03-31', '2027-04-30'], 'the last weekday of each month');
+          assert.equal(E.find((e) => e.uid === 'f').title, 'A title folded over two lines');
+          // linking: a little web server gives a calendar with events today and this week
+          const http = require('http'); const pad2 = (n) => String(n).padStart(2, '0');
+          const loc = (h, m, plusDays = 0) => { const x = new Date(); x.setDate(x.getDate() + plusDays); x.setHours(h, m, 0, 0); return x; };
+          const z = (x) => `${x.getUTCFullYear()}${pad2(x.getUTCMonth() + 1)}${pad2(x.getUTCDate())}T${pad2(x.getUTCHours())}${pad2(x.getUTCMinutes())}00Z`;
+          const dd = (x) => `${x.getFullYear()}${pad2(x.getMonth() + 1)}${pad2(x.getDate())}`;
+          const today = loc(12, 0); const tomorrow = loc(12, 0, 1);
+          let body = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${[ev(['UID:t1', 'SUMMARY:Supplier call', `DTSTART:${z(loc(11, 0))}`, `DTEND:${z(loc(11, 30))}`, 'LOCATION:Teams']),
+            ev(['UID:t2', 'SUMMARY:Line walk', `DTSTART:${z(loc(14, 0))}`, `DTEND:${z(loc(15, 0))}`]),
+            ev(['UID:t3', 'SUMMARY:Holiday', `DTSTART;VALUE=DATE:${dd(today)}`, `DTEND;VALUE=DATE:${dd(tomorrow)}`])].join('\r\n')}\r\nEND:VCALENDAR\r\n`;
+          let status = 200;
+          const srv = http.createServer((req, res) => { if (!req.url.endsWith('/calendar.ics')) { res.writeHead(404); res.end(); return; } res.writeHead(status, { 'Content-Type': 'text/calendar' }); res.end(status === 200 ? body : ''); });
+          await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const port = srv.address().port;
+          try {
+            assert.deepEqual(await call('GET', '/me/outlook'), { connected: false });
+            await assert.rejects(call('PUT', '/me/outlook', { url: 'http://example.com/calendar.ics' }), /https/, 'not https: refused');
+            await assert.rejects(call('PUT', '/me/outlook', { url: 'not a link' }), /web address/);
+            const secret = `s3cr3t${Date.now()}`;
+            const st = await call('PUT', '/me/outlook', { url: `http://127.0.0.1:${port}/owa/calendar/${secret}/reachcalendar/calendar.html` });
+            assert.ok(st.connected && !st.error && st.events === 3, `the HTML link made the ICS one, read at once: ${JSON.stringify(st)}`);
+            assert.ok(!JSON.stringify(st).includes(secret) && !JSON.stringify(await call('GET', '/me/outlook')).includes(secret), 'the link never comes back whole');
+            const d0 = new Date(today); d0.setHours(0, 0, 0, 0); const d1 = new Date(d0); d1.setDate(d1.getDate() + 1);
+            const evs = await call('GET', `/me/outlook/events?from=${encodeURIComponent(d0.toISOString())}&to=${encodeURIComponent(d1.toISOString())}`);
+            assert.deepEqual(evs.map((e) => [e.title, e.all_day, e.duration_min]).sort(), [['Holiday', true, 0], ['Line walk', false, 60], ['Supplier call', false, 30]], 'today\'s');
+            assert.ok(evs.every((e) => e.outlook && /^o\d+$/.test(e.id)) && evs.find((e) => e.title === 'Supplier call').location === 'Teams');
+            let dash = await call('GET', '/dashboard');
+            assert.deepEqual(dash.outlook_day.map((e) => e.title).sort(), ['Holiday', 'Line walk', 'Supplier call'], 'on Home: today');
+            assert.ok(dash.outlook_week.length >= 3, 'and this week');
+            // made a SITHUB meeting (same start and title): the Outlook copy is left out
+            const mt = await call('POST', '/meetings', { title: 'Line walk', held_at: loc(14, 0).toISOString(), duration_min: 60 });
+            dash = await call('GET', '/dashboard');
+            assert.deepEqual(dash.outlook_day.map((e) => e.title).sort(), ['Holiday', 'Supplier call'], 'shown once, as the SITHUB meeting');
+            await call('DELETE', `/meetings/${mt.id}`);
+            // changed in Outlook: read again, the change follows
+            body = body.replace('SUMMARY:Supplier call', 'SUMMARY:Supplier call (moved)');
+            assert.equal((await call('POST', '/me/outlook/sync')).events, 3);
+            assert.ok((await call('GET', '/dashboard')).outlook_day.some((e) => e.title === 'Supplier call (moved)'), 'read again');
+            // publishing stopped: said so, the events last read kept
+            status = 404; const bad = await call('POST', '/me/outlook/sync');
+            assert.ok(bad.error && /isn't published/.test(bad.error) && bad.last_ok, `a dead link said so: ${bad.error}`);
+            assert.equal((await call('GET', '/dashboard')).outlook_day.length, 3, 'what was read stays');
+            // each account its own: unlinked, gone
+            await call('DELETE', '/me/outlook');
+            assert.deepEqual(await call('GET', '/me/outlook'), { connected: false });
+            assert.equal((await call('GET', '/dashboard')).outlook_day.length, 0, 'unlinked: its events gone');
+          } finally { srv.close(); } }
         const sr = await call('GET', `/search?q=${encodeURIComponent('Volumes')}`); // (none yet)
         assert.deepEqual(sr.notebook, []);
         const sr2 = await call('GET', `/search?q=${encodeURIComponent('minutes')}`);

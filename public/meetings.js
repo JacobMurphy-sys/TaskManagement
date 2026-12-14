@@ -187,17 +187,17 @@ const durationOptions = (current = 60) => options({ ...(DURATIONS[current] ? {} 
 
 // From a project or task, or from the calendar ({ at, duration, pickProject }), where the
 // project can be chosen (or none).
-function newMeetingDialog({ projectId, taskId, at, duration = 60, pickProject = false }) {
+function newMeetingDialog({ projectId, taskId, at, duration = 60, pickProject = false, title = '', location = '' }) {
   const now = at ? new Date(at) : new Date();
   if (!at) now.setMinutes(Math.floor(now.getMinutes() / 15) * 15, 0, 0);
   const projects = state.projects.filter((p) => p.status === 'active' || p.status === 'on_hold');
   openModal(`
     <div class="modal-head"><h2 style="margin:0">New meeting</h2><button class="icon" data-action="close-modal">✕</button></div>
     <form id="meeting-new" class="form-grid">
-      <label class="f full">Title<input type="text" name="title" required placeholder="e.g. Weekly progress review" value="Progress meeting"></label>
+      <label class="f full">Title<input type="text" name="title" required placeholder="e.g. Weekly progress review" value="${esc(title || 'Progress meeting')}"></label>
       ${whenFieldHtml(now.toISOString())}
       <label class="f">Duration<select name="duration_min">${durationOptions(duration)}</select></label>
-      <label class="f">Location<input type="text" name="location" placeholder="Room, Teams… (optional)"></label>
+      <label class="f">Location<input type="text" name="location" placeholder="Room, Teams… (optional)" value="${esc(location || '')}"></label>
       ${pickProject ? `<label class="f">Project<select name="project_id"><option value="">— None (a meeting of its own) —</option>
         ${projects.map((p) => `<option value="${p.id}" ${p.id === projectId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : ''}
       <div class="full row"><div class="spacer"></div><button type="button" data-action="close-modal">Cancel</button>
