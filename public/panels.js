@@ -15,7 +15,14 @@ const panelsSave = (now = false) => {
   if (now) return go(); panelSaveT = setTimeout(go, 600); return null;
 };
 const panelCols = () => { const w = main().clientWidth; return w < 640 ? 1 : w < 980 ? 2 : w < 1320 ? 3 : w < 1700 ? 4 : 5; };
-const panelRows = () => Math.max(3, Math.floor((window.innerHeight - 170) / 232));
+// the rows fill the screen's height: as many as fit at 220px or more (at least 3), each as tall as that leaves room for
+// (the grid's top is measured on the page; until then, a guess)
+const PANEL_MIN_ROW = 220; const PANEL_GAP = 12;
+let panelTop = 130;
+const panelFit = () => { const avail = window.innerHeight - panelTop - 16;
+  const rows = Math.max(3, Math.floor((avail + PANEL_GAP) / (PANEL_MIN_ROW + PANEL_GAP)));
+  return { rows, rowH: Math.max(PANEL_MIN_ROW, Math.floor((avail - PANEL_GAP * (rows - 1)) / rows)) }; };
+const panelRows = () => panelFit().rows;
 const panelId = () => Math.random().toString(36).slice(2, 10);
 
 const PANEL_TASKS = { overdue: 'Overdue', today: 'Due today', week: 'Next 7 days', blocked: 'Blocked', waiting: 'Waiting on others', high_priority: 'High priority' };
@@ -100,7 +107,10 @@ async function renderPanels() {
       <label class="small row pn-home" title="Open the panels when you go to Home (Classic stays one click away)"><input type="checkbox" id="pn-home" ${PANELS.home ? 'checked' : ''}> My Home</label>
       <button type="button" class="${panelEdit ? 'primary' : ''}" id="pn-edit">${panelEdit ? 'Done' : 'Edit layout'}</button></div>
     ${empty ? '<p class="small muted" style="margin:0 0 8px">Click a box to put a panel in it: your lists from Home, a shortcut to a module or a tab, a link, a note. Drag a panel to move it, and its corner to make it bigger.</p>' : ''}
-    <div class="pn-grid ${panelEdit ? 'editing' : ''}" style="--cols:${cols};grid-template-rows:repeat(${rows}, 220px)">${cells}</div></div>`;
+    <div class="pn-grid ${panelEdit ? 'editing' : ''}" data-fit="${panelFit().rows}" style="--cols:${cols};--pn-row:${panelFit().rowH}px;grid-template-rows:repeat(${rows}, var(--pn-row))">${cells}</div></div>`;
+  // the grid's real top: if the guess was off enough to change the rows, drawn again to fit
+  { const t = Math.round($('.pn-grid').getBoundingClientRect().top + window.scrollY); if (Math.abs(t - panelTop) > 2) { const was = panelFit(); panelTop = t; const now = panelFit();
+    if (now.rows !== was.rows) { renderPanels(); return; } $('.pn-grid').dataset.fit = now.rows; $('.pn-grid').style.setProperty('--pn-row', `${now.rowH}px`); } }
   // the panels' contents, each filled in as its data comes
   const needDash = grid.some((p) => p && ['tasks', 'focus', 'meetings', 'notes', 'reminders'].includes(p.type));
   const dash = needDash ? api.get('/dashboard').catch(() => null) : null;
@@ -148,7 +158,7 @@ async function renderPanels() {
     grip.addEventListener('pointerdown', (e) => {
       e.preventDefault(); e.stopPropagation(); resizing = true;
       const i = Number(grip.dataset.pnGrip); const p = grid[i]; const el = grip.closest('.pn-cell'); el.draggable = false;
-      const g = $('.pn-grid'); const gap = parseFloat(getComputedStyle(g).columnGap) || 12; const colW = (g.clientWidth - gap * (cols - 1)) / cols; const rowH = 220;
+      const g = $('.pn-grid'); const gap = parseFloat(getComputedStyle(g).columnGap) || 12; const colW = (g.clientWidth - gap * (cols - 1)) / cols; const rowH = parseFloat(g.style.getPropertyValue('--pn-row')) || PANEL_MIN_ROW;
       const box = el.getBoundingClientRect(); let w = panelW(p, i, cols); let h = panelH(p); let ok = true;
       const move = (ev) => {
         w = Math.max(1, Math.min(cols - (i % cols), Math.round((ev.clientX - box.left + gap / 2) / (colW + gap) + 0.25)));
@@ -167,7 +177,8 @@ async function renderPanels() {
   // notes of your own: saved as you type
   $$('[data-pn-text]').forEach((ta) => { ta.addEventListener('input', () => { const p = grid[Number(ta.dataset.pnText)]; if (p) { p.body = ta.value; panelsSave(); } }); });
   // a screen resized past a column count: drawn again for it
-  clearTimeout(window.__pnResize); window.onresize = () => { clearTimeout(window.__pnResize); window.__pnResize = setTimeout(() => { if ($('.pn-grid') && Number($('.pn-grid').style.getPropertyValue('--cols')) !== panelCols()) renderPanels(); }, 250); };
+  clearTimeout(window.__pnResize); window.onresize = () => { clearTimeout(window.__pnResize); window.__pnResize = setTimeout(() => { const g = $('.pn-grid'); if (!g) return; const f = panelFit();
+    if (Number(g.style.getPropertyValue('--cols')) !== panelCols() || f.rows !== Number(g.dataset.fit)) renderPanels(); else g.style.setProperty('--pn-row', `${f.rowH}px`); }, 250); };
 }
 
 // ---- a panel: its frame (title, the edit buttons), then its body ------------------------------------------------
