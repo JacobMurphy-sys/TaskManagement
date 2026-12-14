@@ -520,6 +520,11 @@ async function waitForServer() {
             body = body.replace('SUMMARY:Supplier call', 'SUMMARY:Supplier call (moved)');
             assert.equal((await call('POST', '/me/outlook/sync')).events, 3);
             assert.ok((await call('GET', '/dashboard')).outlook_day.some((e) => e.title === 'Supplier call (moved)'), 'read again');
+            assert.equal(st.busy_only, false, 'titles: the details are there');
+            // published as free/busy only: every event Busy or Tentative, said so
+            { const keep = body; body = body.replace(/SUMMARY:[^\r\n]*/g, (m, i) => (i % 2 ? 'SUMMARY:Busy' : 'SUMMARY:Tentative')).replace(/LOCATION:[^\r\n]*\r\n/g, '');
+              assert.equal((await call('POST', '/me/outlook/sync')).busy_only, true, 'free/busy only: said so');
+              body = keep; assert.equal((await call('POST', '/me/outlook/sync')).busy_only, false); }
             // Outlook failing for a moment: tried again (a calendar app's headers sent)
             let fails = 2; let ua = '';
             srv.removeAllListeners('request'); srv.on('request', (req, res) => { ua = req.headers['user-agent'] || ''; if (fails-- > 0) { res.writeHead(500); res.end(); return; } res.writeHead(status, { 'Content-Type': 'text/calendar' }); res.end(status === 200 ? body : ''); });
