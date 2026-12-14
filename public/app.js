@@ -463,6 +463,9 @@ async function route() {
   const mod = MOD_OF_VIEW[view];
   // (a project's own page: anyone on the project, Management or not; the server says no to the others)
   if (mod && !modOk(mod) && view !== 'project') { toast(`Your account doesn't include ${ACCT.modules.find((m) => (m.areas || []).includes(mod))?.label || mod} — ask an admin`, 'error'); location.replace('#/dashboard'); view = 'dashboard'; rest = []; }
+  // 📊 Production opens on each tab's Dashboard when you come to it from another page (the view you pick is kept while
+  // you stay: switching tabs, a refresh after a change)
+  if (view === 'planning' && state.view !== 'planning') for (const k of ['planView', 'planView_otto', 'planView_disp']) store.set(k, 'dash');
   state.view = view;
   state.projectId = view === 'project' ? rest[0] : null;
   renderSidebar();
