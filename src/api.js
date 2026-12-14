@@ -713,7 +713,12 @@ async function outlookRead(owner) {
   }
   return db.get('SELECT * FROM outlook_links WHERE owner = ?', [owner]);
 }
-const outlookState = (link) => (link ? { connected: true, hint: outlookHint(link.url), last_sync: link.last_sync, last_ok: link.last_ok, error: link.last_error, events: link.events } : { connected: false });
+// published as "Can view when I'm busy": Outlook sends no titles, each event is just Busy, Tentative, Free… (not one with
+// a title of its own among them): said so, with how to publish it with the details
+const OUTLOOK_FREEBUSY = ['busy', 'tentative', 'free', 'away', 'out of office', 'working elsewhere', 'elsewhere', 'oof'];
+const outlookBusyOnly = (owner) => { const rows = db.all('SELECT title FROM outlook_events WHERE owner = ? AND private = 0 LIMIT 500', [owner]);
+  return rows.length > 0 && rows.every((r) => OUTLOOK_FREEBUSY.includes(String(r.title).trim().toLowerCase())); };
+const outlookState = (link) => (link ? { connected: true, hint: outlookHint(link.url), last_sync: link.last_sync, last_ok: link.last_ok, error: link.last_error, events: link.events, busy_only: outlookBusyOnly(link.owner) } : { connected: false });
 // an account's Outlook events touching [from, to): those already in SITHUB as a meeting (same start, same title) left out
 function outlookFor(owner, from, to) {
   const fromDay = from.slice(0, 10); const toDay = to.slice(0, 10);
