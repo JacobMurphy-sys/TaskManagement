@@ -172,7 +172,7 @@ async function renderPanels() {
 
 // ---- a panel: its frame (title, the edit buttons), then its body ------------------------------------------------
 function panelTitle(p) {
-  if (p.type === 'tasks') return PANEL_TASKS[p.list] || 'Tasks';
+  if (p.type === 'tasks') return p.list === 'all' ? 'Tasks' : PANEL_TASKS[p.list] || 'Tasks';
   if (p.type === 'focus' || p.type === 'meetings') return PANEL_KINDS[p.type][p.when === 'week' ? 'week' : 'day'];
   if (p.type === 'shortcut') return p.label || panelTargets().find((t) => t.key === panelShorts(p)[0])?.label || 'Shortcuts';
   return p.title || { notes: 'Quick notes', reminders: 'Reminders', projects: 'Projects', link: 'Link', text: 'Note', inventory: 'Spare parts', notebook: 'Notebook: latest pages' }[p.type] || 'Panel';
@@ -225,7 +225,17 @@ async function panelFill(p, i, dashP) {
   try {
     if (['tasks', 'focus', 'meetings', 'notes', 'reminders'].includes(p.type)) {
       const d = await dashP; if (!d) { put('<div class="small muted">Couldn\'t load it.</div>'); return; }
-      if (p.type === 'tasks') { const ts = d[p.list] || []; put(list(ts.map((t) => `<li class="p${t.priority || 2}"><a href="#" data-action="open-task" data-id="${t.id}">${esc(t.title)}</a>${when(t.due_at)}</li>`)), ts.length); }
+      if (p.type === 'tasks' && p.list === 'all') {
+        // Home's task box: a tab for each list with its count, the rows as on Home; the tab last open is kept
+        const tabs = [['overdue', 'Overdue', 'Nothing overdue'], ['today', 'Today', 'Nothing else due today'], ['week', '7 days', 'Nothing due in the next 7 days'],
+          ['blocked', 'Blocked', 'Nothing blocked'], ['waiting', 'Waiting', 'Not waiting on anyone'], ['high_priority', 'High', 'No open high-priority tasks']];
+        let tab = store.get(`pnTab:${p.id}`, ''); if (!tabs.some(([k]) => k === tab)) tab = (tabs.find(([k]) => (d[k] || []).length) || tabs[0])[0];
+        put(`<div class="ck-tabs pn-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-pn-tab="${k}" class="${tab === k ? 'on' : ''} ${(d[k] || []).length ? '' : 'zero'} ${k === 'overdue' || k === 'blocked' ? 'bad' : ''}" aria-selected="${tab === k}">${l} <b>${(d[k] || []).length}</b></button>`).join('')}</div>
+          ${tabs.map(([k, , none]) => `<ul class="ck-list" data-pn-list="${k}" ${tab === k ? '' : 'hidden'}>${(d[k] || []).length ? d[k].map((t) => homeTaskRow(t)).join('') : `<li class="ck-empty">${none}</li>`}</ul>`).join('')}`, (d[tab] || []).length);
+        body.querySelectorAll('[data-pn-tab]').forEach((b) => { b.onclick = () => { const k = b.dataset.pnTab; store.set(`pnTab:${p.id}`, k);
+          body.querySelectorAll('[data-pn-tab]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', String(x === b)); });
+          body.querySelectorAll('[data-pn-list]').forEach((l) => { l.hidden = l.dataset.pnList !== k; }); if (nEl) nEl.textContent = (d[k] || []).length; }; });
+      } else if (p.type === 'tasks') { const ts = d[p.list] || []; put(list(ts.map((t) => `<li class="p${t.priority || 2}"><a href="#" data-action="open-task" data-id="${t.id}">${esc(t.title)}</a>${when(t.due_at)}</li>`)), ts.length); }
       if (p.type === 'focus') {
         // as on Home: tick when done, ✎ to change, ✕ to take off, ＋ (in the header) to add, ＋ on a suggestion to take it in
         const k = p.when === 'week' ? 'week' : 'day'; const fi = d.focus_items || {}; const xs = fi[k] || [];
@@ -269,6 +279,7 @@ function panelPicker(i) {
   const targets = panelTargets();
   openModal(`<div class="modal-head"><h2 style="margin:0">Put a panel here</h2><button class="icon" data-action="close-modal">✕</button></div>
     <h3 class="pn-pick-h">From Home</h3><div class="pn-choices">
+      ${choice('Tasks', 'All your lists, as on Home: overdue, today, 7 days, blocked, waiting, high', { type: 'tasks', list: 'all' })}
       ${Object.entries(PANEL_TASKS).map(([k, l]) => choice(l, 'Your tasks', { type: 'tasks', list: k })).join('')}
       ${choice('Today\'s focus', 'What you set out to do today', { type: 'focus', when: 'day' })}${choice('This week\'s focus', 'What you set out to do this week', { type: 'focus', when: 'week' })}
       ${choice('Meetings today', 'From the calendar', { type: 'meetings', when: 'day' })}${choice('Meetings this week', 'From the calendar', { type: 'meetings', when: 'week' })}

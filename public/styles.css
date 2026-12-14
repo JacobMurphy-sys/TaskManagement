@@ -3522,3 +3522,6 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .pn-focus .pn-h.fx-head > div { flex: 1; min-width: 0; } .pn-focus .fx-head h3 { font-size: 15px; margin-top: 1px; }
 .pn-focus .pn-body { padding: 4px 12px 8px; overflow: auto; }
 .pn-focus .fx-new { margin: 4px 0; }
+
+/* the Tasks panel: Home's tabs and rows */
+.pn-tabs { margin: 0 0 6px; } .pn-tasks .ck-list { margin: 0 -6px; } .pn-tasks .ck-empty { padding: 6px; color: var(--muted); font-size: 13px; }

@@ -588,6 +588,17 @@ function taskListHtml(list, p, hideDone, o = {}) {
 
 // 🎯 the day and week Home's focus shows (null: today, this week); back to them when the page is opened afresh
 const HOME_FX = { day: null, week: null };
+// one line per task, as on Home (and in the Tasks panel): priority edge, tick, title (↳ its task), project, people, when
+const homeDueBit = (t) => { if (!t.due_at) return ''; const n = dayDiff(t.due_at); return `<span class="ck-due ${n < 0 ? 'bad' : n <= 1 ? 'soon' : ''}" title="Due ${esc(fmtDate(t.due_at))}">${n < 0 ? `${-n}d late` : n === 0 ? 'today' : n === 1 ? 'tomorrow' : esc(fmtShortDate(t.due_at))}</span>`; };
+const homeTaskRow = (t, extra = '') => `<li class="ck-row p${t.priority || 2} st-${t.status || 'todo'}">
+      <input type="checkbox" data-action="toggle-task" data-id="${t.id}" data-subs="${(t.subtask_count || 0) - (t.subtask_done || 0)}" title="Mark done">
+      ${t.status === 'blocked' ? '<span class="ck-st" title="Blocked">⛔</span>' : t.status === 'on_hold' ? '<span class="ck-st" title="On hold">⏸</span>' : t.status === 'in_progress' ? '<span class="ck-st go" title="In progress">▶</span>' : ''}
+      <span class="ck-t" data-action="open-task" data-id="${t.id}" title="${esc(t.parent_title ? `${t.parent_title} › ${t.title}` : t.title)}">${t.parent_title ? `<span class="ck-par">↳ ${esc(t.parent_title)} ›</span> ` : ''}${esc(t.title)}</span>
+      ${extra}
+      ${t.project_id ? `<a class="ck-proj" href="#/project/${t.project_id}" title="${esc(t.project_name)}">${esc(t.project_name)}</a>` : ''}
+      ${t.waiting_on ? `<span class="ck-wait" title="Waiting on ${esc(t.waiting_on)}">⏳ ${esc(t.waiting_on)}</span>` : ''}
+      <span class="ck-who">${splitOwners(t.owner).slice(0, 2).map(personDot).join('')}</span>
+      ${homeDueBit(t)}</li>`;
 async function renderDashboard() {
   const who = store.get('homePerson', '') || '';
   const qs = new URLSearchParams(Object.entries({ focus_person: who, fx_day: HOME_FX.day || '', fx_week: HOME_FX.week || '' }).filter(([, v]) => v)).toString();
@@ -620,16 +631,7 @@ async function renderDashboard() {
   const panel = (id, title, body, { count = null, tools = '', cls = '' } = {}) => `<section class="ck-panel ${cls}" id="${id}"><header class="ck-ph"><h3>${title}${count !== null ? ` <span class="ck-n">${count}</span>` : ''}</h3>${tools}</header><div class="ck-pb">${body}</div></section>`;
   const empty = (t) => `<div class="ck-empty">${t}</div>`;
   // one line per task: priority edge, tick, title (↳ its task), project, people, when
-  const dueBit = (t) => { if (!t.due_at) return ''; const n = dayDiff(t.due_at); return `<span class="ck-due ${n < 0 ? 'bad' : n <= 1 ? 'soon' : ''}" title="Due ${esc(fmtDate(t.due_at))}">${n < 0 ? `${-n}d late` : n === 0 ? 'today' : n === 1 ? 'tomorrow' : esc(fmtShortDate(t.due_at))}</span>`; };
-  const row = (t, extra = '') => `<li class="ck-row p${t.priority || 2} st-${t.status || 'todo'}">
-      <input type="checkbox" data-action="toggle-task" data-id="${t.id}" data-subs="${(t.subtask_count || 0) - (t.subtask_done || 0)}" title="Mark done">
-      ${t.status === 'blocked' ? '<span class="ck-st" title="Blocked">⛔</span>' : t.status === 'on_hold' ? '<span class="ck-st" title="On hold">⏸</span>' : t.status === 'in_progress' ? '<span class="ck-st go" title="In progress">▶</span>' : ''}
-      <span class="ck-t" data-action="open-task" data-id="${t.id}" title="${esc(t.parent_title ? `${t.parent_title} › ${t.title}` : t.title)}">${t.parent_title ? `<span class="ck-par">↳ ${esc(t.parent_title)} ›</span> ` : ''}${esc(t.title)}</span>
-      ${extra}
-      ${t.project_id ? `<a class="ck-proj" href="#/project/${t.project_id}" title="${esc(t.project_name)}">${esc(t.project_name)}</a>` : ''}
-      ${t.waiting_on ? `<span class="ck-wait" title="Waiting on ${esc(t.waiting_on)}">⏳ ${esc(t.waiting_on)}</span>` : ''}
-      <span class="ck-who">${splitOwners(t.owner).slice(0, 2).map(personDot).join('')}</span>
-      ${dueBit(t)}</li>`;
+  const dueBit = homeDueBit; const row = homeTaskRow;
   // 🎯 focus: why each one is there, as small chips
   const why = (x) => `<span class="ck-why">${x.reasons.slice(0, 2).map((r) => `<span class="why ${/overdue|past its|was due|blocked/.test(r) ? 'bad' : /today|tomorrow|chase|critical/.test(r) ? 'warn' : ''}">${esc(r)}</span>`).join('')}</span>`;
   const focusRow = (x) => (x.kind === 'project'
