@@ -63,13 +63,13 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
     const tot = sum(openAll) + sum(doneAll);
     return `<div class="pd-due"><div class="pd-due-h"><b>${label}</b> <span class="muted small">${esc(dayLabel ? dayLabel(day) : day)}</span><span class="spacer"></span>
         <span class="small">${tot ? `<b>${pdN(sum(doneAll))}</b> of ${pdN(tot)} ${unit} done` : 'nothing due'}</span></div>
-      ${slots.length ? `<table class="log pd-slots"><thead><tr><th>Cut-off</th><th class="num">Open</th><th class="num">Done</th><th style="width:34%">Progress</th>${projected ? '<th>Projected</th>' : ''}</tr></thead><tbody>
+      ${slots.length ? `<table class="log pd-slots"><thead><tr><th>Cut-off</th><th class="num">Open</th><th class="num">Done</th><th>Progress</th>${projected ? '<th></th>' : ''}</tr></thead><tbody>
         ${slots.map((s) => { const o = sum(s.open); const dn = sum(s.done); const pct = o + dn ? Math.round((dn / (o + dn)) * 100) : 0;
           const passed = s.time !== '—' && day === today && pdAt(`${day}T${s.time}`) < now; const late = lateOf(s.open);
           return `<tr class="${passed && o ? 'pd-missed' : ''}"><td><b>${esc(s.time)}</b>${passed && o ? ' <span class="pl-late small">passed</span>' : ''}</td>
-            <td class="num"><b>${pdN(o)}</b><div class="small muted">${s.open.length} job${s.open.length === 1 ? '' : 's'}</div></td><td class="num">${pdN(dn)}</td>
-            <td><div class="pd-prog" title="${pct}% done"><i style="width:${pct}%"></i></div><span class="small muted">${pct}%</span></td>
-            ${projected ? `<td>${!o ? '<span class="pl-ok small">done</span>' : late.length ? `<span class="pl-late small">${late.length} late · ${pdN(sum(late))}</span>` : '<span class="pl-ok small">on time</span>'}</td>` : ''}</tr>`; }).join('')}
+            <td class="num" title="${s.open.length} job${s.open.length === 1 ? '' : 's'} open"><b>${pdN(o)}</b> <span class="small muted">${s.open.length ? `(${s.open.length})` : ''}</span></td><td class="num">${pdN(dn)}</td>
+            <td class="pd-progc"><div class="pd-prog" title="${pct}% done"><i style="width:${pct}%"></i></div><span class="small muted">${pct}%</span></td>
+            ${projected ? `<td class="nowrap">${!o ? '<span class="pl-ok small">done</span>' : late.length ? `<span class="pl-late small" title="${late.length} job${late.length === 1 ? '' : 's'}, ${pdN(sum(late))} ${unit}, projected late">${late.length} late</span>` : '<span class="pl-ok small">on time</span>'}</td>` : ''}</tr>`; }).join('')}
       </tbody></table>` : `<p class="small muted" style="margin:6px 0 0">No ${unit} due ${label === 'D+0' ? 'today' : 'tomorrow'}.</p>`}</div>`;
   };
   // ---- pending by customer: a bar each, split by status (as the Power BI visual), the biggest first. Status colours in
@@ -146,10 +146,12 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
       ${tile('Done today', pdN(d.output.today), `${unit} · ${d.output.jobs_today} job${d.output.jobs_today === 1 ? '' : 's'}`)}
       ${scrapTile}
     </div>
-    <div class="pd-grid">
-      <div class="card pd-card"><h3 class="pl-h">Due by cut-off <span class="muted small">— the ${unit} due today and tomorrow: still open, and already done</span></h3>
+    <div class="pd-grid pd-top">
+      <div class="card pd-card"><h3 class="pl-h">Due by cut-off <span class="muted small">— open and done</span></h3>
         <div class="pd-dues">${dueCard('D+0', today, d.done.today)}${dueCard('D+1', tomorrow, d.done.tomorrow)}</div></div>
       <div class="card pd-card"><h3 class="pl-h">${half === 'disp' ? 'Where the work is' : 'In progress'} <span class="muted small">— ${half === 'disp' ? `${pdN(sum(jobs))} ${unit} open` : `${pdN(sum(running))} ${unit}`}</span></h3>${wip}</div>
+    </div>
+    <div class="pd-grid">
       <div class="card pd-card"><h3 class="pl-h">Pending by customer <span class="muted small">— ${pdN(sum(jobs))} ${unit}, by status</span></h3>${byCust}</div>
       <div class="card pd-card"><h3 class="pl-h">Coming up <span class="muted small">— pending ${unit} by due date, status and daily or renewal</span></h3>${comingUp}</div>
     </div>

@@ -3624,3 +3624,10 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .pd-scraptile { text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .pd-scraptile:hover { border-color: var(--accent); }
 #modal .pd-scrap .pd-figs { margin-bottom: 4px; }
+/* the top row: the cut-offs a third (a compact table), in progress the rest */
+.pd-grid.pd-top { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); margin-bottom: 0; }
+@media (max-width: 1000px) { .pd-grid.pd-top { grid-template-columns: minmax(0, 1fr); } }
+.pd-slots th, .pd-slots td { padding-left: 6px; padding-right: 6px; }
+.pd-slots td.pd-progc { white-space: nowrap; width: 1%; }
+.pd-slots .pd-progc .pd-prog { width: 64px; }
+.pd-due-h { flex-wrap: wrap; }
