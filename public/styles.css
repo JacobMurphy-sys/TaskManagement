@@ -3354,6 +3354,9 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 /* one part */
 .inv-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 .inv-item .inv-hist { grid-column: 1 / -1; max-height: 260px; overflow: auto; }
+.inv-item > .card + .card { margin-top: 0; } /* side by side: both tops line up */
+.inv-savebar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 2px 2px 0; }
+.inv-savebar #inv-save-what:not(.muted) { color: var(--accent); font-weight: 600; }
 @media (max-width: 800px) { .inv-item { grid-template-columns: minmax(0, 1fr); } }
 .inv-big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; } .inv-big #inv-qty { font-size: 44px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
 .inv-presets { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 12px 0 8px; }
@@ -3533,3 +3536,4 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .pn-hx { display: flex; align-items: center; gap: 8px; flex: none; }
 .pn-meetings .fx-mrow { padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
 .pn-meetings .fx-mt { flex: 1; } .pn-meetings .ck-empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
+.inv-edit .form-grid { align-items: end; } /* a label on two lines: the boxes in a row still line up */

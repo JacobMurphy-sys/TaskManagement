@@ -7,7 +7,7 @@
 let INV = null; // the last list read, for the search box and the scanner
 let invMachines = null; // machine names offered when taking a part out (from the machine tickets' list)
 let invChanged = false; // stock saved in a part's window: the page is drawn again when it closes
-const invLeave = () => !modalFormDirty || confirm('Close without saving the stock change? It won\'t be recorded.');
+const invLeave = () => !modalFormDirty || confirm('Close without saving? The changes in this window won\'t be recorded.');
 // Esc in a part's window with a stock change not saved: asked first (other windows as they were)
 document.getElementById('modal')?.addEventListener('cancel', (e) => { if (!document.getElementById('inv-pending')) return; if (!invLeave()) e.preventDefault(); else modalFormDirty = false; });
 document.getElementById('modal')?.addEventListener('close', () => { if (invChanged) { invChanged = false; if (/^#\/maintenance\/inventory/.test(location.hash)) renderInventory(); } });
@@ -111,7 +111,7 @@ async function invOpen(key, pending = null) {
         <div class="row inv-custom"><input type="number" id="inv-n" min="0" step="1" placeholder="How many" style="width:110px">
           <button type="button" data-inv-do="out">Take out</button><button type="button" data-inv-do="in">Put in</button><button type="button" data-inv-do="set" title="Set the number counted on the shelf">Set count</button></div>
         <div class="inv-pending" id="inv-pending" hidden><span id="inv-pend-what"></span><span class="spacer"></span>
-          <button type="button" class="small" id="inv-pend-undo" title="Forget it: nothing is saved">Undo</button><button type="button" class="primary" id="inv-pend-save">Save</button></div>
+          <button type="button" class="small" id="inv-pend-undo" title="Forget it: nothing is saved">Undo</button></div>
         <div class="row inv-why"><input type="text" id="inv-machine" list="inv-mlist" placeholder="Machine (needed to take out)" title="The machine it was used on: needed when taking out"><datalist id="inv-mlist">${(invMachines || []).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
           <input type="text" id="inv-note" placeholder="Note (optional): ticket, delivery…">
           <label class="row inv-on" title="The day it happened: today, or earlier for a delivery or use booked in later">Date <input type="date" id="inv-on" value="${invYmd(new Date())}" max="${invYmd(new Date())}"></label></div>
@@ -127,19 +127,27 @@ async function invOpen(key, pending = null) {
           <label class="f">Reorder at<input type="number" name="min_qty" min="0" step="1" value="${p.min_qty ?? ''}" placeholder="—"></label>
           <label class="f full">Notes<textarea name="notes" rows="2">${esc(p.notes || '')}</textarea></label>
         </div>
-        <div class="row" style="justify-content:space-between;margin-top:6px"><button type="button" class="small danger" id="inv-del">Delete the part</button><button type="submit" class="primary small">Save details</button></div>
+        <div class="row" style="margin-top:6px"><button type="button" class="small danger" id="inv-del">Delete the part</button><button type="submit" hidden tabindex="-1"></button></div>
       </form>
+      <div class="inv-savebar"><span class="small muted" id="inv-save-what">Nothing changed yet</span><span class="spacer"></span>
+        <button type="button" id="inv-cancel">Close</button><button type="button" class="primary" id="inv-save" disabled>Save</button></div>
       <div class="card inv-hist"><h3 style="margin:0 0 6px">Stock changes <span class="small muted">${p.moves.length}</span></h3>
         ${p.moves.length ? `<table class="log small"><tbody>${p.moves.map((m) => `<tr><td class="nowrap">${m.used_on ? `${esc(fmtDate(m.used_on + 'T12:00:00'))}<div class="muted">entered ${esc(fmtDate(m.created_at))}</div>` : esc(fmtDateTime(m.created_at))}</td><td class="num"><b class="inv-chg ${m.change < 0 ? 'out' : 'in'}">${m.change > 0 ? '+' : ''}${m.change}</b></td><td class="num">${m.qty_after}</td>
           <td>${esc(R[m.reason] || m.reason)}${m.machine ? ` · ${esc(m.machine)}` : ''}${m.note ? `<div class="muted">${esc(m.note)}</div>` : ''}</td><td class="muted">${esc(m.by_person || '')}</td></tr>`).join('')}</tbody></table>` : '<div class="small muted">None yet.</div>'}</div>
     </div>`, { wide: true });
   // the change being made: the buttons add up (−1, −1, +1 is −1), a count replaces it; nothing is saved or logged
   // until Save, so a slip and its correction are never in the history
-  let pend = { change: 0, set: null };
+  let pend = { change: 0, set: null }; let stockOn = false;
+  const form = $('#inv-edit'); const snap = () => JSON.stringify([...new FormData(form).entries()]); const start = snap();
+  const detailsOn = () => snap() !== start;
+  const bar = () => { const det = detailsOn(); const any = stockOn || det; modalFormDirty = any; $('#inv-save').disabled = !any;
+    $('#inv-save-what').textContent = any ? `Not saved yet: ${[stockOn ? 'the stock change' : '', det ? 'the details' : ''].filter(Boolean).join(' and ')}` : 'Nothing changed yet';
+    $('#inv-save-what').classList.toggle('muted', !any); };
+  form.addEventListener('input', () => setTimeout(bar)); form.addEventListener('change', () => setTimeout(bar));
   const after = () => (pend.set !== null ? pend.set : p.quantity + pend.change);
   const show = () => {
     const on = pend.set !== null ? pend.set !== p.quantity : pend.change !== 0; const n = after();
-    $('#inv-pending').hidden = !on; $('#inv-to').hidden = !on; modalFormDirty = on;
+    $('#inv-pending').hidden = !on; $('#inv-to').hidden = !on; stockOn = on; bar();
     $('#inv-machine').classList.toggle('inv-need', on && pend.set === null && pend.change < 0); // taking out: the machine is needed
     $('#inv-to').innerHTML = on ? `→ <b>${n}</b>` : '';
     $('#inv-pend-what').innerHTML = !on ? '' : pend.set !== null ? `Stock count: <b>${pend.set}</b> on the shelf (${n - p.quantity > 0 ? '+' : ''}${n - p.quantity}) · not saved yet`
@@ -156,22 +164,28 @@ async function invOpen(key, pending = null) {
     $('#inv-n').value = '';
   }; });
   $('#inv-pend-undo').onclick = () => { pend = { change: 0, set: null }; show(); };
-  $('#inv-pend-save').onclick = async () => {
-    const body = pend.set !== null ? { set: pend.set } : { change: pend.change };
-    if (body.change < 0 && !$('#inv-machine').value.trim()) { toast('Which machine was it used on?', 'error'); $('#inv-machine').focus(); return; }
+  // Save: the details first (if changed), then the stock change (if any); then the part again
+  const saveAll = async () => {
+    const det = detailsOn(); if (!stockOn && !det) return;
+    if (det && !form.reportValidity()) return;
+    const body = !stockOn ? null : pend.set !== null ? { set: pend.set } : { change: pend.change };
+    if (body && body.change < 0 && !$('#inv-machine').value.trim()) { toast('Which machine was it used on?', 'error'); $('#inv-machine').focus(); return; }
+    $('#inv-save').disabled = true;
     try {
-      const on = $('#inv-on').value; const r = await api.post(`/maint/inv/${p.id}/stock`, { ...body, machine: $('#inv-machine').value, note: $('#inv-note').value, ...(on && on !== invYmd(new Date()) ? { on } : {}) });
-      modalFormDirty = false; invChanged = true; toast(`${r.name}: ${r.quantity} in stock`); invOpen(r.urn);
-    } catch (err) { toast(err.message, 'error'); }
+      let urn = p.urn; let msg = 'Saved';
+      if (det) { const r = await api.patch(`/maint/inv/${p.id}`, Object.fromEntries(new FormData(form).entries())); urn = r.urn; invChanged = true; }
+      if (body) { const on = $('#inv-on').value; const r = await api.post(`/maint/inv/${p.id}/stock`, { ...body, machine: $('#inv-machine').value, note: $('#inv-note').value, ...(on && on !== invYmd(new Date()) ? { on } : {}) });
+        urn = r.urn; msg = `${r.name}: ${r.quantity} in stock`; invChanged = true; }
+      modalFormDirty = false; toast(msg); invOpen(urn);
+    } catch (err) { toast(err.message, 'error'); bar(); }
   };
+  $('#inv-save').onclick = saveAll;
+  $('#inv-cancel').onclick = () => { if (invLeave()) { modalFormDirty = false; closeModal(); } };
   // closing with a change not saved (✕, Esc or outside the window): asked first
   $('#inv-close').onclick = () => { if (invLeave()) { modalFormDirty = false; closeModal(); } };
   if (pending) { if (pending.set !== undefined && pending.set !== null) pend = { change: 0, set: pending.set }; else add(Number(pending.change) || 0); }
   show();
-  $('#inv-edit').onsubmit = async (e) => {
-    e.preventDefault(); const fd = new FormData(e.target);
-    try { const r = await api.patch(`/maint/inv/${p.id}`, Object.fromEntries(fd.entries())); toast('Saved'); invOpen(r.urn); } catch (err) { toast(err.message, 'error'); }
-  };
+  form.onsubmit = (e) => { e.preventDefault(); saveAll(); }; // Enter in a detail saves, as the button does
   $('#inv-del').onclick = async () => {
     if (!confirm(`Delete ${p.urn} ${p.name}? Its stock changes go with it (the activity log keeps a record). Its number is never given again.`)) return;
     try { await api.del(`/maint/inv/${p.id}`); closeModal(); toast(`${p.urn} deleted`); if (location.hash.startsWith('#/maintenance/inventory')) { location.hash = '#/maintenance/inventory'; renderInventory(); } } catch (err) { toast(err.message, 'error'); }
