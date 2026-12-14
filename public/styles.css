@@ -3587,3 +3587,5 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .pd-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); margin-right: 5px; vertical-align: -1px; }
 .pd-key.plan { background: color-mix(in srgb, var(--accent) 30%, transparent); }
 .pd-chart-none { display: flex; align-items: center; justify-content: center; border: 1px dashed var(--border); border-radius: 8px; margin: 4px 0; }
+/* the Notebook: a filter on, said above the page list */
+.nb-filterbar { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; padding: 5px 8px; border-radius: 6px; background: color-mix(in srgb, var(--warn) 14%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); }
