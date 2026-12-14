@@ -3531,3 +3531,18 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .ol-steps { margin: 6px 0 10px; padding-left: 20px; line-height: 1.6; }
 /* the Notebook: a filter on, said above the page list */
 .nb-filterbar { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; padding: 5px 8px; border-radius: 6px; background: color-mix(in srgb, var(--warn) 14%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); }
+
+/* 🤝 the Notebook shared: badges, shared-with-you notebooks, read-only pages, the share dialog, a save refused */
+.nb-shared { display: inline-block; font-size: 10.5px; font-weight: 700; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 999px; padding: 0 6px; margin-left: 4px; white-space: nowrap; }
+.nb-shared-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); vertical-align: 2px; }
+.nb-book-in .nb-book-n { display: flex; flex-direction: column; line-height: 1.2; }
+.nb-from { font-size: 10.5px; color: var(--muted); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nb-from-tab { font-size: 10px; opacity: .75; font-weight: 400; }
+.nb-sharedby { white-space: nowrap; }
+.nb-ro-note { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+.nb-conflict { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--danger) 10%, transparent); border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); }
+.nbs-list { display: flex; flex-direction: column; gap: 6px; }
+.nbs-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
+.nbs-who { flex: 1; min-width: 0; font-weight: 600; } .nbs-row select { width: auto; }
+.nbs-team { font-size: 10.5px; font-weight: 700; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; margin-right: 6px; }
+#nbs-add select { width: auto; } #nbs-add #nbs-who { flex: 1; }

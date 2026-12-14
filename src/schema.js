@@ -313,7 +313,8 @@ const TABLES = {
     section_id  INTEGER REFERENCES nb_sections(id) ON DELETE SET NULL, -- the section (of one of their books) it's a page of
     parent_id   INTEGER REFERENCES notebook(id) ON DELETE SET NULL,    -- a subpage: the page it's under (same section)
     sort        REAL,     -- its place in the section (pinned pages first)
-    created_by  INTEGER,  -- 🔒 the account that wrote it: only theirs
+    created_by  INTEGER,  -- 🔒 the account that wrote it: theirs, and its section's owner's and whoever that's shared with
+    edited_by   INTEGER,  -- the account that last changed it (a shared page: who, and whether a save would overwrite them)
     created_at  TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
 
@@ -540,6 +541,18 @@ const TABLES = {
     sort        REAL    NOT NULL DEFAULT 0,
     created_at  TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+  // 📓 a notebook or a section shared by its owner: with an account, or a department (everyone in it, as it changes);
+  // to read, or to edit its pages too. Only the owner changes the notebook or section itself, and who it's shared with
+  nb_shares: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner       INTEGER NOT NULL,
+    kind        TEXT    NOT NULL CHECK (kind IN ('book', 'section')),
+    ref_id      INTEGER NOT NULL,
+    account_id  INTEGER,
+    department  TEXT    COLLATE NOCASE,
+    role        TEXT    NOT NULL DEFAULT 'edit' CHECK (role IN ('read', 'edit')),
+    created_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+
   nb_sections: `
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     owner       INTEGER NOT NULL DEFAULT 0,
@@ -1189,6 +1202,7 @@ const TABLES = {
 
 const INDEXES = `
   CREATE INDEX IF NOT EXISTS tasks_project_idx ON tasks(project_id);
+  CREATE INDEX IF NOT EXISTS nb_shares_idx ON nb_shares(kind, ref_id);
   CREATE INDEX IF NOT EXISTS outlook_events_idx ON outlook_events(owner, starts_at);
   CREATE INDEX IF NOT EXISTS tasks_parent_idx  ON tasks(parent_id);
   CREATE INDEX IF NOT EXISTS tasks_due_idx     ON tasks(due_at);
