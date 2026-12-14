@@ -1,6 +1,6 @@
 'use strict';
 // 🔧 Maintenance › Inventory: the spare parts kept for the machines (src/api.js › /maint/inv). Each part has a permanent
-// number (INV-0012) printed on its label as a barcode; scanning a label anywhere in SITHUB opens the part, to take
+// number (INV-0012) printed on its shelf card as a QR code (qr.js); scanning it anywhere in SITHUB opens the part, to take
 // some out or put some in. Parts are shown by category; a new one is added in a few clicks, from buttons for the
 // machine group, where it comes from and its category (Maintenance › Inventory › Lists).
 
@@ -219,7 +219,7 @@ function invAddDialog(keep = {}) {
       api.get('/maint/inv').then((d) => { INV = d; if (location.hash.startsWith('#/maintenance/inventory')) renderInventory(); }).catch(() => {});
       const added = () => { openModal(`<div class="modal-head"><h2 style="margin:0">Added</h2><button class="icon" data-action="close-modal">✕</button></div>
         <div class="inv-added"><div class="inv-urn big">${esc(p.urn)}</div><div><b>${esc(p.name)}</b> · ${p.quantity} in stock</div>${p.location ? `<div class="inv-loc">Kept at <b>${esc(p.location)}</b></div>` : ''}
-          <div class="small muted">Its number is on its label as a barcode: scanning it opens the part.</div>
+          <div class="small muted">Its number is on its shelf card as a QR code: scanning it opens the part.</div>
           <div class="row" style="gap:6px;justify-content:center;margin-top:12px"><button type="button" class="primary" id="inv-a-label">Print its shelf card</button><button type="button" id="inv-a-open">Open it</button><button type="button" id="inv-a-more">Add another</button></div></div>`);
       $('#inv-a-label').onclick = () => invPrintLabels([p]); $('#inv-a-open').onclick = () => invOpen(p.urn); $('#inv-a-more').onclick = () => invAddDialog({ ...pick, location: p.location }); };
       added();
@@ -242,28 +242,6 @@ function invListsDialog() {
   };
 }
 
-// ---- labels: the part's name, its number and its number as a barcode (Code 128), to print and stick on ---------
-// Code 128 (set B): every character a scanner sends back as typed, so a scanner that types into the page (as most
-// USB and Bluetooth ones do) gives exactly "INV-0012".
-const C128 = ['212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212', '221213', '221312', '231212', '112232', '122132', '122231', '113222', '123122', '123221', '223211', '221132',
-  '221231', '213212', '223112', '312131', '311222', '321122', '321221', '312212', '322112', '322211', '212123', '212321', '232121', '111323', '131123', '131321', '112313', '132113', '132311', '211313',
-  '231113', '231311', '112133', '112331', '132131', '113123', '113321', '133121', '313121', '211331', '231131', '213113', '213311', '213131', '311123', '311321', '331121', '312113', '312311', '332111',
-  '314111', '221411', '431111', '111224', '111422', '121124', '121421', '141122', '141221', '112214', '112412', '122114', '122411', '142112', '142211', '241211', '221114', '413111', '241112', '134111',
-  '111242', '121142', '121241', '114212', '124112', '124211', '411212', '421112', '421211', '212141', '214121', '412121', '111143', '111341', '131141', '114113', '114311', '411113', '411311', '113141',
-  '114131', '311141', '411131', '211412', '211214', '211232', '2331112'];
-// the bars as 1 (bar) and 0 (space), start B … check … stop
-function code128B(text) {
-  const vals = [...String(text)].map((ch) => { const c = ch.charCodeAt(0); if (c < 32 || c > 126) throw new Error('Only plain letters, digits and signs on a barcode'); return c - 32; });
-  const check = (104 + vals.reduce((t, v, i) => t + v * (i + 1), 0)) % 103;
-  return [104, ...vals, check, 106].map((v) => [...C128[v]].map((w, i) => (i % 2 ? '0' : '1').repeat(Number(w))).join('')).join('');
-}
-// the barcode as an SVG: module width in mm, height in mm, a quiet zone of 10 modules each side
-function barcodeSvg(text, { module = 0.33, height = 12 } = {}) {
-  const bits = code128B(text); const q = 10; const w = (bits.length + 2 * q) * module;
-  let x = q; let rects = '';
-  for (let i = 0; i < bits.length;) { if (bits[i] === '1') { let j = i; while (bits[j] === '1') j++; rects += `<rect x="${((x + i - 0) * module).toFixed(3)}" y="0" width="${((j - i) * module).toFixed(3)}" height="${height}"/>`; i = j; } else i++; }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w.toFixed(3)} ${height}" width="${w.toFixed(2)}mm" height="${height}mm" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><g fill="#000">${rects}</g></svg>`;
-}
 // ---- weeks: a shelf card is for one week, Monday to Sunday ----------------------------------------------------
 const invYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const invDay = (ymd, add = 0) => { const [y, m, d] = String(ymd).split('-').map(Number); return new Date(y, m - 1, d + add); };
@@ -297,20 +275,19 @@ function invRefresh() {
 // no dates or stock on them, so they last until something on them changes or a card comes back written on
 function invPrintSheet(parts) {
   const meta = (p) => [p.machine_group, p.source].filter(Boolean).map(esc).join(' · ');
-  const card = (p) => `<div class="sc"><div class="nm">${esc(p.name)}</div>
-    <div class="sc-row"><div class="sc-id"><div class="loc">${esc(p.location || '—')}</div><div class="meta"><span class="urn-s">${esc(p.urn)}</span>${meta(p) ? ` · ${meta(p)}` : ''}</div>
-</div><div class="bc">${barcodeSvg(p.urn, { height: 11 })}</div></div>
+  const card = (p) => `<div class="sc"><div class="sc-row"><div class="sc-id"><div class="nm">${esc(p.name)}</div><div class="loc">${esc(p.location || '—')}</div>
+    <div class="meta"><span class="urn-s">${esc(p.urn)}</span>${meta(p) ? ` · ${meta(p)}` : ''}</div></div><div class="qr">${qrSvg(p.urn, { mm: 22 })}</div></div>
     <table class="days"><tr>${INV_DAYS.map((d) => `<th>${d}</th>`).join('')}</tr><tr>${INV_DAYS.map((x, i) => (i ? '<td></td>' : `<td class="start"><span>In stock</span><b>${p.quantity}</b></td>`)).join('')}</tr></table></div>`;
   const css = `
     .sheet { display: grid; grid-template-columns: repeat(2, 95mm); gap: 3mm 4mm; }
     .sc { width: 95mm; height: 65mm; box-sizing: border-box; border: 0.3mm solid #000; padding: 2.5mm 3mm; display: flex; flex-direction: column; gap: 1.2mm; overflow: hidden; break-inside: avoid; }
     .nm { font-weight: 700; font-size: 10.5pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .sc-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 2mm; }
-    .sc-id { min-width: 0; } .loc { font-weight: 700; font-size: 17pt; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45mm; }
+    .sc-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 2mm; height: 22mm; }
+    .sc-id { min-width: 0; flex: 1; padding-top: .5mm; } .sc-id .nm { margin-bottom: 1.5mm; } .loc { font-weight: 700; font-size: 18pt; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .meta { font-size: 7pt; color: #222; margin-top: .6mm; } .urn-s { font: 700 8.5pt 'Courier New', monospace; color: #000; }
-    .bc svg { display: block; max-width: 46mm; } .wk { font-size: 7.5pt; }
+    .qr { flex: none; margin: -1mm -1.5mm 0 0; } .qr svg { display: block; } .wk { font-size: 7.5pt; }
     .days { width: 100%; border-collapse: collapse; table-layout: fixed; } .days th { font-size: 7pt; font-weight: 700; border: 0.25mm solid #000; padding: .4mm 0; background: #eee; }
-    .days { margin-top: auto; } .days td { height: 36mm; border: 0.25mm solid #000; vertical-align: top; } .days td.start { padding: .8mm 1mm; } .start span { display: block; font-size: 6pt; color: #444; } .start b { font-size: 11pt; } .foot { font-size: 6.5pt; color: #333; margin-top: auto; }`;
+    .days { margin-top: auto; } .days td { height: 31mm; border: 0.25mm solid #000; vertical-align: top; } .days td.start { padding: .8mm 1mm; } .start span { display: block; font-size: 6pt; color: #444; } .start b { font-size: 11pt; } .foot { font-size: 6.5pt; color: #333; margin-top: auto; }`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Labels</title><style>
     @page { size: A4; margin: 8mm; } body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }${css}
   </style></head><body><div class="sheet">${parts.map(card).join('')}</div></body></html>`;
