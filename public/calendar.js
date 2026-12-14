@@ -374,7 +374,9 @@ async function outlookDialog() {
     <form id="ol-form" class="row" style="gap:6px"><input type="url" id="ol-url" placeholder="https://outlook.office365.com/owa/calendar/…/calendar.ics" style="flex:1" autocomplete="off" required>
       <button type="submit" class="primary">${st.connected ? 'Change the link' : 'Link it'}</button></form>
     <p class="small muted" style="margin:8px 0 0">Anyone with the link can see your calendar, so keep it to yourself: SITHUB keeps it private and never shows it again. Stopping publishing in Outlook ends it.</p>`);
-  const done = (s, msg) => { toast(s.error ? s.error : msg, s.error ? 'error' : undefined); closeModal(); if (state.view === 'calendar') renderCalendar(); else route(); };
+  const done = (s, msg) => { if (state.view === 'calendar') renderCalendar(); else route();
+    if (s.error) { toast('The calendar couldn\'t be read: see why in the window', 'error'); outlookDialog(); return; } // the window again, saying why
+    toast(msg); closeModal(); };
   $('#ol-form').onsubmit = async (ev) => { ev.preventDefault(); const b = ev.submitter || $('#ol-form button'); b.disabled = true; b.textContent = 'Reading it…';
     try { const s = await api.put('/me/outlook', { url: $('#ol-url').value }); done(s, `Outlook linked: ${s.events} event${s.events === 1 ? '' : 's'}`); } catch (err) { toast(err.message, 'error'); b.disabled = false; b.textContent = 'Link it'; } };
   $('#ol-sync')?.addEventListener('click', async (ev) => { ev.target.disabled = true; ev.target.textContent = 'Reading…'; try { const s = await api.post('/me/outlook/sync'); done(s, `Read: ${s.events} event${s.events === 1 ? '' : 's'}`); } catch (err) { toast(err.message, 'error'); } });
