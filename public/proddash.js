@@ -72,23 +72,29 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
             ${projected ? `<td>${!o ? '<span class="pl-ok small">done</span>' : late.length ? `<span class="pl-late small">${late.length} late · ${pdN(sum(late))}</span>` : '<span class="pl-ok small">on time</span>'}</td>` : ''}</tr>`; }).join('')}
       </tbody></table>` : `<p class="small muted" style="margin:6px 0 0">No ${unit} due ${label === 'D+0' ? 'today' : 'tomorrow'}.</p>`}</div>`;
   };
-  // ---- output today by the hour: done so far, and what the plan has for the hours left
-  const planned = Array(24).fill(0);
-  if (half !== 'disp') for (const j of jobs) {
-    const segs = j.segs?.length ? j.segs : j.start_at && j.finish_at ? [{ s: new Date(j.start_at), e: new Date(j.finish_at), qty: j.qty }] : [];
-    for (const g of segs) { const len = g.e - g.s; if (!(len > 0)) continue;
-      for (let h = 0; h < 24; h++) { const hs = new Date(`${today}T${String(h).padStart(2, '0')}:00:00`); const he = new Date(hs.getTime() + 3600000);
-        const a = Math.max(g.s, hs, now); const b = Math.min(g.e, he); if (b > a) planned[h] += g.qty * ((b - a) / len); } }
-  }
-  const hours = d.output.hours.map((x) => x.done); const nowH = now.getHours();
-  const active = hours.map((v, h) => v || planned[h]).map((v, h) => (v ? h : null)).filter((h) => h !== null);
-  const from = Math.min(6, ...active, nowH); const to = Math.max(Math.min(23, nowH + 1), ...active);
-  const bars = []; for (let h = from; h <= to; h++) {
-    const past = h <= nowH; const v = past ? hours[h] : Math.round(planned[h]);
-    bars.push({ label: String(h).padStart(2, '0'), value: v, cls: past ? '' : 'plan', tip: `${String(h).padStart(2, '0')}:00–${String(h + 1).padStart(2, '0')}:00 · ${past ? `${pdN(v)} ${unit} done${h === nowH ? ' so far' : ''}` : `${pdN(v)} ${unit} planned`}` });
-  }
-  const plannedLeft = Math.round(planned.reduce((t, v, h) => t + (h >= nowH ? v : 0), 0));
-  const outFrom = d.output.from === 'runs' ? `from the ${half === 'otto' ? 'Matching' : 'perso'} timing report` : 'from the export (a job counts when it leaves it)';
+  // ---- pending by customer: a bar each, split by status (as the Power BI visual), the biggest first. Status colours in
+  // a fixed order (In Progress, Remake To Be Done, Ready To Be Started, then any others by size); past six, "Other"
+  const ORDER = ['in progress', 'remake to be done', 'ready to be started'];
+  const stTot = new Map(); for (const j of jobs) { const k = j.status || 'No status'; stTot.set(k, (stTot.get(k) || 0) + j.qty); }
+  let statuses = [...stTot.keys()].sort((a, b) => { const ia = ORDER.indexOf(a.toLowerCase()); const ib = ORDER.indexOf(b.toLowerCase()); return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib) || stTot.get(b) - stTot.get(a); });
+  // the three known statuses keep slots 1–3; up to three others (the biggest) take 4–6; any more fold into "Other"
+  const others = statuses.filter((st) => !ORDER.includes(st.toLowerCase()));
+  const other = new Set(others.slice(3)); if (other.size) statuses = [...statuses.filter((st) => !other.has(st)), 'Other'];
+  const stOf = (j) => { const k = j.status || 'No status'; return other.has(k) ? 'Other' : k; };
+  const custs = new Map(); for (const j of jobs) { const c = j.customer || '—'; const e = custs.get(c) || { name: c, total: 0, by: new Map() }; e.total += j.qty; e.by.set(stOf(j), (e.by.get(stOf(j)) || 0) + j.qty); custs.set(c, e); }
+  const custRows = [...custs.values()].sort((a, b) => b.total - a.total);
+  const kfmt = (v) => (v >= 1000 ? `${(v / 1000).toLocaleString('en-GB', { maximumFractionDigits: 1 })}K` : pdN(v));
+  const cMax = Math.max(1, ...custRows.map((c) => c.total));
+  const cNice = (() => { const p = 10 ** Math.floor(Math.log10(cMax)); const m = cMax / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; })();
+  // each status keeps its colour whatever else is pending: the known ones their own slot, the others the slots after
+  const extra = statuses.filter((st) => st !== 'Other' && !ORDER.includes(st.toLowerCase()));
+  const slot = (st) => (st === 'Other' ? 'o' : ORDER.includes(st.toLowerCase()) ? ORDER.indexOf(st.toLowerCase()) + 1 : ORDER.length + extra.indexOf(st) + 1);
+  const byCust = custRows.length ? `<div class="pd-legend small pd-stleg"><b>Status</b>${statuses.map((st) => `<span><i class="pd-key pd-st${slot(st)}"></i>${esc(st)}</span>`).join('')}</div>
+    <div class="pd-hbars">${custRows.map((c) => `<div class="pd-hrow" title="${esc(`${c.name}: ${pdN(c.total)} ${unit} pending\n${statuses.filter((st) => c.by.get(st)).map((st) => `${st}: ${pdN(c.by.get(st))}`).join('\n')}`)}">
+        <span class="pd-hlab">${esc(c.name)}</span><span class="pd-htrack">${statuses.filter((st) => c.by.get(st)).map((st) => { const v = c.by.get(st); const w = (v / cNice) * 100;
+          return `<i class="pd-seg pd-st${slot(st)}" style="width:${w}%">${w >= 9 && c.by.size > 1 ? `<em>${kfmt(v)}</em>` : ''}</i>`; }).join('')}<b class="pd-htot">${kfmt(c.total)}</b></span></div>`).join('')}
+      <div class="pd-hrow pd-haxis"><span class="pd-hlab"></span><span class="pd-htrack"><span class="pd-hax">${[0, 0.25, 0.5, 0.75, 1].map((f) => `<span style="left:${f * 100}%">${kfmt(cNice * f)}</span>`).join('')}</span></span></div></div>`
+    : `<div class="pd-chart-none small muted" style="height:80px">Nothing pending.</div>`;
   // ---- the work in progress, and what's next
   const wipRows = running.slice(0, 8);
   const wip = half === 'disp'
@@ -136,9 +142,7 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
     <div class="pd-grid">
       <div class="card pd-card pd-wide"><h3 class="pl-h">Due by cut-off <span class="muted small">— the ${unit} due today and tomorrow, at each cut-off: still open, and already done</span></h3>
         <div class="pd-two">${dueCard('D+0', today, d.done.today)}${dueCard('D+1', tomorrow, d.done.tomorrow)}</div></div>
-      <div class="card pd-card"><h3 class="pl-h">Output today <span class="muted small">— ${pdN(d.output.today)} ${unit} so far${half !== 'disp' && plannedLeft ? `, ${pdN(plannedLeft)} more planned` : ''}</span></h3>
-        ${pdBars(bars, { unit, mark: String(nowH).padStart(2, '0'), none: `No ${unit} done yet today${half === 'disp' ? '' : ', and nothing planned for the rest of it'}.` })}
-        <div class="pd-legend small"><span><i class="pd-key"></i>Done</span>${half !== 'disp' ? '<span><i class="pd-key plan"></i>Planned for the rest of the day</span>' : ''}<span class="muted">${esc(outFrom)}</span></div></div>
+      <div class="card pd-card"><h3 class="pl-h">Pending by customer <span class="muted small">— ${pdN(sum(jobs))} ${unit}, by status</span></h3>${byCust}</div>
       <div class="card pd-card"><h3 class="pl-h">${half === 'disp' ? 'Where the work is' : 'In progress'} <span class="muted small">— ${half === 'disp' ? `${pdN(sum(jobs))} ${unit} open` : `${pdN(sum(running))} ${unit}`}</span></h3>${wip}</div>
       <div class="card pd-card"><h3 class="pl-h">Coming up <span class="muted small">— pending ${unit} by due date, status and daily or renewal</span></h3>${comingUp}</div>
       ${scrapCard}

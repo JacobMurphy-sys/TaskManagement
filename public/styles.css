@@ -3403,3 +3403,23 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .pd-kind { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 0 7px; border-radius: 999px; border: 1px solid var(--border); }
 .pd-kind.pd-daily { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
 .pd-kind.pd-renewal { color: var(--muted); }
+/* Pending by customer: a bar per customer, split by status (the categorical slots, validated light and dark) */
+:root { --st-1: #257de0; --st-2: #f47230; --st-3: #00b894; --st-4: #f2a600; --st-5: #ee7fac; --st-6: #008a17; --st-o: #8a8f9c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --st-1: #338ced; --st-2: #e76624; --st-3: #00a888; --st-4: #d28e05; --st-5: #e24d8b; --st-6: #0aac23; --st-o: #7d8190; } }
+:root[data-theme="dark"] { --st-1: #338ced; --st-2: #e76624; --st-3: #00a888; --st-4: #d28e05; --st-5: #e24d8b; --st-6: #0aac23; --st-o: #7d8190; }
+.pd-st1 { --c: var(--st-1); } .pd-st2 { --c: var(--st-2); } .pd-st3 { --c: var(--st-3); } .pd-st4 { --c: var(--st-4); } .pd-st5 { --c: var(--st-5); } .pd-st6 { --c: var(--st-6); } .pd-sto { --c: var(--st-o); }
+.pd-stleg { margin: 0 0 8px; } .pd-stleg .pd-key { background: var(--c); }
+.pd-hbars { display: flex; flex-direction: column; gap: 6px; max-height: 420px; overflow: auto; padding-right: 2px; }
+.pd-hrow { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; }
+.pd-hlab { font-size: 12.5px; font-weight: 600; text-align: right; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pd-htrack { display: flex; align-items: center; gap: 2px; padding-right: 52px; height: 24px; position: relative; }
+.pd-hrow:hover .pd-hlab { color: var(--text); }
+.pd-seg { display: flex; align-items: center; justify-content: flex-end; height: 100%; background: var(--c); min-width: 2px; flex: none; font-style: normal; }
+.pd-seg:first-child { border-radius: 4px 0 0 4px; } .pd-seg:last-of-type { border-radius: 0 4px 4px 0; } .pd-seg:only-of-type { border-radius: 4px; }
+.pd-seg em { font-style: normal; font-size: 11px; font-weight: 700; color: #fff; padding: 0 5px; white-space: nowrap; text-shadow: 0 0 2px rgba(0,0,0,.35); }
+.pd-htot { font-size: 11.5px; font-weight: 700; padding-left: 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pd-haxis { position: sticky; bottom: 0; background: var(--panel); } .pd-haxis .pd-htrack { height: 18px; border-top: 1px solid var(--border); }
+.pd-hax { position: absolute; left: 0; right: 52px; top: 0; bottom: 0; }
+.pd-hax span { position: absolute; top: 3px; transform: translateX(-50%); font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pd-hax span:first-child { transform: none; }
+.pd-st4 .pd-seg em, .pd-seg.pd-st4 em, .pd-seg.pd-st5 em { color: #1b1726; text-shadow: none; } /* yellow and pink: dark numbers read better */
