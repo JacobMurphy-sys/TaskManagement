@@ -3527,3 +3527,5 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .ol-state { border: 1px solid var(--border); border-left: 4px solid #0f6cbd; border-radius: 8px; padding: 8px 10px; }
 .ol-state.bad { border-left-color: var(--danger); }
 .ol-steps { margin: 6px 0 10px; padding-left: 20px; line-height: 1.6; }
+/* the Notebook: a filter on, said above the page list */
+.nb-filterbar { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; padding: 5px 8px; border-radius: 6px; background: color-mix(in srgb, var(--warn) 14%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); }
