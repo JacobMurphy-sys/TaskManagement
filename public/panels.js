@@ -235,7 +235,7 @@ async function panelFill(p, i, dashP) {
         body.querySelectorAll('[data-pn-tab]').forEach((b) => { b.onclick = () => { const k = b.dataset.pnTab; store.set(`pnTab:${p.id}`, k);
           body.querySelectorAll('[data-pn-tab]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', String(x === b)); });
           body.querySelectorAll('[data-pn-list]').forEach((l) => { l.hidden = l.dataset.pnList !== k; }); if (nEl) nEl.textContent = (d[k] || []).length; }; });
-      } else if (p.type === 'tasks') { const ts = d[p.list] || []; put(list(ts.map((t) => `<li class="p${t.priority || 2}"><a href="#" data-action="open-task" data-id="${t.id}">${esc(t.title)}</a>${when(t.due_at)}</li>`)), ts.length); }
+      } else if (p.type === 'tasks') { const ts = d[p.list] || []; put(ts.length ? `<ul class="ck-list">${ts.map((t) => homeTaskRow(t)).join('')}</ul>` : '<div class="small muted pn-none">Nothing here.</div>', ts.length); }
       if (p.type === 'focus') {
         // as on Home: tick when done, ✎ to change, ✕ to take off, ＋ (in the header) to add, ＋ on a suggestion to take it in
         const k = p.when === 'week' ? 'week' : 'day'; const fi = d.focus_items || {}; const xs = fi[k] || [];

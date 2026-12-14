@@ -3525,3 +3525,6 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 
 /* the Tasks panel: Home's tabs and rows */
 .pn-tabs { margin: 0 0 6px; } .pn-tasks .ck-list { margin: 0 -6px; } .pn-tasks .ck-empty { padding: 6px; color: var(--muted); font-size: 13px; }
+/* a narrow tasks panel: the title before the project */
+.pn-tasks .pn-body { container-type: inline-size; }
+@container (max-width: 520px) { .pn-tasks .ck-proj { display: none; } }
