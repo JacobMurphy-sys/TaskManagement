@@ -3503,3 +3503,15 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .pn-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
 .pn-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); cursor: pointer; }
 .pn-choice:hover { border-color: var(--accent); }
+
+/* a shortcut panel with up to 4 places */
+.pn-shorts { padding: 0; } .pn-shorts .pn-tools { position: absolute; top: 4px; right: 4px; z-index: 1; }
+.pn-shorts .pn-h { padding-bottom: 2px; }
+.pn-minis { flex: 1; display: grid; gap: 8px; padding: 10px; min-height: 0; }
+.pn-mini { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; text-decoration: none; color: var(--text); border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--accent) 3%, var(--panel)); padding: 6px; min-height: 0; min-width: 0; overflow: hidden; }
+.pn-mini:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+.pn-mini.off { opacity: .55; } .pn-mini-ico { font-size: 26px; line-height: 1; } .pn-mini-l { font-weight: 700; font-size: 13.5px; display: flex; flex-direction: column; line-height: 1.25; }
+.pn-mini-l .small { font-weight: 500; }
+.pn-mini-add { border-style: dashed; font-size: 22px; color: var(--muted); cursor: pointer; background: transparent; }
+.pn-sc-list { max-height: 320px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 12px; }
+.pn-sc { display: flex; gap: 6px; align-items: center; padding: 3px 0; margin: 0; font-size: 13.5px; } .pn-sc input { width: auto; margin: 0; }

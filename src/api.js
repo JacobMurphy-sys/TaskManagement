@@ -638,6 +638,8 @@ function panelsClean(v) {
       if (!c || typeof c !== 'object' || !PANEL_TYPES.includes(c.type)) return null;
       const p = { id: str(c.id, 40) || Math.random().toString(36).slice(2, 10), type: c.type };
       for (const k of ['list', 'when', 'target', 'title', 'url', 'note', 'body', 'label']) if (c[k] !== undefined) p[k] = str(c[k], k === 'body' ? 4000 : 400);
+      // a shortcut panel's places (up to 4; an older one has a single target)
+      if (Array.isArray(c.targets)) p.targets = c.targets.slice(0, 4).map((t) => String(t).slice(0, 400)).filter(Boolean);
       // its size in boxes: columns across (up to 8) and rows down (up to 4)
       const w = Math.round(Number(c.w)); const hh = Math.round(Number(c.h)); if (w > 1) p.w = Math.min(8, w); if (hh > 1) p.h = Math.min(4, hh);
       return p;

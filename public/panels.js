@@ -33,6 +33,8 @@ function panelTargets() {
   if (may('cpm') && typeof CPM_TABS !== 'undefined') CPM_TABS.forEach(([k, l]) => out.push({ key: `#/cpm/${k}`, label: `Capacity › ${l}`, ico: icoOf('cpm'), group: 'Tabs' }));
   return out;
 }
+// a shortcut panel's places: up to 4 (an older one has a single target)
+const panelShorts = (p) => (p.targets && p.targets.length ? p.targets : p.target ? [p.target] : []).slice(0, 4);
 const panelGo = (key) => { if (String(key).startsWith('plan:')) { store.set('planHalf', key.slice(5)); if (location.hash === '#/planning') renderPlanning(); else location.hash = '#/planning'; } else location.hash = key; };
 
 // ---- the grid: each panel at the box of its top-left corner, w boxes across and h down ---------------------------
@@ -110,6 +112,7 @@ async function renderPanels() {
     const add = e.target.closest('[data-pn-add]'); if (add) { panelPicker(Number(add.dataset.pnAdd)); return; }
     const cell = e.target.closest('.pn-empty[data-cell]'); if (cell && panelEdit) { panelPicker(Number(cell.dataset.cell)); return; }
     const rm = e.target.closest('[data-pn-rm]'); if (rm) { grid[Number(rm.dataset.pnRm)] = null; panelsSave(); renderPanels(); return; }
+    const more = e.target.closest('[data-pn-more]'); if (more) { panelShortPicker(Number(more.dataset.pnMore)); return; }
     const set = e.target.closest('[data-pn-set]'); if (set) { const i = Number(set.dataset.pnSet); panelSettings(grid[i], i); return; }
     const sc = e.target.closest('[data-pn-go]'); if (sc && !panelEdit) { e.preventDefault(); panelGo(sc.dataset.pnGo); }
   };
@@ -166,7 +169,7 @@ async function renderPanels() {
 function panelTitle(p) {
   if (p.type === 'tasks') return PANEL_TASKS[p.list] || 'Tasks';
   if (p.type === 'focus' || p.type === 'meetings') return PANEL_KINDS[p.type][p.when === 'week' ? 'week' : 'day'];
-  if (p.type === 'shortcut') return p.label || panelTargets().find((t) => t.key === p.target)?.label || 'Shortcut';
+  if (p.type === 'shortcut') return p.label || panelTargets().find((t) => t.key === panelShorts(p)[0])?.label || 'Shortcuts';
   return p.title || { notes: 'Quick notes', reminders: 'Reminders', projects: 'Projects', link: 'Link', text: 'Note', inventory: 'Spare parts', notebook: 'Notebook: latest pages' }[p.type] || 'Panel';
 }
 const PANEL_MORE = { tasks: '#/tasks', focus: '#/dashboard/classic', meetings: '#/calendar', notes: '#/dashboard/classic', reminders: '#/dashboard/classic', projects: '#/kanban', inventory: '#/maintenance/inventory', notebook: '#/notebook' };
@@ -174,9 +177,22 @@ function panelBox(p, i, at = '') {
   const grip = panelEdit ? `<span class="pn-grip" data-pn-grip="${i}" title="Drag to make it bigger or smaller (${p.w || 1} × ${p.h || 1})"></span>` : '';
   const tools = panelEdit ? `<span class="pn-tools">${['link', 'text', 'shortcut'].includes(p.type) ? `<button type="button" class="icon" data-pn-set="${i}" title="Change it">Edit</button>` : ''}<button type="button" class="icon" data-pn-rm="${i}" title="Take it off (the box is kept)">✕</button></span>` : '';
   if (p.type === 'shortcut') {
-    const t = panelTargets().find((x) => x.key === p.target);
-    return `<a class="pn-cell pn-panel pn-short" style="${at}" data-cell="${i}" data-panel="1" href="${String(p.target).startsWith('#') ? esc(p.target) : '#'}" data-pn-go="${esc(p.target)}">${tools}
-      <span class="pn-short-ico">${esc(t?.ico || '')}</span><span class="pn-short-l">${esc(panelTitle(p))}</span>${t ? '' : '<span class="small muted">Not available to this account</span>'}${grip}</a>`;
+    const all = panelTargets(); const keys = panelShorts(p); const tOf = (k) => all.find((x) => x.key === k);
+    const href = (k) => (String(k).startsWith('#') ? esc(k) : '#');
+    // one place, outside Edit layout: one big tile
+    if (keys.length === 1 && !panelEdit) {
+      const t = tOf(keys[0]);
+      return `<a class="pn-cell pn-panel pn-short" style="${at}" data-cell="${i}" data-panel="1" href="${href(keys[0])}" data-pn-go="${esc(keys[0])}">
+        <span class="pn-short-ico">${esc(t?.ico || '')}</span><span class="pn-short-l">${esc(p.label || t?.label || 'Shortcut')}</span>${t ? '' : '<span class="small muted">Not available to this account</span>'}</a>`;
+    }
+    // up to 4: side by side, stacked or 2 × 2 (and, in Edit layout, a + for another while there's room)
+    const n = keys.length + (panelEdit && keys.length < 4 ? 1 : 0);
+    const layout = n <= 1 ? '' : n === 2 ? ((p.w || 1) >= (p.h || 1) ? 'grid-template-columns:1fr 1fr' : 'grid-template-rows:1fr 1fr') : 'grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr';
+    const mini = (k) => { const t = tOf(k); const sub = t ? String(t.label).split(' › ') : [k];
+      return `<a class="pn-mini ${t ? '' : 'off'}" href="${href(k)}" data-pn-go="${esc(k)}" title="${esc(t?.label || 'Not available to this account')}"><span class="pn-mini-ico">${esc(t?.ico || '')}</span>
+        <span class="pn-mini-l">${sub.length > 1 ? `<span class="small muted">${esc(sub[0])}</span>${esc(sub.slice(1).join(' › '))}` : esc(sub[0])}</span></a>`; };
+    return `<section class="pn-cell pn-panel pn-shorts" style="${at}" data-cell="${i}" data-panel="1">${p.label ? `<header class="pn-h"><h3>${esc(p.label)}</h3></header>` : ''}${tools}
+      <div class="pn-minis" style="${layout}">${keys.map(mini).join('')}${panelEdit && keys.length < 4 ? `<button type="button" class="pn-mini pn-mini-add" data-pn-more="${i}" title="Add another shortcut (up to 4)">+</button>` : ''}</div>${grip}</section>`;
   }
   const more = PANEL_MORE[p.type];
   return `<section class="pn-cell pn-panel pn-${p.type}" style="${at}" data-cell="${i}" data-panel="1"><header class="pn-h"><h3>${esc(panelTitle(p))} <span class="ck-n" data-pn-n="${i}"></span></h3>${more && !panelEdit ? `<a class="small" href="${more}">Open</a>` : ''}${tools}</header>
@@ -238,7 +254,8 @@ function panelPicker(i) {
     <div class="pn-choices" id="pn-shorts">${targets.map((t) => choice(t.label, t.group === 'Tabs' ? 'A tab' : 'A module', { type: 'shortcut', target: t.key })).join('')}</div>`, { wide: true });
   $('#pn-find').oninput = (e) => { const q = e.target.value.trim().toLowerCase(); $$('#pn-shorts .pn-choice').forEach((b) => { b.hidden = q && !b.textContent.toLowerCase().includes(q); }); };
   $$('[data-pn-pick]').forEach((b) => { b.onclick = () => {
-    const spec = { id: panelId(), ...JSON.parse(b.dataset.pnPick) }; const grid = panelGrid(panelCols());
+    let spec = { id: panelId(), ...JSON.parse(b.dataset.pnPick) }; const grid = panelGrid(panelCols());
+    if (spec.type === 'shortcut') { const { target, ...rest } = spec; spec = { ...rest, targets: [target] }; }
     if (spec.type === 'link') { panelSettings(spec, i, true); return; }
     grid[i] = spec; panelsSave(true); closeModal(); renderPanels();
   }; });
@@ -251,12 +268,36 @@ function panelSettings(p, i, isNew = false) {
       ${p.type === 'link' ? `<label class="f full">Address<input type="text" name="url" value="${esc(p.url || '')}" placeholder="https://… or a SITHUB page (#/…)" required></label>
         <label class="f full">Title<input type="text" name="title" value="${esc(p.title || '')}" placeholder="What it is"></label>
         <label class="f full">Note<textarea name="note" rows="3" placeholder="Optional">${esc(p.note || '')}</textarea></label>`
-        : p.type === 'shortcut' ? `<label class="f full">Its name on the panel<input type="text" name="label" value="${esc(p.label || '')}" placeholder="${esc(panelTitle({ ...p, label: '' }))}"></label>`
+        : p.type === 'shortcut' ? `<label class="f full">Title (optional)<input type="text" name="label" value="${esc(p.label || '')}" placeholder="None: just the shortcuts"></label>
+          <div class="full"><div class="nb-flabel">Shortcuts <span class="muted" id="pn-sc-n"></span></div><input type="search" id="pn-sc-find" placeholder="Find a module or tab…" style="width:100%;margin:4px 0 6px">
+            <div class="pn-sc-list">${panelTargets().map((t) => `<label class="pn-sc"><input type="checkbox" data-pn-sc="${esc(t.key)}" ${panelShorts(p).includes(t.key) ? 'checked' : ''}> ${esc(t.ico)} ${esc(t.label)}</label>`).join('')}</div></div>`
           : `<label class="f full">Title<input type="text" name="title" value="${esc(p.title || '')}" placeholder="Note"></label>`}
       <div class="full row" style="justify-content:flex-end"><button type="submit" class="primary">Save</button></div></form>`);
+  // the shortcuts ticked, in the order ticked (those already there first), never more than 4
+  let order = panelShorts(p).slice();
+  const scSync = () => { const n = order.length; if ($('#pn-sc-n')) $('#pn-sc-n').textContent = `${n} of 4`; $$('[data-pn-sc]').forEach((c) => { c.disabled = !c.checked && n >= 4; }); };
+  $$('[data-pn-sc]').forEach((c) => { c.onchange = () => { order = order.filter((k) => k !== c.dataset.pnSc); if (c.checked) order.push(c.dataset.pnSc); scSync(); }; });
+  if ($('#pn-sc-find')) $('#pn-sc-find').oninput = (e) => { const q = e.target.value.trim().toLowerCase(); $$('.pn-sc').forEach((l) => { l.hidden = q && !l.textContent.toLowerCase().includes(q); }); };
+  scSync();
   $('#pn-f').onsubmit = (e) => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target).entries());
+    if (p.type === 'shortcut') {
+      if (!order.length) { toast('Tick at least one shortcut', 'error'); return; }
+      const { target, label, ...rest } = p; grid[i] = { ...rest, targets: order, ...(f.label ? { label: f.label } : {}) };
+      panelsSave(true); closeModal(); renderPanels(); return;
+    }
     let url = String(f.url || '').trim(); if (p.type === 'link' && url && !/^(https?:\/\/|#|mailto:)/i.test(url)) url = `https://${url}`;
     grid[i] = { ...p, ...f, ...(p.type === 'link' ? { url } : {}) }; panelsSave(true); closeModal(); renderPanels();
   };
+}
+
+// one more place for a shortcut panel (while it has fewer than 4)
+function panelShortPicker(i) {
+  const grid = panelGrid(panelCols()); const p = grid[i]; const have = panelShorts(p);
+  openModal(`<div class="modal-head"><h2 style="margin:0">Add a shortcut</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <input type="search" id="pn-find" placeholder="Find a module or tab…" style="width:100%;margin-bottom:8px">
+    <div class="pn-choices" id="pn-shorts">${panelTargets().filter((t) => !have.includes(t.key)).map((t) => `<button type="button" class="pn-choice" data-pn-add-sc="${esc(t.key)}"><b>${esc(t.label)}</b><span class="small muted">${t.group === 'Tabs' ? 'A tab' : 'A module'}</span></button>`).join('')}</div>`, { wide: true });
+  $('#pn-find').oninput = (e) => { const q = e.target.value.trim().toLowerCase(); $$('#pn-shorts .pn-choice').forEach((b) => { b.hidden = q && !b.textContent.toLowerCase().includes(q); }); };
+  $('#pn-find').focus();
+  $$('[data-pn-add-sc]').forEach((b) => { b.onclick = () => { const { target, ...rest } = p; grid[i] = { ...rest, targets: [...have, b.dataset.pnAddSc].slice(0, 4) }; panelsSave(true); closeModal(); renderPanels(); }; });
 }
