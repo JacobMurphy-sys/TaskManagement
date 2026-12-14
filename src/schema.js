@@ -550,6 +550,15 @@ const TABLES = {
     created_at  TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
 
+// 🏠 A person's panel home (being tried out): which panels sit in which boxes, kept per number of columns (a wide
+  // screen has more), and whether it's their Home. Each account's own (owner = the account, 0 with accounts off).
+  home_panels: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner       INTEGER NOT NULL DEFAULT 0 UNIQUE,
+    layout      TEXT    NOT NULL DEFAULT '{}',
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+
   nb_people: `
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     owner       INTEGER NOT NULL DEFAULT 0,

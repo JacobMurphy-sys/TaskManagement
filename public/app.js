@@ -492,7 +492,8 @@ async function route() {
     else if (view === 'notebook') await renderNotebook(rest[0], rest[1]);
     else if (view === 'library') await renderLibrary(rest[0], rest.slice(1).join('/'));
     else if (view === 'search') await renderSearch(decodeURIComponent(rest.join('/')));
-    else { state.view = 'dashboard'; renderSidebar(); await renderDashboard(); }
+    else if (view === 'panels') { state.view = 'dashboard'; renderSidebar(); await renderPanels(); } // the panel Home (being tried out)
+    else { state.view = 'dashboard'; renderSidebar(); if (view === 'dashboard' && rest[0] !== 'classic' && (await panelsLoad()).home) await renderPanels(); else await renderDashboard(); }
   } catch (err) {
     main().innerHTML = `<div class="card"><h2>Something went wrong</h2><p class="pre">${esc(err.message)}</p></div>`;
   }
@@ -722,7 +723,7 @@ async function renderDashboard() {
   main().classList.add('cockpit-main');
   main().innerHTML = `<div class="cockpit ${projOk() ? '' : 'no-projects'}">
     <div class="ck-head">
-      <h1>Home</h1>
+      <h1>Home</h1><a class="small pn-try" href="#/panels" title="A Home of boxes you fill yourself: your lists, shortcuts to modules and tabs, links, notes (being tried out)">Panels <span class="pn-beta">trial</span></a>
       <label class="person-pick" title="One person's tasks, projects and focus — for a 1:1 or a review">${who ? personDot(who) : '👤'}<select id="home-person"><option value="">Everyone</option>${ACCT.account?.person ? `<option value="${esc(ACCT.account.person)}" ${sameName(who, ACCT.account.person) ? 'selected' : ''}>Me (${esc(ACCT.account.person)})</option>` : ''}${everyone.filter((n) => !ACCT.account?.person || !sameName(n, ACCT.account.person)).map((n) => `<option ${sameName(n, who) ? 'selected' : ''}>${esc(n)}</option>`).join('')}${who && !everyone.some((n) => sameName(n, who)) ? `<option selected>${esc(who)}</option>` : ''}</select></label>
       <div class="ck-kpis">
         ${projOk() ? chip('', '🗂', active.length, `active${onHold ? ` · ${onHold} on hold` : ''}`, 'projects', [onHold && `${onHold} on hold`, recentlyDone && `${recentlyDone} completed this month`].filter(Boolean).join(' · ') || 'Active projects') : ''}

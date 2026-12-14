@@ -1,0 +1,187 @@
+'use strict';
+// The panel home (being tried out): a grid of boxes, as many columns as the screen is wide and as many rows as it is
+// high, each holding a panel chosen from a list: Home's lists (tasks, focus, meetings, notes, reminders, projects), a
+// shortcut to a module or one of its tabs, a link, a note of your own, or a glance at a module (the inventory, the
+// Notebook). Each account's own (src/api.js › /me/panels); kept per number of columns, so a narrower screen gets its
+// own arrangement (the first time, the panels of the widest one, in reading order). It can be made the account's Home.
+
+let PANELS = null; // { home, grids: { "<columns>": [panel or null, …] } }
+let panelEdit = false;
+let panelSaveT = null;
+const panelsLoad = async () => PANELS || (PANELS = await api.get('/me/panels').catch(() => ({ home: false, grids: {} })));
+const panelsSave = (now = false) => {
+  clearTimeout(panelSaveT);
+  const go = () => api.put('/me/panels', PANELS).then((r) => { PANELS = { ...r, grids: PANELS.grids }; }).catch((err) => toast(err.message, 'error'));
+  if (now) return go(); panelSaveT = setTimeout(go, 600); return null;
+};
+const panelCols = () => { const w = main().clientWidth; return w < 640 ? 1 : w < 980 ? 2 : w < 1320 ? 3 : w < 1700 ? 4 : 5; };
+const panelRows = () => Math.max(3, Math.floor((window.innerHeight - 170) / 232));
+const panelId = () => Math.random().toString(36).slice(2, 10);
+
+const PANEL_TASKS = { overdue: 'Overdue', today: 'Due today', week: 'Next 7 days', blocked: 'Blocked', waiting: 'Waiting on others', high_priority: 'High priority' };
+const PANEL_KINDS = { focus: { day: 'Today\'s focus', week: 'This week\'s focus' }, meetings: { day: 'Meetings today', week: 'Meetings this week' } };
+
+// where a shortcut can go: the modules in the top bar and the menu, and the tabs inside them (only what this account has)
+function panelTargets() {
+  const out = []; const icoOf = (nav) => $(`#topnav a[data-nav="${nav}"] .ico`)?.textContent || '';
+  $$('#topnav a[data-nav]').forEach((a) => { if (a.hidden || a.dataset.nav === 'dashboard') return; out.push({ key: a.getAttribute('href'), label: a.querySelector('.lbl')?.textContent.trim() || a.textContent.trim(), ico: icoOf(a.dataset.nav), group: 'Modules' }); });
+  $$('#top-menu a[data-nav]').forEach((a) => { if (a.hidden || a.closest('[hidden]')) return; out.push({ key: a.getAttribute('href'), label: a.textContent.trim(), ico: '', group: 'Modules' }); });
+  const may = (m) => typeof modOk !== 'function' || modOk(m);
+  if (may('maint')) { const i = icoOf('maintenance'); out.push({ key: '#/maintenance/tickets', label: 'Maintenance › Machine tickets', ico: i, group: 'Tabs' }, { key: '#/maintenance/inventory', label: 'Maintenance › Inventory', ico: i, group: 'Tabs' }); }
+  if (may('planning')) [['perso', 'Perso'], ['otto', 'Matching'], ['disp', 'Dispatch'], ['insights', 'Insights']].forEach(([k, l]) => out.push({ key: `plan:${k}`, label: `Production › ${l}`, ico: icoOf('planning'), group: 'Tabs' }));
+  if (typeof KPI_TABS !== 'undefined') KPI_TABS.filter((t) => typeof kpiTabOk !== 'function' || kpiTabOk(t[0])).forEach((t) => out.push({ key: t[3], label: `Reporting › ${t[1]}`, ico: icoOf('kpi'), group: 'Tabs' }));
+  if (may('cpm') && typeof CPM_TABS !== 'undefined') CPM_TABS.forEach(([k, l]) => out.push({ key: `#/cpm/${k}`, label: `Capacity › ${l}`, ico: icoOf('cpm'), group: 'Tabs' }));
+  return out;
+}
+const panelGo = (key) => { if (String(key).startsWith('plan:')) { store.set('planHalf', key.slice(5)); if (location.hash === '#/planning') renderPlanning(); else location.hash = '#/planning'; } else location.hash = key; };
+
+// this screen's arrangement: the one kept for its number of columns, else the widest one's panels in reading order
+function panelGrid(cols) {
+  const G = PANELS.grids;
+  if (!G[cols]) {
+    const from = Object.entries(G).sort((a, b) => b[1].filter(Boolean).length - a[1].filter(Boolean).length || b[0] - a[0])[0];
+    G[cols] = from ? from[1].filter(Boolean).map((p) => ({ ...p })) : [];
+  }
+  return G[cols];
+}
+
+async function renderPanels() {
+  await panelsLoad();
+  const cols = panelCols(); const grid = panelGrid(cols);
+  const used = grid.reduce((n, p, i) => (p ? i + 1 : n), 0);
+  const cells = Math.max(cols * panelRows(), Math.ceil(used / cols) * cols + (panelEdit ? cols : 0));
+  while (grid.length < cells) grid.push(null);
+  const empty = !grid.some(Boolean); if (empty) panelEdit = true;
+  main().innerHTML = `<div class="pn">
+    <div class="kanban-tools"><h1 style="margin:0">Home</h1>
+      <div class="seg pn-switch" title="The panel Home is being tried out"><button type="button" data-pn-classic>Classic</button><button type="button" class="on">Panels <span class="pn-beta">trial</span></button></div>
+      <span class="spacer"></span>
+      <label class="small row pn-home" title="Open the panels when you go to Home (Classic stays one click away)"><input type="checkbox" id="pn-home" ${PANELS.home ? 'checked' : ''}> My Home</label>
+      <button type="button" class="${panelEdit ? 'primary' : ''}" id="pn-edit">${panelEdit ? 'Done' : 'Edit layout'}</button></div>
+    ${empty ? '<p class="small muted" style="margin:0 0 8px">Click a box to put a panel in it: your lists from Home, a shortcut to a module or a tab, a link, a note. Drag panels to move them.</p>' : ''}
+    <div class="pn-grid ${panelEdit ? 'editing' : ''}" style="--cols:${cols}">${grid.map((p, i) => (p ? panelBox(p, i) : `<div class="pn-cell pn-empty" data-cell="${i}">${panelEdit ? '<button type="button" class="pn-add" data-pn-add="' + i + '" title="Put a panel here">+</button>' : ''}</div>`)).join('')}</div></div>`;
+  // the panels' contents, each filled in as its data comes
+  const needDash = grid.some((p) => p && ['tasks', 'focus', 'meetings', 'notes', 'reminders'].includes(p.type));
+  const dash = needDash ? api.get('/dashboard').catch(() => null) : null;
+  grid.forEach((p, i) => { if (p) panelFill(p, i, dash); });
+  $('#pn-edit').onclick = () => { panelEdit = !panelEdit; if (!panelEdit) panelsSave(true); renderPanels(); };
+  $('#pn-home').onchange = (e) => { PANELS.home = e.target.checked; panelsSave(true); toast(e.target.checked ? 'Home opens on the panels (Classic is a click away)' : 'Home opens on Classic'); };
+  $('[data-pn-classic]').onclick = (e) => { e.preventDefault(); location.hash = '#/dashboard/classic'; };
+  main().onclick = (e) => {
+    const add = e.target.closest('[data-pn-add]'); if (add) { panelPicker(Number(add.dataset.pnAdd)); return; }
+    const cell = e.target.closest('.pn-empty[data-cell]'); if (cell && panelEdit) { panelPicker(Number(cell.dataset.cell)); return; }
+    const rm = e.target.closest('[data-pn-rm]'); if (rm) { grid[Number(rm.dataset.pnRm)] = null; panelsSave(); renderPanels(); return; }
+    const set = e.target.closest('[data-pn-set]'); if (set) { const i = Number(set.dataset.pnSet); panelSettings(grid[i], i); return; }
+    const sc = e.target.closest('[data-pn-go]'); if (sc && !panelEdit) { e.preventDefault(); panelGo(sc.dataset.pnGo); }
+  };
+  // dragging a panel onto another box: they swap
+  let from = null;
+  $$('.pn-cell').forEach((el) => {
+    if (panelEdit && el.dataset.panel) { el.draggable = true; el.addEventListener('dragstart', (e) => { from = Number(el.dataset.cell); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(from)); } catch { /* old browsers */ } el.classList.add('dragging'); }); el.addEventListener('dragend', () => { el.classList.remove('dragging'); $$('.pn-cell.drop').forEach((x) => x.classList.remove('drop')); }); }
+    el.addEventListener('dragover', (e) => { if (from === null || Number(el.dataset.cell) === from) return; e.preventDefault(); el.classList.add('drop'); });
+    el.addEventListener('dragleave', () => el.classList.remove('drop'));
+    el.addEventListener('drop', (e) => { if (from === null) return; e.preventDefault(); const to = Number(el.dataset.cell); [grid[from], grid[to]] = [grid[to], grid[from]]; from = null; panelsSave(); renderPanels(); });
+  });
+  // notes of your own: saved as you type
+  $$('[data-pn-text]').forEach((ta) => { ta.addEventListener('input', () => { const p = grid[Number(ta.dataset.pnText)]; if (p) { p.body = ta.value; panelsSave(); } }); });
+  // a screen resized past a column count: drawn again for it
+  clearTimeout(window.__pnResize); window.onresize = () => { clearTimeout(window.__pnResize); window.__pnResize = setTimeout(() => { if ($('.pn-grid') && Number($('.pn-grid').style.getPropertyValue('--cols')) !== panelCols()) renderPanels(); }, 250); };
+}
+
+// ---- a panel: its frame (title, the edit buttons), then its body ------------------------------------------------
+function panelTitle(p) {
+  if (p.type === 'tasks') return PANEL_TASKS[p.list] || 'Tasks';
+  if (p.type === 'focus' || p.type === 'meetings') return PANEL_KINDS[p.type][p.when === 'week' ? 'week' : 'day'];
+  if (p.type === 'shortcut') return p.label || panelTargets().find((t) => t.key === p.target)?.label || 'Shortcut';
+  return p.title || { notes: 'Quick notes', reminders: 'Reminders', projects: 'Projects', link: 'Link', text: 'Note', inventory: 'Spare parts', notebook: 'Notebook: latest pages' }[p.type] || 'Panel';
+}
+const PANEL_MORE = { tasks: '#/tasks', focus: '#/dashboard/classic', meetings: '#/calendar', notes: '#/dashboard/classic', reminders: '#/dashboard/classic', projects: '#/kanban', inventory: '#/maintenance/inventory', notebook: '#/notebook' };
+function panelBox(p, i) {
+  const tools = panelEdit ? `<span class="pn-tools">${['link', 'text', 'shortcut'].includes(p.type) ? `<button type="button" class="icon" data-pn-set="${i}" title="Change it">Edit</button>` : ''}<button type="button" class="icon" data-pn-rm="${i}" title="Take it off (the box is kept)">✕</button></span>` : '';
+  if (p.type === 'shortcut') {
+    const t = panelTargets().find((x) => x.key === p.target);
+    return `<a class="pn-cell pn-panel pn-short" data-cell="${i}" data-panel="1" href="${String(p.target).startsWith('#') ? esc(p.target) : '#'}" data-pn-go="${esc(p.target)}">${tools}
+      <span class="pn-short-ico">${esc(t?.ico || '')}</span><span class="pn-short-l">${esc(panelTitle(p))}</span>${t ? '' : '<span class="small muted">Not available to this account</span>'}</a>`;
+  }
+  const more = PANEL_MORE[p.type];
+  return `<section class="pn-cell pn-panel pn-${p.type}" data-cell="${i}" data-panel="1"><header class="pn-h"><h3>${esc(panelTitle(p))} <span class="ck-n" data-pn-n="${i}"></span></h3>${more && !panelEdit ? `<a class="small" href="${more}">Open</a>` : ''}${tools}</header>
+    <div class="pn-body" data-pn-body="${i}">${p.type === 'text' ? `<textarea data-pn-text="${i}" placeholder="Type anything to keep in view…">${esc(p.body || '')}</textarea>`
+      : p.type === 'link' ? panelLinkHtml(p) : '<div class="small muted">Loading…</div>'}</div></section>`;
+}
+function panelLinkHtml(p) {
+  const url = String(p.url || ''); const internal = url.startsWith('#');
+  let host = url; try { if (!internal) host = new URL(url).host || url; } catch { /* as typed */ }
+  return `<a class="pn-link" href="${esc(url) || '#'}" ${internal ? '' : 'target="_blank" rel="noopener"'}><b>${esc(internal ? 'Open it in SITHUB' : host)} ›</b></a>${p.note ? `<p class="small" style="margin:6px 0 0;white-space:pre-wrap">${esc(p.note)}</p>` : ''}`;
+}
+async function panelFill(p, i, dashP) {
+  const body = $(`[data-pn-body="${i}"]`); const nEl = $(`[data-pn-n="${i}"]`); if (!body || ['text', 'link', 'shortcut'].includes(p.type)) return;
+  const put = (html, n = null) => { if (!body.isConnected) return; body.innerHTML = html; if (nEl && n !== null) nEl.textContent = n; };
+  const list = (items, max = 8) => (items.length ? `<ul class="pn-list">${items.slice(0, max).join('')}</ul>${items.length > max ? `<div class="small muted">and ${items.length - max} more</div>` : ''}` : '<div class="small muted pn-none">Nothing here.</div>');
+  const when = (iso) => (iso ? `<span class="pn-when ${new Date(iso) < new Date() ? 'late' : ''}">${esc(new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))}</span>` : '');
+  try {
+    if (['tasks', 'focus', 'meetings', 'notes', 'reminders'].includes(p.type)) {
+      const d = await dashP; if (!d) { put('<div class="small muted">Couldn\'t load it.</div>'); return; }
+      if (p.type === 'tasks') { const ts = d[p.list] || []; put(list(ts.map((t) => `<li class="p${t.priority || 2}"><a href="#" data-action="open-task" data-id="${t.id}">${esc(t.title)}</a>${when(t.due_at)}</li>`)), ts.length); }
+      if (p.type === 'focus') { const xs = (d.focus_items?.[p.when === 'week' ? 'week' : 'day'] || []); put(list(xs.map((x) => `<li class="${x.done_at ? 'done' : ''}">${x.task_id ? `<a href="#" data-action="open-task" data-id="${x.task_id}">${esc(x.text)}</a>` : esc(x.text)}</li>`)), xs.filter((x) => !x.done_at).length); }
+      if (p.type === 'meetings') { const ms = (p.when === 'week' ? d.meetings_week : d.meetings_day) || []; put(list(ms.map((m) => `<li><a href="#" data-action="open-meeting" data-id="${m.id}">${esc(m.title)}</a><span class="pn-when">${esc(new Date(m.held_at).toLocaleString('en-GB', p.when === 'week' ? { weekday: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' }))}</span></li>`)), ms.length); }
+      if (p.type === 'notes') { const ns = d.quick_notes || []; put(list(ns.map((x) => `<li><span>${esc(String(x.body || x.title || '').replace(/\s+/g, ' ').slice(0, 120))}</span></li>`)), ns.length); }
+      if (p.type === 'reminders') { const rs = d.reminders || []; put(list(rs.map((x) => `<li>${x.task_id ? `<a href="#" data-action="open-task" data-id="${x.task_id}">${esc(x.message || x.task_title || 'Reminder')}</a>` : esc(x.message || 'Reminder')}${when(x.remind_at)}</li>`)), rs.length); }
+      return;
+    }
+    if (p.type === 'projects') {
+      await loadProjects(); const ps = state.projects.filter((x) => x.status === 'active' || x.status === 'on_hold').map((x) => ({ ...x, health: projectHealth(x) }))
+        .sort((a, b) => HEALTH_ORDER[a.health.key] - HEALTH_ORDER[b.health.key] || b.priority - a.priority);
+      put(list(ps.map((x) => `<li><a href="#/project/${x.id}">${esc(x.name)}</a><i class="pn-dot h-${esc(x.health.key)}" title="${esc(x.health.label || x.health.key)}"></i></li>`)), ps.length); return;
+    }
+    if (p.type === 'inventory') {
+      const v = await api.get('/maint/inv'); const t = v.totals;
+      put(`<div class="pn-figs"><span><b>${t.parts}</b> parts</span><span><b>${t.units}</b> on the shelves</span><span class="${t.low ? 'warn' : ''}"><b>${t.low}</b> low</span><span class="${t.empty ? 'bad' : ''}"><b>${t.empty}</b> empty</span></div>
+        ${list(v.items.filter((x) => x.low || !x.quantity).map((x) => `<li><a href="#/maintenance/inventory/${esc(x.urn)}">${esc(x.name)}</a><span class="pn-when ${x.quantity ? '' : 'late'}">${x.quantity ? `${x.quantity} left` : 'empty'}</span></li>`), 5)}`); return;
+    }
+    if (p.type === 'notebook') {
+      const nb = await api.get('/notebook'); const ps = [...nb.notes].sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+      put(list(ps.map((x) => `<li><a href="#/notebook/${x.id}">${esc(x.title)}</a><span class="pn-when">${esc(new Date(x.updated_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))}</span></li>`), 7)); return;
+    }
+  } catch (err) { put(`<div class="small muted">${esc(err.message)}</div>`); }
+}
+
+// ---- choosing what goes in a box -----------------------------------------------------------------------------
+function panelPicker(i) {
+  const may = (m) => typeof modOk !== 'function' || modOk(m);
+  const choice = (label, what, spec) => `<button type="button" class="pn-choice" data-pn-pick='${esc(JSON.stringify(spec))}'><b>${esc(label)}</b><span class="small muted">${esc(what)}</span></button>`;
+  const targets = panelTargets();
+  openModal(`<div class="modal-head"><h2 style="margin:0">Put a panel here</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <h3 class="pn-pick-h">From Home</h3><div class="pn-choices">
+      ${Object.entries(PANEL_TASKS).map(([k, l]) => choice(l, 'Your tasks', { type: 'tasks', list: k })).join('')}
+      ${choice('Today\'s focus', 'What you set out to do today', { type: 'focus', when: 'day' })}${choice('This week\'s focus', 'What you set out to do this week', { type: 'focus', when: 'week' })}
+      ${choice('Meetings today', 'From the calendar', { type: 'meetings', when: 'day' })}${choice('Meetings this week', 'From the calendar', { type: 'meetings', when: 'week' })}
+      ${choice('Quick notes', 'Still to sort', { type: 'notes' })}${choice('Reminders', 'Coming up', { type: 'reminders' })}
+      ${may('projects') ? choice('Projects', 'Active and on hold, by health', { type: 'projects' }) : ''}</div>
+    ${may('maint') || may('notebook') ? `<h3 class="pn-pick-h">Glances</h3><div class="pn-choices">${may('maint') ? choice('Spare parts', 'Low and empty parts, the totals', { type: 'inventory' }) : ''}${choice('Notebook', 'Your latest pages', { type: 'notebook' })}</div>` : ''}
+    <h3 class="pn-pick-h">Your own</h3><div class="pn-choices">${choice('Link', 'A page in SITHUB or a website', { type: 'link' })}${choice('Note', 'Text to keep in view', { type: 'text' })}</div>
+    <h3 class="pn-pick-h">Shortcuts</h3><input type="search" id="pn-find" placeholder="Find a module or tab…" style="width:100%;margin-bottom:8px">
+    <div class="pn-choices" id="pn-shorts">${targets.map((t) => choice(t.label, t.group === 'Tabs' ? 'A tab' : 'A module', { type: 'shortcut', target: t.key })).join('')}</div>`, { wide: true });
+  $('#pn-find').oninput = (e) => { const q = e.target.value.trim().toLowerCase(); $$('#pn-shorts .pn-choice').forEach((b) => { b.hidden = q && !b.textContent.toLowerCase().includes(q); }); };
+  $$('[data-pn-pick]').forEach((b) => { b.onclick = () => {
+    const spec = { id: panelId(), ...JSON.parse(b.dataset.pnPick) }; const grid = panelGrid(panelCols());
+    if (spec.type === 'link') { panelSettings(spec, i, true); return; }
+    grid[i] = spec; panelsSave(true); closeModal(); renderPanels();
+  }; });
+}
+// a link's or a shortcut's details, or a note's title
+function panelSettings(p, i, isNew = false) {
+  const grid = panelGrid(panelCols());
+  openModal(`<div class="modal-head"><h2 style="margin:0">${isNew ? 'A link' : 'Change it'}</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <form id="pn-f" class="form-grid">
+      ${p.type === 'link' ? `<label class="f full">Address<input type="text" name="url" value="${esc(p.url || '')}" placeholder="https://… or a SITHUB page (#/…)" required></label>
+        <label class="f full">Title<input type="text" name="title" value="${esc(p.title || '')}" placeholder="What it is"></label>
+        <label class="f full">Note<textarea name="note" rows="3" placeholder="Optional">${esc(p.note || '')}</textarea></label>`
+        : p.type === 'shortcut' ? `<label class="f full">Its name on the panel<input type="text" name="label" value="${esc(p.label || '')}" placeholder="${esc(panelTitle({ ...p, label: '' }))}"></label>`
+          : `<label class="f full">Title<input type="text" name="title" value="${esc(p.title || '')}" placeholder="Note"></label>`}
+      <div class="full row" style="justify-content:flex-end"><button type="submit" class="primary">Save</button></div></form>`);
+  $('#pn-f').onsubmit = (e) => {
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target).entries());
+    let url = String(f.url || '').trim(); if (p.type === 'link' && url && !/^(https?:\/\/|#|mailto:)/i.test(url)) url = `https://${url}`;
+    grid[i] = { ...p, ...f, ...(p.type === 'link' ? { url } : {}) }; panelsSave(true); closeModal(); renderPanels();
+  };
+}

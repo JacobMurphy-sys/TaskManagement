@@ -439,6 +439,12 @@ async function waitForServer() {
           L = await call('GET', '/notebook');
           assert.ok(!L.books.some((x) => x.id === bk.id) && !L.notes.some((x) => [pg.id, sp.id, other.id].includes(x.id)), 'a notebook deleted with its pages');
           await assert.rejects(call('DELETE', `/notebook/books/${my.id}?pages=delete`), /last notebook/); }
+        // 🏠 the panel Home: a layout kept per number of columns, only known panels, and whether it's Home
+        { assert.deepEqual(await call('GET', '/me/panels'), { home: false, grids: {} }, 'none yet');
+          const L = await call('PUT', '/me/panels', { home: true, grids: { 4: [{ type: 'tasks', list: 'overdue' }, null, { type: 'link', url: 'https://example.com', title: 'X', evil: '<b>' }, { type: 'nope' }], 99: [{ type: 'text' }] } });
+          assert.ok(L.home && L.grids['4'].length === 4 && L.grids['4'][0].id && L.grids['4'][3] === null && !('evil' in L.grids['4'][2]) && !L.grids['99'], 'kept as given, within limits');
+          assert.equal((await call('GET', '/me/panels')).grids['4'][2].url, 'https://example.com', 'and read back');
+          await call('PUT', '/me/panels', { home: false, grids: {} }); }
         const sr = await call('GET', `/search?q=${encodeURIComponent('Volumes')}`); // (none yet)
         assert.deepEqual(sr.notebook, []);
         const sr2 = await call('GET', `/search?q=${encodeURIComponent('minutes')}`);
@@ -4420,6 +4426,9 @@ async function waitForServer() {
         assert.ok(!(await sam('GET', `/search?q=${encodeURIComponent('Boss private')}`)).data.notebook.some((n) => n.id === an.id), 'nor found by their search');
         assert.ok((await sam('GET', `/search?q=${encodeURIComponent('Sam private')}`)).data.notebook.some((n) => n.id === sn.id), 'their own: found');
         assert.equal((await sam('PATCH', `/notebook/${an.id}`, { title: 'hijack' })).status, 404, 'nor changed');
+        await sam('PUT', '/me/panels', { home: true, grids: { 3: [{ type: 'text', body: 'Sam only' }] } });
+        assert.deepEqual((await admin('GET', '/me/panels')).data.grids, {}, 'each account its own panel Home');
+        await sam('PUT', '/me/panels', { home: false, grids: {} });
         { const ab = (await admin('GET', '/notebook')).data.books; const sb = (await sam('GET', '/notebook')).data.books;
           assert.ok(!sb.some((b) => ab.some((x) => x.id === b.id)), 'each has their own notebooks');
           assert.equal((await sam('PATCH', `/notebook/books/${ab[0].id}`, { name: 'mine now' })).status, 404, 'someone else\'s notebook: not theirs to change');

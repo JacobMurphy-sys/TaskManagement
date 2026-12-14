@@ -626,6 +626,35 @@ router.delete('/org/:person', h((req, res) => {
   res.status(204).end();
 }));
 
+// 🏠 the panel home: this account's layout. { home: true when it's their Home, grids: { "<columns>": [panel or null, …] } }
+// with each panel { id, type, …its settings }. Kept as given, within limits: it's only this account's page
+const PANEL_TYPES = ['tasks', 'focus', 'meetings', 'notes', 'reminders', 'projects', 'shortcut', 'link', 'text', 'inventory', 'notebook'];
+function panelsClean(v) {
+  const L = v && typeof v === 'object' ? v : {}; const out = { home: !!L.home, grids: {} };
+  const str = (x, n) => (x === undefined || x === null ? undefined : String(x).slice(0, n));
+  for (const [cols, cells] of Object.entries(L.grids || {}).slice(0, 8)) {
+    if (!/^[1-8]$/.test(cols) || !Array.isArray(cells)) continue;
+    out.grids[cols] = cells.slice(0, 120).map((c) => {
+      if (!c || typeof c !== 'object' || !PANEL_TYPES.includes(c.type)) return null;
+      const p = { id: str(c.id, 40) || Math.random().toString(36).slice(2, 10), type: c.type };
+      for (const k of ['list', 'when', 'target', 'title', 'url', 'note', 'body', 'label']) if (c[k] !== undefined) p[k] = str(c[k], k === 'body' ? 4000 : 400);
+      if (c.wide) p.wide = true;
+      return p;
+    });
+  }
+  return out;
+}
+router.get('/me/panels', h((req, res) => {
+  const row = db.get('SELECT layout FROM home_panels WHERE owner = ?', [nbOwner(req)]);
+  res.json(panelsClean(parseJson(row?.layout) || {}));
+}));
+router.put('/me/panels', h((req, res) => {
+  const L = panelsClean(req.body); const owner = nbOwner(req); const json = JSON.stringify(L);
+  if (json.length > 200000) throw new HttpError(400, 'Too much on the page');
+  db.run(`INSERT INTO home_panels (owner, layout, updated_at) VALUES (?, ?, ?) ON CONFLICT(owner) DO UPDATE SET layout = excluded.layout, updated_at = excluded.updated_at`, [owner, json, nowIso()]);
+  res.json(L);
+}));
+
 // 👁 an admin's "All work": every task and project, while it's on (written to the activity log, for everyone to see)
 router.put('/me/see-all', h((req, res) => {
   if (!req.account || req.account.role !== 'admin') throw new HttpError(403, 'Only an admin can see all work');
