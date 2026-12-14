@@ -12,13 +12,15 @@ const pdAt = (s) => (s ? new Date(String(s).length === 16 ? `${s}:00` : s) : nul
 const pdTime = (d) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const pdSpan = (min) => (min >= 1440 ? `${Math.round(min / 144) / 10} d` : min >= 60 ? `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, '0')}` : `${Math.round(min)} min`);
 
+// daily work or a renewal: as the export says it, else by priority (renewals are the Low priority work, as CPM counts them)
+const pdKind = (prio) => { const p = String(prio || '').trim(); return /renew/i.test(p) ? 'Renewal' : /daily/i.test(p) ? 'Daily' : /^low$/i.test(p) ? 'Renewal' : 'Daily'; };
 // the page's open jobs, the same shape for each tab
 function pdJobs(half, src) {
   if (half === 'disp') {
     return (src.jobs || []).map((d) => ({ key: d.key, wo: d.name, customer: d.customer, qty: d.qty || 0, due: d.due, deadline: d.deadline || null,
-      running: d.stage === 'ready', stage: d.stage, finish_at: d.ready_at || null, late_minutes: null, what: { perso: 'Waiting on perso', matching: 'Waiting on Matching', ready: 'Ready to dispatch' }[d.stage] || d.status || '' }));
+      running: d.stage === 'ready', stage: d.stage, status: d.status || '', prio: d.prio || '', finish_at: d.ready_at || null, late_minutes: null, what: { perso: 'Waiting on perso', matching: 'Waiting on Matching', ready: 'Ready to dispatch' }[d.stage] || d.status || '' }));
   }
-  const one = (j, running) => ({ key: j.key, wo: half === 'otto' ? j.name : `${j.wo} / ${j.per}`, customer: j.customer, qty: j.qty || 0, due: j.due, deadline: j.deadline || null, running,
+  const one = (j, running) => ({ status: j.status || '', prio: j.prio || '', key: j.key, wo: half === 'otto' ? j.name : `${j.wo} / ${j.per}`, customer: j.customer, qty: j.qty || 0, due: j.due, deadline: j.deadline || null, running,
     finish_at: j.finish_at || null, start_at: j.start_at || null, late_minutes: j.late_minutes || 0, unplanned: !!j.unplanned,
     what: half === 'otto' ? [j.status, j.machine].filter(Boolean).join(' · ') : (j.machines || []).join(', '),
     segs: (j.articles || []).filter((a) => a.start_at && a.finish_at).map((a) => ({ s: new Date(a.start_at), e: new Date(a.finish_at), qty: a.qty || 0 })) });
@@ -99,11 +101,18 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
           <td class="small ${j.deadline && pdAt(j.deadline) < now ? 'pl-late' : ''}">${esc(j.due ? (dayLabel ? dayLabel(j.due) : j.due) : '—')} ${esc(j.deadline ? j.deadline.slice(11, 16) : '')}</td>
           ${projected ? `<td class="small ${j.late_minutes > 0 ? 'pl-late' : ''}">${j.finish_at ? `${esc(pdTime(new Date(j.finish_at)))}${j.late_minutes > 0 ? ` · ${pdSpan(j.late_minutes)} late` : ''}` : '—'}</td>` : ''}</tr>`).join('')}
         </tbody></table>${running.length > wipRows.length ? `<p class="small muted">and ${running.length - wipRows.length} more running</p>` : ''}` : '<p class="small muted">Nothing running.</p>';
-  const next = queued.slice(0, 8);
-  const days = []; for (let i = 0; i < 6; i++) { const x = new Date(`${today}T12:00:00`); x.setDate(x.getDate() + i); days.push(pdYmd(x)); }
-  const byDay = days.map((day, i) => { const l = jobs.filter((j) => (i === 0 ? j.due && j.due <= day : j.due === day));
-    return { label: i === 0 ? 'Today' : new Date(`${day}T12:00`).toLocaleDateString('en-GB', { weekday: 'short' }), value: sum(l), tip: `${i === 0 ? 'Today (and overdue)' : dayLabel ? dayLabel(day) : day}: ${pdN(sum(l))} ${unit} open, ${l.length} job${l.length === 1 ? '' : 's'}` }; });
-  const later = jobs.filter((j) => j.due && j.due > days[days.length - 1]);
+  // ---- coming up: the pending work by due date, status and daily / renewal, summed (as the Power BI table)
+  const pend = new Map();
+  for (const j of jobs) { const k = `${j.due || '9999'}|${j.status || '—'}|${pdKind(j.prio)}`;
+    const g = pend.get(k) || { due: j.due, status: j.status || '—', kind: pdKind(j.prio), qty: 0, jobs: 0, prios: new Set() }; g.qty += j.qty; g.jobs += 1; if (j.prio) g.prios.add(j.prio); pend.set(k, g); }
+  const pendRows = [...pend.values()].sort((a, b) => String(a.due || '9999').localeCompare(String(b.due || '9999')) || a.status.localeCompare(b.status) || a.kind.localeCompare(b.kind));
+  const pendDay = (iso) => (iso ? new Date(`${iso}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : 'No due date');
+  const comingUp = pendRows.length ? `<div class="kdb-scroll pd-pend"><table class="log pd-pendt"><thead><tr><th>Due date</th><th class="num">${unit[0].toUpperCase()}${unit.slice(1)}</th><th>Status</th><th>Priority</th></tr></thead><tbody>
+      ${pendRows.map((g, i) => { const over = g.due && g.due < today; const first = i === 0 || pendRows[i - 1].due !== g.due;
+        return `<tr class="${first && i ? 'pd-daystart' : ''} ${over ? 'pd-over' : g.due === today ? 'pd-today' : ''}"><td>${first ? `<b>${esc(pendDay(g.due))}</b>${over ? ' <span class="small pl-late">overdue</span>' : g.due === today ? ' <span class="small muted">today</span>' : ''}` : ''}</td>
+          <td class="num" title="${g.jobs} job${g.jobs === 1 ? '' : 's'}"><b>${pdN(g.qty)}</b></td><td>${esc(g.status)}</td><td><span class="pd-kind pd-${g.kind.toLowerCase()}" title="${esc(g.prios.size ? `Priority in the export: ${[...g.prios].join(', ')}` : '')}">${g.kind}</span></td></tr>`; }).join('')}
+    </tbody><tfoot><tr><td><b>Total</b></td><td class="num"><b>${pdN(sum(jobs))}</b></td><td colspan="2" class="small muted">${jobs.length} job${jobs.length === 1 ? '' : 's'} · daily ${pdN(sum(jobs.filter((j) => pdKind(j.prio) === 'Daily')))} · renewal ${pdN(sum(jobs.filter((j) => pdKind(j.prio) === 'Renewal')))}</td></tr></tfoot></table></div>`
+    : `<p class="small muted">Nothing pending.</p>`;
   // ---- scrap (the KPI wastage)
   const sc = d.scrap; const pct = (x) => (x === null || x === undefined ? '—' : `${(x * 100).toLocaleString('en-GB', { maximumFractionDigits: 2 })}%`);
   const scrapCard = half === 'disp' ? '' : `<div class="card pd-card pd-scrap"><h3 class="pl-h">Scrap <span class="muted small">— the KPI wastage${sc?.from ? `, from ${sc.from === 'consumption' ? 'goods consumption' : 'remakes'}` : ''}</span></h3>
@@ -131,10 +140,7 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
         ${pdBars(bars, { unit, mark: String(nowH).padStart(2, '0'), none: `No ${unit} done yet today${half === 'disp' ? '' : ', and nothing planned for the rest of it'}.` })}
         <div class="pd-legend small"><span><i class="pd-key"></i>Done</span>${half !== 'disp' ? '<span><i class="pd-key plan"></i>Planned for the rest of the day</span>' : ''}<span class="muted">${esc(outFrom)}</span></div></div>
       <div class="card pd-card"><h3 class="pl-h">${half === 'disp' ? 'Where the work is' : 'In progress'} <span class="muted small">— ${half === 'disp' ? `${pdN(sum(jobs))} ${unit} open` : `${pdN(sum(running))} ${unit}`}</span></h3>${wip}</div>
-      <div class="card pd-card"><h3 class="pl-h">Coming up <span class="muted small">— open ${unit} by due day</span></h3>
-        ${pdBars(byDay, { height: 110, unit: `${unit} open`, none: `No ${unit} open.` })}${later.length ? `<p class="small muted" style="margin:2px 0 6px">and ${pdN(sum(later))} ${unit} due later</p>` : ''}
-        ${half === 'disp' ? '' : next.length ? `<div class="pd-sub small muted">Next in the plan</div><table class="log pd-list"><tbody>${next.map((j) => `<tr data-pd-job="${esc(j.key)}"><td><b>${esc(j.wo)}</b><div class="small muted">${esc(j.customer || '')}</div></td><td class="num">${pdN(j.qty)}</td>
-          <td class="small">${esc(j.due ? (dayLabel ? dayLabel(j.due) : j.due) : '—')} ${esc(j.deadline ? j.deadline.slice(11, 16) : '')}</td>${projected ? `<td class="small ${j.late_minutes > 0 ? 'pl-late' : ''}">${j.unplanned ? 'not planned' : j.start_at ? `starts ${esc(pdTime(new Date(j.start_at)))}` : j.finish_at ? `done ${esc(pdTime(new Date(j.finish_at)))}` : ''}</td>` : ''}</tr>`).join('')}</tbody></table>` : '<p class="small muted">Nothing queued.</p>'}</div>
+      <div class="card pd-card"><h3 class="pl-h">Coming up <span class="muted small">— pending ${unit} by due date, status and daily or renewal</span></h3>${comingUp}</div>
       ${scrapCard}
     </div>
     <p class="small muted">The full list of jobs, with pinning and each job's detail, is in <a href="#" data-pd-jobs>Jobs</a>.</p>`;

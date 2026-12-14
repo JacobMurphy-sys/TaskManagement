@@ -3589,3 +3589,13 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .pd-chart-none { display: flex; align-items: center; justify-content: center; border: 1px dashed var(--border); border-radius: 8px; margin: 4px 0; }
 /* the Notebook: a filter on, said above the page list */
 .nb-filterbar { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; padding: 5px 8px; border-radius: 6px; background: color-mix(in srgb, var(--warn) 14%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); }
+/* Coming up: pending work by due date, status and daily / renewal (as the Power BI table) */
+.pd-pend { max-height: 520px; overflow: auto; }
+.pd-pendt thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
+.pd-pendt tfoot td { position: sticky; bottom: 0; background: var(--panel); border-top: 2px solid var(--accent); }
+.pd-pendt tr.pd-daystart td { border-top: 1px solid color-mix(in srgb, var(--border) 100%, var(--text) 15%); }
+.pd-pendt tr.pd-over td:first-child b { color: var(--danger); }
+.pd-pendt tr.pd-today td { background: color-mix(in srgb, var(--warn) 7%, transparent); }
+.pd-kind { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 0 7px; border-radius: 999px; border: 1px solid var(--border); }
+.pd-kind.pd-daily { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.pd-kind.pd-renewal { color: var(--muted); }

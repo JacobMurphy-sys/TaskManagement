@@ -59,7 +59,7 @@ window.TIMELINE = {
   PINS: [
   { id: 'production-dashboard', date: '2026-12-14', area: 'production', title: 'A dashboard for each production line',
     text: 'Perso, Matching and Dispatch now open on a dashboard for the production manager: what is in progress, what is coming, the work due by each cut-off today and tomorrow, today\'s output hour by hour and the scrap. The full job list moved to its own Jobs view.',
-    points: ['Due today and tomorrow at each cut-off: still open, already done, projected late', 'Output today by the hour, with the rest of the day\'s plan beside it', 'Work in progress and what\'s next in the plan', 'The month\'s scrap and scrap rate, day by day, with the biggest customers and causes', 'Gantt, Load and History as before'] },
+    points: ['Due today and tomorrow at each cut-off: still open, already done, projected late', 'Output today by the hour, with the rest of the day\'s plan beside it', 'Work in progress, and what\'s pending by due date, status and daily or renewal', 'The month\'s scrap and scrap rate, day by day, with the biggest customers and causes', 'Gantt, Load and History as before'] },
   { id: 'outlook-calendar', date: '2026-12-14', area: 'platform', title: 'Your Outlook meetings in SITHUB',
     text: 'Link your Outlook calendar once with its published link and your Outlook meetings show in the Calendar and on Home, kept up to date every 15 minutes. It works one way: SITHUB never changes Outlook.',
     points: ['Repeating meetings, moved or skipped ones and time zones worked out', 'Shown read-only beside SITHUB\'s own meetings, and only to you; private ones as busy', 'Make an Outlook meeting a SITHUB one to keep notes and actions for it'] },
