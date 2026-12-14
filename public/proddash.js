@@ -58,20 +58,27 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
     for (const j of done) slot(j.deadline ? String(j.deadline).slice(11, 16) : '—').done.push(j);
     return [...at.values()].sort((a, b) => a.time.localeCompare(b.time));
   };
-  const dueCard = (label, day, done) => {
-    const slots = cutoffs(day, done); const openAll = slots.flatMap((s) => s.open); const doneAll = slots.flatMap((s) => s.done);
-    const tot = sum(openAll) + sum(doneAll);
-    return `<div class="pd-due"><div class="pd-due-h"><b>${label}</b> <span class="muted small">${esc(dayLabel ? dayLabel(day) : day)}</span><span class="spacer"></span>
-        <span class="small">${tot ? `<b>${pdN(sum(doneAll))}</b> of ${pdN(tot)} ${unit} done` : 'nothing due'}</span></div>
-      ${slots.length ? `<table class="log pd-slots"><thead><tr><th>Cut-off</th><th class="num">Open</th><th class="num">Done</th><th>Progress</th>${projected ? '<th></th>' : ''}</tr></thead><tbody>
-        ${slots.map((s) => { const o = sum(s.open); const dn = sum(s.done); const pct = o + dn ? Math.round((dn / (o + dn)) * 100) : 0;
-          const passed = s.time !== '—' && day === today && pdAt(`${day}T${s.time}`) < now; const late = lateOf(s.open);
-          return `<tr class="${passed && o ? 'pd-missed' : ''}"><td><b>${esc(s.time)}</b>${passed && o ? ' <span class="pl-late small">passed</span>' : ''}</td>
-            <td class="num" title="${s.open.length} job${s.open.length === 1 ? '' : 's'} open"><b>${pdN(o)}</b> <span class="small muted">${s.open.length ? `(${s.open.length})` : ''}</span></td><td class="num">${pdN(dn)}</td>
-            <td class="pd-progc"><div class="pd-prog" title="${pct}% done"><i style="width:${pct}%"></i></div><span class="small muted">${pct}%</span></td>
-            ${projected ? `<td class="nowrap">${!o ? '<span class="pl-ok small">done</span>' : late.length ? `<span class="pl-late small" title="${late.length} job${late.length === 1 ? '' : 's'}, ${pdN(sum(late))} ${unit}, projected late">${late.length} late</span>` : '<span class="pl-ok small">on time</span>'}</td>` : ''}</tr>`; }).join('')}
-      </tbody></table>` : `<p class="small muted" style="margin:6px 0 0">No ${unit} due ${label === 'D+0' ? 'today' : 'tomorrow'}.</p>`}</div>`;
-  };
+  const allTimes = [...new Set([...jobs, ...d.done.today, ...d.done.tomorrow].map((j) => (j.deadline ? String(j.deadline).slice(11, 16) : null)).filter(Boolean))].sort();
+  const dueTable = (() => {
+    const at = { today: new Map(cutoffs(today, d.done.today).map((s) => [s.time, s])), tomorrow: new Map(cutoffs(tomorrow, d.done.tomorrow).map((s) => [s.time, s])) };
+    const times = [...new Set([...allTimes, ...at.today.keys(), ...at.tomorrow.keys()])].sort((a, b) => (a === '—') - (b === '—') || a.localeCompare(b));
+    if (!times.length) return `<p class="small muted">No ${unit} due today or tomorrow.</p>`;
+    const cells = (s, day) => {
+      if (!s || (!s.open.length && !s.done.length)) return `<td class="num pd-g1 muted">–</td><td class="num muted">–</td><td class="muted"></td>${projected ? '<td></td>' : ''}`;
+      const o = sum(s.open); const dn = sum(s.done); const pct = o + dn ? Math.round((dn / (o + dn)) * 100) : 0; const late = lateOf(s.open);
+      const passed = s.time !== '—' && day === today && pdAt(`${day}T${s.time}`) < now && o > 0;
+      return `<td class="num pd-g1 ${passed ? 'pd-missed' : ''}" title="${s.open.length} job${s.open.length === 1 ? '' : 's'} open${passed ? ' — the cut-off has passed' : ''}"><b>${pdN(o)}</b>${s.open.length ? ` <span class="small muted">(${s.open.length})</span>` : ''}</td><td class="num ${passed ? 'pd-missed' : ''}">${pdN(dn)}</td>
+        <td class="pd-progc ${passed ? 'pd-missed' : ''}"><div class="pd-prog" title="${pct}% done"><i style="width:${pct}%"></i></div><span class="small muted">${pct}%</span></td>
+        ${projected ? `<td class="nowrap ${passed ? 'pd-missed' : ''}">${!o ? '<span class="pl-ok small">done</span>' : passed ? '<span class="pl-late small">passed</span>' : late.length ? `<span class="pl-late small" title="${late.length} job${late.length === 1 ? '' : 's'}, ${pdN(sum(late))} ${unit}, projected late">${late.length} late</span>` : '<span class="pl-ok small">on time</span>'}</td>` : ''}`;
+    };
+    const tot = (m) => { const v = [...m.values()]; const o = sum(v.flatMap((s) => s.open)); const dn = sum(v.flatMap((s) => s.done)); const pct = o + dn ? Math.round((dn / (o + dn)) * 100) : 0;
+      return `<td class="num pd-g1"><b>${pdN(o)}</b></td><td class="num"><b>${pdN(dn)}</b></td><td class="pd-progc"><div class="pd-prog"><i style="width:${pct}%"></i></div><span class="small muted">${pct}%</span></td>${projected ? `<td class="small">${lateOf(v.flatMap((s) => s.open)).length ? `<span class="pl-late">${lateOf(v.flatMap((s) => s.open)).length} late</span>` : ''}</td>` : ''}`; };
+    const grp = (label, day) => `<th colspan="${projected ? 4 : 3}" class="pd-g1 pd-gh"><b>${label}</b> <span class="muted">${esc(dayLabel ? dayLabel(day) : day)}</span></th>`;
+    const sub = `<th class="num pd-g1">Open</th><th class="num">Done</th><th>Progress</th>${projected ? '<th></th>' : ''}`;
+    return `<div class="kdb-scroll"><table class="log pd-slots pd-dt"><thead><tr><th rowspan="2">Cut-off</th>${grp('D+0', today)}${grp('D+1', tomorrow)}</tr><tr>${sub}${sub}</tr></thead><tbody>
+      ${times.map((t) => `<tr><td><b>${esc(t)}</b></td>${cells(at.today.get(t), today)}${cells(at.tomorrow.get(t), tomorrow)}</tr>`).join('')}
+      </tbody><tfoot><tr><td><b>Total</b></td>${tot(at.today)}${tot(at.tomorrow)}</tr></tfoot></table></div>`;
+  })();
   // ---- pending by customer: a bar each, split by status (as the Power BI visual), the biggest first. Status colours in
   // a fixed order (In Progress, Remake To Be Done, Ready To Be Started, then any others by size); past six, "Other"
   const ORDER = ['in progress', 'remake to be done', 'ready to be started'];
@@ -102,10 +109,10 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
       return `<div class="pd-stages">${[['perso', 'Waiting on perso', 'bad'], ['matching', 'Waiting on Matching', 'warn'], ['ready', 'Ready to dispatch', 'ok']].map(([k, l, c]) => `<div class="pd-stage pd-${c}">
         <div class="row"><b>${l}</b><span class="spacer"></span><b>${pdN(sum(st(k)))}</b><span class="small muted">&nbsp;${unit} · ${st(k).length} job${st(k).length === 1 ? '' : 's'}</span></div>
         <div class="pd-prog"><i style="width:${Math.round((sum(st(k)) / all) * 100)}%"></i></div></div>`).join('')}</div>`; })()
-    : wipRows.length ? `<table class="log pd-list"><thead><tr><th>Job</th><th>Customer</th><th class="num">${unit[0].toUpperCase()}${unit.slice(1)}</th><th>On</th><th>Due</th>${projected ? '<th>Finishes</th>' : ''}</tr></thead><tbody>
-        ${wipRows.map((j) => `<tr data-pd-job="${esc(j.key)}"><td><b>${esc(j.wo)}</b></td><td>${esc(j.customer || '—')}</td><td class="num">${pdN(j.qty)}</td><td class="small">${esc(j.what || '—')}</td>
-          <td class="small ${j.deadline && pdAt(j.deadline) < now ? 'pl-late' : ''}">${esc(j.due ? (dayLabel ? dayLabel(j.due) : j.due) : '—')} ${esc(j.deadline ? j.deadline.slice(11, 16) : '')}</td>
-          ${projected ? `<td class="small ${j.late_minutes > 0 ? 'pl-late' : ''}">${j.finish_at ? `${esc(pdTime(new Date(j.finish_at)))}${j.late_minutes > 0 ? ` · ${pdSpan(j.late_minutes)} late` : ''}` : '—'}</td>` : ''}</tr>`).join('')}
+    : wipRows.length ? `<table class="log pd-list pd-wip"><thead><tr><th>Job</th><th class="num">${unit[0].toUpperCase()}${unit.slice(1)}</th><th>Due${projected ? ' · finish' : ''}</th></tr></thead><tbody>
+        ${wipRows.map((j) => `<tr data-pd-job="${esc(j.key)}"><td><b>${esc(j.wo)}</b><div class="small muted">${esc([j.customer, j.what].filter(Boolean).join(' · ') || '—')}</div></td><td class="num">${pdN(j.qty)}</td>
+          <td class="small"><span class="${j.deadline && pdAt(j.deadline) < now ? 'pl-late' : ''}">${esc(j.due ? (dayLabel ? dayLabel(j.due) : j.due) : '—')} ${esc(j.deadline ? j.deadline.slice(11, 16) : '')}</span>
+            ${projected && j.finish_at ? `<div class="${j.late_minutes > 0 ? 'pl-late' : 'muted'}">finishes ${esc(pdTime(new Date(j.finish_at)))}${j.late_minutes > 0 ? ` · ${pdSpan(j.late_minutes)} late` : ''}</div>` : ''}</td></tr>`).join('')}
         </tbody></table>${running.length > wipRows.length ? `<p class="small muted">and ${running.length - wipRows.length} more running</p>` : ''}` : '<p class="small muted">Nothing running.</p>';
   // ---- coming up: the pending work by due date, status and daily / renewal, summed (as the Power BI table)
   const pend = new Map();
@@ -147,8 +154,8 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
       ${scrapTile}
     </div>
     <div class="pd-grid pd-top">
-      <div class="card pd-card"><h3 class="pl-h">Due by cut-off <span class="muted small">— open and done</span></h3>
-        <div class="pd-dues">${dueCard('D+0', today, d.done.today)}${dueCard('D+1', tomorrow, d.done.tomorrow)}</div></div>
+      <div class="card pd-card"><h3 class="pl-h">Due by cut-off <span class="muted small">— today and tomorrow at each cut-off: still open, and already done</span></h3>
+        ${dueTable}</div>
       <div class="card pd-card"><h3 class="pl-h">${half === 'disp' ? 'Where the work is' : 'In progress'} <span class="muted small">— ${half === 'disp' ? `${pdN(sum(jobs))} ${unit} open` : `${pdN(sum(running))} ${unit}`}</span></h3>${wip}</div>
     </div>
     <div class="pd-grid">
