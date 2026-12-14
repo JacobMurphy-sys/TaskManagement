@@ -57,6 +57,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'outlook-calendar', date: '2026-12-14', area: 'platform', title: 'Your Outlook meetings in SITHUB',
+    text: 'Link your Outlook calendar once with its published link and your Outlook meetings show in the Calendar and on Home, kept up to date every 15 minutes. It works one way: SITHUB never changes Outlook.',
+    points: ['Repeating meetings, moved or skipped ones and time zones worked out', 'Shown read-only beside SITHUB\'s own meetings, and only to you; private ones as busy', 'Make an Outlook meeting a SITHUB one to keep notes and actions for it'] },
   { id: 'panel-home', date: '2026-12-14', area: 'platform', title: 'A panel Home to try out',
     text: 'Beside the usual Home, a Home made of boxes you fill yourself, sized to the screen: your lists, shortcuts to modules and their tabs, links and notes.',
     points: ['Panels from Home: tasks, focus, meetings, notes, reminders, projects', 'A Tasks panel like the one on Home, with a tab for each list, and the single lists with the same rows', 'The focus panels work as on Home: add, tick off, change, and take in suggestions', 'Meetings panels for today and the week, as on Home, with a + to plan one', 'Glances at the spare parts and the Notebook', 'Shortcuts straight to a module or a tab, links to websites, notes of your own', 'Up to four shortcuts in one panel, side by side or two by two', 'Drag to rearrange, and drag a panel\'s corner to make it span more boxes', 'The rows stretch to fill the screen\'s height', 'It can be made your Home, with the classic one a click away'] },

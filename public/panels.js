@@ -263,9 +263,7 @@ async function panelFill(p, i, dashP) {
             <span class="fx-stitle" data-action="${x.kind === 'project' ? 'open-project' : 'open-task'}" data-id="${x.id}">${esc(x.title)}</span></li>`).join('')}</ul></details>` : ''}`, xs.filter((x) => !x.done_at).length);
       }
       if (p.type === 'meetings') {
-        const wk = p.when === 'week'; const ms = (wk ? d.meetings_week : d.meetings_day) || []; const now = new Date();
-        const row = (m) => `<li class="fx-mrow ${new Date(m.held_at) < now ? 'past' : ''}"><span class="fx-mwhen">${wk ? `${esc(new Date(m.held_at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }))} · ` : ''}${esc(new Date(m.held_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }))}</span>
-          <span class="fx-mt" data-action="open-meeting" data-id="${m.id}" title="Open the meeting">${esc(m.title)}</span>${m.project_name ? `<a class="ck-proj" href="#/project/${m.project_id}">${esc(m.project_name)}</a>` : ''}</li>`;
+        const wk = p.when === 'week'; const ms = wk ? outlookMerge(d.meetings_week, d.outlook_week) : outlookMerge(d.meetings_day, d.outlook_day); const row = (m) => homeMeetRow(m, wk);
         put(ms.length ? `<ul class="fx-mlist">${ms.map(row).join('')}</ul>` : `<div class="ck-empty">No meetings planned ${wk ? 'this week' : 'today'}.</div>`, ms.length);
       }
       if (p.type === 'notes') { const ns = d.quick_notes || []; put(list(ns.map((x) => `<li><span>${esc(String(x.body || x.title || '').replace(/\s+/g, ' ').slice(0, 120))}</span></li>`)), ns.length); }
