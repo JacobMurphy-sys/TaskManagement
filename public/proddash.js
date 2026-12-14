@@ -97,9 +97,9 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
   const extra = statuses.filter((st) => st !== 'Other' && !ORDER.includes(st.toLowerCase()));
   const slot = (st) => (st === 'Other' ? 'o' : ORDER.includes(st.toLowerCase()) ? ORDER.indexOf(st.toLowerCase()) + 1 : ORDER.length + extra.indexOf(st) + 1);
   const byCust = custRows.length ? `<div class="pd-legend small pd-stleg"><b>Status</b>${statuses.map((st) => `<span><i class="pd-key pd-st${slot(st)}"></i>${esc(st)}</span>`).join('')}</div>
-    <div class="pd-hbars">${custRows.map((c) => `<div class="pd-hrow" title="${esc(`${c.name}: ${pdN(c.total)} ${unit} pending\n${statuses.filter((st) => c.by.get(st)).map((st) => `${st}: ${pdN(c.by.get(st))}`).join('\n')}`)}">
+    <div class="pd-hbars">${custRows.map((c) => `<div class="pd-hrow" data-pd-cust="${esc(c.name)}" title=""${esc(`${c.name}: ${pdN(c.total)} ${unit} pending\n${statuses.filter((st) => c.by.get(st)).map((st) => `${st}: ${pdN(c.by.get(st))}`).join('\n')}\n\nClick for the jobs`)}">
         <span class="pd-hlab">${esc(c.name)}</span><span class="pd-htrack">${statuses.filter((st) => c.by.get(st)).map((st) => { const v = c.by.get(st); const w = (v / cNice) * 100;
-          return `<i class="pd-seg pd-st${slot(st)}" style="width:${w}%">${w >= 9 && c.by.size > 1 ? `<em>${kfmt(v)}</em>` : ''}</i>`; }).join('')}<b class="pd-htot">${kfmt(c.total)}</b></span></div>`).join('')}
+          return `<i class="pd-seg pd-st${slot(st)}" data-pd-st="${esc(st)}" style="width:${w}%">${w >= 9 && c.by.size > 1 ? `<em>${kfmt(v)}</em>` : ''}</i>`; }).join('')}<b class="pd-htot">${kfmt(c.total)}</b></span></div>`).join('')}
       <div class="pd-hrow pd-haxis"><span class="pd-hlab"></span><span class="pd-htrack"><span class="pd-hax">${[0, 0.25, 0.5, 0.75, 1].map((f) => `<span style="left:${f * 100}%">${kfmt(cNice * f)}</span>`).join('')}</span></span></div></div>`
     : `<div class="pd-chart-none small muted" style="height:80px">Nothing pending.</div>`;
   // ---- the work in progress, and what's next
@@ -164,6 +164,26 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
     </div>
     <p class="small muted">The full list of jobs, with pinning and each job's detail, is in <a href="#" data-pd-jobs>Jobs</a>.</p>`;
   el.querySelectorAll('[data-pd-job]').forEach((r) => { r.onclick = () => onJob?.(r.dataset.pdJob); });
+  const custJobs = (cust, only) => {
+    const mine = jobs.filter((j) => (j.customer || '—') === cust); let sel = only || '';
+    const draw = () => {
+      const list = mine.filter((j) => !sel || stOf(j) === sel).sort((a, b) => String(a.deadline || a.due || '9').localeCompare(String(b.deadline || b.due || '9')));
+      const chip = (st, n) => `<button type="button" class="pd-chip ${sel === st ? 'on' : ''}" data-pd-sel="${esc(st)}">${st ? `<i class="pd-key pd-st${slot(st)}"></i>` : ''}${esc(st || 'All')} <b>${pdN(n)}</b></button>`;
+      $('#pd-cj').innerHTML = `<div class="pd-chips">${chip('', sum(mine))}${statuses.filter((st) => mine.some((j) => stOf(j) === st)).map((st) => chip(st, sum(mine.filter((j) => stOf(j) === st)))).join('')}</div>
+        <div class="kdb-scroll pd-cjs"><table class="log pd-list"><thead><tr><th>Job</th><th class="num">${unit[0].toUpperCase()}${unit.slice(1)}</th><th>Status</th><th>Due</th><th>Priority</th>${projected ? '<th>Finishes</th>' : ''}</tr></thead><tbody>
+          ${list.map((j) => { const over = j.deadline ? pdAt(j.deadline) < now : j.due && j.due < today;
+            return `<tr data-pd-open="${esc(j.key)}" title="Open the work order"><td><b>${esc(j.wo)}</b>${j.what ? `<div class="small muted">${esc(j.what)}</div>` : ''}</td><td class="num">${pdN(j.qty)}</td>
+              <td><i class="pd-key pd-st${slot(stOf(j))}"></i>${esc(j.status || 'No status')}</td><td class="small ${over ? 'pl-late' : ''}">${esc(j.due ? (dayLabel ? dayLabel(j.due) : j.due) : '—')} ${esc(j.deadline ? j.deadline.slice(11, 16) : '')}</td>
+              <td><span class="pd-kind pd-${pdKind(j.prio).toLowerCase()}">${pdKind(j.prio)}</span></td>
+              ${projected ? `<td class="small ${j.late_minutes > 0 ? 'pl-late' : ''}">${j.finish_at ? `${esc(pdTime(new Date(j.finish_at)))}${j.late_minutes > 0 ? ` · ${pdSpan(j.late_minutes)} late` : ''}` : j.unplanned ? 'not planned' : '—'}</td>` : ''}</tr>`; }).join('')}
+        </tbody><tfoot><tr><td><b>Total</b></td><td class="num"><b>${pdN(sum(list))}</b></td><td colspan="${projected ? 4 : 3}" class="small muted">${list.length} job${list.length === 1 ? '' : 's'}</td></tr></tfoot></table></div>`;
+      $$('#pd-cj [data-pd-sel]').forEach((b) => { b.onclick = () => { sel = b.dataset.pdSel; draw(); }; });
+      $$('#pd-cj [data-pd-open]').forEach((r) => { r.onclick = () => { closeModal(); onJob?.(r.dataset.pdOpen); }; });
+    };
+    openModal(`<div class="modal-head"><h2 style="margin:0">${esc(cust)} <span class="muted small" style="font-weight:400">— ${pdN(sum(mine))} ${unit} pending, ${mine.length} job${mine.length === 1 ? '' : 's'}</span></h2><button class="icon" data-action="close-modal">✕</button></div><div id="pd-cj"></div>`, { wide: true });
+    draw();
+  };
+  el.querySelectorAll('[data-pd-cust]').forEach((r) => { r.onclick = (e) => custJobs(r.dataset.pdCust, e.target.closest('[data-pd-st]')?.dataset.pdSt); });
   el.querySelector('[data-pd-scrap]')?.addEventListener('click', () => openModal(`<div class="modal-head"><h2 style="margin:0">Scrap</h2><button class="icon" data-action="close-modal">✕</button></div>${scrapView}`, { wide: true }));
   el.querySelector('[data-pd-jobs]')?.addEventListener('click', (e) => { e.preventDefault(); document.querySelector('.pl-views [data-pl-view="list"]')?.click(); });
 }
