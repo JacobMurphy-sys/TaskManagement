@@ -525,6 +525,29 @@ async function waitForServer() {
             assert.deepEqual(await call('GET', '/me/outlook'), { connected: false });
             assert.equal((await call('GET', '/dashboard')).outlook_day.length, 0, 'unlinked: its events gone');
           } finally { srv.close(); } }
+        // 📊 Production's Dashboard: today's output by the hour (timing report runs, remakes left out), the jobs done for
+        // today's and tomorrow's cut-offs, and no scrap for Dispatch
+        { const { DatabaseSync } = require('node:sqlite'); const rw = new DatabaseSync(path.join(tmp, 'test.db'));
+          const p2 = (n) => String(n).padStart(2, '0'); const now = new Date(); const d0 = new Date(now); d0.setHours(0, 0, 0, 0);
+          const loc = (x) => `${x.getFullYear()}-${p2(x.getMonth() + 1)}-${p2(x.getDate())}T${p2(x.getHours())}:${p2(x.getMinutes())}:00`;
+          const ago = (min) => new Date(Math.max(d0.getTime() + 5 * 60000, now.getTime() - min * 60000));
+          const day = loc(d0).slice(0, 10); const tmw = new Date(d0.getTime() + 36 * 3600000); const tday = loc(tmw).slice(0, 10);
+          const run = rw.prepare("INSERT INTO prod_runs (source, job, machine, start_at, end_at, qty, job_qty, remake, customer, due, read_at) VALUES ('perso', ?, 'MX1', ?, ?, ?, ?, ?, 'DASH', ?, ?)");
+          run.run('CDASH26120001PER0001', loc(ago(100)), loc(ago(90)), 500, 500, 0, day, now.toISOString());
+          run.run('CDASH26120002PER0001', loc(ago(40)), loc(ago(30)), 300, 300, 0, day, now.toISOString());
+          run.run('CDASH26120002PER0001', loc(ago(40)), loc(ago(20)), 999, 999, 1, day, now.toISOString()); // a remake: not output
+          rw.prepare('INSERT INTO plan_history_jobs (key, wo, per, customer, qty, due, deadline, first_seen, last_seen, done_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .run('CDASH26120003/0001', 'CDASH26120003', '0001', 'DASH', 700, tday, `${tday}T12:00`, now.toISOString(), now.toISOString(), now.toISOString());
+          rw.close();
+          const D = await call('GET', '/plan/dashboard?half=perso');
+          assert.equal(D.output.hours.length, 24); assert.equal(D.output.from, 'runs');
+          assert.equal(D.output.today, 800, `today's runs, the remake left out: ${D.output.today}`);
+          assert.equal(D.output.hours[ago(90).getHours()].done + (ago(90).getHours() === ago(30).getHours() ? 0 : D.output.hours[ago(30).getHours()].done), 800, 'in their hours');
+          assert.deepEqual(D.done.tomorrow.map((j) => [j.wo, j.qty]), [['CDASH26120003', 700]], 'done ahead for tomorrow\'s cut-off');
+          assert.equal(D.today, day); assert.equal(D.tomorrow, tday);
+          assert.ok(D.scrap === null || typeof D.scrap.month === 'number', 'the KPI scrap, when its source is read');
+          const DD = await call('GET', '/plan/dashboard?half=disp'); assert.equal(DD.scrap, null, 'no scrap for Dispatch'); assert.equal(DD.output.hours.length, 24);
+          const rw2 = new DatabaseSync(path.join(tmp, 'test.db')); rw2.prepare("DELETE FROM prod_runs WHERE customer = 'DASH'").run(); rw2.prepare("DELETE FROM plan_history_jobs WHERE customer = 'DASH'").run(); rw2.close(); }
         const sr = await call('GET', `/search?q=${encodeURIComponent('Volumes')}`); // (none yet)
         assert.deepEqual(sr.notebook, []);
         const sr2 = await call('GET', `/search?q=${encodeURIComponent('minutes')}`);

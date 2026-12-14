@@ -3550,3 +3550,40 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .ol-state { border: 1px solid var(--border); border-left: 4px solid #0f6cbd; border-radius: 8px; padding: 8px 10px; }
 .ol-state.bad { border-left-color: var(--danger); }
 .ol-steps { margin: 6px 0 10px; padding-left: 20px; line-height: 1.6; }
+
+/* 📊 Production's Dashboard (proddash.js): tiles, then cards two to a row; the cut-offs across the full width */
+.pd-tiles { margin-top: 10px; }
+.pd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0 8px; }
+.pd-grid > .card { margin: 0; }
+.pd-wide { grid-column: 1 / -1; }
+@media (max-width: 1000px) { .pd-grid { grid-template-columns: minmax(0, 1fr); } }
+.pd-card .pl-h { margin: 0 0 8px; }
+.pd-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 800px) { .pd-two { grid-template-columns: minmax(0, 1fr); } }
+.pd-due-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.pd-slots td, .pd-list td { vertical-align: middle; }
+.pd-slots tr.pd-missed td { background: color-mix(in srgb, var(--danger) 8%, transparent); }
+.pd-list tr[data-pd-job] { cursor: pointer; } .pd-list tr[data-pd-job]:hover td { background: var(--panel-2); }
+.pd-prog { display: inline-block; vertical-align: middle; width: calc(100% - 42px); height: 8px; border-radius: 4px; background: var(--panel-2); overflow: hidden; margin-right: 6px; }
+.pd-prog i { display: block; height: 100%; border-radius: 4px; background: var(--ok); }
+.pd-stage { margin-bottom: 10px; } .pd-stage .pd-prog { width: 100%; margin-top: 4px; }
+.pd-stage.pd-bad .pd-prog i { background: var(--danger); } .pd-stage.pd-warn .pd-prog i { background: var(--warn); }
+.pd-sub { margin: 10px 0 4px; text-transform: uppercase; letter-spacing: .4px; font-size: 10.5px; font-weight: 700; }
+.pd-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.pd-fig-l { font-size: 11.5px; color: var(--muted); } .pd-fig-v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; } .pd-fig-v.pd-fig-s { font-size: 15px; padding: 5px 0 3px; }
+/* the bar charts: one series; done solid, planned lighter */
+.pd-chart { margin: 4px 0; }
+.pd-plot { position: relative; height: var(--h); display: flex; align-items: flex-end; gap: 4px; border-bottom: 1px solid var(--border); padding-left: 34px; }
+.pd-gl { position: absolute; left: 0; right: 0; border-top: 1px dashed color-mix(in srgb, var(--border) 80%, transparent); }
+.pd-gl span { position: absolute; left: 0; top: -7px; font-size: 10px; color: var(--muted); background: var(--panel); padding-right: 3px; }
+.pd-col { flex: 1; height: 100%; display: flex; align-items: flex-end; position: relative; z-index: 1; }
+.pd-col:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.pd-col i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: var(--accent); min-height: 0; }
+.pd-col.plan i { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.pd-xl { display: flex; gap: 4px; padding-left: 34px; margin-top: 3px; }
+.pd-xl span { flex: 1; text-align: center; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pd-xl span.pd-now { color: var(--text); font-weight: 700; }
+.pd-legend { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.pd-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); margin-right: 5px; vertical-align: -1px; }
+.pd-key.plan { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.pd-chart-none { display: flex; align-items: center; justify-content: center; border: 1px dashed var(--border); border-radius: 8px; margin: 4px 0; }
