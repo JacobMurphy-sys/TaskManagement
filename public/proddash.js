@@ -121,7 +121,7 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
     : `<p class="small muted">Nothing pending.</p>`;
   // ---- scrap (the KPI wastage)
   const sc = d.scrap; const pct = (x) => (x === null || x === undefined ? '—' : `${(x * 100).toLocaleString('en-GB', { maximumFractionDigits: 2 })}%`);
-  const scrapCard = half === 'disp' ? '' : `<div class="card pd-card pd-scrap"><h3 class="pl-h">Scrap <span class="muted small">— the KPI wastage${sc?.from ? `, from ${sc.from === 'consumption' ? 'goods consumption' : 'remakes'}` : ''}</span></h3>
+  const scrapView = half === 'disp' ? '' : `<div class="pd-scrap"><p class="small muted" style="margin:0 0 10px">The KPI wastage${sc?.from ? `, from ${sc.from === 'consumption' ? 'goods consumption' : 'remakes'}` : ''}, as on Operations.</p>
     ${!sc ? '<p class="small muted">The KPI scrap source isn\'t linked (Reporting › KPIs › Sources), so there\'s nothing to show yet.</p>' : `
       <div class="pd-figs"><div><div class="pd-fig-l">${esc(sc.label)}</div><div class="pd-fig-v">${pdN(sc.month)}</div><div class="small muted">cards scrapped</div></div>
         <div><div class="pd-fig-l">Scrap rate</div><div class="pd-fig-v">${pct(sc.rate)}</div><div class="small ${sc.rate !== null && sc.rate_prev !== null ? (sc.rate > sc.rate_prev ? 'pl-late' : 'pl-ok') : 'muted'}">${sc.rate_prev !== null && sc.rate_prev !== undefined ? `last month ${pct(sc.rate_prev)}` : 'of the cards persoed'}</div></div>
@@ -129,6 +129,12 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
       <div class="pd-sub small muted">Scrap a day, last 14 days</div>
       ${pdBars(sc.days.map((x) => ({ label: String(new Date(`${x.day}T12:00`).getDate()), value: x.scrap, tip: `${new Date(`${x.day}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}: ${pdN(x.scrap)} scrapped${x.persoed ? ` of ${pdN(x.persoed)} persoed (${pct(x.scrap / x.persoed)})` : ''}` })), { height: 120, unit: 'scrapped' })}
       <div class="pd-two">${[['Customers this month', sc.customers], ['Causes this month', sc.causes]].map(([t, l]) => `<div><div class="pd-sub small muted">${t}</div>${l.length ? `<table class="log small"><tbody>${l.map((x) => `<tr><td>${esc(x.name)}</td><td class="num"><b>${pdN(x.qty)}</b></td></tr>`).join('')}</tbody></table>` : '<p class="small muted">None.</p>'}</div>`).join('')}</div>`}</div>`;
+  // the scrap tile: the latest day's scrap (the KPI data runs a day or so behind), its share, and the month
+  const lastDay = sc ? [...sc.days].reverse().find((x) => x.scrap > 0) || null : null;
+  const dShort = (iso) => new Date(`${iso}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const scrapTile = half === 'disp' ? '' : `<button type="button" class="kdb-tile pl-tile-click pd-scraptile" data-pd-scrap title="Open the scrap: the month, 14 days, customers and causes">
+      <div class="kdb-tile-l">Scrap${lastDay ? ` · ${esc(dShort(lastDay.day))}` : ''}</div><div class="kdb-tile-v">${lastDay ? pdN(lastDay.scrap) : '—'}</div>
+      <div class="kdb-tile-s">${!sc ? 'source not linked' : `${lastDay && lastDay.persoed ? `${pct(lastDay.scrap / lastDay.persoed)} · ` : ''}month ${pdN(sc.month)} (${pct(sc.rate)})`}</div></button>`;
   const tile = (l, v, s, cls = '') => `<div class="kdb-tile"><div class="kdb-tile-l">${l}</div><div class="kdb-tile-v ${cls}">${v}</div><div class="kdb-tile-s">${s}</div></div>`;
   const d0 = jobs.filter((j) => j.due === today); const d1 = jobs.filter((j) => j.due === tomorrow);
   el.innerHTML = `<div class="kdb-tiles pl-tiles pd-tiles">
@@ -138,16 +144,17 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
       ${tile('Due tomorrow (D+1)', pdN(sum(d1)), `${unit} open · ${pdN(sum(d.done.tomorrow))} done ahead${projected && lateOf(d1).length ? ` · <span class="pl-late">${lateOf(d1).length} projected late</span>` : ''}`)}
       ${tile('Overdue', pdN(sum(overdue)), `${unit} · ${overdue.length} job${overdue.length === 1 ? '' : 's'}`, overdue.length ? 'kdb-bad' : 'kdb-ok')}
       ${tile('Done today', pdN(d.output.today), `${unit} · ${d.output.jobs_today} job${d.output.jobs_today === 1 ? '' : 's'}`)}
+      ${scrapTile}
     </div>
     <div class="pd-grid">
-      <div class="card pd-card pd-wide"><h3 class="pl-h">Due by cut-off <span class="muted small">— the ${unit} due today and tomorrow, at each cut-off: still open, and already done</span></h3>
-        <div class="pd-two">${dueCard('D+0', today, d.done.today)}${dueCard('D+1', tomorrow, d.done.tomorrow)}</div></div>
-      <div class="card pd-card"><h3 class="pl-h">Pending by customer <span class="muted small">— ${pdN(sum(jobs))} ${unit}, by status</span></h3>${byCust}</div>
+      <div class="card pd-card"><h3 class="pl-h">Due by cut-off <span class="muted small">— the ${unit} due today and tomorrow: still open, and already done</span></h3>
+        <div class="pd-dues">${dueCard('D+0', today, d.done.today)}${dueCard('D+1', tomorrow, d.done.tomorrow)}</div></div>
       <div class="card pd-card"><h3 class="pl-h">${half === 'disp' ? 'Where the work is' : 'In progress'} <span class="muted small">— ${half === 'disp' ? `${pdN(sum(jobs))} ${unit} open` : `${pdN(sum(running))} ${unit}`}</span></h3>${wip}</div>
+      <div class="card pd-card"><h3 class="pl-h">Pending by customer <span class="muted small">— ${pdN(sum(jobs))} ${unit}, by status</span></h3>${byCust}</div>
       <div class="card pd-card"><h3 class="pl-h">Coming up <span class="muted small">— pending ${unit} by due date, status and daily or renewal</span></h3>${comingUp}</div>
-      ${scrapCard}
     </div>
     <p class="small muted">The full list of jobs, with pinning and each job's detail, is in <a href="#" data-pd-jobs>Jobs</a>.</p>`;
   el.querySelectorAll('[data-pd-job]').forEach((r) => { r.onclick = () => onJob?.(r.dataset.pdJob); });
+  el.querySelector('[data-pd-scrap]')?.addEventListener('click', () => openModal(`<div class="modal-head"><h2 style="margin:0">Scrap</h2><button class="icon" data-action="close-modal">✕</button></div>${scrapView}`, { wide: true }));
   el.querySelector('[data-pd-jobs]')?.addEventListener('click', (e) => { e.preventDefault(); document.querySelector('.pl-views [data-pl-view="list"]')?.click(); });
 }

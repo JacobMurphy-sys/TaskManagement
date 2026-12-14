@@ -3423,3 +3423,8 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .pd-hax span { position: absolute; top: 3px; transform: translateX(-50%); font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .pd-hax span:first-child { transform: none; }
 .pd-st4 .pd-seg em, .pd-seg.pd-st4 em, .pd-seg.pd-st5 em { color: #1b1726; text-shadow: none; } /* yellow and pink: dark numbers read better */
+/* the cut-offs, narrower: D+0 above D+1; the scrap tile opens the scrap view */
+.pd-dues { display: flex; flex-direction: column; gap: 14px; }
+.pd-scraptile { text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.pd-scraptile:hover { border-color: var(--accent); }
+#modal .pd-scrap .pd-figs { margin-bottom: 4px; }
