@@ -477,6 +477,7 @@ window.TIMELINE = {
 
   // 🎬 The blooper reel: the hidden easter egg (click the logo five times, type "oops", or find the 🐞)
   BLOOPERS: [
+  { date: '2026-12-14', title: 'The notebook that tidied everyone else\'s', text: 'The new Notebook files any stray page into a section when it opens. For an admin looking at All work, every colleague\'s page counted as stray, so they were swept into the admin\'s notebook, then swept back into their owners\' first sections next time those opened it. New pages seemed to vanish from where they were made.', lesson: 'Private means private, whatever else an admin can see.' },
     { date: '2026-12-04', title: 'The number nobody could see', text: 'On the shared server a new project was meant to get its PRJ number the moment it was made, but the privacy guard stepped in: the project wasn\'t yet on its maker\'s list of things they can see, so the numbering was quietly turned away.',
       lesson: 'A number that belongs to everyone should be handed out by the system, not by whoever happens to be asking.' },
     { date: '2026-12-04', title: 'Borrowed clothes', text: 'The ⋯ menu\'s buttons dressed in the top bar\'s white, on a white menu; and the clock\'s time put on the grey of Home\'s task rows, because they happened to share a name.',
