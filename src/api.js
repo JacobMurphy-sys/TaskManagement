@@ -627,7 +627,7 @@ router.delete('/org/:person', h((req, res) => {
 }));
 
 // 🏠 the panel home: this account's layout. { home: true when it's their Home, grids: { "<columns>": [panel or null, …] } }
-// with each panel { id, type, …its settings }. Kept as given, within limits: it's only this account's page
+// with each panel { id, type, w, h (its size in boxes), …its settings } at the box of its top-left corner. Kept as given, within limits: it's only this account's page
 const PANEL_TYPES = ['tasks', 'focus', 'meetings', 'notes', 'reminders', 'projects', 'shortcut', 'link', 'text', 'inventory', 'notebook'];
 function panelsClean(v) {
   const L = v && typeof v === 'object' ? v : {}; const out = { home: !!L.home, grids: {} };
@@ -638,7 +638,8 @@ function panelsClean(v) {
       if (!c || typeof c !== 'object' || !PANEL_TYPES.includes(c.type)) return null;
       const p = { id: str(c.id, 40) || Math.random().toString(36).slice(2, 10), type: c.type };
       for (const k of ['list', 'when', 'target', 'title', 'url', 'note', 'body', 'label']) if (c[k] !== undefined) p[k] = str(c[k], k === 'body' ? 4000 : 400);
-      if (c.wide) p.wide = true;
+      // its size in boxes: columns across (up to 8) and rows down (up to 4)
+      const w = Math.round(Number(c.w)); const hh = Math.round(Number(c.h)); if (w > 1) p.w = Math.min(8, w); if (hh > 1) p.h = Math.min(4, hh);
       return p;
     });
   }

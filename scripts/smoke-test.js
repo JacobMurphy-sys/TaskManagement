@@ -441,8 +441,8 @@ async function waitForServer() {
           await assert.rejects(call('DELETE', `/notebook/books/${my.id}?pages=delete`), /last notebook/); }
         // 🏠 the panel Home: a layout kept per number of columns, only known panels, and whether it's Home
         { assert.deepEqual(await call('GET', '/me/panels'), { home: false, grids: {} }, 'none yet');
-          const L = await call('PUT', '/me/panels', { home: true, grids: { 4: [{ type: 'tasks', list: 'overdue' }, null, { type: 'link', url: 'https://example.com', title: 'X', evil: '<b>' }, { type: 'nope' }], 99: [{ type: 'text' }] } });
-          assert.ok(L.home && L.grids['4'].length === 4 && L.grids['4'][0].id && L.grids['4'][3] === null && !('evil' in L.grids['4'][2]) && !L.grids['99'], 'kept as given, within limits');
+          const L = await call('PUT', '/me/panels', { home: true, grids: { 4: [{ type: 'tasks', list: 'overdue', w: 2, h: 9 }, null, { type: 'link', url: 'https://example.com', title: 'X', evil: '<b>' }, { type: 'nope' }], 99: [{ type: 'text' }] } });
+          assert.ok(L.home && L.grids['4'].length === 4 && L.grids['4'][0].id && L.grids['4'][3] === null && !('evil' in L.grids['4'][2]) && !L.grids['99'] && L.grids['4'][0].w === 2 && L.grids['4'][0].h === 4, 'kept as given, within limits (a size up to 4 rows down)');
           assert.equal((await call('GET', '/me/panels')).grids['4'][2].url, 'https://example.com', 'and read back');
           await call('PUT', '/me/panels', { home: false, grids: {} }); }
         const sr = await call('GET', `/search?q=${encodeURIComponent('Volumes')}`); // (none yet)

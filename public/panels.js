@@ -35,12 +35,44 @@ function panelTargets() {
 }
 const panelGo = (key) => { if (String(key).startsWith('plan:')) { store.set('planHalf', key.slice(5)); if (location.hash === '#/planning') renderPlanning(); else location.hash = '#/planning'; } else location.hash = key; };
 
-// this screen's arrangement: the one kept for its number of columns, else the widest one's panels in reading order
+// ---- the grid: each panel at the box of its top-left corner, w boxes across and h down ---------------------------
+const panelW = (p, i, cols) => Math.max(1, Math.min(p.w || 1, cols - (i % cols)));
+const panelH = (p) => Math.max(1, Math.min(p.h || 1, 4));
+// the boxes each panel covers (box → the panel's own box), leaving out those given
+function panelCover(grid, cols, skip = []) {
+  const m = new Map();
+  grid.forEach((p, i) => { if (!p || skip.includes(i)) return; const r = Math.floor(i / cols); const c = i % cols;
+    for (let dr = 0; dr < panelH(p); dr++) for (let dc = 0; dc < panelW(p, i, cols); dc++) m.set((r + dr) * cols + c + dc, i); });
+  return m;
+}
+// would a panel w × h fit with its corner at box i (the boxes it covers free, but for the panels given)
+function panelFits(grid, cols, i, w, h, skip = []) {
+  const c = i % cols; if (c + w > cols) return false; const m = panelCover(grid, cols, skip); const r = Math.floor(i / cols);
+  for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) if (m.has((r + dr) * cols + c + dc)) return false;
+  return true;
+}
+// panels laid out in turn, each in the first place it fits (a narrower screen: no wider than it, kept in reading order)
+function panelPlace(list, cols) {
+  const grid = []; let from = 0;
+  for (const p0 of list) {
+    const p = { ...p0, w: Math.min(p0.w || 1, cols) }; let i = from;
+    while (!panelFits(grid, cols, i, p.w, panelH(p))) i++;
+    while (grid.length <= i) grid.push(null); grid[i] = p; from = i;
+  }
+  return grid;
+}
+// this screen's arrangement: the one kept for its number of columns (overlaps, from older layouts, laid out again),
+// else the widest one's panels in reading order
 function panelGrid(cols) {
   const G = PANELS.grids;
   if (!G[cols]) {
-    const from = Object.entries(G).sort((a, b) => b[1].filter(Boolean).length - a[1].filter(Boolean).length || b[0] - a[0])[0];
-    G[cols] = from ? from[1].filter(Boolean).map((p) => ({ ...p })) : [];
+    const src = Object.entries(G).sort((a, b) => b[1].filter(Boolean).length - a[1].filter(Boolean).length || b[0] - a[0])[0];
+    G[cols] = src ? panelPlace(src[1].filter(Boolean).map((p) => ({ ...p })), cols) : [];
+  } else {
+    const g = G[cols]; const seen = new Map(); let clash = false;
+    g.forEach((p, i) => { if (!p) return; const r = Math.floor(i / cols); const c = i % cols;
+      for (let dr = 0; dr < panelH(p); dr++) for (let dc = 0; dc < panelW(p, i, cols); dc++) { const k = (r + dr) * cols + c + dc; if (seen.has(k)) clash = true; seen.set(k, i); } });
+    if (clash) G[cols] = panelPlace(g.filter(Boolean), cols);
   }
   return G[cols];
 }
@@ -48,25 +80,32 @@ function panelGrid(cols) {
 async function renderPanels() {
   await panelsLoad();
   const cols = panelCols(); const grid = panelGrid(cols);
-  const used = grid.reduce((n, p, i) => (p ? i + 1 : n), 0);
-  const cells = Math.max(cols * panelRows(), Math.ceil(used / cols) * cols + (panelEdit ? cols : 0));
-  while (grid.length < cells) grid.push(null);
   const empty = !grid.some(Boolean); if (empty) panelEdit = true;
+  const cover = panelCover(grid, cols);
+  const lastRow = grid.reduce((n, p, i) => (p ? Math.max(n, Math.floor(i / cols) + panelH(p)) : n), 0);
+  const rows = Math.max(panelRows(), lastRow + (panelEdit ? 1 : 0));
+  while (grid.length < rows * cols) grid.push(null);
+  const at = (i, w = 1, h = 1) => `grid-column:${(i % cols) + 1} / span ${w};grid-row:${Math.floor(i / cols) + 1} / span ${h}`;
+  let cells = '';
+  for (let i = 0; i < rows * cols; i++) {
+    if (grid[i]) cells += panelBox(grid[i], i, at(i, panelW(grid[i], i, cols), panelH(grid[i])));
+    else if (!cover.has(i)) cells += `<div class="pn-cell pn-empty" data-cell="${i}" style="${at(i)}">${panelEdit ? `<button type="button" class="pn-add" data-pn-add="${i}" title="Put a panel here">+</button>` : ''}</div>`;
+  }
   main().innerHTML = `<div class="pn">
     <div class="kanban-tools"><h1 style="margin:0">Home</h1>
       <div class="seg pn-switch" title="The panel Home is being tried out"><button type="button" data-pn-classic>Classic</button><button type="button" class="on">Panels <span class="pn-beta">trial</span></button></div>
       <span class="spacer"></span>
       <label class="small row pn-home" title="Open the panels when you go to Home (Classic stays one click away)"><input type="checkbox" id="pn-home" ${PANELS.home ? 'checked' : ''}> My Home</label>
       <button type="button" class="${panelEdit ? 'primary' : ''}" id="pn-edit">${panelEdit ? 'Done' : 'Edit layout'}</button></div>
-    ${empty ? '<p class="small muted" style="margin:0 0 8px">Click a box to put a panel in it: your lists from Home, a shortcut to a module or a tab, a link, a note. Drag panels to move them.</p>' : ''}
-    <div class="pn-grid ${panelEdit ? 'editing' : ''}" style="--cols:${cols}">${grid.map((p, i) => (p ? panelBox(p, i) : `<div class="pn-cell pn-empty" data-cell="${i}">${panelEdit ? '<button type="button" class="pn-add" data-pn-add="' + i + '" title="Put a panel here">+</button>' : ''}</div>`)).join('')}</div></div>`;
+    ${empty ? '<p class="small muted" style="margin:0 0 8px">Click a box to put a panel in it: your lists from Home, a shortcut to a module or a tab, a link, a note. Drag a panel to move it, and its corner to make it bigger.</p>' : ''}
+    <div class="pn-grid ${panelEdit ? 'editing' : ''}" style="--cols:${cols};grid-template-rows:repeat(${rows}, 220px)">${cells}</div></div>`;
   // the panels' contents, each filled in as its data comes
   const needDash = grid.some((p) => p && ['tasks', 'focus', 'meetings', 'notes', 'reminders'].includes(p.type));
   const dash = needDash ? api.get('/dashboard').catch(() => null) : null;
   grid.forEach((p, i) => { if (p) panelFill(p, i, dash); });
   $('#pn-edit').onclick = () => { panelEdit = !panelEdit; if (!panelEdit) panelsSave(true); renderPanels(); };
   $('#pn-home').onchange = (e) => { PANELS.home = e.target.checked; panelsSave(true); toast(e.target.checked ? 'Home opens on the panels (Classic is a click away)' : 'Home opens on Classic'); };
-  $('[data-pn-classic]').onclick = (e) => { e.preventDefault(); location.hash = '#/dashboard/classic'; };
+  $('[data-pn-classic]').onclick = () => { location.hash = '#/dashboard/classic'; };
   main().onclick = (e) => {
     const add = e.target.closest('[data-pn-add]'); if (add) { panelPicker(Number(add.dataset.pnAdd)); return; }
     const cell = e.target.closest('.pn-empty[data-cell]'); if (cell && panelEdit) { panelPicker(Number(cell.dataset.cell)); return; }
@@ -74,13 +113,48 @@ async function renderPanels() {
     const set = e.target.closest('[data-pn-set]'); if (set) { const i = Number(set.dataset.pnSet); panelSettings(grid[i], i); return; }
     const sc = e.target.closest('[data-pn-go]'); if (sc && !panelEdit) { e.preventDefault(); panelGo(sc.dataset.pnGo); }
   };
-  // dragging a panel onto another box: they swap
-  let from = null;
+  // moving a panel: onto an empty box (its corner goes there) or onto another panel (they swap), if there's room
+  let from = null; let resizing = false;
   $$('.pn-cell').forEach((el) => {
-    if (panelEdit && el.dataset.panel) { el.draggable = true; el.addEventListener('dragstart', (e) => { from = Number(el.dataset.cell); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(from)); } catch { /* old browsers */ } el.classList.add('dragging'); }); el.addEventListener('dragend', () => { el.classList.remove('dragging'); $$('.pn-cell.drop').forEach((x) => x.classList.remove('drop')); }); }
+    if (panelEdit && el.dataset.panel) {
+      el.draggable = true;
+      el.addEventListener('dragstart', (e) => { if (resizing) { e.preventDefault(); return; } from = Number(el.dataset.cell); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(from)); } catch { /* old browsers */ } el.classList.add('dragging'); });
+      el.addEventListener('dragend', () => { el.classList.remove('dragging'); $$('.pn-cell.drop').forEach((x) => x.classList.remove('drop')); });
+    }
     el.addEventListener('dragover', (e) => { if (from === null || Number(el.dataset.cell) === from) return; e.preventDefault(); el.classList.add('drop'); });
     el.addEventListener('dragleave', () => el.classList.remove('drop'));
-    el.addEventListener('drop', (e) => { if (from === null) return; e.preventDefault(); const to = Number(el.dataset.cell); [grid[from], grid[to]] = [grid[to], grid[from]]; from = null; panelsSave(); renderPanels(); });
+    el.addEventListener('drop', (e) => {
+      if (from === null) return; e.preventDefault(); const to = Number(el.dataset.cell); const a = grid[from]; const b = grid[to]; const f = from; from = null;
+      const wa = Math.min(a.w || 1, cols - (to % cols));
+      if (!b) { if (panelFits(grid, cols, to, wa, panelH(a), [f])) { grid[to] = { ...a, w: wa }; grid[f] = null; } else { toast('Not enough room there: make it smaller, or clear the boxes', 'error'); renderPanels(); return; } }
+      else {
+        const wb = Math.min(b.w || 1, cols - (f % cols)); const tmp = [...grid]; tmp[f] = null; tmp[to] = null;
+        if (panelFits(tmp, cols, to, wa, panelH(a)) && (tmp[to] = { ...a, w: wa }, panelFits(tmp, cols, f, wb, panelH(b)))) { grid[to] = { ...a, w: wa }; grid[f] = { ...b, w: wb }; }
+        else { toast('They don\'t fit in each other\'s place: make one smaller first', 'error'); renderPanels(); return; }
+      }
+      panelsSave(); renderPanels();
+    });
+  });
+  // making a panel bigger or smaller: its corner dragged, a box at a time (as far as the boxes are free)
+  $$('[data-pn-grip]').forEach((grip) => {
+    grip.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation(); resizing = true;
+      const i = Number(grip.dataset.pnGrip); const p = grid[i]; const el = grip.closest('.pn-cell'); el.draggable = false;
+      const g = $('.pn-grid'); const gap = parseFloat(getComputedStyle(g).columnGap) || 12; const colW = (g.clientWidth - gap * (cols - 1)) / cols; const rowH = 220;
+      const box = el.getBoundingClientRect(); let w = panelW(p, i, cols); let h = panelH(p); let ok = true;
+      const move = (ev) => {
+        w = Math.max(1, Math.min(cols - (i % cols), Math.round((ev.clientX - box.left + gap / 2) / (colW + gap) + 0.25)));
+        h = Math.max(1, Math.min(4, Math.round((ev.clientY - box.top + gap / 2) / (rowH + gap) + 0.25)));
+        ok = panelFits(grid, cols, i, w, h, [i]); el.style.gridColumn = `${(i % cols) + 1} / span ${w}`; el.style.gridRow = `${Math.floor(i / cols) + 1} / span ${h}`; el.classList.toggle('pn-bad', !ok);
+        grip.title = `${w} × ${h}`; grip.dataset.size = `${w} × ${h}`;
+      };
+      const up = () => {
+        document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); resizing = false;
+        if (ok) { grid[i] = { ...p, w, h }; if (w === 1) delete grid[i].w; if (h === 1) delete grid[i].h; panelsSave(); } else toast('Not enough room: it would cover another panel', 'error');
+        renderPanels();
+      };
+      document.addEventListener('pointermove', move); document.addEventListener('pointerup', up);
+    });
   });
   // notes of your own: saved as you type
   $$('[data-pn-text]').forEach((ta) => { ta.addEventListener('input', () => { const p = grid[Number(ta.dataset.pnText)]; if (p) { p.body = ta.value; panelsSave(); } }); });
@@ -96,17 +170,18 @@ function panelTitle(p) {
   return p.title || { notes: 'Quick notes', reminders: 'Reminders', projects: 'Projects', link: 'Link', text: 'Note', inventory: 'Spare parts', notebook: 'Notebook: latest pages' }[p.type] || 'Panel';
 }
 const PANEL_MORE = { tasks: '#/tasks', focus: '#/dashboard/classic', meetings: '#/calendar', notes: '#/dashboard/classic', reminders: '#/dashboard/classic', projects: '#/kanban', inventory: '#/maintenance/inventory', notebook: '#/notebook' };
-function panelBox(p, i) {
+function panelBox(p, i, at = '') {
+  const grip = panelEdit ? `<span class="pn-grip" data-pn-grip="${i}" title="Drag to make it bigger or smaller (${p.w || 1} × ${p.h || 1})"></span>` : '';
   const tools = panelEdit ? `<span class="pn-tools">${['link', 'text', 'shortcut'].includes(p.type) ? `<button type="button" class="icon" data-pn-set="${i}" title="Change it">Edit</button>` : ''}<button type="button" class="icon" data-pn-rm="${i}" title="Take it off (the box is kept)">✕</button></span>` : '';
   if (p.type === 'shortcut') {
     const t = panelTargets().find((x) => x.key === p.target);
-    return `<a class="pn-cell pn-panel pn-short" data-cell="${i}" data-panel="1" href="${String(p.target).startsWith('#') ? esc(p.target) : '#'}" data-pn-go="${esc(p.target)}">${tools}
-      <span class="pn-short-ico">${esc(t?.ico || '')}</span><span class="pn-short-l">${esc(panelTitle(p))}</span>${t ? '' : '<span class="small muted">Not available to this account</span>'}</a>`;
+    return `<a class="pn-cell pn-panel pn-short" style="${at}" data-cell="${i}" data-panel="1" href="${String(p.target).startsWith('#') ? esc(p.target) : '#'}" data-pn-go="${esc(p.target)}">${tools}
+      <span class="pn-short-ico">${esc(t?.ico || '')}</span><span class="pn-short-l">${esc(panelTitle(p))}</span>${t ? '' : '<span class="small muted">Not available to this account</span>'}${grip}</a>`;
   }
   const more = PANEL_MORE[p.type];
-  return `<section class="pn-cell pn-panel pn-${p.type}" data-cell="${i}" data-panel="1"><header class="pn-h"><h3>${esc(panelTitle(p))} <span class="ck-n" data-pn-n="${i}"></span></h3>${more && !panelEdit ? `<a class="small" href="${more}">Open</a>` : ''}${tools}</header>
+  return `<section class="pn-cell pn-panel pn-${p.type}" style="${at}" data-cell="${i}" data-panel="1"><header class="pn-h"><h3>${esc(panelTitle(p))} <span class="ck-n" data-pn-n="${i}"></span></h3>${more && !panelEdit ? `<a class="small" href="${more}">Open</a>` : ''}${tools}</header>
     <div class="pn-body" data-pn-body="${i}">${p.type === 'text' ? `<textarea data-pn-text="${i}" placeholder="Type anything to keep in view…">${esc(p.body || '')}</textarea>`
-      : p.type === 'link' ? panelLinkHtml(p) : '<div class="small muted">Loading…</div>'}</div></section>`;
+      : p.type === 'link' ? panelLinkHtml(p) : '<div class="small muted">Loading…</div>'}</div>${grip}</section>`;
 }
 function panelLinkHtml(p) {
   const url = String(p.url || ''); const internal = url.startsWith('#');
@@ -116,7 +191,7 @@ function panelLinkHtml(p) {
 async function panelFill(p, i, dashP) {
   const body = $(`[data-pn-body="${i}"]`); const nEl = $(`[data-pn-n="${i}"]`); if (!body || ['text', 'link', 'shortcut'].includes(p.type)) return;
   const put = (html, n = null) => { if (!body.isConnected) return; body.innerHTML = html; if (nEl && n !== null) nEl.textContent = n; };
-  const list = (items, max = 8) => (items.length ? `<ul class="pn-list">${items.slice(0, max).join('')}</ul>${items.length > max ? `<div class="small muted">and ${items.length - max} more</div>` : ''}` : '<div class="small muted pn-none">Nothing here.</div>');
+  const list = (items, max = 8 * (p.h || 1) + (p.h > 1 ? 2 : 0)) => (items.length ? `<ul class="pn-list">${items.slice(0, max).join('')}</ul>${items.length > max ? `<div class="small muted">and ${items.length - max} more</div>` : ''}` : '<div class="small muted pn-none">Nothing here.</div>');
   const when = (iso) => (iso ? `<span class="pn-when ${new Date(iso) < new Date() ? 'late' : ''}">${esc(new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))}</span>` : '');
   try {
     if (['tasks', 'focus', 'meetings', 'notes', 'reminders'].includes(p.type)) {
