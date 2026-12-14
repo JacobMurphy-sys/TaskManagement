@@ -782,11 +782,13 @@ ${half === 'otto' ? ottoSetup() : `
   if (keepScroll && refocus) main().querySelector(refocus)?.focus({ preventScroll: true });
   plDelayFlash = null; // highlighted once
   if (view === 'dash' && $('#pl-dash')) {
+    // a job on the dashboard: its work order in 🔍 Find (planfind.js), with everything known about it
     const onJob = (key) => {
       const j = half === 'disp' ? dp.jobs.find((x) => x.key === key) : half === 'otto' ? [...ot.running, ...ot.queue].find((x) => x.key === key) : byKey.get(key);
-      const q = j ? (half === 'perso' ? j.wo : j.name || j.wo) : '';
-      const fk = { perso: 'planFilter', otto: 'planOttoFilter', disp: 'planDispFilter' }[half];
-      store.set(fk, { ...(store.get(fk, {}) || {}), q }); store.set(viewKey, 'list'); renderPlanning();
+      const name = String(j ? (half === 'perso' ? j.wo : j.wo || j.name) : key).toUpperCase();
+      const wo = name.match(/^[A-Z]{5}\d{8}/)?.[0] || name;
+      const box = $('#pf-bar input'); if (box) box.value = wo;
+      pfBack.length = 0; pfCurrent = null; pfOpen('wo', wo);
     };
     renderProdDash(half, half === 'disp' ? dp : half === 'otto' ? ot : p, { dayLabel, onJob });
   }
