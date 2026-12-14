@@ -80,7 +80,29 @@ function compute(c, viewer) {
   for (const m of q('SELECT id, task_id, project_id, attendees, created_by FROM main.meetings')) {
     if (madeByMe(m.created_by) || mine(m.attendees) || (m.task_id && visible.has(m.task_id)) || (m.project_id && projects.has(m.project_id))) meetings.add(m.id);
   }
-  return { projects, tasks: visible, full, team: teamOnly, capex, meetings, manager: isManager };
+  return { projects, tasks: visible, full, team: teamOnly, capex, meetings, manager: isManager, ...notebookAccess(q, acc, viewer.person) };
+}
+
+// 📓 the Notebook sections an account may read and change: its own, and those shared with it — a section, or a whole
+// notebook (its sections as they are now) — with it or with its department (its person's, in the contacts).
+// read: Set of section ids; edit: those it may change; via: section id → { role, owner, kind, ref_id } (shared ones)
+function notebookAccess(q, acc, person) {
+  const read = new Set(); const edit = new Set(); const via = new Map();
+  for (const r of q('SELECT id FROM main.nb_sections WHERE owner = ?', acc)) { read.add(r.id); edit.add(r.id); }
+  const me = norm(person);
+  const depts = new Set(me ? q('SELECT department FROM main.name_list_items WHERE department IS NOT NULL AND lower(name) = ?', me).map((r) => norm(r.department)) : []);
+  const shares = q('SELECT * FROM main.nb_shares WHERE owner <> ? AND (account_id = ? OR department IS NOT NULL)', acc, acc).filter((x) => x.account_id === acc || (x.department && depts.has(norm(x.department))));
+  if (!shares.length) return { nb_read: read, nb_edit: edit, nb_via: via };
+  const secsOf = new Map(); for (const r of q('SELECT id, book_id, owner FROM main.nb_sections')) { if (!secsOf.has(r.book_id)) secsOf.set(r.book_id, []); secsOf.get(r.book_id).push(r); }
+  const owners = new Map(q('SELECT id, owner FROM main.nb_sections').map((r) => [r.id, r.owner]));
+  for (const x of shares) {
+    const ids = x.kind === 'book' ? (secsOf.get(x.ref_id) || []).filter((sec) => sec.owner === x.owner).map((sec) => sec.id) : owners.get(x.ref_id) === x.owner ? [x.ref_id] : [];
+    for (const id of ids) {
+      read.add(id); if (x.role === 'edit') edit.add(id);
+      const was = via.get(id); if (!was || (was.role === 'read' && x.role === 'edit')) via.set(id, { role: x.role, owner: x.owner, kind: x.kind, ref_id: x.ref_id });
+    }
+  }
+  return { nb_read: read, nb_edit: edit, nb_via: via };
 }
 
 // Work from before accounts (no creator): credited to the account of the person the history says added it, where
@@ -112,4 +134,4 @@ function reportsOf(links, person) {
   return out;
 }
 
-module.exports = { compute, backfill, reportsOf, directReportsOf, namesIn, norm };
+module.exports = { notebookAccess, compute, backfill, reportsOf, directReportsOf, namesIn, norm };
