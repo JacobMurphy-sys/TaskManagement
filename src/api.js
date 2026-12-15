@@ -2379,6 +2379,9 @@ router.get('/notebook', h((req, res) => {
       (SELECT count(*) FROM tasks t WHERE t.notebook_id = n.id) AS tasks_total, (SELECT count(*) FROM tasks t WHERE t.notebook_id = n.id AND t.status <> 'done') AS tasks_open,
       (SELECT count(*) FROM notebook_links l WHERE l.note_id = n.id) AS links
     FROM notebook n ORDER BY n.pinned DESC, n.updated_at DESC, n.id DESC`).map(({ body, ...n }) => ({ ...n, pinned: !!n.pinned, snippet: nbSnippet(body) }));
+  { const acc = nbOwner(req); const fa = db.get("SELECT min(id) AS id FROM accounts WHERE role = 'admin'")?.id; // a shared page only its notebook's owner (or whoever made it) moves
+    const own = new Set(acc ? db.all('SELECT id FROM nb_sections WHERE owner = ?', [acc]).map((x) => x.id) : []);
+    for (const n of notes) n.can_move = !acc || (n.created_by ?? fa) === acc || own.has(n.section_id); }
   res.json({ books, notes, categories: [...new Set(notes.map((n) => n.category).filter(Boolean))].sort((a, b) => a.localeCompare(b)) });
 }));
 // 📓 People in the Notebook (Team): a manager's overview of each of their people — what SITHUB knows (department and role
@@ -2497,6 +2500,10 @@ router.patch('/notebook/:id', h((req, res) => {
   const old = nbGet(req.params.id); nbMustEdit(req, old); const f = nbPlace(req, nbFields(req.body, false, old), old); if (!Object.keys(f).length) return res.json(nbOut(req, old));
   // moving or ordering a page isn't changing it: its "last changed" stays
   const moveOnly = Object.keys(f).every((k) => ['section_id', 'parent_id', 'sort'].includes(k));
+  // moving or ordering a shared page is the owner's, like deleting it (a page someone added themselves stays theirs to move)
+  const moves = ['section_id', 'parent_id', 'sort'].some((k) => k in f && (f[k] ?? null) !== (old[k] ?? null));
+  if (moves && !nbCanDelete(req, old)) throw new HttpError(403, 'Only the owner of this notebook can move its pages');
+  if (moves && 'section_id' in f && f.section_id !== old.section_id && db.all('SELECT * FROM notebook WHERE parent_id = ?', [old.id]).some((c) => !nbCanDelete(req, c))) throw new HttpError(403, 'Its subpages are the notebook owner\'s: only the owner can move them');
   // 🤝 a shared page changed by someone else since it was opened: not saved over (base: its last change as the page had it)
   const acc = nbOwner(req);
   if (!moveOnly && acc && req.body?.base && old.updated_at !== req.body.base && old.edited_by && old.edited_by !== acc) {

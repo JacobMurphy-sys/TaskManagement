@@ -4899,6 +4899,12 @@ async function waitForServer() {
           const del = await sam('DELETE', `/notebook/${pg.id}`);
           assert.deepEqual([del.status, (await sam('GET', `/notebook/${pg.id}`)).data.can_delete], [403, false], 'can edit, but only the owner deletes the owner\'s pages');
           assert.equal((await admin('GET', `/notebook/${pg.id}`)).status, 200, 'still there');
+          const other = (await sam('GET', '/notebook')).data.books.find((b) => !b.shared_with_me).sections[0];
+          assert.equal((await sam('PATCH', `/notebook/${pg.id}`, { section_id: other.id })).status, 403, 'nor move them out');
+          assert.equal((await sam('PATCH', `/notebook/${pg.id}`, { sort: 99 })).status, 403, 'nor reorder them');
+          assert.deepEqual((await sam('GET', '/notebook')).data.notes.filter((n) => [pg.id, samPg.id].includes(n.id)).map((n) => [n.id, n.can_move]).sort((x, y) => x[0] - y[0]), [[pg.id, false], [samPg.id, true]], 'the list says which Sam may drag');
+          assert.equal((await admin('PATCH', `/notebook/${pg.id}`, { sort: 5 })).status, 200, 'the owner does');
+          assert.equal((await sam('PATCH', `/notebook/${samPg.id}`, { sort: 7 })).status, 200, 'and Sam moves a page Sam made');
           assert.deepEqual([(await sam('GET', `/notebook/${samPg.id}`)).data.can_delete, (await admin('GET', `/notebook/${samPg.id}`)).data.can_delete], [true, true], 'a page Sam made: Sam or the owner can delete it');
           assert.equal((await sam('PATCH', `/notebook/sections/${sec.id}`, { name: 'Mine now' })).status, 404, 'only the owner renames it');
           await admin('PATCH', `/notebook/shares/${sh.data.shares[0].id}`, { role: 'read' });
