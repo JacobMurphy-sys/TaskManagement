@@ -388,3 +388,24 @@ The trial draws Now as the mockup, from the same figures (proddash.js works them
   by product type and Machine load today, then Pending by customer and Coming up. What doesn't fit scrolls inside its
   panel; a panel with nothing for that line says so instead of disappearing (Dispatch's scrap tile, machine load
   outside Perso). Nothing resizes when the page is drawn again.
+
+## Phase 5: Home (done)
+
+- `public/nl-home.js` draws Home while the trial is on, in place of Classic and Panel Home. Same `/dashboard` call,
+  same focus-item, quick-note, task and meeting actions.
+- Head: Home, the date and week number, ⋯ (Status report, Excel workbook). No "Edit layout" (decision 15). A chip
+  "Showing <name>" with ✕ when Home shows someone other than you (Team's "their Home" link still sets it).
+- Status chips: overdue (amber with ▲), blocked, waiting and due in 7 days narrow Needs attention (press again for
+  all); active projects · on hold opens the Board, ideas open Ideas.
+- Left: Today (focus items, + to add, ‹ › to another day, suggestions behind a link, meetings, reminders) and This
+  week (focus items, suggestions, the week's meetings, Open calendar).
+- Middle: Needs attention (overdue, blocked and waiting, the reason in words; 8, then "N more in Tasks") and
+  Projects (name, short status, progress bar with health in words in its label, done of total).
+- Right: Operations, filled after the page is drawn by asking each module the account has what its own page asks:
+  Production (cards due today, projected late, overdue, next cut-off), Capacity (only when out of date),
+  Maintenance (open tickets, past target) and spare parts (low or out of stock). Then Notes: unsorted quick notes
+  with File (today's Assign), change and delete; the latest notes.
+- No home / changed: the "High priority" and "at risk" counters aren't chips (High priority is a filter on Tasks;
+  at-risk projects carry ▲ in Projects); the person drop-down is the Mine / Everyone switch (any one person through
+  Team); Reporting, SIM and Forecast have no Operations line yet (no cheap "something to report" without drawing
+  their pages).

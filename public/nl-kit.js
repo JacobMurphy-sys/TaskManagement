@@ -53,7 +53,7 @@ function nlPresets(today = new Date()) {
 }
 
 const NL_SYM = { // state is never colour alone: a symbol with it
-  warn: 'M12 4l9 16H3zM12 10v4M12 17v.5', ok: 'M5 12l4 4 10-10', bad: 'M12 4l9 16H3zM12 10v4M12 17v.5', info: 'M12 8v.5M12 11v6',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4', warn: 'M12 4l9 16H3zM12 10v4M12 17v.5', ok: 'M5 12l4 4 10-10', bad: 'M12 4l9 16H3zM12 10v4M12 17v.5', info: 'M12 8v.5M12 11v6',
   gear: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-1-3-2 .2-1.3-1.3.2-2-3-1-1 2h-1.8l-1-2-3 1 .2 2L5.8 7.2 3.8 7 3 10l2 1v1.9l-2 1 .8 3 2-.2 1.3 1.3-.2 2 3 1 1-2h1.8l1 2 3-1-.2-2 1.3-1.3 2 .2 1-3-2-1z',
   more: 'M5 12h.01M12 12h.01M19 12h.01', prev: 'M15 6l-6 6 6 6', next: 'M9 6l6 6-6 6', refresh: 'M20 11a8 8 0 10-2.3 5.7M20 5v6h-6', x: 'M6 6l12 12M18 6L6 18', cal: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
 };

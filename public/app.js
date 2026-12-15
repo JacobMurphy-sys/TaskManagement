@@ -498,7 +498,7 @@ async function route() {
     else if (view === 'search') await renderSearch(decodeURIComponent(rest.join('/')));
     else if (view === 'nl-kit' && typeof nlKitPage === 'function' && document.body.classList.contains('nl')) await nlKitPage(); // ✨ the new layout's pieces, previewed (nl-kit.js)
     else if (view === 'panels') { state.view = 'dashboard'; renderSidebar(); await renderPanels(); } // the panel Home (being tried out)
-    else { state.view = 'dashboard'; renderSidebar(); if (view === 'dashboard' && rest[0] !== 'classic' && (await panelsLoad()).home) await renderPanels(); else await renderDashboard(); }
+    else { state.view = 'dashboard'; renderSidebar(); if (typeof nlHomeOn === 'function' && nlHomeOn()) await nlRenderHome(); else if (view === 'dashboard' && rest[0] !== 'classic' && (await panelsLoad()).home) await renderPanels(); else await renderDashboard(); } // ✨ the trial's Home (nl-home.js)
   } catch (err) {
     main().innerHTML = `<div class="card"><h2>Something went wrong</h2><p class="pre">${esc(err.message)}</p></div>`;
   }
