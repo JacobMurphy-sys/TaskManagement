@@ -21,7 +21,7 @@ function planFindBar(show) {
     input.addEventListener('input', () => { clearTimeout(pfTimer); pfTimer = setTimeout(() => pfSuggest(input.value), 160); });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!pfList.length) return; pfActive = (pfActive + (e.key === 'ArrowDown' ? 1 : -1) + pfList.length) % pfList.length; pfDrawList(); }
-      else if (e.key === 'Enter') { e.preventDefault(); const s = pfList[Math.max(0, pfActive)]; if (s) pfPick(s); else if (input.value.trim().length >= 2) pfOpen('wo', input.value.trim()); }
+      else if (e.key === 'Enter') { e.preventDefault(); const s = pfList[Math.max(0, pfActive)]; if (s) pfPick(s); else if (input.value.trim().length >= 2) { const v = input.value.trim(); api.get(`/plan/find/scan?code=${encodeURIComponent(v)}`).then((r) => pfOpen('wo', r.wo)).catch(() => pfOpen('wo', v)); } }
       else if (e.key === 'Escape') { pfClose(); input.blur(); }
     });
     input.addEventListener('focus', () => { if (pfList.length) $('.pf-list', bar).hidden = false; });

@@ -137,7 +137,7 @@ function pick(body, keys) {
 
 // 🔢 universal numbers: from the site-wide id, given as the system (the trigger that gives them runs while the new row
 // isn't yet in its maker's list of what they can see, so it would be ignored for them)
-const REF_OF = { projects: ['project_code', 'PRJ-'], capex: ['ref', 'CAPEX-'], maint_issues: ['ref', 'MNT-'] };
+const REF_OF = { projects: ['project_code', 'PRJ-'], capex: ['ref', 'CAPEX-'], maint_issues: ['ref', 'MNT-'], maint_parts: ['urn', 'INV-'] };
 function stampRef(table, row) {
   const r = REF_OF[table]; if (!r || !row?.id) return row;
   const code = `${r[1]}${String(row.id).padStart(4, '0')}`;
@@ -980,6 +980,150 @@ function maintTellOwner(x, req, before = null) {
   try { db.run('INSERT INTO messages (to_person, kind, title, body, from_person, topic, link) VALUES (?, ?, ?, ?, ?, ?, ?)', [x.owner, 'message', `Maintenance issue for you: ${x.ref}`,
     `${req.account?.person || 'Someone'} gave you ${x.ref}${x.machine ? ` on ${x.machine}` : ''}: ${String(x.description).split('\n')[0].slice(0, 200)}`, req.account?.person || 'SITHUB', `maint-${x.id}`, `#/maint/${x.id}`]); } catch (err) { log.warn('🔧 message', err.message); }
 }
+// ---- 🔧 Maintenance › Inventory: the spare parts, their stock and its changes, labels to print and scan --------------
+// The lists offered as buttons when adding a part (Maintenance › Inventory › Lists): machine groups, where parts come
+// from, categories. Kept for everyone; anyone with Maintenance can change them.
+const INV_LISTS_DEFAULT = { groups: ['MX', 'Otto'], sources: ['Entrust', 'Otto Künnecke'],
+  categories: ['Belts & pulleys', 'Bearings & bushes', 'Sensors', 'Print heads & ribbons', 'Electrical', 'Pneumatics', 'Mechanical', 'Consumables', 'Other'] };
+const invLists = () => { const v = parseJson(getSetting('maint_inv_lists')) || {}; const out = {}; for (const k of Object.keys(INV_LISTS_DEFAULT)) out[k] = Array.isArray(v[k]) ? v[k] : INV_LISTS_DEFAULT[k]; return out; };
+const INV_REASONS = { added: 'Added', used: 'Used', received: 'Received', count: 'Stock count', other: 'Other' };
+const invText = (v, max = 200) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max); return t || null; };
+const invInt = (v, what) => { if (v === null || v === undefined || v === '') return null; const n = Number(v); if (!Number.isInteger(n) || n < 0 || n > 1e6) throw new HttpError(400, `${what}: a whole number, 0 or more`); return n; };
+// low: some left, at or under the reorder level; none left is empty, not low as well
+const invOut = (p) => (p ? { ...p, low: p.quantity > 0 && p.min_qty !== null && p.min_qty !== undefined && p.quantity <= p.min_qty } : null);
+// the day a change happened, when it isn't today (a delivery booked in later): YYYY-MM-DD, not in the future
+const invOn = (v) => {
+  if (v === undefined || v === null || v === '') return null;
+  const s = String(v).slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(`${s}T12:00:00Z`))) throw new HttpError(400, 'The date: as YYYY-MM-DD');
+  if (s > new Date(Date.now() + 14 * 3600e3).toISOString().slice(0, 10)) throw new HttpError(400, 'That date is still to come');
+  if (s < '2000-01-01') throw new HttpError(400, 'That date is too far back');
+  return s;
+};
+// a part by its id, or its number as read off a label (INV-0012, inv-12, 12: any case, any zeros)
+function invFind(key) {
+  const k = String(key ?? '').trim();
+  const m = k.match(/^(?:INV-?)?0*(\d+)$/i);
+  const p = m ? db.get('SELECT * FROM maint_parts WHERE id = ?', [Number(m[1])]) : db.get('SELECT * FROM maint_parts WHERE urn = ? COLLATE NOCASE', [k]);
+  if (!p) throw new HttpError(404, `No part ${k} in the inventory`);
+  return p;
+}
+// a stock change: how many in (+) or out (−), or the count found (set); never below 0
+function invMove(p, { change, set, reason, machine, note, used_on, week_of }, req) {
+  const q = Number(p.quantity) || 0;
+  let d;
+  if (set !== undefined && set !== null && set !== '') d = invInt(set, 'The count') - q;
+  else { d = Number(change); if (!Number.isInteger(d) || d === 0 || Math.abs(d) > 1e6) throw new HttpError(400, 'How many in or out?'); }
+  if (q + d < 0) throw new HttpError(400, `Only ${q} in stock`);
+  const why = Object.keys(INV_REASONS).includes(reason) ? reason : set !== undefined && set !== null && set !== '' ? 'count' : d < 0 ? 'used' : 'received';
+  db.tx(() => {
+    db.run('UPDATE maint_parts SET quantity = ?, updated_at = ? WHERE id = ?', [q + d, nowIso(), p.id]);
+    insertRow('maint_stock', { part_id: p.id, change: d, qty_after: q + d, reason: why, machine: invText(machine, 80), note: invText(note, 500), by_person: whoIs(req), used_on, week_of });
+  });
+}
+const invPartFields = (b, creating) => {
+  const f = {};
+  for (const k of ['name', 'category', 'machine_group', 'source', 'supplier_ref', 'location']) if (k in b || creating) f[k] = invText(b[k], k === 'name' ? 200 : 120);
+  if ('notes' in b) f.notes = invText(b.notes, 2000);
+  if ('min_qty' in b) f.min_qty = invInt(b.min_qty, 'Reorder at');
+  if (creating || 'name' in f) if (!f.name) throw new HttpError(400, 'The part needs a name');
+  return f;
+};
+// everything, with the lists to offer and the categories counted (parts, how many on the shelves, how many low)
+router.get('/maint/inv', h((req, res) => {
+  const items = db.all('SELECT * FROM maint_parts ORDER BY lower(name), id').map(invOut);
+  const lists = invLists();
+  const cats = new Map(lists.categories.map((c) => [c, { name: c, parts: 0, units: 0, low: 0, empty: 0 }]));
+  for (const p of items) { const k = p.category || 'Not sorted'; if (!cats.has(k)) cats.set(k, { name: k, parts: 0, units: 0, low: 0, empty: 0 }); const c = cats.get(k); c.parts++; c.units += p.quantity; if (p.low) c.low++; if (!p.quantity) c.empty++; }
+  const recent = db.all(`SELECT s.*, p.name, p.urn FROM maint_stock s JOIN maint_parts p ON p.id = s.part_id ORDER BY s.created_at DESC, s.id DESC LIMIT 12`);
+  res.json({ items, lists, categories: [...cats.values()], recent, reasons: INV_REASONS,
+    totals: { parts: items.length, units: items.reduce((t, p) => t + p.quantity, 0), low: items.filter((p) => p.low).length, empty: items.filter((p) => !p.quantity).length } });
+}));
+router.put('/maint/inv/lists', h((req, res) => {
+  const cur = invLists(); const b = req.body || {};
+  for (const k of Object.keys(INV_LISTS_DEFAULT)) if (Array.isArray(b[k])) cur[k] = [...new Set(b[k].map((x) => invText(x, 60)).filter(Boolean))].slice(0, 60);
+  setSetting('maint_inv_lists', JSON.stringify(cur)); res.json(cur);
+}));
+// the labels to print again: every part changed in any way since its label was printed (stock in or out from anywhere, a
+// shelf card entered, a count, any detail), and those never printed; or everything changed since a day
+router.get('/maint/inv/labels', h((req, res) => {
+  const since = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.since || '')) ? req.query.since : null;
+  const rows = since ? db.all('SELECT * FROM maint_parts WHERE updated_at >= ? OR label_printed_at IS NULL ORDER BY location, lower(name)', [since])
+    : db.all('SELECT * FROM maint_parts WHERE label_printed_at IS NULL OR updated_at > label_printed_at ORDER BY location, lower(name)');
+  res.json({ items: rows.map(invOut), since });
+}));
+// 📊 the stock report: the parts whose stock changed between two days (a week to review, or any), one category or all;
+// as figures, a one-page PDF or an Excel workbook (src/invreport.js)
+const invRep = require('./invreport');
+function invReport(q) {
+  const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null);
+  let from = day(q.from); let to = day(q.to); if (!from || !to) throw new HttpError(400, 'Pick the first and last day');
+  if (from > to) [from, to] = [to, from];
+  const moves = db.all(`SELECT s.*, coalesce(s.used_on, substr(s.created_at, 1, 10)) AS day, p.urn, p.name FROM maint_stock s JOIN maint_parts p ON p.id = s.part_id`);
+  return invRep.build(db.all('SELECT * FROM maint_parts ORDER BY lower(name), id'), moves, { from, to, cat: String(q.cat || '').trim().slice(0, 60) });
+}
+const invRepName = (r, ext) => `Maintenance stock ${r.from === r.to ? r.from : `${r.from} to ${r.to}`}${r.cat ? ` ${r.cat}` : ''}.${ext}`.replace(/[\\/:*?"<>|]/g, ' ');
+router.get('/maint/inv/report', h((req, res) => res.json(invReport(req.query))));
+router.get('/maint/inv/report.pdf', h(async (req, res) => { const r = invReport(req.query); sendFile(res, await invRep.onePager(r, { stamp: capexStamp() }), 'application/pdf', invRepName(r, 'pdf')); }));
+router.get('/maint/inv/report.xlsx', h((req, res) => { const r = invReport(req.query); sendFile(res, invRep.workbook(r, { stamp: capexStamp() }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', invRepName(r, 'xlsx')); }));
+// labels printed: what they show is now up to date
+router.post('/maint/inv/printed', h((req, res) => {
+  const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(Number.isInteger).slice(0, 2000);
+  const at = nowIso(); db.tx(() => { for (const id of ids) db.run('UPDATE maint_parts SET label_printed_at = ? WHERE id = ?', [at, id]); });
+  res.json({ printed: ids.length, at });
+}));
+// one part (by its id or its label's number) with its stock changes
+router.get('/maint/inv/:key', h((req, res) => {
+  const p = invFind(req.params.key);
+  res.json({ ...invOut(p), moves: db.all('SELECT * FROM maint_stock WHERE part_id = ? ORDER BY created_at DESC, id DESC LIMIT 200', [p.id]) });
+}));
+router.post('/maint/inv', h((req, res) => {
+  const b = req.body || {}; const qty = invInt(b.quantity, 'Quantity') || 0;
+  const p = insertRow('maint_parts', { ...invPartFields(b, true), quantity: 0 });
+  if (qty) invMove(p, { change: qty, reason: 'added' }, req);
+  const out = invFind(p.id); res.status(201).json(invOut(out));
+}));
+router.patch('/maint/inv/:id', h((req, res) => {
+  const p = invFind(req.params.id); const f = invPartFields(req.body || {}, false);
+  // only what actually differs: Save details pressed with nothing changed leaves the part (and its label) as it was
+  for (const k of Object.keys(f)) if ((f[k] ?? null) === (p[k] ?? null)) delete f[k];
+  if (Object.keys(f).length) updateRow('maint_parts', p.id, { ...f, updated_at: nowIso() });
+  res.json(invOut(invFind(p.id)));
+}));
+router.post('/maint/inv/:id/stock', h((req, res) => {
+  const p = invFind(req.params.id); const b = req.body || {};
+  // taken out (not a count): which machine it was used on is needed
+  const isSet = b.set !== undefined && b.set !== null && b.set !== '';
+  if (!isSet && Number(b.change) < 0 && !invText(b.machine, 80)) throw new HttpError(400, 'Which machine was it used on?');
+  invMove(p, { ...b, used_on: invOn(b.on) || undefined, week_of: undefined }, req);
+  const n = invFind(p.id); res.json({ ...invOut(n), moves: db.all('SELECT * FROM maint_stock WHERE part_id = ? ORDER BY created_at DESC, id DESC LIMIT 200', [n.id]) });
+}));
+// a shelf card brought back: how many were taken out each day of its week (Monday first), one change per day
+const ymd = (dt) => dt.toISOString().slice(0, 10);
+router.post('/maint/inv/:id/week', h((req, res) => {
+  const p = invFind(req.params.id); const b = req.body || {};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.week || ''))) throw new HttpError(400, 'Which week is the card for?');
+  const mon = new Date(`${b.week}T00:00:00Z`); if (Number.isNaN(mon.getTime())) throw new HttpError(400, 'Which week is the card for?');
+  mon.setUTCDate(mon.getUTCDate() - ((mon.getUTCDay() + 6) % 7)); const week = ymd(mon); // its Monday
+  // each day: how many (a number), or { n, machine, note } with its own machine and note
+  const days = Array.isArray(b.days) ? b.days.slice(0, 7).map((v) => (v && typeof v === 'object' ? { n: invInt(v.n, 'Each day') || 0, machine: v.machine, note: v.note, own: true } : { n: invInt(v, 'Each day') || 0 })) : [];
+  const total = days.reduce((t, x) => t + x.n, 0);
+  const received = invInt(b.received, 'Put in') || 0; // put in at the same time (a delivery, restocking): today, not on the card
+  if (!total && !received) throw new HttpError(400, 'Nothing taken out or put in');
+  if (total && !b.again && db.get('SELECT 1 FROM maint_stock WHERE part_id = ? AND week_of = ? LIMIT 1', [p.id, week])) throw new HttpError(409, `A card for the week of ${week} is already entered for ${p.urn}`);
+  if (total > p.quantity + received) throw new HttpError(400, `The card says ${total} taken out, but only ${p.quantity + received} in stock: count the shelf (Set count) first`);
+  const receivedOn = invOn(b.received_on);
+  if (received) invMove(p, { change: received, reason: 'received', note: invText(b.note, 400), used_on: receivedOn || undefined }, req);
+  // the total was checked against the stock above, so each day's change goes through
+  days.forEach((x, i) => {
+    if (!x.n) return; const day = new Date(mon); day.setUTCDate(mon.getUTCDate() + i);
+    invMove(invFind(p.id), { change: -x.n, reason: 'used', machine: x.own ? invText(x.machine, 80) : b.machine, note: ['Shelf card', x.own ? invText(x.note, 400) : invText(b.note, 400)].filter(Boolean).join(': '), used_on: ymd(day), week_of: week }, req);
+  });
+  const n = invFind(p.id); res.json({ ...invOut(n), week, total, received, moves: db.all('SELECT * FROM maint_stock WHERE part_id = ? ORDER BY created_at DESC, id DESC LIMIT 200', [n.id]) });
+}));
+router.delete('/maint/inv/:id', h((req, res) => {
+  const p = invFind(req.params.id); db.run('DELETE FROM maint_parts WHERE id = ?', [p.id]); res.status(204).end();
+}));
+
 // the issues (open first, then by priority and target), the machines to pick from and the choices
 router.get('/prod/maint', h((req, res) => {
   const items = db.all(`${MAINT_SELECT} ORDER BY CASE m.status WHEN 'closed' THEN 1 ELSE 0 END, m.priority DESC, coalesce(m.target_date, '9999'), m.id DESC`).map(maint.shape);
@@ -4329,6 +4473,12 @@ function findCtx(withModel = false) {
     ...(withModel ? { model: planLearn.modelFor({ cards, cardsKey: `${dbc.file}|${dbc.modified}|${dbc.count}` }), predict: planLearn.predict } : {}) };
 }
 router.get('/plan/find', h((req, res) => res.json(planFind.suggest(String(req.query.q || '').slice(0, 60), findCtx()))));
+// 📷 a work order's barcode, scanned: the work order it's for
+router.get('/plan/find/scan', h((req, res) => {
+  const wo = planFind.fromScan(String(req.query.code || ''), findCtx());
+  if (!wo) throw new HttpError(404, `No work order found for “${String(req.query.code || '').slice(0, 60)}”`);
+  res.json({ wo });
+}));
 router.get('/plan/find/wo/:wo', h((req, res) => res.json(planFind.workorder(req.params.wo, findCtx()))));
 router.get('/plan/find/item/:ax', h((req, res) => res.json(planFind.item(req.params.ax, findCtx(true)))));
 // 🔎 Explode: one of its tables opened up over any dates, grouped by anything, with each row's share.
@@ -4375,6 +4525,13 @@ router.get('/plan/learn.xlsx', h((req, res) => {
   res.setHeader('Content-Disposition', `attachment; filename="${file}"; filename*=UTF-8''${encodeURIComponent(file)}`);
   sheets.push(howList('What Planning has learned', ['What Production has learned from the history: a sheet per finding (Findings first) — machine speeds, OEE, cards off their kind, jobs over their time, remakes, what ran late and Matching speeds — with the figures behind each.', 'Use it to check a speed or OEE before setting it in Production › Config.']));
   res.send(buildXlsx(sheets));
+}));
+// 📊 Production's Dashboard tab: done today (and yesterday), today's output by the hour, the KPI wastage (src/proddash.js)
+const prodDash = require('./proddash');
+router.get('/plan/dashboard', h(async (req, res) => {
+  const half = String(req.query.half || 'perso');
+  if (half !== 'disp') { try { await refreshSource('perso', ['remakes', 'consumption']); } catch { /* the figures as last read */ } }
+  res.json(prodDash.dashboard(half, { operations: (m) => operationsPage.operations(m, { names: customerNames() }) }));
 }));
 router.get('/plan/history', h((req, res) => {
   res.json(planHistory.summary({ days: Math.min(366, Math.max(7, Number(req.query.days) || 14)), half: String(req.query.half || 'perso') }));

@@ -394,6 +394,29 @@ async function waitForServer() {
           await call('DELETE', P); pv = await call('GET', P);
           assert.deepEqual([pv.profile, pv.notes.length], [null, 1], 'the overview gone, the notes stay');
           await call('DELETE', `/notebook/${pn.id}`); await call('DELETE', `/tasks/${tk.id}`); }
+        // 📊 Production's Dashboard: today's output by the hour (timing report runs, remakes left out), the jobs done for
+        // today's and tomorrow's cut-offs, and no scrap for Dispatch
+        { const { DatabaseSync } = require('node:sqlite'); const rw = new DatabaseSync(path.join(tmp, 'test.db'));
+          const p2 = (n) => String(n).padStart(2, '0'); const now = new Date(); const d0 = new Date(now); d0.setHours(0, 0, 0, 0);
+          const loc = (x) => `${x.getFullYear()}-${p2(x.getMonth() + 1)}-${p2(x.getDate())}T${p2(x.getHours())}:${p2(x.getMinutes())}:00`;
+          const ago = (min) => new Date(Math.max(d0.getTime() + 5 * 60000, now.getTime() - min * 60000));
+          const day = loc(d0).slice(0, 10); const tmw = new Date(d0.getTime() + 36 * 3600000); const tday = loc(tmw).slice(0, 10);
+          const run = rw.prepare("INSERT INTO prod_runs (source, job, machine, start_at, end_at, qty, job_qty, remake, customer, due, read_at) VALUES ('perso', ?, 'MX1', ?, ?, ?, ?, ?, 'DASH', ?, ?)");
+          run.run('CDASH26120001PER0001', loc(ago(100)), loc(ago(90)), 500, 500, 0, day, now.toISOString());
+          run.run('CDASH26120002PER0001', loc(ago(40)), loc(ago(30)), 300, 300, 0, day, now.toISOString());
+          run.run('CDASH26120002PER0001', loc(ago(40)), loc(ago(20)), 999, 999, 1, day, now.toISOString()); // a remake: not output
+          rw.prepare('INSERT INTO plan_history_jobs (key, wo, per, customer, qty, due, deadline, first_seen, last_seen, done_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .run('CDASH26120003/0001', 'CDASH26120003', '0001', 'DASH', 700, tday, `${tday}T12:00`, now.toISOString(), now.toISOString(), now.toISOString());
+          rw.close();
+          const D = await call('GET', '/plan/dashboard?half=perso');
+          assert.equal(D.output.hours.length, 24); assert.equal(D.output.from, 'runs');
+          assert.equal(D.output.today, 800, `today's runs, the remake left out: ${D.output.today}`);
+          assert.equal(D.output.hours[ago(90).getHours()].done + (ago(90).getHours() === ago(30).getHours() ? 0 : D.output.hours[ago(30).getHours()].done), 800, 'in their hours');
+          assert.deepEqual(D.done.tomorrow.map((j) => [j.wo, j.qty]), [['CDASH26120003', 700]], 'done ahead for tomorrow\'s cut-off');
+          assert.equal(D.today, day); assert.equal(D.tomorrow, tday);
+          assert.ok(D.scrap === null || typeof D.scrap.month === 'number', 'the KPI scrap, when its source is read');
+          const DD = await call('GET', '/plan/dashboard?half=disp'); assert.equal(DD.scrap, null, 'no scrap for Dispatch'); assert.equal(DD.output.hours.length, 24);
+          const rw2 = new DatabaseSync(path.join(tmp, 'test.db')); rw2.prepare("DELETE FROM prod_runs WHERE customer = 'DASH'").run(); rw2.prepare("DELETE FROM plan_history_jobs WHERE customer = 'DASH'").run(); rw2.close(); }
         const sr = await call('GET', `/search?q=${encodeURIComponent('Volumes')}`); // (none yet)
         assert.deepEqual(sr.notebook, []);
         const sr2 = await call('GET', `/search?q=${encodeURIComponent('minutes')}`);
@@ -716,6 +739,87 @@ async function waitForServer() {
       const pr = await fetch(`${BASE}/prod/maint/list.pdf?status=open&machine=MX2`, { headers: { 'X-Requested-With': 'TaskManager' } }); const pb = Buffer.from(await pr.arrayBuffer());
       assert.ok(pr.ok && pb.slice(0, 5).toString() === '%PDF-', 'PDF: the list');
       await call('DELETE', `/prod/maint/${m2.id}`); await call('DELETE', `/prod/maint/${m1.id}`);
+      // the maintenance inventory: a label number for each part, stock in and out, never below nothing
+      await assert.rejects(call('POST', '/maint/inv', { name: '  ' }), /needs a name/);
+      const ip = await call('POST', '/maint/inv', { name: 'Feed belt 12mm', category: 'Belts & pulleys', machine_group: 'MX', source: 'Entrust', quantity: 3, min_qty: 2 });
+      assert.ok(/^INV-\d{4,}$/.test(ip.urn) && ip.quantity === 3 && !ip.low, 'a new part gets its INV- number and its stock');
+      const ipNo = String(Number(ip.urn.slice(4)));
+      for (const k of [ip.urn, `inv-${ipNo}`, ipNo]) assert.equal((await call('GET', `/maint/inv/${k}`)).id, ip.id, `found by ${k}`);
+      assert.deepEqual((await call('GET', `/maint/inv/${ip.urn}`)).moves.map((m) => [m.reason, m.change, m.qty_after]), [['added', 3, 3]], 'adding it is the first stock change');
+      const used = await call('POST', `/maint/inv/${ip.id}/stock`, { change: -2, machine: 'MX1', note: 'snapped' });
+      assert.ok(used.quantity === 1 && used.low && used.moves[0].reason === 'used' && used.moves[0].machine === 'MX1', 'taking out: used, and now low');
+      { const z = await call('POST', '/maint/inv', { name: 'Empty one', category: 'Sensors', quantity: 0, min_qty: 2 }); const iv0 = await call('GET', '/maint/inv');
+        const sc = iv0.categories.find((c) => c.name === 'Sensors');
+        assert.ok(!z.low && iv0.totals.empty >= 1 && !iv0.items.find((x) => x.id === z.id).low && sc.empty === 1 && sc.low === 0, 'none left: empty, not low as well');
+        await call('DELETE', `/maint/inv/${z.id}`); }
+      await assert.rejects(call('POST', `/maint/inv/${ip.id}/stock`, { change: -1 }), /Which machine/);
+      await assert.rejects(call('POST', `/maint/inv/${ip.id}/stock`, { change: -2, machine: 'MX1' }), /Only 1 in stock/);
+      const counted = await call('POST', `/maint/inv/${ip.id}/stock`, { set: 7 });
+      assert.ok(counted.quantity === 7 && counted.moves[0].reason === 'count' && counted.moves[0].change === 6, 'a stock count');
+      // a shelf card back from its week: what was taken out each day, dated to the day
+      const wk = await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-02', days: [1, 0, 2, 0, 0, 0, 0], machine: 'MX2' });
+      assert.ok(wk.week === '2026-11-30' && wk.total === 3 && wk.quantity === 4, 'the card\'s week from its Monday, the stock down by its total');
+      assert.deepEqual(wk.moves.filter((m) => m.week_of === '2026-11-30').map((m) => [m.used_on, m.change, m.reason]).sort(), [['2026-11-30', -1, 'used'], ['2026-12-02', -2, 'used']], 'one change per day used');
+      await assert.rejects(call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-11-30', days: [1] }), /already entered/);
+      assert.equal((await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-11-30', days: [0, 0, 0, 0, 1], again: true })).quantity, 3, 'entered again when meant');
+      await assert.rejects(call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-07', days: [9] }), /only 3 in stock/);
+      await assert.rejects(call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-07', days: [0, 0] }), /Nothing taken out/);
+      { const both = await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-14', days: [0, 4], received: 5 });
+        assert.ok(both.total === 4 && both.received === 5 && both.quantity === 4 && both.moves.some((m) => m.reason === 'received' && m.change === 5 && !m.week_of), 'put in too: more than was there can then come out');
+        const perDay = await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-21', days: [{ n: 1, machine: 'MX3', note: 'jam' }, 0, { n: 1, machine: 'Otto 1' }], received: 2, note: 'Delivery 9', again: true });
+        assert.deepEqual(perDay.moves.filter((m) => m.week_of === '2026-12-21').map((m) => [m.used_on, m.machine, m.note]).sort(), [['2026-12-21', 'MX3', 'Shelf card: jam'], ['2026-12-23', 'Otto 1', 'Shelf card']], 'each day its own machine and note');
+        await call('POST', `/maint/inv/${ip.id}/stock`, { set: 4 });
+        const back = await call('POST', `/maint/inv/${ip.id}/stock`, { change: 1, on: '2025-03-04' });
+        assert.equal(back.moves[0].used_on, '2025-03-04', 'a change on the day it happened');
+        await assert.rejects(call('POST', `/maint/inv/${ip.id}/stock`, { change: 1, on: '2999-01-01' }), /still to come/);
+        const late = await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-14', received: 1, received_on: '2025-03-05' });
+        assert.ok(late.moves.some((m) => m.reason === 'received' && m.used_on === '2025-03-05'), 'a delivery on the day it came in');
+        await call('POST', `/maint/inv/${ip.id}/stock`, { set: 4 });
+        const onlyIn = await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-14', received: 2 });
+        assert.ok(onlyIn.quantity === 6 && onlyIn.total === 0, 'only put in: no card needed, and not a second card for the week');
+        await call('POST', `/maint/inv/${ip.id}/stock`, { set: 3 }); }
+      // labels to print again: never printed, then printed, then changed
+      const relabel = async (q = '') => (await call('GET', `/maint/inv/labels${q}`)).items.map((x) => x.id);
+      assert.ok((await relabel()).includes(ip.id), 'a part never printed wants a label');
+      await call('POST', '/maint/inv/printed', { ids: [ip.id] });
+      assert.ok(!(await relabel()).includes(ip.id) && (await relabel('?since=2000-01-01')).includes(ip.id), 'printed: up to date, unless asked since a day');
+      await new Promise((r) => setTimeout(r, 5)); await call('PATCH', `/maint/inv/${ip.id}`, { notes: 'spare in the cabinet', min_qty: 1 });
+      assert.ok((await relabel()).includes(ip.id), 'any change since printing counts');
+      await call('POST', '/maint/inv/printed', { ids: [ip.id] }); await new Promise((r) => setTimeout(r, 5));
+      await call('PATCH', `/maint/inv/${ip.id}`, { notes: 'spare in the cabinet', min_qty: 1 });
+      assert.ok(!(await relabel()).includes(ip.id), 'saved with nothing changed: not a change');
+      await new Promise((r) => setTimeout(r, 5)); await call('POST', `/maint/inv/${ip.id}/stock`, { change: 1 });
+      assert.ok((await relabel()).includes(ip.id), 'its stock changed: the card\'s Monday figure wants printing again');
+      await call('POST', '/maint/inv/printed', { ids: [ip.id] }); await call('PATCH', `/maint/inv/${ip.id}`, { location: null });
+      await new Promise((r) => setTimeout(r, 5)); await call('PATCH', `/maint/inv/${ip.id}`, { location: 'Shelf B3' });
+      assert.ok((await relabel()).includes(ip.id), 'moved: its label wants printing again');
+      await call('POST', '/maint/inv/printed', { ids: [ip.id] }); await new Promise((r) => setTimeout(r, 5));
+      await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-07', days: [1] });
+      assert.ok((await relabel()).includes(ip.id), 'a card entered: a fresh one replaces it');
+      // 📊 the stock report: what changed between two days, by category; as a PDF and in Excel
+      { const rp = await call('POST', '/maint/inv', { name: 'Report fuse', category: 'Electrical', quantity: 10 });
+        await call('POST', `/maint/inv/${rp.id}/week`, { week: '2020-01-06', days: [2, 0, 1] });
+        const all = await call('GET', '/maint/inv/report?from=2020-01-01&to=2099-12-31');
+        const row = all.rows.find((x) => x.id === rp.id);
+        assert.deepEqual([row.start, row.out, row.in, row.end], [0, 3, 10, 7], 'start, out, in and end over the days');
+        const wk0 = (await call('GET', '/maint/inv/report?from=2020-01-06&to=2020-01-12')).rows.find((x) => x.id === rp.id);
+        assert.deepEqual([wk0.start, wk0.in, wk0.out, wk0.end], [10, 0, 3, 7], 'the stock it was added with: there before the card\'s days, never below nothing');
+        const wk = await call('GET', '/maint/inv/report?from=2020-01-12&to=2020-01-06&cat=Electrical');
+        assert.ok(wk.from === '2020-01-06' && wk.rows.length === 1 && wk.rows[0].out === 3 && wk.moves.length === 2, 'a week (days either way round): its shelf card days');
+        assert.equal((await call('GET', '/maint/inv/report?from=2020-01-06&to=2020-01-12&cat=Sensors')).rows.length, 0, 'another category: not in it');
+        await assert.rejects(call('GET', '/maint/inv/report?from=2020-01-06'), /first and last day/);
+        const q = 'from=2020-01-06&to=2020-01-12&cat=Electrical'; const H = { headers: { 'X-Requested-With': 'TaskManager' } };
+        const pr = await fetch(`${BASE}/maint/inv/report.pdf?${q}`, H); assert.ok(pr.ok && Buffer.from(await pr.arrayBuffer()).slice(0, 5).toString() === '%PDF-', 'the one-pager');
+        const xr = await fetch(`${BASE}/maint/inv/report.xlsx?${q}`, H); const { readBook } = require('../src/xlsxread'); const xb = readBook(Buffer.from(await xr.arrayBuffer()));
+        assert.ok([...xb.sheet('Stock review').cells.values()].some((c) => c.v === 'Report fuse') && xb.sheet('Changes'), 'the workbook');
+        await call('DELETE', `/maint/inv/${rp.id}`); }
+      const lists = await call('PUT', '/maint/inv/lists', { groups: ['MX', 'Otto', 'MX', 'Laser'] });
+      assert.deepEqual(lists.groups, ['MX', 'Otto', 'Laser'], 'the lists are kept, once each');
+      const iv = await call('GET', '/maint/inv');
+      const belts = iv.categories.find((c) => c.name === 'Belts & pulleys');
+      assert.ok(belts.parts === 1 && belts.units === 3 && iv.totals.parts === 1 && iv.recent.length === 12 && iv.lists.groups.includes('Laser'), 'the categories, totals and latest changes');
+      await call('DELETE', `/maint/inv/${ip.id}`);
+      await assert.rejects(call('GET', `/maint/inv/${ip.urn}`), /No part/);
       assert.ok((await call('GET', '/audit')).some((e) => e.table_name === 'maint_issues' && e.action === 'DELETE' && /Maintenance issue MNT-/.test(e.summary)), 'in the activity log');
     }
     // ---- 📑 CAPEX IR pack: the corporate financial model and IR deck filled in from an investment (stand-in templates,
@@ -2664,6 +2768,10 @@ async function waitForServer() {
         const indD = pdp.jobs[0];
         assert.deepEqual([indD.perso.map((x) => x.key), indD.matching.map((x) => x.name)], [['CINDS26100602/0001'], ['CINDS26100602MAT0001']], 'its perso and Matching jobs');
         assert.ok((await call('GET', '/plan/find/wo/CINDS26100602')).dispatch.some((x) => x.name === 'CINDS26100602DES0001'), 'the work order window shows its dispatch job');
+        // 📷 a work order's barcode: the work order, or one of its jobs, finds the work order
+        for (const code of ['CINDS26100602', 'cinds26100602', 'CINDS26100602DES0001', 'CINDS26100602MAT0001', 'CINDS26100602/0001', '*CINDS26100602*'])
+          assert.equal((await call('GET', `/plan/find/scan?code=${encodeURIComponent(code)}`)).wo, 'CINDS26100602', `scanned ${code}`);
+        await assert.rejects(call('GET', '/plan/find/scan?code=ZZZZ99999999'), /No work order found/);
         // ⏱ Dispatch delays: a new date for a customer + original due date, one work order's own date wins
         assert.ok(pdp.jobs.every((j) => j.delayed), 'overdue dispatch jobs are delayed');
         const nd = new Date(Date.now() + 3 * 86400000); const ndIso = `${nd.getFullYear()}-${String(nd.getMonth() + 1).padStart(2, '0')}-${String(nd.getDate()).padStart(2, '0')}`;
@@ -4833,13 +4941,17 @@ async function waitForServer() {
         assert.deepEqual(await Promise.all(['/kpi/quality', '/kpi/ehs', '/kpi/snapshots', '/kpi/calc', '/kpi/weeks'].map(async (u) => (await qaCall('GET', u)).status)), [200, 200, 403, 403, 403],
           'Quality: its two pages, not the A3, its database or the sources');
         assert.deepEqual([(await qaCall('POST', '/kpi/refresh', {})).status, (await qaCall('POST', '/kpi/calc/import', {})).status], [200, 403], 'Refresh on their dashboards, without Config\'s reading');
+        assert.deepEqual([(await qaCall('GET', '/maint/inv')).status, (await qaCall('GET', '/prod/maint')).status], [403, 403], 'Maintenance is its own module');
+        const [mt, mtCall] = await mk('mt', ['maintenance']);
+        assert.deepEqual(mt.areas, ['maint']);
+        assert.deepEqual([(await mtCall('GET', '/maint/inv')).status, (await mtCall('GET', '/prod/maint')).status, (await mtCall('GET', '/kpi/quality')).status], [200, 200, 403], 'Maintenance: the tickets and the inventory only');
         const [ad, adCall] = await mk('adm', ['admin']);
         assert.deepEqual(ad.areas, ['contacts', 'kpi_sources']);
         assert.deepEqual(await Promise.all(['/kpi/calc', '/kpi/quality', '/kpi/snapshots'].map(async (u) => (await adCall('GET', u)).status)), [200, 403, 403], 'Admin: Sources (the files) only');
         assert.equal((await adCall('PATCH', '/settings', { kpi_src_ehs: 'X:\\elsewhere.xlsx' })).status, 403, 'changing where they are still takes the setup right');
         const [, mgCall] = await mk('mg', ['management']);
         assert.equal((await mgCall('GET', '/kpi/snapshots')).status, 403, 'Management no longer has Reporting');
-        for (const u of ['qa', 'adm', 'mg']) await admin('DELETE', `/accounts/${(await admin('GET', '/accounts')).data.find((a) => a.username === u).id}`);
+        for (const u of ['qa', 'mt', 'adm', 'mg']) await admin('DELETE', `/accounts/${(await admin('GET', '/accounts')).data.find((a) => a.username === u).id}`);
       }
       await admin('PATCH', `/accounts/${samId}`, { rights: [] });
       assert.equal((await sam('PATCH', '/settings', { currency: '£' })).status, 403, 'rights taken back');

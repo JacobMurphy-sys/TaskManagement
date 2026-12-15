@@ -50,7 +50,7 @@ function plHalvesHtml(half, mode = store.get('planMode', 'fifo')) {
   const tab = (k, label, extra = '') => `<div class="pl-half ${half === k ? 'on' : ''}"><button type="button" data-pl-half="${k}">${label}</button>${extra}</div>`;
   return `<div class="pl-halves">
     ${tab('perso', 'Perso', half === 'perso' ? `<select id="pl-mode" title="The order the work orders are taken in — ${esc(PL_MODES.map(([, l, w]) => `${l}: ${w}`).join(' · '))}">${PL_MODES.map(([k, l]) => `<option value="${k}" ${mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select>` : '')}
-    ${tab('otto', 'Matching')}${tab('disp', 'Dispatch')}${tab('insights', 'Insights')}${tab('maint', 'Maintenance')}
+    ${tab('otto', 'Matching')}${tab('disp', 'Dispatch')}${tab('insights', 'Insights')}
     <div class="pl-half pl-half-cfg admin-only ${half === 'config' ? 'on' : ''}"><button type="button" data-pl-half="config" title="Sources, planning rules, machines, speeds, OEE and automatic plans">Config</button></div></div>`;
 }
 
@@ -121,7 +121,7 @@ async function plNoSpeed() {
 async function renderPlanning() {
   { const k = saveBar.count('Setup'); if (k && !confirm(`${k} change${k === 1 ? '' : 's'} in Config not saved yet — drop ${k === 1 ? 'it' : 'them'}?`)) return; saveBar.drop('Setup'); }
   if (['insights', 'dplus'].includes(store.get('planHalf', 'perso'))) return renderPlanInsights(); // Insights (dplus.js)
-  if (store.get('planHalf') === 'maint') return renderMaintenance(); // 🔧 Maintenance (maintenance.js)
+  if (store.get('planHalf') === 'maint') { store.set('planHalf', 'perso'); location.replace('#/maintenance'); return; } // 🔧 Maintenance moved to its own page
   const mode = ['bau', 'score', 'mitigation'].includes(store.get('planMode', 'fifo')) ? store.get('planMode') : 'fifo';
   // ⚙ Config: the sources, rules, machines and automatic plans — its own tab (only for whoever may change the setup)
   if (store.get('planHalf') === 'config' && document.body.classList.contains('not-admin')) store.set('planHalf', 'perso');
@@ -240,8 +240,9 @@ async function renderPlanning() {
   const withMachines = half === 'otto' ? !!p.otto?.projected : half === 'perso' ? (p.machines || []).some((m) => m.active) && p.projected : false;
   const noMachines = half === 'disp' ? 'The Dispatch export has no machines to plan on' : half === 'otto' ? 'Add Matching machines with a speed in Config to plan them' : 'Add machines in Config to plan them';
   const viewKey = half === 'perso' ? 'planView' : `planView_${half}`;
-  const viewList = [['list', 'List'], ['gantt', 'Gantt', withMachines], ['load', 'Load', withMachines || half === 'disp'], ['history', 'History'], ...(half === 'disp' ? [['delays', 'Delays']] : [])]; // Learned: in Insights
-  const view = viewList.some(([k, , ok]) => ok !== false && k === store.get(viewKey, 'list')) ? store.get(viewKey, 'list') : 'list';
+  const viewList = [['dash', 'Dashboard'], ['list', 'Jobs'], ['gantt', 'Gantt', withMachines], ['load', 'Load', withMachines || half === 'disp'], ['history', 'History'], ...(half === 'disp' ? [['delays', 'Delays']] : [])]; // Learned: in Insights
+  const view = viewList.some(([k, , ok]) => ok !== false && k === store.get(viewKey, 'dash')) ? store.get(viewKey, 'dash') : 'dash';
+  const dashBox = '<div id="pl-dash" class="pd"><p class="small muted">Loading the dashboard…</p></div>'; // 📊 filled in by proddash.js
   const unitOf = { perso: 'cards', otto: 'items', disp: 'pieces' }[half];
   const viewsRow = () => `<div class="row pl-views"><div class="seg">${viewList.map(([k, l, ok]) => `<button type="button" data-pl-view="${k}" class="${view === k ? 'on' : ''}" ${ok === false ? `disabled title="${esc(noMachines)}"` : ''}>${l}</button>`).join('')}</div>
       ${view === 'gantt' ? `<div class="seg">${[[1, '1 day'], [3, '3 days'], [7, '1 week']].map(([d, l]) => `<button type="button" data-pl-span="${d}" class="${Number(store.get('planSpan', 3)) === d ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -564,16 +565,16 @@ async function renderPlanning() {
     const shown = all.filter(dm);
     const sum_ = (l) => l.reduce((t, d) => t + (d.qty || 0), 0);
     const tile = (l, v, sub, cls = '', stage = null) => `<div class="kdb-tile ${stage ? 'pl-tile-click' : ''}" ${stage ? `data-pl-dstage="${stage}" title="Show only these"` : ''}><div class="kdb-tile-l">${l}</div><div class="kdb-tile-v ${cls}">${v}</div><div class="kdb-tile-s">${sub}</div></div>`;
-    return `<div class="pl-tiles-row"><div class="kdb-tiles pl-tiles">
+    return `${view === 'dash' ? '' : `<div class="pl-tiles-row"><div class="kdb-tiles pl-tiles">
         ${tile('Open dispatch jobs', n(all.length), `${n(sum_(all))} pieces${dp.done ? ` · ${n(dp.done)} done not shown` : ''}`)}
         ${tile('Due today', n(today_.length), `${n(sum_(today_))} pieces`, today_.length ? 'kdb-warn' : '')}
         ${tile('Overdue', n(over.length), `${n(sum_(over))} pieces`, over.length ? 'kdb-bad' : 'kdb-ok')}
         ${tile('Waiting on perso', n(st('perso').length), `${n(sum_(st('perso')))} pieces`, st('perso').length ? 'kdb-bad' : '', 'perso')}
         ${tile('Waiting on Matching', n(st('matching').length), `${n(sum_(st('matching')))} pieces`, st('matching').length ? 'kdb-warn' : '', 'matching')}
         ${tile('Ready to dispatch', n(st('ready').length), `${n(sum_(st('ready')))} pieces`, 'kdb-ok', 'ready')}
-      </div></div>
+      </div></div>`}
       ${viewsRow()}
-      ${view === 'load' ? dLoad() : view === 'history' ? historyHtml() : view === 'delays' ? dDelays() : `
+      ${view === 'dash' ? dashBox : view === 'load' ? dLoad() : view === 'history' ? historyHtml() : view === 'delays' ? dDelays() : `
       ${dp.hidden ? `<p class="small muted">${n(dp.hidden)} dispatch job${dp.hidden === 1 ? '' : 's'} (${n(dp.hidden_qty)} pieces) due more than ${dp.max_age} days ago ${dp.hidden === 1 ? 'isn\'t' : 'aren\'t'} shown — likely errors. <a class="button small" href="api/plan/hidden.xlsx" download>⬇ Export them to Excel</a></p>` : ''}
       <div class="row pl-filters">
         <input type="search" id="pld-q" placeholder="Search WO, customer, group, status…" value="${esc(df.q || '')}">
@@ -612,15 +613,16 @@ async function renderPlanning() {
     plDetail.otto = (key) => { const o = [...ot.running, ...ot.queue].find((x) => `otto:${x.key}` === key); return o ? odetailRow(o) : ''; };
     const ohead = `<tr><th></th><th>Plan date</th><th>Name</th><th>Customer</th><th class="num">Items</th><th>Priority</th><th>Status</th><th>Perso</th>${ot.projected ? '<th>Projected finish</th>' : ''}</tr>`;
     const rs = ot.running.filter(om); const qs = ot.queue.filter(om);
-    return `<div class="pl-tiles-row"><div class="kdb-tiles pl-tiles">
+    return `${view === 'dash' ? '' : `<div class="pl-tiles-row"><div class="kdb-tiles pl-tiles">
       <div class="kdb-tile"><div class="kdb-tile-l">Open Matching jobs</div><div class="kdb-tile-v">${n(allO.length)}</div><div class="kdb-tile-s">${n(sum(allO))} items${ot.done ? ` · ${n(ot.done)} finished not shown` : ''}</div></div>
       <div class="kdb-tile"><div class="kdb-tile-l">Running</div><div class="kdb-tile-v">${n(ot.running.length)}</div><div class="kdb-tile-s">${n(sum(ot.running))} items</div></div>
       <div class="kdb-tile"><div class="kdb-tile-l">Due today</div><div class="kdb-tile-v ${oToday.length ? 'kdb-warn' : ''}">${n(oToday.length)}</div><div class="kdb-tile-s">${n(sum(oToday))} items</div></div>
       <div class="kdb-tile"><div class="kdb-tile-l">Overdue items</div><div class="kdb-tile-v ${oOver.length ? 'kdb-bad' : 'kdb-ok'}">${n(sum(oOver))}</div><div class="kdb-tile-s">${n(oOver.length)} job${oOver.length === 1 ? '' : 's'}${ot.backlog?.catch_up?.catch_days ? ` · caught up in ~${ot.backlog.catch_up.catch_days} d` : ''}</div></div>
       <div class="kdb-tile"><div class="kdb-tile-l">Projected late</div><div class="kdb-tile-v ${allO.some((o) => o.late_minutes > 0) ? 'kdb-bad' : ot.projected ? 'kdb-ok' : ''}">${ot.projected ? n(allO.filter((o) => o.late_minutes > 0).length) : '—'}</div><div class="kdb-tile-s">${ot.projected ? `${(ot.machines || []).filter((m) => m.active).length} machine${(ot.machines || []).filter((m) => m.active).length === 1 ? '' : 's'} · ${esc(dayText)}` : 'set machines in Config'}</div></div>
-      <div class="kdb-tile"><div class="kdb-tile-l">Waiting on perso</div><div class="kdb-tile-v ${allO.some(behind) ? 'kdb-bad' : ''}">${n(waiting.length)}</div><div class="kdb-tile-s">${allO.some(behind) ? `${n(allO.filter(behind).length)} perso ready after the plan date` : `${src.status === 'ok' ? 'perso work order still open' : 'link the perso export to match'}`}</div></div></div></div>
+      <div class="kdb-tile"><div class="kdb-tile-l">Waiting on perso</div><div class="kdb-tile-v ${allO.some(behind) ? 'kdb-bad' : ''}">${n(waiting.length)}</div><div class="kdb-tile-s">${allO.some(behind) ? `${n(allO.filter(behind).length)} perso ready after the plan date` : `${src.status === 'ok' ? 'perso work order still open' : 'link the perso export to match'}`}</div></div></div></div>`}
     ${viewsRow()}
     ${view === 'gantt' ? '<div class="card pl-gantt-card"><div id="pl-gantt-info" class="small"></div><div id="pl-gantt"></div></div>' : ''}
+    ${view === 'dash' ? dashBox : ''}
     ${view === 'load' ? loadHtml((ot.machines || []).filter((m) => m.active), ot.load, 'items') : ''}
     ${view === 'history' ? historyHtml() : ''}
     ${view !== 'list' ? '' : `${backlogCard(ot.backlog, 'items', true)}
@@ -741,16 +743,17 @@ ${half === 'otto' ? ottoSetup() : `
     ${src.status === 'missing' ? `<div class="kc-note notice">Can't find <code>${esc(src.file)}</code> — check the path in Config.</div>` : ''}
     ${src.status === 'error' ? `<div class="kc-note notice">Couldn't read <code>${esc(src.file)}</code>: ${esc(src.error)}</div>` : ''}
     ${src.status === 'none' ? '<div class="card lib-empty"><h2>Production planning</h2><p>Set where the open work orders export is saved in Config (or try it with Load file…). The work orders are put in order by their deadline — the due date at the shipper\'s cut-off — and, with a capacity, each one\'s finish is projected.</p></div>' : ''}
-    ${src.status === 'ok' ? `
+    ${src.status === 'ok' ? `${view === 'dash' ? '' : `
     <div class="pl-tiles-row"><div class="kdb-tiles pl-tiles">
       <div class="kdb-tile"><div class="kdb-tile-l">Open jobs</div><div class="kdb-tile-v">${n(all.length)}</div><div class="kdb-tile-s">${n(sum(all))} cards · ${n(new Set(all.map((j) => j.wo)).size)} work orders</div></div>
       <div class="kdb-tile"><div class="kdb-tile-l">Running</div><div class="kdb-tile-v">${n(p.running.length)}</div><div class="kdb-tile-s">${n(sum(p.running))} cards</div></div>
       <div class="kdb-tile"><div class="kdb-tile-l">Due today</div><div class="kdb-tile-v ${dueToday.length ? 'kdb-warn' : ''}">${n(dueToday.length)}</div><div class="kdb-tile-s">${n(sum(dueToday))} cards</div></div>
       <div class="kdb-tile"><div class="kdb-tile-l">Overdue cards</div><div class="kdb-tile-v ${overdue.length ? 'kdb-bad' : 'kdb-ok'}">${n(sum(overdue))}</div><div class="kdb-tile-s">${n(overdue.length)} job${overdue.length === 1 ? '' : 's'}${p.backlog?.catch_up?.catch_days ? ` · caught up in ~${p.backlog.catch_up.catch_days} d` : ''}</div></div>
       <div class="kdb-tile"><div class="kdb-tile-l">Projected late</div><div class="kdb-tile-v ${late.length ? 'kdb-bad' : p.projected ? 'kdb-ok' : ''}">${p.projected ? n(late.length) : '—'}</div><div class="kdb-tile-s">${esc(capText)}</div></div>
-    </div></div>
+    </div></div>`}
     ${src.status === 'ok' ? viewsRow() : ''}
     ${view === 'gantt' ? '<div class="card pl-gantt-card"><div id="pl-gantt-info" class="small"></div><div id="pl-gantt"></div></div>' : ''}
+    ${view === 'dash' && src.status === 'ok' ? dashBox : ''}
     ${view === 'load' ? `${loadHtml()}${capCard}` : ''}
     ${view === 'history' ? historyHtml() : ''}
     ${view !== 'list' ? '' : `${backlogCard(p.backlog, 'cards', false)}${capCard}
@@ -778,6 +781,17 @@ ${half === 'otto' ? ottoSetup() : `
   }
   if (keepScroll && refocus) main().querySelector(refocus)?.focus({ preventScroll: true });
   plDelayFlash = null; // highlighted once
+  if (view === 'dash' && $('#pl-dash')) {
+    // a job on the dashboard: its work order in 🔍 Find (planfind.js), with everything known about it
+    const onJob = (key) => {
+      const j = half === 'disp' ? dp.jobs.find((x) => x.key === key) : half === 'otto' ? [...ot.running, ...ot.queue].find((x) => x.key === key) : byKey.get(key);
+      const name = String(j ? (half === 'perso' ? j.wo : j.wo || j.name) : key).toUpperCase();
+      const wo = name.match(/^[A-Z]{5}\d{8}/)?.[0] || name;
+      const box = $('#pf-bar input'); if (box) box.value = wo;
+      pfBack.length = 0; pfCurrent = null; pfOpen('wo', wo);
+    };
+    renderProdDash(half, half === 'disp' ? dp : half === 'otto' ? ot : p, { dayLabel, onJob });
+  }
   if (half !== 'disp' && view === 'gantt' && $('#pl-gantt')) {
     const draw = () => drawPlanGantt($('#pl-gantt'), $('#pl-gantt-info'), p, half === 'otto' ? null : match, half);
     draw();

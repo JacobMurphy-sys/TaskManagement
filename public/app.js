@@ -473,15 +473,19 @@ async function route() {
   // Timing moved from Reporting to Production › Insights: old links go there
   if (view === 'kpi' && rest[0] === 'production') { store.set('planHalf', 'insights'); store.set('planInsight', 'timing'); location.replace('#/planning'); view = 'planning'; rest = []; }
   // 🔧 a maintenance issue (#/maint/12, e.g. from a ✉ message): Production › Maintenance, with it open
-  if (view === 'maint') { store.set('planHalf', 'maint'); maintOpenId = rest[0] || null; location.replace('#/planning'); view = 'planning'; rest = []; }
+  if (view === 'maint') { location.replace(`#/maintenance/tickets${rest[0] ? `/${rest[0]}` : ''}`); return; } // (the old address)
   const mod = MOD_OF_VIEW[view];
   // (a project's own page: anyone on the project, Management or not; the server says no to the others)
   if (mod && !modOk(mod) && view !== 'project') { toast(`Your account doesn't include ${ACCT.modules.find((m) => (m.areas || []).includes(mod))?.label || mod} — ask an admin`, 'error'); location.replace('#/dashboard'); view = 'dashboard'; rest = []; }
+  // 📊 Production opens on each tab's Dashboard when you come to it from another page (the view you pick is kept while
+  // you stay: switching tabs, a refresh after a change)
+  if (view === 'planning' && state.view !== 'planning') for (const k of ['planView', 'planView_otto', 'planView_disp']) store.set(k, 'dash');
   state.view = view;
   state.projectId = view === 'project' ? rest[0] : null;
   renderSidebar();
   try {
     if (view === 'project') await renderProject(rest[0], rest[1]);
+    else if (view === 'maintenance') await renderMaintModule(rest[0], rest[1]);
     else if (view === 'tasks') await renderTasks();
     else if (view === 'kanban') await renderKanban();
     else if (view === 'team') await renderTeam();
@@ -492,7 +496,7 @@ async function route() {
     else if (view === 'settings') await renderSettings();
     else if (view === 'report') await renderReport(rest[0]);
     else if (view === 'kpi') await renderKpi(rest[0], rest[1]);
-    else if (view === 'planning') await renderPlanning();
+    else if (view === 'planning') { await renderPlanning(); if (rest[0] === 'wo' && rest[1]) { pfBack.length = 0; pfCurrent = null; pfOpen('wo', decodeURIComponent(rest[1])); } } // #/planning/wo/<work order>: Production, with it open
     else if (view === 'cpm') await renderCpm(rest[0]);
     else if (view === 'forecast') await renderForecast();
     else if (view === 'cards') await renderCards();
