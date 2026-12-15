@@ -112,7 +112,7 @@ async function renderNotebook(id, sub) {
       <p class="small muted nb-navfoot">${books.some((b) => nbSharedOut(b)) ? 'Only you see your notebooks, apart from what you share (marked Shared).' : 'Only you see your notebooks, unless you share one (⋯).'}</p>`}
     </aside>
     <section class="nb-work"><div class="nb-main">${person ? nbPersonView(person) : who ? '<div class="card empty">That person couldn\'t be opened.</div>' : note ? nbEditor(note, list.categories)
-      : `<div class="card empty">${id ? 'That page isn\'t there (or isn\'t yours).' : tab === 'team' ? 'Pick a page, or a person\'s name for their overview.' : sec.role === 'read' ? 'No pages in this section yet.' : `<b>${esc(sec.name)}</b> has no pages yet. <button type="button" class="primary small" data-newpage="${sec.id}">＋ Page</button>`}</div>`}</div></section></div>`;
+      : `<div class="card empty">${id ? 'That page isn\'t there (or isn\'t yours).' : tab === 'team' ? 'Pick a page, or a person\'s name for their overview.' : sec.role === 'read' ? 'No pages in this section yet.' : `<b>${esc(sec.name)}</b> has no pages yet. <button type="button" class="nb-soft small" data-newpage="${sec.id}">＋ Page</button>`}</div>`}</div></section></div>`;
   const redraw = () => (location.hash === '#/notebook' ? renderNotebook() : (location.hash = '#/notebook'));
   const setF = (k, v) => { store.set('nbFilter', { ...f, [k]: v }); renderNotebook(id, sub); };
   if ($('#nb-q')) $('#nb-q').oninput = (e) => { clearTimeout(nbSearchTimer); const v = e.target.value; nbSearchTimer = setTimeout(() => { if ($('#nb-q')?.value === v) { store.set('nbFilter', { ...store.get('nbFilter', f), q: v }); renderNotebook(id, sub).then(() => { const el = $('#nb-q'); if (el) { el.focus(); el.setSelectionRange(v.length, v.length); } }); } }, 250); };
@@ -375,7 +375,7 @@ function nbEditor(n, categories) {
         <form class="row nb-taskform" id="nb-taskform" style="gap:6px;flex-wrap:wrap;align-items:center">
           <input type="text" name="title" placeholder="A task from this page (e.g. Send the minutes !high @tomorrow)" required>
           <input type="date" name="due_at" title="Due"><select name="priority" title="Priority">${[4, 3, 2, 1].map((p) => `<option value="${p}" ${p === 2 ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select>
-          <button type="submit" class="small primary">＋ Task</button></form>
+          <button type="submit" class="small nb-soft">＋ Task</button></form>
         ${hasChecks ? '<div class="row" style="gap:8px;margin-top:6px;align-items:center"><button type="button" class="small" id="nb-fromcheck" title="Each open checklist item with no task yet becomes one, linked to it">Make tasks from the open checklist items</button><span class="small muted">Or one at a time with its Make task.</span></div>' : ''}</div>
       <div><h3 class="nb-h">Links <span class="small muted">— to other pages, tasks and meetings</span></h3>
         ${Object.keys(NB_KIND).map((k) => (linksOf(k).length ? `<div class="nb-linkrow"><span class="small muted">${NB_KIND[k]}</span>${linksOf(k).map(linkChip).join('')}</div>` : '')).join('') || '<p class="muted small" style="margin:0 0 6px">None yet.</p>'}
@@ -545,7 +545,7 @@ async function nbPickNote({ heading, kind, refId, exclude = [], newNote, back })
   let notes = []; try { notes = (await nbList()).notes; } catch (err) { toast(err.message, 'error'); return; }
   const skip = new Set(exclude.map(Number));
   openModal(`<div class="modal-head"><h2 style="margin:0">${esc(heading)}</h2><button class="icon" data-action="close-modal">✕</button></div>
-    <div class="row" style="gap:6px;margin-bottom:8px"><input type="search" id="nb-pq" placeholder="Search your notes…" style="flex:1"><button type="button" class="small primary" id="nb-pnew" title="${esc(`A new note, “${newNote.title}”, linked to it`)}">＋ New note</button></div>
+    <div class="row" style="gap:6px;margin-bottom:8px"><input type="search" id="nb-pq" placeholder="Search your notes…" style="flex:1"><button type="button" class="small nb-soft" id="nb-pnew" title="${esc(`A new note, “${newNote.title}”, linked to it`)}">＋ New note</button></div>
     <div class="nb-pick" id="nb-pl"></div>
     <div class="row" style="margin-top:8px"><span class="small muted">Only you see your notes.</span><span class="spacer"></span>${back ? '<button type="button" id="nb-pback">↑ Back</button>' : ''}</div>`);
   const link = async (id) => { await api.post(`/notebook/${id}/links`, { kind, ref_id: refId }); };
