@@ -3566,3 +3566,40 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .nb-treed .nb-list { margin: 0; padding: 0; }
 .nb-treed .nb-filterbar { margin: 0 0 6px; }
 @media (max-width: 1150px) { .nb.nb-treed { grid-template-columns: minmax(0, 1fr); } .nb-treed .nb-tscroll { max-height: 50vh; } }
+/* the Notebook's ribbon: a small word processor above each box */
+.rt-ribbon { display: flex; flex-wrap: wrap; gap: 4px 0; align-items: center; }
+.rt-ribbon .rt-grp { display: inline-flex; align-items: center; gap: 3px; padding: 0 7px; border-left: 1px solid var(--border); }
+.rt-ribbon .rt-grp:first-child { border-left: none; padding-left: 0; }
+.rt-ribbon select { width: auto; padding: 3px 24px 3px 8px; font-size: 12.5px; height: 28px; }
+.rt-ribbon [data-rtsel="style"] { min-width: 118px; }
+.rt-colour { position: relative; display: inline-flex; }
+.rt-a { font-weight: 700; border-bottom: 3px solid var(--c, var(--text)); line-height: 1; padding: 0 1px; }
+.rt-pal { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; display: grid; grid-template-columns: repeat(4, 24px); gap: 4px; padding: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
+.rt-pal[hidden] { display: none; }
+.rt-pal button { width: 24px; height: 24px; padding: 0; border-radius: 5px; background: var(--c); border: 1px solid var(--border); font-weight: 700; color: var(--bg, #fff); }
+.rt-pal button:first-child { background: var(--panel); color: var(--text); }
+.rt-al { display: inline-block; width: 13px; height: 10px; background: linear-gradient(currentColor 0 0) 0 0 / 100% 2px no-repeat, linear-gradient(currentColor 0 0) var(--x2, 0) 4px / 60% 2px no-repeat, linear-gradient(currentColor 0 0) 0 8px / 100% 2px no-repeat; }
+.rt-al.c { --x2: 50%; } .rt-al.r { --x2: 100%; }
+.rt-tbl { display: inline-flex; gap: 3px; } .rt-tbl[hidden] { display: none; }
+/* what the ribbon makes, in the box (and kept by the server as these classes) */
+.rt-full h1 { font-size: 1.55em; margin: .5em 0 .25em; line-height: 1.2; }
+.rt-full h2 { font-size: 1.3em; margin: .5em 0 .25em; line-height: 1.25; }
+.rt-full h3 { font-size: 1.1em; margin: .45em 0 .2em; }
+.rt-full p { margin: 0; }
+.rt-full blockquote { margin: 0 0 0 2em; padding: 0; border: none; }
+.rt-full table { border-collapse: collapse; margin: .4em 0; min-width: 40%; }
+.rt-full td, .rt-full th { border: 1px solid var(--border); padding: 4px 8px; min-width: 60px; vertical-align: top; }
+.rt-full tr:first-child td { background: var(--panel-2); font-weight: 600; }
+.rt-full .al-c { text-align: center; } .rt-full .al-r { text-align: right; }
+.rt-full .ff-serif { font-family: Georgia, 'Times New Roman', serif; } .rt-full .ff-mono { font-family: Consolas, 'Courier New', monospace; }
+.rt-full .fz-s { font-size: .82em; } .rt-full .fz-l { font-size: 1.2em; } .rt-full .fz-xl { font-size: 1.5em; }
+.rt-full .tc-red { color: color-mix(in srgb, #c0392b 78%, var(--text)); } .rt-full .tc-orange { color: color-mix(in srgb, #d35400 78%, var(--text)); }
+.rt-full .tc-green { color: color-mix(in srgb, #1e8449 78%, var(--text)); } .rt-full .tc-blue { color: color-mix(in srgb, #2471a3 78%, var(--text)); }
+.rt-full .tc-purple { color: color-mix(in srgb, #7d3c98 78%, var(--text)); } .rt-full .tc-grey { color: color-mix(in srgb, #717d7e 78%, var(--text)); }
+.rt-tpick { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; padding: 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
+.rt-tpick[hidden] { display: none; }
+.rt-tgrid { display: grid; grid-template-columns: repeat(8, 16px); gap: 3px; }
+.rt-tgrid i { width: 16px; height: 16px; border: 1px solid var(--border); border-radius: 2px; cursor: pointer; }
+.rt-tgrid i.on { background: color-mix(in srgb, var(--accent) 35%, transparent); border-color: var(--accent); }
+.rt-tsize { text-align: center; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.rt-tablewrap { position: relative; display: inline-flex; }
