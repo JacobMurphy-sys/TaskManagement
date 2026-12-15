@@ -11,7 +11,10 @@ const NL_T_FILTERS = [['overdue', 'Overdue', (t) => t.due_at && dayDiff(t.due_at
 const nlTState = { sel: null, more: {}, shut: { on_hold: true } }; // the picked task, groups opened further, groups folded
 const nlMe = () => (typeof ACCT !== 'undefined' && ACCT.account?.person) || '';
 const nlMine = (t) => !!nlMe() && splitOwners(t.owner).some((o) => sameName(o, nlMe()));
-const nlTView = () => store.get('nlTaskView', nlPrefs().scope === 'mine' && nlMe() ? 'mine' : 'all');
+// Tasks holds the standalone tasks only (project tasks live in their project, on Home and under Team); a list keeps
+// whatever was put on it. The old "All open" and "Standalone" views are both "All" now.
+const nlTView = () => { const v = store.get('nlTaskView', nlPrefs().scope === 'mine' && nlMe() ? 'mine' : 'all'); return v === 'standalone' ? 'all' : v; };
+const nlSolo = (t) => !t.project_id;
 const nlTSaved = () => store.get('nlTaskSaved', []) || [];
 
 async function nlRenderTasks() {
@@ -22,11 +25,12 @@ async function nlRenderTasks() {
   const saved = nlTSaved(); const sv = view.startsWith('saved:') ? saved[Number(view.slice(6))] : null;
   const base = sv?.view || view;
   // the view's tasks: open ones, a subtask only where its task isn't also listed
-  const pick = base === 'mine' ? all.filter(nlMine) : base === 'standalone' ? all.filter((t) => !t.project_id)
-    : base.startsWith('list:') ? all.filter((t) => L.items.some((x) => x.task_id === t.id && String(x.list_id) === base.slice(5))) : all;
+  const isList = base.startsWith('list:');
+  const pick = isList ? all.filter((t) => L.items.some((x) => x.task_id === t.id && String(x.list_id) === base.slice(5)))
+    : all.filter((t) => nlSolo(t) && (base !== 'mine' || nlMine(t)));
   const ids = new Set(pick.map((t) => t.id));
   const roots = pick.filter((t) => !t.parent_id || !ids.has(t.parent_id));
-  const ff = sv ? sv.filter || {} : f; const fp = sv ? sv.project || '' : proj; const fg = sv ? sv.group || 'status' : group;
+  const ff = sv ? sv.filter || {} : f; const fp = !isList ? '' : sv ? sv.project || '' : proj; const fg0 = sv ? sv.group || 'status' : group; const fg = fg0 === 'project' && !isList ? 'status' : fg0; // project filter and grouping: lists only
   const byProj = (t) => !fp || (fp === '0' ? !t.project_id : String(t.project_id) === fp);
   const on = NL_T_FILTERS.filter(([k]) => ff[k]);
   const shown = roots.filter(byProj).filter((t) => !on.length || on.some(([, , test]) => test(t)));
@@ -129,9 +133,8 @@ async function nlTDetail(id) {
 async function nlTasksBoard(base, f, proj) {
   const focus = f.overdue ? 'overdue' : f.blocked ? 'blocked' : f.on_hold ? 'on_hold' : f.high ? 'p3' : '';
   store.set('taskPageView', 'board'); store.set('taskFocus', focus);
-  if (base === 'standalone') store.set('tasksScope', 'standalone');
-  else if (base.startsWith('list:')) store.set('tasksScope', 'lists');
-  else { store.set('tasksScope', 'all'); store.set('tasksPerson', base === 'mine' ? nlMe() : ''); store.set('tasksProject', proj || ''); }
+  if (base.startsWith('list:')) store.set('tasksScope', 'lists');
+  else { store.set('tasksScope', 'all'); store.set('tasksPerson', base === 'mine' ? nlMe() : ''); store.set('tasksProject', '0'); } // the standalone tasks (project 0), everyone's or mine
   await renderTasks();
   $$(':scope > .kanban-tools, .task-strip', main()).forEach((el) => el.classList.add('nl-hid'));
 }
@@ -141,15 +144,15 @@ function nlTasksHead({ view, board, f, proj, group, lists, all, roots, shown, su
   const head = nlPageHead(); head.dataset.owner = 'tasks'; const k = nlParts();
   const count = (test) => (roots || []).filter(test).length;
   const chip = (key, label, n) => `<button type="button" class="nl-vchip" data-nl-view="${esc(key)}" aria-pressed="${view === key}">${esc(label)}${n != null ? ` · ${n}` : ''}</button>`;
-  const mineN = nlMe() ? all.filter((t) => nlMine(t) && !t.parent_id).length : null;
-  const chips = `${nlMe() ? chip('mine', 'My tasks', mineN) : ''}${chip('all', 'All open', all.filter((t) => !t.parent_id).length)}${chip('standalone', 'Standalone', all.filter((t) => !t.project_id && !t.parent_id).length)}
+  const mineN = nlMe() ? all.filter((t) => nlSolo(t) && nlMine(t) && !t.parent_id).length : null;
+  const chips = `${nlMe() ? chip('mine', 'My tasks', mineN) : ''}${chip('all', 'All', all.filter((t) => nlSolo(t) && !t.parent_id).length)}
     ${lists.map((l) => chip(`list:${l.id}`, l.name, null)).join('')}
     ${saved.map((s, i) => `<span class="nl-vchip-w">${chip(`saved:${i}`, s.name, null)}<button type="button" class="nl-vchip-x" data-nl-unsave="${i}" aria-label="Remove the saved view ${esc(s.name)}">✕</button></span>`).join('')}
     ${team ? '' : '<button type="button" class="nl-vchip nl-vchip-save" data-nl-save>+ Save view</button>'}
     ${nlTop('team') && !nlTop('team').hidden ? `<button type="button" class="nl-vchip" data-nl-team aria-pressed="${team}" title="What each person still has open, and their next action">Team</button>` : ''}`;
   const filters = team ? '' : `<span class="nl-t-flabel">Filter</span>${NL_T_FILTERS.map(([key, label, test]) => `<button type="button" class="nl-fbtn ${key === 'overdue' && count(test) ? 'amber' : ''}" data-nl-filter="${key}" aria-pressed="${!!f[key]}">${key === 'overdue' && count(test) ? '▲ ' : ''}${label} ${count(test)}</button>`).join('')}
-    <select class="nl-ctx" data-nl-proj aria-label="Project"><option value="">Project: all</option><option value="0" ${proj === '0' ? 'selected' : ''}>Standalone</option>${[...new Map(all.filter((t) => t.project_id).map((t) => [t.project_id, t.project_name])).entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => `<option value="${id}" ${String(proj) === String(id) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
-    ${board ? '' : `<select class="nl-ctx" data-nl-group aria-label="Group by">${[['status', 'Group: status'], ['project', 'Group: project'], ['owner', 'Group: owner']].map(([v, l]) => `<option value="${v}" ${group === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`}`;
+    ${!view.startsWith('list:') && !(sv && String(sv.view).startsWith('list:')) ? '' : `<select class="nl-ctx" data-nl-proj aria-label="Project"><option value="">Project: all</option><option value="0" ${proj === '0' ? 'selected' : ''}>Standalone</option>${[...new Map(all.filter((t) => t.project_id).map((t) => [t.project_id, t.project_name])).entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => `<option value="${id}" ${String(proj) === String(id) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`}
+    ${board ? '' : `<select class="nl-ctx" data-nl-group aria-label="Group by">${[['status', 'Group: status'], ...(view.startsWith('list:') ? [['project', 'Group: project']] : []), ['owner', 'Group: owner']].map(([v, l]) => `<option value="${v}" ${group === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`}`;
   head.innerHTML = `<header class="nl-head nl-t-head"><div class="nl-head-l"><h1>${team ? 'Tasks' : 'Tasks'}</h1><div class="nl-vchips" role="group" aria-label="Views">${chips}</div></div>
       <div class="nl-head-r">${team ? '' : k.seg({ items: [['board', 'Board'], ['list', 'List']], value: board ? 'board' : 'list', onChange: (v) => { store.set('nlTaskLayout', v); nlRenderTasks(); }, label: 'Layout' })}
         ${team ? '' : '<button type="button" class="nl-btn nl-primary" data-nl-new>+ New task</button>'}${k.more([])}</div></header>

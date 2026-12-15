@@ -73,13 +73,12 @@ async function nlRenderHome() {
   const ATT = { overdue: d.overdue, blocked: d.blocked, waiting: d.waiting, week: [...d.today, ...d.week] };
   const attAll = [...new Map([...d.overdue, ...d.blocked, ...d.waiting].map((t) => [t.id, t])).values()];
   const att = nlHState.att && ATT[nlHState.att] ? ATT[nlHState.att] : attAll;
-  const attLimit = 8;
   const attRow = (t) => { const r = reason(t); return `<li class="nl-att"><input type="checkbox" data-action="toggle-task" data-id="${t.id}" data-subs="${(t.subtask_count || 0) - (t.subtask_done || 0)}" aria-label="Mark “${esc(t.title)}” done">
       <span class="nl-att-t"><span class="nl-fx-t" data-action="open-task" data-id="${t.id}">${esc(t.title)}</span>${t.project_name ? `<span class="small muted">${esc(t.project_name)}</span>` : ''}</span>
       <span class="nl-att-r ${r.warn ? 'nl-amber' : 'muted'}">${r.warn ? warnSym : ''}${esc(r.text)}</span></li>`; };
   const attName = { overdue: 'Overdue', blocked: 'Blocked', waiting: 'Waiting', week: 'Due in 7 days' }[nlHState.att];
-  const attCard = `<section class="nl-card nl-h-att"><div class="nl-card-h"><h2>${attName ? `Needs attention · ${esc(attName.toLowerCase())}` : 'Needs attention'}</h2><div class="nl-card-r">${attName ? '<button type="button" class="nl-link" data-nl-att="">Show all</button>' : ''}<a href="#/tasks">All tasks</a></div></div><div class="nl-hb">
-      ${att.length ? `<ul class="nl-atts">${att.slice(0, attLimit).map(attRow).join('')}</ul>${att.length > attLimit ? `<p class="nl-card-foot"><a href="#/tasks">${att.length - attLimit} more in Tasks</a></p>` : ''}`
+  const attCard = `<section class="nl-card nl-h-att"><div class="nl-card-h"><h2>${attName ? `Needs attention · ${esc(attName.toLowerCase())}` : 'Needs attention'}</h2><div class="nl-card-r">${attName ? '<button type="button" class="nl-link" data-nl-att="">Show all</button>' : ''}<a href="#/tasks">Tasks</a></div></div><div class="nl-hb">
+      ${att.length ? `<ul class="nl-atts">${att.map(attRow).join('')}</ul>`
     : `<p class="nl-empty">${attName ? `Nothing ${esc(attName.toLowerCase())}.` : 'Nothing overdue, blocked or waiting.'}</p>`}</div></section>`;
 
   // ---- projects: name, a short status, progress (coloured by health, with words) and done of total

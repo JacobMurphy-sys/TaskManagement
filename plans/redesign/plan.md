@@ -411,3 +411,10 @@ The trial draws Now as the mockup, from the same figures (proddash.js works them
   at-risk projects carry ▲ in Projects); the person drop-down is the Mine / Everyone switch (any one person through
   Team); Reporting, SIM and Forecast have no Operations line yet (no cheap "something to report" without drawing
   their pages).
+
+- **Tasks is standalone only** (requested). The trial's Tasks page holds the tasks outside projects: the chips are
+  My tasks, All, your lists, saved views and Team (the "All open" / "Standalone" split is gone; an old saved
+  "Standalone" view reads as All). Project tasks are reached from their project, from Home's Needs attention (which
+  now lists all of them, scrolling in its panel) and from Team. A list still shows whatever was put on it, so the
+  project filter and "Group: project" show only on a list. The sidebar's overdue count counts standalone tasks.
+  No home: the cross-project list of every open task (today's Tasks › All tasks) isn't in the trial.

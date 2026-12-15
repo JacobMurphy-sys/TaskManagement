@@ -149,8 +149,8 @@ function nlSync() {
   nlLabels();
   const cur0 = $('#topnav a.active')?.dataset.nav || state.view; const cur = cur0 === 'team' ? 'tasks' : cur0; // Team is reached from Tasks
   $$('[data-nl-nav]', side).forEach((a) => { const on = a.dataset.nlNav === cur; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  const over = (typeof lastAlerts !== 'undefined' && lastAlerts?.due_tasks || []).filter((t) => dayDiff(t.due_at) < 0).length;
-  const c = $('[data-nl-nav="tasks"] .nl-count', side); if (c) { c.hidden = !over; c.textContent = over; c.title = `${over} overdue`; }
+  const over = (typeof lastAlerts !== 'undefined' && lastAlerts?.due_tasks || []).filter((t) => !t.project_id && dayDiff(t.due_at) < 0).length; // Tasks holds the standalone tasks
+  const c = $('[data-nl-nav="tasks"] .nl-count', side); if (c) { c.hidden = !over; c.textContent = over; c.title = `${over} standalone task${over === 1 ? '' : 's'} overdue`; }
 }
 
 // ---- Mine / Everyone ----------------------------------------------------------------------------
@@ -173,8 +173,7 @@ function nlGoTo() {
   const page = (k, label, run) => { if (nlTopShown(k) || (nlTop(k) && !nlTop(k).hidden)) out.push({ label, run, ico: k }); };
   const view = (hash, prep) => () => { prep?.(); if (location.hash === hash) route(); else location.hash = hash; };
   for (const [, keys] of NL_GROUPS) for (const k of keys) page(k, nlLabel(k), view(nlTop(k)?.getAttribute('href') || `#/${k}`));
-  page('tasks', 'Tasks › Standalone', view('#/tasks', () => store.set('tasksScope', 'standalone')));
-  page('tasks', 'Tasks › All open', view('#/tasks', () => store.set('tasksScope', 'all')));
+  page('tasks', 'Tasks › My tasks', view('#/tasks', () => store.set('nlTaskView', 'mine')));
   page('tasks', 'Tasks › My lists', view('#/tasks', () => store.set('tasksScope', 'lists')));
   if (nlTop('team') && !nlTop('team').hidden) out.push({ label: 'Tasks › Team', sub: "what each person still has open", run: view('#/team'), ico: 'team' });
   const pl = (k, l) => page('planning', `Production › ${l}`, view('#/planning', () => store.set('planHalf', k)));
