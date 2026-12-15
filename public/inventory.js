@@ -27,6 +27,7 @@ async function renderInventory(sub) {
   const reason = (r) => esc(d.reasons[r] || r);
   main().innerHTML = `
     <div class="kanban-tools"><h1 style="margin:0">Maintenance</h1>${mtTabsHtml('inventory')}<div class="spacer"></div>
+      <button type="button" class="small" id="inv-blank" title="Shelf cards with nothing on them, to fill in by hand: e.g. the first set, to get going before the parts are in SITHUB">Blank cards</button>
       <button type="button" class="small" id="inv-lists" title="The machine groups, companies and categories offered as buttons">Lists</button>
       <button type="button" class="small" id="inv-report" title="Stock changes between any two days, one category or all: on screen, as a one-page PDF or in Excel">Report</button>
       <button type="button" class="primary" id="inv-add" title="A new part: its number is given and its label can be printed">+ Add a part</button></div>
@@ -69,6 +70,7 @@ async function renderInventory(sub) {
   $('#inv-low').onchange = (e) => { store.set('invLow', e.target.checked); renderInventory(); };
   $('#inv-add').onclick = () => invAddDialog();
   $('#inv-lists').onclick = () => invListsDialog();
+  $('#inv-blank').onclick = () => invBlankDialog();
   $('#inv-review').onclick = () => invReportDialog('week');
   $('#inv-report').onclick = () => invReportDialog('range');
   $('#inv-week').onclick = () => invWeekDialog();
@@ -286,12 +288,28 @@ document.getElementById('modal')?.addEventListener('close', () => {
 function invRefresh() {
   api.get('/maint/inv').then((d) => { INV = d; if (/^#\/maintenance\/inventory\/?$/.test(location.hash) && !$('#modal[open]')) renderInventory(); else if ($('#inv-relabel-n')) $('#inv-relabel-n').textContent = d.items.filter(invNeedsLabel).length; }).catch(() => {});
 }
-// no dates or stock on them, so they last until something on them changes or a card comes back written on
+// blank shelf cards, to fill in by hand (the first set, before the parts are in SITHUB): how many, then printed
+function invBlankDialog() {
+  const last = Number(store.get('invBlankN', 12)) || 12;
+  openModal(`<div class="modal-head"><h2 style="margin:0">Print blank shelf cards</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <p class="small muted" style="margin-top:0">The same card as a part's (8.5 × 4 cm, for the bins' label slot), with lines to write the part, where it's kept and its number on, and the week's day boxes. No QR code: once the part is in SITHUB, its own card can replace it, or type its number when its card comes back.</p>
+    <form id="inv-blank-f" class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><label class="row" style="gap:6px;margin:0">How many <input type="number" id="inv-blank-n" min="1" max="480" step="1" value="${last}" style="width:90px"></label>
+      <span class="small muted" id="inv-blank-sheets"></span><span class="spacer"></span><button type="submit" class="primary">Print</button></form>`);
+  const n = () => Math.min(480, Math.max(1, Math.round(Number($('#inv-blank-n').value) || 0)));
+  const sheets = () => { const k = Math.ceil(n() / 12); $('#inv-blank-sheets').textContent = `${k} A4 sheet${k === 1 ? '' : 's'} (12 to a sheet)`; };
+  $('#inv-blank-n').oninput = sheets; sheets();
+  $('#inv-blank-f').onsubmit = (e) => { e.preventDefault(); store.set('invBlankN', n()); invPrintSheet(Array.from({ length: n() }, () => null)); closeModal(); toast(`${n()} blank shelf card${n() === 1 ? '' : 's'} sent to print`); };
+}
+// no dates or stock on them, so they last until something on them changes or a card comes back written on.
+// A null in the list is a blank card, with lines to fill in by hand
 function invPrintSheet(parts) {
   const meta = (p) => [p.machine_group, p.source].filter(Boolean).map(esc).join(' · ');
   const card = (p) => `<div class="sc"><div class="sc-row"><div class="sc-id"><div class="nm">${esc(p.name)}</div><div class="loc">${esc(p.location || '—')}</div>
     <div class="meta"><span class="urn-s">${esc(p.urn)}</span>${meta(p) ? ` · ${meta(p)}` : ''}</div></div><div class="qr">${qrSvg(p.urn, { mm: 15 })}</div></div>
     <table class="days"><tr>${INV_DAYS.map((d) => `<th>${d}</th>`).join('')}</tr><tr>${INV_DAYS.map((x, i) => (i ? '<td></td>' : `<td class="start"><span>In stock</span><b>${p.quantity}</b></td>`)).join('')}</tr></table></div>`;
+  const blank = () => `<div class="sc bl"><div class="sc-row"><div class="sc-id"><div class="bl-l">Part<i></i></div><div class="bl-l bl-loc">Kept at<i></i></div>
+    <div class="bl-l">Number<i></i>Group<i></i></div></div></div>
+    <table class="days"><tr>${INV_DAYS.map((d) => `<th>${d}</th>`).join('')}</tr><tr>${INV_DAYS.map((x, i) => (i ? '<td></td>' : '<td class="start"><span>In stock</span></td>')).join('')}</tr></table></div>`;
   // the bins' label slot: 85 × 40 mm (a double-width bin takes the same card, with room either side); 2 across and
   // 6 down on A4, each with its own border to cut along
   const css = `
@@ -303,10 +321,13 @@ function invPrintSheet(parts) {
     .meta { font-size: 6pt; color: #222; margin-top: .5mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .urn-s { font: 700 7.5pt 'Courier New', monospace; color: #000; }
     .qr { flex: none; margin: -.5mm -.6mm 0 0; } .qr svg { display: block; }
     .days { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: auto; } .days th { font-size: 6pt; font-weight: 700; border: 0.25mm solid #000; padding: .2mm 0; background: #eee; line-height: 1.2; }
-    .days td { height: 14mm; border: 0.25mm solid #000; vertical-align: top; } .days td.start { padding: .5mm .7mm; } .start span { display: block; font-size: 5pt; color: #444; line-height: 1.1; } .start b { font-size: 9pt; }`;
+    .days td { height: 14mm; border: 0.25mm solid #000; vertical-align: top; } .days td.start { padding: .5mm .7mm; } .start span { display: block; font-size: 5pt; color: #444; line-height: 1.1; } .start b { font-size: 9pt; }
+    .bl .sc-id { display: flex; flex-direction: column; justify-content: space-between; height: 100%; }
+    .bl-l { display: flex; align-items: flex-end; gap: 1.2mm; font-size: 6pt; color: #333; white-space: nowrap; } .bl-l i { flex: 1; border-bottom: 0.25mm solid #000; height: 4mm; }
+    .bl-loc { font-size: 7pt; font-weight: 700; color: #000; } .bl-loc i { height: 5.5mm; }`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Labels</title><style>
     @page { size: A4; margin: 8mm; } body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }${css}
-  </style></head><body><div class="sheet">${parts.map(card).join('')}</div></body></html>`;
+  </style></head><body><div class="sheet">${parts.map((p) => (p ? card(p) : blank())).join('')}</div></body></html>`;
   const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.append(f);
   f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
   setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } finally { setTimeout(() => f.remove(), 60000); } }, 250);
