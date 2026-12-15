@@ -1,0 +1,223 @@
+# SITHUB redesign trial: phase 0 survey and plan
+
+Branch: `redesign` (made from `dev`). Brief and mockups: `plans/redesign/brief.md`, `mockups/`, `reference-html/`.
+Status: survey done, **no app code changed**. Waiting for approval before phase 1.
+
+---
+
+## 1. What is there today
+
+### 1.1 Front end
+
+- Plain JS, no framework. There are 47 files in `public/`, loaded as `<script>` tags by `index.html` and sharing globals (`main()`, `api`, `store`, `esc`, `modOk`, `toast`, …).
+- One router: `route()` in `app.js`, near line 436. It switches on `location.hash`.
+- `styles.css` is a single file of about 3,800 lines.
+- The page always draws into `#main`.
+
+### 1.2 Routes (26)
+
+| Route | Renderer | Notes |
+|---|---|---|
+| `#/` (dashboard) | `renderDashboard` (app.js) | Panel Home (`#/panels`, panels.js) instead if the person switched it on |
+| `#/tasks` | charter.js | Scopes: Standalone / All open / My lists (`tasksScope`) |
+| `#/calendar` | calendar | |
+| `#/notebook` | notebook.js | Tree, sheet editor, ribbon, sharing |
+| `#/kanban`, `#/project/:id` | app.js | Projects board and project page; the left `#sidebar` is the projects list |
+| `#/team` | People | |
+| `#/ideas`, `#/idea/:id` | ideas | |
+| `#/library` | library.js | Obsidian vault import, which holds the guide |
+| `#/capex` | capex.js | Request opens in a **modal** (`modal-head`) |
+| `#/kpi/...` | kpi.js | Reporting tabs (below) |
+| `#/planning`, `#/planning/wo/:wo` | planning.js, dplus.js, production.js, planlearn.js, optimise.js | Production |
+| `#/maintenance` | maintenance and inventory.js | |
+| `#/sim` | SIM (dev only) | |
+| `#/cpm` | cpm.js | Capacity |
+| `#/forecast` | forecast | |
+| `#/search/:q` | full search page | |
+| `#/cards`, `#/tickets`, `#/contacts`, `#/report`, `#/log`, `#/backups`, `#/settings`, `#/mine` | ⋯ menu pages | |
+
+### 1.3 Top bar today (`#topnav`)
+
+- **Pages:** Home, Tasks, Calendar, Notebook, Projects, People, Ideas, Library, CAPEX, Reporting, Production, Maintenance, SIM, Capacity, Forecast.
+- **Then:**
+  - the search box;
+  - quick note;
+  - mail;
+  - ticket chat;
+  - notices;
+  - the bell;
+  - the **⋯ menu**, which holds: Contacts, Status report, Card database, Tickets, What's new, Activity log, Backups, Settings, dark mode, desktop alerts, Stop server.
+- **Each person can reorder and hide pages:** `nav_order` and `nav_hidden` on the account, with a browser fallback when accounts are off. Module rights (`modOk`) also hide pages.
+
+### 1.4 Tabs inside the modules
+
+- **Production:** Perso / Matching / Dispatch / Insights / Config (⚙, admin) as main tabs (`planHalf`).
+  - Each stream has views: Dashboard, Jobs, Gantt (not Dispatch), Load, History, Delays (Dispatch only).
+  - Insights: Learned / D+ due out / Timing / Optimisation, with a Perso / Matching / Dispatch / All toggle on D+ and Timing.
+- **Capacity:** CPM Monthly, CPM Daily, Site Capacity, Headcount, Flex, Config (Config has its own sub tabs).
+- **Reporting:** Weekly SC Report, Database, Operations, OTD, Quality, EHS, Legacy Data, Config. Each tab is gated by its own module right.
+- **Tasks:** Standalone / All open / My lists as a segmented control, with status tiles.
+
+### 1.5 Theme
+
+Tokens on `:root` in `styles.css`:
+- `--brand`, `--bg`, `--panel`, `--panel-2`, `--text`, `--muted`, `--border`;
+- `--accent`, `--accent-soft`, `--danger`, `--warn`, `--ok`;
+- `--btn`, `--btn-hover`, `--radius`.
+
+Variants:
+- light and dark (follows the system, or `data-theme`);
+- **edition colours** (`data-edition`): dev is magenta (the brief's plum and magenta), server is purple, the offline install is blue.
+
+Font: 14px Segoe UI / system-ui.
+
+### 1.6 Search
+
+- `GET /api/search` covers:
+  - projects, tasks and notes;
+  - notebook pages, ideas, meetings and Library;
+  - Production work orders and cards;
+  - contacts and Reporting.
+- **Not covered: CAPEX requests, tickets, inventory parts.**
+- `public/places.js` already names places such as "Settings › Server", which can feed the palette's "Go to" group.
+- `#/search/<q>` is the full results page.
+
+### 1.7 Shortcuts and scanner
+
+- **Today's shortcuts:**
+  - `N` quick note;
+  - `T` add task;
+  - `/` search;
+  - `[` toggle the projects sidebar;
+  - `F` focuses the floating "Find a work order or card" box on Production (`#pf-bar`, planfind.js).
+- **Ctrl K** is free.
+- **Scanner:** one **global listener** in `inventory.js` (around lines 444–492) watches for fast keystrokes ending in Enter, anywhere in the app.
+  - `INV-…` codes open the part.
+  - Other codes of 6 or more characters go to the work order or card lookup and open the job.
+  - It skips `#pf-bar` and the week card scan box, so typing there isn't caught twice.
+  - So "catch a scan anywhere on Production" **already exists**.
+
+### 1.8 Person filters
+
+| Page | Control | Choices |
+|---|---|---|
+| Home | `home-person` | Everyone / me / any person |
+| Projects board | person select | Everyone / any person |
+| Tasks | `tasks-person` | Everyone / any person |
+| CAPEX | `cx-who` | Everyone / any person |
+
+All four default to Everyone. "Me" only exists when accounts are on (`ACCT.account.person`).
+
+### 1.9 Data facts the brief asked to check
+
+- **Quick notes and notebook pages live in different tables**, so they can't share a section.
+  - Quick notes are rows in `notes` with no project or task.
+  - Notebook pages are in `notebook`.
+  - → Unsorted will show quick notes as a **virtual list** on top, as the brief allows. No data is moved.
+- **The guide is not stored in the code.** It is Library content imported from the Obsidian vault ("Update from vault…").
+  - Each install has its own copy and may hold other vault pages too.
+  - → The route-to-guide mapping matches pages by their **number prefix** ("11 …") at run time, so renamed titles still resolve.
+- **"Edit layout" exists only on Panel Home** (panels.js). Classic Home has no editing.
+
+---
+
+## 2. Where the trial toggle sits
+
+- **Switch:** "New layout (trial)" in the ⋯ menu, next to Dark mode, which is where per-person display choices already live. In the new layout the same switch sits in the sidebar's bottom menu, so you can always switch back.
+- **Stored per person, the same way as `theme`:**
+  - one new account column `ui` (small JSON: `{ trial: true, scope: 'mine' | 'everyone' }`), set through the existing `PATCH /auth/prefs`;
+  - when accounts are off, it is stored in the browser, as `nav_hidden` is.
+  - This is the only data change in the whole trial, and it is a preference, not business data. Mine / Everyone goes into the same field, so there is only one change.
+- **How it works:**
+  - When the switch is on, `<body>` gets the class `nl`.
+  - All new styles are scoped under `body.nl`.
+  - New code lives in new files (`public/nl-*.js`, `public/nl.css`).
+  - Existing renderers get a single early line `if (nlOn()) return nlRenderX();` only on the pages being redesigned.
+- **With the switch off,** none of that runs, so the site is the current site.
+- **Check at every phase:**
+  - the smoke test, plus a test that the new code stays inert with the switch off;
+  - a screenshot comparison of the main pages between `dev` and `redesign` with the switch off.
+
+---
+
+## 3. Conflicts and gaps, with recommendations
+
+| # | Brief | Code today | Recommendation |
+|---|---|---|---|
+| 1 | Sidebar lists 12 items | **Calendar** and **People** aren't in it; Library is dropped on purpose | Add Calendar and People to MY WORK, so nothing is lost |
+| 2 | Old top bar icons go to the bottom group or the palette | The ⋯ menu has 11 items | Bottom group gets Notifications, Quick note, Mail, Tickets chat and the user row. Clicking the user row opens the old ⋯ menu unchanged. Every item is also in the palette under "Go to" |
+| 3 | Sidebar order | People can reorder and hide pages | Groups have a fixed order. Hidden pages and module rights are still respected |
+| 4 | Sidebar colour plum | The server edition is purple and the offline install is blue | Sidebar colour comes from the edition token, so the plum appears only on dev, and each install keeps its own colour |
+| 5 | Mockup hex values | Tokens exist, and so does light mode | Use the site tokens. Add only the missing ones (sidebar, warning row, timeline states) per edition and for light and dark. Mockups are dark only, so light mode will be a reasonable match, not a pixel match |
+| 6 | Mine / Everyone | "Me" needs accounts on; dropdowns also allow any single person | With accounts off the switch is hidden, and pages show Everyone as today. Picking another person stays in each page's filter row |
+| 7 | Palette replaces per-page search boxes | Global search doesn't cover **CAPEX, tickets or inventory parts** | Palette leaves them out, as the brief says. **Keep CAPEX's own list filter box**, or CAPEX loses its search. Notebook, Ideas and Library boxes can go |
+| 8 | Library leaves the navigation | The vault can hold more than the guide | `#/library` stays reachable from the palette ("Go to › Library"). The guide notebook is a read-only view of the same Library pages, with no copy |
+| 9 | Quick note shortcut "Alt N" | `N` already opens a quick note | Keep `N` and show it in the sidebar. Ctrl K opens the palette; `/` also opens it when the trial is on |
+| 10 | Scan field on Production | The global listener already catches scans anywhere | The scan field reuses the floating finder's input code and is exempted like it. The global listener is **not touched** |
+| 11 | Now = Dashboard + Jobs | Jobs is the full job table with its actions | Now shows the mockup layout. The full Jobs table sits below the fold as a "Jobs" card, so no actions are lost |
+| 12 | Schedule = Gantt + Load | Dispatch has no Gantt (removed in 1.3.1). Dispatch also has a Delays view | Dispatch's Schedule shows Load only. Delays becomes a Dispatch-only tab |
+| 13 | Timing removed from Insights | Same data and same drawing code | Insights' Timing views move into History ("Runs, planned vs actual") and Schedule ("Actual"). No calculation changes |
+| 14 | Insights "All" | Only D+ offers it | "All" only on Notice given |
+| 15 | One Home | Panel Home is a dev-only trial and isn't on main | The new Home replaces Classic and Panels inside the trial. Keep "Edit layout" off for the trial: Classic has none, and Panel Home's layout doesn't map onto the new cards. Say if you want it |
+| 16 | Settings gear | Capacity Config has its own sub tabs; Reporting Config has its own right | The gear opens the existing config screens unchanged, and only shows for people who see Config today |
+| 17 | CAPEX full page | The request is a modal | New route `#/capex/<id>` draws the same form as a page. Permissions and actions unchanged. Step count and Required / Important labels checked in phase 7 |
+| 18 | Reporting: commentary always beside the preview | The editor already sits beside the live A3 behind an edit mode | Show the editor permanently when the trial is on. The step strip states come only from what the page already knows (sources read, rows to check, saved) |
+| 19 | Guide button: 22 pages | Guide is per-install Library content | Mapping by page number in a small config. If the Library has no guide yet, the card says so and points to "Update from vault…" |
+| 20 | No emoji in the shell | The top bar uses emoji icons | The new shell uses small inline SVG line icons |
+| 21 | Panel Home, SIM and held work | `redesign` comes from `dev` | When the trial goes to main later, it carries only what main already has. I'll keep merging `dev` into `redesign` so it doesn't drift |
+
+**Proposed guide mapping** (number → routes). To be confirmed against your Library titles in phase 1.
+
+| Guide page | Routes |
+|---|---|
+| 03 Work with tasks | Tasks |
+| 09 CAPEX | CAPEX |
+| 10 Weekly SC Report | Reporting |
+| 11 Production planning | Production (all views) |
+| 12 Capacity planning | Capacity |
+| The others | by title in phase 1 |
+
+**Routes likely to have no obvious guide page:** SIM, Forecast, Maintenance, Cards, Tickets, Backups. These will be listed after phase 1.
+
+---
+
+## 4. Phases
+
+Each phase stops for review, with screenshots at 1440px and about 800px wide and a check that the site is unchanged with the switch off.
+
+1. **Shell:**
+   - the switch and its preference;
+   - sidebar (groups, counts that exist already: Tasks overdue, Production projected late);
+   - Mine / Everyone;
+   - Ctrl K palette over `/api/search`, `places.js` and the actions;
+   - guide button, card and mapping;
+   - quick note capture.
+
+   Existing pages render unchanged inside the shell.
+2. **Shared pieces:**
+   - header row;
+   - stream switch;
+   - view tabs;
+   - toolbar;
+   - period control (one component that drives each page's existing period settings);
+   - KPI strip;
+   - card;
+   - table;
+   - detail panel;
+   - ⋯ menu (exports call the same endpoints, so the files are the same).
+3. **Production:** Now, Schedule, History, Insights, the scan field and the gear.
+4. **Tasks:** saved view chips, filter buttons, grouped list, detail panel, board.
+5. **Home:** the three columns described in the brief.
+6. **Notebook:** Unsorted with quick notes (virtual list), the three filing actions, the read-only guide notebook, "Update from vault…" in ⋯.
+7. **Capacity, Reporting and CAPEX.**
+8. **Remaining modules:** shell and page pattern only.
+
+---
+
+## 5. Questions before phase 1
+
+1. Calendar and People: add them to MY WORK (recommended)?
+2. Keep `N` for quick note instead of Alt N (recommended)?
+3. Keep CAPEX's own search box until global search covers CAPEX (recommended)?
+4. Leave "Edit layout" out of the new Home for the trial (recommended)?
+5. The one data change, a per-person `ui` preference column: OK?

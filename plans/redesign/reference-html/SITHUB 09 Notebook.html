@@ -1,0 +1,75 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+body{margin:0;background:#13111c;color:#f1edf7;font-family:'Baloo 2',system-ui,sans-serif;font-size:15px;line-height:1.35}
+a{color:#ff9ccd}a:hover{color:#ffc4e1}
+button{font:inherit;cursor:pointer}
+.nav a{display:flex;justify-content:space-between;padding:10px 12px;border-radius:8px;color:#fbe9f3;text-decoration:none}
+.nav a:hover{background:#5e1746;color:#fff}
+.nav a[aria-current]{background:#c4267f;color:#fff;font-weight:700}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip}
+.t th,.t td{padding:10px 10px;border-bottom:1px solid #2c2540;text-align:left;vertical-align:middle;font-weight:500}
+.t thead th{font-size:13px;font-weight:600;color:#b8b0cb}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+</style>
+</head><body>
+<div style="display: flex; flex-wrap: wrap; min-height: 900px; position: relative">
+<nav class="nav" aria-label="Main" style="flex: 1 1 228px; background: #4a0e36; padding: 18px 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; gap: 8px; padding: 0 10px"><strong style="font-size: 21px">SITHUB</strong><span style="font-size: 11px; font-weight: 700; background: #ffffff; color: #4a0e36; border-radius: 10px; padding: 0 7px">DEV</span></div>
+<button style="display: flex; justify-content: space-between; align-items: center; min-height: 44px; padding: 0 12px; background: #36092a; color: #f3d3e4; border: 1px solid #7a2a5c; border-radius: 8px; text-align: left"><span>Search or jump to…</span><span style="font-size: 12px; border: 1px solid #7a2a5c; border-radius: 5px; padding: 0 6px">Ctrl K</span></button>
+<div role="group" aria-label="Whose work to show" style="display: flex; border: 1px solid #7a2a5c; border-radius: 8px; overflow: hidden"><button style="flex: 1; min-height: 40px; background: #36092a; color: #f3d3e4; border: 0">Mine</button><button aria-pressed="true" style="flex: 1; min-height: 40px; background: #7a2a5c; color: #ffffff; border: 0; font-weight: 700">Everyone</button></div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; color: #ecbcd6; padding: 4px 12px">MY WORK</div>
+<a href="#">Home</a>
+<a href="#"><span>Tasks</span><span style="font-size: 12px; background: #36092a; border-radius: 10px; padding: 1px 8px">1 overdue</span></a>
+<a href="#">Projects</a>
+<a href="Notebook.dc.html" aria-current="page">Notebook</a>
+<a href="#">Ideas</a>
+<a href="#">CAPEX</a>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; color: #ecbcd6; padding: 4px 12px">OPERATIONS</div>
+<a href="#"><span>Production</span><span style="font-size: 12px; background: #36092a; border-radius: 10px; padding: 1px 8px">6 late</span></a>
+<a href="#">Capacity</a>
+<a href="#">Forecast</a>
+<a href="#">Maintenance</a>
+<a href="#">SIM</a>
+<a href="#">Reporting</a>
+</div>
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 2px; border-top: 1px solid #7a2a5c; padding-top: 10px">
+<a href="#"><span>Notifications</span><span style="font-size: 12px; background: #36092a; border-radius: 10px; padding: 1px 8px">1</span></a>
+<a href="Notebook.dc.html"><span>Quick note</span><span style="font-size: 12px; border: 1px solid #7a2a5c; border-radius: 5px; padding: 0 6px">Alt N</span></a>
+<a href="#">Jacob M. · Settings</a>
+</div>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; padding: 22px 28px 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px"><h1 style="margin: 0; font-size: 28px; font-weight: 700">Notebook</h1><div role="group" aria-label="Whose notebooks" style="display: flex; flex-wrap: wrap; border: 1px solid #3a3152; border-radius: 10px; overflow: hidden"><button aria-pressed="true" style="min-height: 44px; padding: 0 15px; background: #3a2147; color: #ffffff; border: 0; font-weight: 700">Mine</button><button style="min-height: 44px; padding: 0 15px; background: #1c1829; color: #e4def0; border: 0">Team</button><button style="min-height: 44px; padding: 0 15px; background: #1c1829; color: #e4def0; border: 0">Projects</button></div><div style="margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px"><button style="min-height: 44px; padding: 0 16px; background: #c4267f; color: #ffffff; border: 0; border-radius: 10px; font-weight: 700">+ New page</button><button aria-label="More actions, including export of this view" style="min-height: 44px; padding: 0 14px; background: #1c1829; color: #f1edf7; border: 1px solid #3a3152; border-radius: 10px; min-width: 44px; padding: 0">⋯</button></div></div>
+<div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start">
+<section style="flex: 1 1 260px; min-width: 0; box-sizing: border-box; background: #1c1829; border: 1px solid #2c2540; border-radius: 14px; padding: 16px 18px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<a href="#" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px 0 10px; border-radius: 8px; background: transparent; color: #f1edf7; text-decoration: none; font-weight: 700"><span>My notebook <span style="color: #b8b0cb; font-size: 12px; font-weight: 400"></span></span><span style="color: #b8b0cb; font-size: 13px">6</span></a><a href="#" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px 0 28px; border-radius: 8px; background: #3a2147; color: #f1edf7; text-decoration: none; font-weight: 700"><span>Unsorted <span style="color: #b8b0cb; font-size: 12px; font-weight: 400">quick notes land here</span></span><span style="color: #b8b0cb; font-size: 13px">4</span></a><a href="#" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px 0 28px; border-radius: 8px; background: transparent; color: #f1edf7; text-decoration: none; font-weight: 500"><span>Meetings <span style="color: #b8b0cb; font-size: 12px; font-weight: 400"></span></span><span style="color: #b8b0cb; font-size: 13px">3</span></a><a href="#" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px 0 28px; border-radius: 8px; background: transparent; color: #f1edf7; text-decoration: none; font-weight: 500"><span>test <span style="color: #b8b0cb; font-size: 12px; font-weight: 400"></span></span><span style="color: #b8b0cb; font-size: 13px">1</span></a>
+<a href="#" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px 0 10px; border-radius: 8px; background: transparent; color: #f1edf7; text-decoration: none; font-weight: 700"><span>test notebook <span style="color: #b8b0cb; font-size: 12px; font-weight: 400"></span></span><span style="color: #b8b0cb; font-size: 13px">0</span></a>
+<a href="#" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px 0 10px; border-radius: 8px; background: transparent; color: #f1edf7; text-decoration: none; font-weight: 700"><span>SITHUB guide <span style="color: #b8b0cb; font-size: 12px; font-weight: 400">read only</span></span><span style="color: #b8b0cb; font-size: 13px">22</span></a><a href="#" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px 0 28px; border-radius: 8px; background: transparent; color: #f1edf7; text-decoration: none; font-weight: 500"><span>00 Start here <span style="color: #b8b0cb; font-size: 12px; font-weight: 400"></span></span><span style="color: #b8b0cb; font-size: 13px"></span></a><a href="#" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px 0 28px; border-radius: 8px; background: transparent; color: #f1edf7; text-decoration: none; font-weight: 500"><span>01 Capture a quick note <span style="color: #b8b0cb; font-size: 12px; font-weight: 400"></span></span><span style="color: #b8b0cb; font-size: 13px"></span></a><a href="#" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px 0 28px; border-radius: 8px; background: transparent; color: #f1edf7; text-decoration: none; font-weight: 500"><span>02 Plan your day on Home <span style="color: #b8b0cb; font-size: 12px; font-weight: 400"></span></span><span style="color: #b8b0cb; font-size: 13px"></span></a>
+<div style="padding: 6px 10px"><a href="#" style="font-size: 13px">19 more guide pages</a></div>
+</div>
+<div style="margin-top: 10px"><button style="min-height: 44px; padding: 0 14px; background: #1c1829; color: #f1edf7; border: 1px solid #3a3152; border-radius: 10px; min-height: 40px">+ Notebook</button></div>
+</section>
+<div style="flex: 3 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+<section style="background: #1c1829; border: 1px solid #2c2540; border-radius: 14px; padding: 16px 18px">
+<div style="color: #b8b0cb; font-size: 13px">My notebook › Unsorted</div>
+<label style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 8px"><span style="position: absolute; left: -9999px">Quick note</span><input type="text" placeholder="Quick note… it lands here, from any page" style="flex: 1 1 320px; min-height: 44px; box-sizing: border-box; background: #13111c; color: #f1edf7; border: 1px solid #3a3152; border-radius: 10px; padding: 0 14px; font: inherit"><span style="font-size: 12px; border: 1px solid #5c4f7c; border-radius: 5px; padding: 0 6px; color: #cfc8de">Alt N</span></label>
+</section>
+<section style="background: #1c1829; border: 1px solid #2c2540; border-radius: 14px; padding: 16px 18px"><div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px"><h2 style="margin: 0; font-size: 18px">Quick notes to file · 2</h2></div>
+<div style="padding: 12px 0; border-bottom: 1px solid #2c2540"><div style="color: #b8b0cb; font-size: 13px">Quick note · 25/11/26 10:23</div><div style="margin: 2px 0 8px">make some formula driven parameters at the top of some t…</div><div style="display: flex; flex-wrap: wrap; gap: 8px"><button style="min-height: 36px; padding: 0 12px; background: #1c1829; color: #f1edf7; border: 1px solid #3a3152; border-radius: 8px">Make a task</button><button style="min-height: 36px; padding: 0 12px; background: #1c1829; color: #f1edf7; border: 1px solid #3a3152; border-radius: 8px">Attach to a project</button><button style="min-height: 36px; padding: 0 12px; background: #1c1829; color: #f1edf7; border: 1px solid #3a3152; border-radius: 8px">Move to a section</button></div></div>
+<div style="padding: 12px 0; border-bottom: 1px solid #2c2540"><div style="color: #b8b0cb; font-size: 13px">Quick note · 25/11/26 10:22</div><div style="margin: 2px 0 8px">theoretical capacity should be a formula fed number</div><div style="display: flex; flex-wrap: wrap; gap: 8px"><button style="min-height: 36px; padding: 0 12px; background: #1c1829; color: #f1edf7; border: 1px solid #3a3152; border-radius: 8px">Make a task</button><button style="min-height: 36px; padding: 0 12px; background: #1c1829; color: #f1edf7; border: 1px solid #3a3152; border-radius: 8px">Attach to a project</button><button style="min-height: 36px; padding: 0 12px; background: #1c1829; color: #f1edf7; border: 1px solid #3a3152; border-radius: 8px">Move to a section</button></div></div>
+</section>
+<section style="background: #1c1829; border: 1px solid #2c2540; border-radius: 14px; padding: 16px 18px"><div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px"><h2 style="margin: 0; font-size: 18px">Pages in Unsorted · 2</h2></div>
+<a href="#" style="display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid #2c2540; color: #f1edf7; text-decoration: none"><strong style="font-weight: 600">1.3 Patch Notes</strong><span style="color: #b8b0cb; font-size: 13px">Mon 14 Dec 10:06</span></a>
+<div style="padding-top: 8px"><a href="#" style="font-size: 13px">1 more page</a></div>
+</section>
+</div>
+</div>
+</main>
+<button aria-label="Open the guide for this page" style="position: absolute; right: 24px; bottom: 24px; width: 52px; height: 52px; border-radius: 26px; background: #221d33; color: #ff9ccd; border: 1px solid #5c4f7c; font-size: 22px; font-weight: 700; box-shadow: 0 6px 20px rgba(0,0,0,.45)">?</button>
+</div>
+</body></html>
