@@ -46,6 +46,8 @@ window.TIMELINE = {
   // brought (by id) and smaller changes in a line each. SITHUB shows them under ⋯ › What's new (with the text for
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
+    { version: '1.3.1', date: '2026-12-15', summary: 'A tidy-up: Dispatch no longer shows a Gantt view, which it had no machines for.',
+      pins: ['dispatch-no-gantt'], also: [] },
     { version: '1.3', date: '2026-12-15', summary: 'The Notebook works like OneNote: notebooks, sections and pages nested in one panel, each page one sheet with a word processing ribbon, and notebooks or sections shared with a colleague or a team. Your Outlook meetings can show in SITHUB too.',
       pins: ['notebook-ribbon', 'notebook-tree', 'notebook-sharing', 'notebook-books', 'meeting-note-copy', 'outlook-calendar'], also: ['The search box in the top bar is readable while you type, in light and dark mode'] },
     { version: '1.2', date: '2026-12-15', summary: 'Maintenance gets its own module with a spare parts inventory (labels, shelf cards and a weekly review), Perso, Matching and Dispatch open on a dashboard for the production manager, and scanning a work order opens it from any page.',
