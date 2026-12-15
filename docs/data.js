@@ -61,6 +61,8 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'dispatch-no-gantt', date: '2026-12-15', area: 'production', title: 'Dispatch without a Gantt view',
+    text: 'Dispatch no longer shows a Gantt button that did nothing: its export has no machines to draw one for. Its Dashboard, Jobs, Load, History and Delays are as before.' },
   { id: 'notebook-ribbon', date: '2026-12-15', area: 'knowledge', title: 'A word processing ribbon in the Notebook',
     text: 'A Notebook page is now one sheet with a ribbon like a small word processor at its top, and everything the ribbon does comes out in the PDF and Word exports.',
     points: ['One ribbon for the page, staying in view as you scroll, working on whichever box you are typing in', 'The title written large at the top of the page; who it is about, a project and a priority added only when wanted', 'Headings, twelve fonts, a size and a text colour', 'Strikethrough, alignment, undo and redo', 'Indent with Tab and Shift+Tab, lists with sub-items', 'Simple tables: pick the size from a grid, Tab from cell to cell, add or remove rows and columns', 'Every + button picked out in the accent colour, so adding a page, section, item or link is easy to spot'] },
