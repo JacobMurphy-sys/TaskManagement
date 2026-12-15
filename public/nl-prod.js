@@ -84,7 +84,13 @@ function nlProdDecorate() {
   const gearOk = cfgBtn && !document.body.classList.contains('not-admin');
   // the order (FIFO, BAU, Score, Mitigation): a copy beside the stream switch that sets the original
   const mode = $('#pl-mode', m);
-  const ctx = mode ? `<select class="nl-ctx" id="nl-pl-mode" aria-label="Order" title="${esc(mode.title)}">${[...mode.options].map((o) => `<option value="${esc(o.value)}" ${o.selected ? 'selected' : ''}>${esc(o.text)}</option>`).join('')}</select>` : '';
+  // the plan order: in ⋯, BAU or Recovery (Production's Mitigation order); FIFO or Score shown only while in use
+  const NL_ORDERS = [['bau', 'BAU', 'by due day, then priority, then cut-off'], ['mitigation', 'Recovery', 'what can still be on time first']];
+  const setMode = (v) => { const o = $('#pl-mode', main()); if (o) { o.value = v; o.dispatchEvent(new Event('change', { bubbles: true })); } };
+  const orderItems = mode && w.stream === 'perso' && !w.cfg && !w.timing && w.tab !== 'insights' ? [{ heading: 'Plan order' },
+    ...NL_ORDERS.map(([v, l, sub]) => ({ label: l, sub, checked: mode.value === v, run: () => setMode(v) })),
+    ...(NL_ORDERS.some(([v]) => v === mode.value) ? [] : [{ label: [...mode.options].find((o) => o.selected)?.text || mode.value, sub: 'in use now', checked: true, run: () => {} }]), 'sep'] : [];
+  more.unshift(...orderItems);
 
   // the stream switch: what this view supports (Timing: Perso and Matching; D+ due out: also All)
   const streams = w.tab === 'insights' ? (w.sub === 'dplus' ? [...nlPlStreams, ['both', 'All']] : null) : w.timing ? nlPlStreams.slice(0, 2) : nlPlStreams;
@@ -135,14 +141,13 @@ function nlProdDecorate() {
   const head = nlPageHead();
   const bar = $('#pf-bar'); if (bar && head.contains(bar)) document.body.append(bar); // out of the way while the head is drawn again
   head.innerHTML = `${k.header({ title: 'Production', stream: streams ? { items: streams, value: w.stream === 'both' ? 'both' : w.stream, onChange: onStream, label: 'Stream' } : null,
-      context: w.stream === 'perso' && !w.cfg && w.tab !== 'insights' && !w.timing ? ctx : '', fresh: w.cfg ? null : fresh,
+      fresh: w.cfg ? null : fresh,
       refresh: refresh ? { run: () => refresh.click(), label: 'Refresh' } : null, primary: gen && !w.cfg ? { label: 'Generate plan', run: () => gen.click() } : null,
       gear: gearOk ? { run: () => (w.cfg ? nlPlGo({ tab: 'now', sub: 'dash' }) : cfgBtn.click()), title: w.cfg ? 'Back from Production settings' : 'Production settings (Config)' } : null, more })}
     ${k.tabs({ items: tabs, value: w.cfg ? '' : w.tab, onChange: (t) => nlPlGo({ tab: t, sub: t === 'history' ? 'finished' : t === 'schedule' ? 'plan' : t === 'now' ? 'dash' : undefined }), right: '<div class="nl-scan-slot"></div>', label: 'Production views' })}
     ${w.cfg ? '<p class="nl-cfg-note">Production settings</p>' : left || right ? k.toolbar({ left, right }) : ''}`;
   k.wire(head);
   if (gearOk && w.cfg) $('.nl-head-r .nl-icon[aria-label^="Back from"]', head)?.setAttribute('aria-pressed', 'true');
-  $('#nl-pl-mode', head)?.addEventListener('change', (e) => { const o = $('#pl-mode', main()); if (o) { o.value = e.target.value; o.dispatchEvent(new Event('change', { bubbles: true })); } });
   // the scan field: the work order finder itself, in the tabs row (F still jumps to it; scans anywhere still work)
   if (bar) { $('.nl-scan-slot', head).append(bar); bar.hidden = false; $('input', bar)?.setAttribute('placeholder', 'Scan or type a work order or card'); }
   head.hidden = false;

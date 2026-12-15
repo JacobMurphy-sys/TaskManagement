@@ -86,7 +86,9 @@ function nlParts() {
       const all = [...items, ...(items.length ? ['sep'] : []), ...std];
       const tog = reg((el) => { const p = el.nextElementSibling; const open = p.hidden; nlKitCloseAll(); p.hidden = !open; el.setAttribute('aria-expanded', String(open)); if (open) p.querySelector('button, a')?.focus(); });
       return `<div class="nl-more"><button type="button" class="nl-btn nl-icon" data-nlk="${tog}" aria-haspopup="menu" aria-expanded="false" aria-label="More for this view" title="More">${nlSym('more')}</button>
-        <div class="nl-pop nl-menu" role="menu" hidden>${all.map((it) => (it === 'sep' ? '<hr>' : it.href
+        <div class="nl-pop nl-menu" role="menu" hidden>${all.map((it) => (it === 'sep' ? '<hr>' : it.heading ? `<div class="nl-menu-h" role="presentation">${esc(it.heading)}</div>`
+          : it.checked !== undefined ? `<button type="button" role="menuitemradio" aria-checked="${!!it.checked}" class="nl-menu-radio" data-nlk="${reg(() => { nlKitCloseAll(); if (!it.checked) it.run(); })}"><span class="nl-menu-tick" aria-hidden="true">${it.checked ? '✓' : ''}</span>${esc(it.label)}${it.sub ? `<span class="nl-menu-sub">${esc(it.sub)}</span>` : ''}</button>`
+          : it.href
           ? `<a role="menuitem" href="${esc(it.href)}"${it.download ? ' download' : ''} data-nlk="${reg(() => nlKitCloseAll())}">${esc(it.label)}</a>`
           : `<button type="button" role="menuitem"${it.disabled ? ' disabled' : ''} data-nlk="${reg(() => { nlKitCloseAll(); it.run(); })}">${esc(it.label)}</button>`)).join('')}</div></div>`;
     },
