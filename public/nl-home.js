@@ -51,9 +51,9 @@ async function nlRenderHome() {
   const nav = (k, back) => `<span class="nl-fx-nav"><button type="button" class="nl-btn nl-icon nl-xs" data-fx-step="${k}" data-n="${k === 'day' ? -1 : -7}" aria-label="The ${k} before">‹</button><button type="button" class="nl-btn nl-icon nl-xs" data-fx-step="${k}" data-n="${k === 'day' ? 1 : 7}" aria-label="The ${k} after">›</button>${back ? `<button type="button" class="nl-link" data-fx-now="${k}">${k === 'day' ? 'Today' : 'This week'}</button>` : ''}</span>`;
   const fxCard = (k, title, sub, items, left, meetTitle, ml, withDay, empty, foot = '') => `<section class="nl-card nl-h-fx" data-fx-card="${k}">
       <div class="nl-card-h"><h2>${esc(title)}</h2><div class="nl-card-r"><span class="small muted">${esc(sub)}</span>${nav(k, k === 'day' ? !isToday : !isThisWeek)}<button type="button" class="nl-btn nl-icon" data-fx-add="${k}" aria-label="Add to ${esc(title.toLowerCase())}">+</button></div></div>
-      <form class="nl-fx-new" data-fx-new="${k}" data-period="${k === 'day' ? dayP : weekP}" hidden><input type="text" maxlength="300" placeholder="What ${k === 'day' ? 'needs doing' : 'matters'}? (Enter, Esc)" autocomplete="off" aria-label="Add to the focus"></form>
+      <div class="nl-hb"><form class="nl-fx-new" data-fx-new="${k}" data-period="${k === 'day' ? dayP : weekP}" hidden><input type="text" maxlength="300" placeholder="What ${k === 'day' ? 'needs doing' : 'matters'}? (Enter, Esc)" autocomplete="off" aria-label="Add to the focus"></form>
       <ul class="nl-fx-list">${items.length ? items.map(fxItem).join('') : `<li class="nl-empty">${esc(empty)}</li>`}</ul>
-      ${sugg(k, left)}${meets(meetTitle, ml, withDay)}${foot}</section>`;
+      ${sugg(k, left)}${meets(meetTitle, ml, withDay)}${foot}</div></section>`;
   const dd = dayDiff(dayP);
   const dayTitle = isToday ? 'Today' : dd === 1 ? 'Tomorrow' : dd === -1 ? 'Yesterday' : new Date(`${dayP}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
   const rem = d.reminders || [];
@@ -78,9 +78,9 @@ async function nlRenderHome() {
       <span class="nl-att-t"><span class="nl-fx-t" data-action="open-task" data-id="${t.id}">${esc(t.title)}</span>${t.project_name ? `<span class="small muted">${esc(t.project_name)}</span>` : ''}</span>
       <span class="nl-att-r ${r.warn ? 'nl-amber' : 'muted'}">${r.warn ? warnSym : ''}${esc(r.text)}</span></li>`; };
   const attName = { overdue: 'Overdue', blocked: 'Blocked', waiting: 'Waiting', week: 'Due in 7 days' }[nlHState.att];
-  const attCard = `<section class="nl-card nl-h-att"><div class="nl-card-h"><h2>${attName ? `Needs attention · ${esc(attName.toLowerCase())}` : 'Needs attention'}</h2><div class="nl-card-r">${attName ? '<button type="button" class="nl-link" data-nl-att="">Show all</button>' : ''}<a href="#/tasks">All tasks</a></div></div>
+  const attCard = `<section class="nl-card nl-h-att"><div class="nl-card-h"><h2>${attName ? `Needs attention · ${esc(attName.toLowerCase())}` : 'Needs attention'}</h2><div class="nl-card-r">${attName ? '<button type="button" class="nl-link" data-nl-att="">Show all</button>' : ''}<a href="#/tasks">All tasks</a></div></div><div class="nl-hb">
       ${att.length ? `<ul class="nl-atts">${att.slice(0, attLimit).map(attRow).join('')}</ul>${att.length > attLimit ? `<p class="nl-card-foot"><a href="#/tasks">${att.length - attLimit} more in Tasks</a></p>` : ''}`
-    : `<p class="nl-empty">${attName ? `Nothing ${esc(attName.toLowerCase())}.` : 'Nothing overdue, blocked or waiting.'}</p>`}</section>`;
+    : `<p class="nl-empty">${attName ? `Nothing ${esc(attName.toLowerCase())}.` : 'Nothing overdue, blocked or waiting.'}</p>`}</div></section>`;
 
   // ---- projects: name, a short status, progress (coloured by health, with words) and done of total
   const pStatus = (p) => { if (p.status === 'on_hold') return `on hold${p.blocked_count ? ` · ${p.blocked_count} blocked` : ''}`;
@@ -95,23 +95,23 @@ async function nlRenderHome() {
     return `<li class="nl-proj" data-action="open-project" data-id="${p.id}" tabindex="0" title="${esc(`${p.health.label}: ${p.health.why}`)}">
       <span class="nl-proj-1"><b>${esc(p.name)}</b><span class="small ${p.health.key === 'risk' ? 'nl-amber' : 'muted'}">${p.health.key === 'risk' ? warnSym : ''}${esc(pStatus(p))}</span></span>
       <span class="nl-proj-2"><span class="nl-bar ${tone}" role="img" aria-label="${p.done_count} of ${p.task_count} tasks done, ${esc(p.health.label.toLowerCase())}"><span style="width:${pct}%"></span></span><span class="num small">${p.done_count}/${p.task_count}</span></span></li>`; };
-  const projCard = !projOk() ? '' : `<section class="nl-card nl-h-proj"><div class="nl-card-h"><h2>Projects · ${ongoing.length}</h2><div class="nl-card-r">${modOk('projects') ? '<a href="#/kanban">Board</a>' : ''}</div></div>
-      ${ongoing.length ? `<ul class="nl-projs">${ongoing.map(pRow).join('')}</ul>` : '<p class="nl-empty">No ongoing projects. <button type="button" class="nl-link" data-action="new-project">Create one</button></p>'}</section>`;
+  const projCard = !projOk() ? '' : `<section class="nl-card nl-h-proj"><div class="nl-card-h"><h2>Projects · ${ongoing.length}</h2><div class="nl-card-r">${modOk('projects') ? '<a href="#/kanban">Board</a>' : ''}</div></div><div class="nl-hb">
+      ${ongoing.length ? `<ul class="nl-projs">${ongoing.map(pRow).join('')}</ul>` : '<p class="nl-empty">No ongoing projects. <button type="button" class="nl-link" data-action="new-project">Create one</button></p>'}</div></section>`;
 
   // ---- notes: unsorted quick notes with File, then the latest notes
   const qn = d.quick_notes || [];
-  const notesCard = `<section class="nl-card nl-h-notes"><div class="nl-card-h"><h2>Notes</h2><div class="nl-card-r"><button type="button" class="nl-link" data-action="quick-note">+ Quick note</button>${nlTopShown('notebook') ? '<a href="#/notebook">Open Notebook</a>' : ''}</div></div>
+  const notesCard = `<section class="nl-card nl-h-notes"><div class="nl-card-h"><h2>Notes</h2><div class="nl-card-r"><button type="button" class="nl-link" data-action="quick-note">+ Quick note</button>${nlTopShown('notebook') ? '<a href="#/notebook">Open Notebook</a>' : ''}</div></div><div class="nl-hb">
       <h3 class="nl-h3">Unsorted quick notes · ${qn.length}</h3>
       ${qn.length ? `<ul class="nl-qns">${qn.map((n) => `<li class="nl-qn"><span class="nl-qn-t" title="Written ${esc(fmtDateTime(n.created_at))}">${n.title && !/^quick note$/i.test(n.title.trim()) ? `<b>${esc(n.title)}</b> ` : ''}${esc(n.body)}</span>
         <span class="nl-qn-a"><button type="button" class="nl-btn nl-primary nl-sm" data-action="qn-assign" data-id="${n.id}" title="Put it on a task, a new task or a project">File</button>
         <button type="button" class="nl-btn nl-icon nl-xs" data-action="qn-edit" data-id="${n.id}" aria-label="Change the note">${nlSym('edit')}</button><button type="button" class="nl-btn nl-icon nl-xs" data-action="qn-delete" data-id="${n.id}" aria-label="Delete the note">✕</button></span></li>`).join('')}</ul>` : '<p class="nl-empty">Nothing to sort. N writes a quick note.</p>'}
       <h3 class="nl-h3">Latest · ${d.recent_notes.length}</h3>
       ${d.recent_notes.length ? `<ul class="nl-hnotes">${d.recent_notes.map((n) => `<li class="nl-hnote"><span class="small muted">${esc(fmtRelative(n.created_at))} · ${n.project_id ? `<a href="#/project/${n.project_id}">${esc(n.project_name)}</a>` : '<a href="#/tasks">Tasks</a>'}${n.task_title ? ` · <a href="javascript:void 0" data-action="open-task" data-id="${n.task_id}">${esc(n.task_title)}</a>` : ''}</span>
-        <span class="nl-hnote-b">${linkify(n.body)}</span></li>`).join('')}</ul>` : '<p class="nl-empty">No notes yet.</p>'}</section>`;
-  const opsCard = '<section class="nl-card nl-h-ops" id="nl-h-ops"><div class="nl-card-h"><h2>Operations</h2></div><div class="nl-h-opsb"><p class="nl-empty">Looking at each module…</p></div></section>';
+        <span class="nl-hnote-b">${linkify(n.body)}</span></li>`).join('')}</ul>` : '<p class="nl-empty">No notes yet.</p>'}</div></section>`;
+  const opsCard = '<section class="nl-card nl-h-ops" id="nl-h-ops"><div class="nl-card-h"><h2>Operations</h2></div><div class="nl-h-opsb nl-hb"><p class="nl-empty">Looking at each module…</p></div></section>';
   const hasOps = ['planning', 'cpm', 'maintenance'].some(nlTopShown);
 
-  main().classList.remove('cockpit-main');
+  main().classList.remove('cockpit-main'); main().classList.add('nl-fit'); // one view: the columns fit the window, each panel scrolls on its own
   main().innerHTML = `<div class="nl-home">
       <div class="nl-h-col">${todayCard}${weekCard}</div>
       <div class="nl-h-col">${attCard}${projCard}</div>

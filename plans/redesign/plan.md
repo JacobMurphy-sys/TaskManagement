@@ -391,6 +391,8 @@ The trial draws Now as the mockup, from the same figures (proddash.js works them
 
 ## Phase 5: Home (done)
 
+- One view, as today's Home: the three columns fit the window and each panel scrolls on its own (Operations takes
+  what it needs, up to about half its column). Below 1200px wide or 680px tall the page scrolls as usual.
 - `public/nl-home.js` draws Home while the trial is on, in place of Classic and Panel Home. Same `/dashboard` call,
   same focus-item, quick-note, task and meeting actions.
 - Head: Home, the date and week number, ⋯ (Status report, Excel workbook). No "Edit layout" (decision 15). A chip

@@ -550,3 +550,20 @@ body.nl .nl-hnotes .small a { color: inherit; }
 @media (max-width: 1200px) { body.nl .nl-home { grid-template-columns: repeat(2, minmax(0, 1fr)); } body.nl .nl-home > .nl-h-col:last-child { grid-column: 1 / -1; } }
 @media (max-width: 760px) { body.nl .nl-home { grid-template-columns: minmax(0, 1fr); } }
 body.nl .nl-att-r.nl-amber, body.nl .nl-proj-1 .nl-amber { display: block; }
+
+/* Home fits the window in one view, like today's Home: three columns as tall as the window, each panel scrolling
+   on its own; Operations takes what it needs (up to about half), Notes the rest. A small or short window scrolls. */
+body.nl #main.nl-fit { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 18px; }
+body.nl .nl-fit .nl-home { flex: 1; min-height: 0; align-items: stretch; }
+body.nl .nl-fit .nl-h-col { min-height: 0; }
+body.nl .nl-fit .nl-h-col > .nl-card { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; overflow: hidden; }
+body.nl .nl-fit .nl-h-col > .nl-card > .nl-card-h { flex: none; }
+body.nl .nl-fit .nl-hb { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; margin-right: -8px; padding-right: 8px; }
+body.nl .nl-fit .nl-h-col > .nl-h-ops { flex: 0 1 auto; max-height: 48%; }
+body.nl .nl-fit .nl-h-col > .nl-h-fx[data-fx-card="day"] { flex-grow: 1.1; }
+@media (max-width: 1200px), (max-height: 680px) {
+  body.nl #main.nl-fit { display: block; overflow-y: auto; padding-bottom: 96px; }
+  body.nl .nl-fit .nl-h-col > .nl-card { flex: none; overflow: visible; }
+  body.nl .nl-fit .nl-h-col > .nl-h-ops { max-height: none; }
+  body.nl .nl-fit .nl-hb { overflow: visible; margin-right: 0; padding-right: 0; }
+}
