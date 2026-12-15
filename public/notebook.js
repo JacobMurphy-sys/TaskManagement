@@ -78,7 +78,7 @@ async function renderNotebook(id, sub) {
         <span class="nb-count">${mine.length}</span>
         ${ro ? '' : `<button type="button" class="icon nb-plus" data-newpage="${x.id}" title="A new page in ${esc(x.name)}">＋</button>`}
         ${b.shared_with_me ? '' : `<button type="button" class="icon nb-more" data-sec-edit="${x.id}" title="Rename, colour, move, share or delete this section">⋯</button>`}</div>
-      ${open ? `<div class="nb-pagelist" data-sec-list="${x.id}">${shown.map((n) => pageRow(n)).join('') || `<div class="nb-tempty small muted">${mine.length ? `No page matches the filter. <button type="button" class="link small" data-nb-clearf>Show all ${mine.length}</button>` : ro ? 'No pages.' : `No pages yet. <button type="button" class="primary small" data-newpage="${x.id}">＋ Page</button>`}</div>`}</div>` : ''}</div>`;
+      ${open ? `<div class="nb-pagelist" data-sec-list="${x.id}">${shown.map((n) => pageRow(n)).join('') || `<div class="nb-tempty small muted">${mine.length ? `No page matches the filter. <button type="button" class="link small" data-nb-clearf>Show all ${mine.length}</button>` : ro ? 'No pages.' : `No pages yet. <button type="button" class="nb-soft small" data-newpage="${x.id}">＋ Page</button>`}</div>`}</div>` : ''}</div>`;
   };
   const bookTree = (b) => {
     const open = isOpen(`b${b.id}`, b.id === book.id); const inn = !!b.shared_with_me;
@@ -88,14 +88,14 @@ async function renderNotebook(id, sub) {
         ${nbSharedOut(b) ? '<span class="nb-shared" title="Shared with others (the notebook or a section of it)">Shared</span>' : ''}<span class="nb-count">${count(b)}</span>
         ${inn ? '' : `<button type="button" class="icon nb-more" data-book-edit="${b.id}" title="Rename, colour, share or delete this notebook">⋯</button>`}</div>
       ${open ? `<div class="nb-tsecs">${b.sections.map((x) => secTree(b, x)).join('')}
-        ${inn ? '' : `<button type="button" class="nb-tadd primary small" data-addsec="${b.id}" title="A new section in ${esc(b.name)}">＋ New section</button>`}</div>` : ''}</div>`;
+        ${inn ? '' : `<button type="button" class="nb-tadd nb-soft small" data-addsec="${b.id}" title="A new section in ${esc(b.name)}">＋ New section</button>`}</div>` : ''}</div>`;
   };
   const viewTabs = `<div class="seg nb-tabs" role="tablist">${[['pages', 'Notebooks'], ['team', 'Team'], ['projects', 'Projects']].map(([k, l]) => `<button type="button" role="tab" data-nb-tab="${k}" class="${tab === k ? 'on' : ''}" title="${{ pages: 'Your notebooks, sections and pages', team: 'Pages by the person they\'re about, across your notebooks', projects: 'Pages by project, across your notebooks' }[k]}">${l}</button>`).join('')}</div>`;
   const tree = tab === 'pages'
     ? (q ? `<div class="nb-booklabel small muted">Found in all your notebooks</div><div class="nb-found">${list.notes.filter(match).map((n) => pageRow(n, true)).join('') || '<div class="empty small">No page matches.</div>'}</div>`
       : `${filterBar}<div class="nb-books nb-tree">${books.filter((b) => !b.shared_with_me).map(bookTree).join('')}</div>
         ${books.some((b) => b.shared_with_me) ? `<div class="nb-booklabel small muted">Shared with you</div><div class="nb-books nb-tree">${books.filter((b) => b.shared_with_me).map(bookTree).join('')}</div>` : ''}
-        <button type="button" class="small primary nb-addbook" id="nb-addbook" title="A new notebook">＋<span class="nb-addbook-l"> Notebook</span></button>`)
+        <button type="button" class="small nb-soft nb-addbook" id="nb-addbook" title="A new notebook">＋<span class="nb-addbook-l"> Notebook</span></button>`)
     : `${tab === 'team' ? `<div class="row nb-findp"><input type="search" list="nb-people" id="nb-person" placeholder="Someone's overview…" title="Open the overview of anyone: type or pick a name, then Enter"><datalist id="nb-people">${(NB_PEOPLE || []).map((x) => `<option value="${esc(x.name || x)}">`).join('')}</datalist></div>` : ''}
       <div class="nb-list">${nbFolders(list.notes.filter(match), tab, note, (n) => pageRow(n, true), !!q, { team, who: person?.person || who }) || '<div class="empty small">No pages yet.</div>'}</div>`;
   // folded away: a strip of the notebooks' icons
@@ -331,7 +331,7 @@ function nbField(fd, v, n) {
   if (fd.kind === 'datetime') return `<label class="nb-field">${lab}<input type="datetime-local" data-f="${fd.key}" value="${esc(v || '')}"></label>`;
   const rows = (v || []).map((x, k) => nbRow[fd.kind](fd.key, x, n, k)).join('');
   const add = { checklist: '＋ Add an item', schedule: '＋ Add a time' }[fd.kind];
-  return `<div class="nb-field nb-wide" data-group="${fd.key}" data-kind="${fd.kind}">${lab}<div class="nb-rows">${rows}</div><button type="button" class="small primary nb-add" data-add="${fd.key}">${add}</button></div>`;
+  return `<div class="nb-field nb-wide" data-group="${fd.key}" data-kind="${fd.kind}">${lab}<div class="nb-rows">${rows}</div><button type="button" class="small nb-soft nb-add" data-add="${fd.key}">${add}</button></div>`;
 }
 function nbEditor(n, categories) {
   const ro = n.can_edit === false;
@@ -355,7 +355,7 @@ function nbEditor(n, categories) {
       ${n.shared_from && !ro ? `<span class="nb-shared" title="Shared with you by ${esc(n.shared_from)}: you can edit it">Shared by ${esc(n.shared_from)}</span>` : n.shared_count ? '<span class="nb-shared" title="Its section is shared: the people it\'s shared with see this page">Shared</span>' : ''}
       <span class="spacer"></span><span class="saved-flag" id="nb-saved">✓ Saved</span>
       <button type="button" class="small nb-quiet nb-pinbtn ${n.pinned ? 'on' : ''}" id="nb-pin" title="${n.pinned ? 'Pinned to the top of the list — click to unpin' : 'Pin it to the top of the list'}">${n.pinned ? 'Pinned' : 'Pin'}</button>
-      <button type="button" class="small primary" id="nb-sub" title="A new page under this one">＋ Subpage</button>
+      <button type="button" class="small nb-soft" id="nb-sub" title="A new page under this one">＋ Subpage</button>
       ${n.can_delete === false ? '' : '<button type="button" class="small nb-quiet" id="nb-move" title="Move it to another section or notebook, or under another page (or drag it in the list)">Move</button>'}
       <button type="button" class="small nb-quiet" id="nb-copy" title="Copy it as text (for an email)">Copy</button>
       ${n.can_delete === false ? '' : '<button type="button" class="small nb-quiet" id="nb-del" title="Delete this page (the tasks made from it stay; its subpages become pages)">Delete</button>'}</div>
@@ -365,7 +365,7 @@ function nbEditor(n, categories) {
       ${addon('person', 'About', '<div id="nb-person-f" class="nb-person"></div>', 'Who it\'s about: files it under them on the Team tab')}
       ${addon('project', 'Project', `<select id="nb-proj-f">${projOpts}</select>`, 'The project it\'s about: files it under it on the Projects tab. The page stays yours only.')}
       ${addon('priority', 'Priority', `<select id="nb-prio-f">${[4, 3, 2, 1].map((p) => `<option value="${p}" ${p === n.priority ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select>`, 'Its priority: the list can be filtered by it')}
-      ${ro || (has.person && has.project && has.priority) ? '' : `<span class="nb-addmenu"><button type="button" class="small primary" id="nb-addon" title="Add who it's about, a project or a priority">＋ Add</button>
+      ${ro || (has.person && has.project && has.priority) ? '' : `<span class="nb-addmenu"><button type="button" class="small nb-soft" id="nb-addon" title="Add who it's about, a project or a priority">＋ Add</button>
         <span class="nb-addlist" hidden>${[['person', 'Who it\'s about'], ['project', 'A project'], ['priority', 'A priority']].map(([k, l]) => `<button type="button" data-addon-on="${k}" ${has[k] ? 'hidden' : ''}>${l}</button>`).join('')}</span></span>`}
     </div>
     <div class="nb-form ${single ? 'nb-single' : ''}" id="nb-form">${tpl.fields.map((fd) => nbField(fd, n.answers[fd.key], n)).join('')}</div>
@@ -379,7 +379,7 @@ function nbEditor(n, categories) {
         ${hasChecks ? '<div class="row" style="gap:8px;margin-top:6px;align-items:center"><button type="button" class="small" id="nb-fromcheck" title="Each open checklist item with no task yet becomes one, linked to it">Make tasks from the open checklist items</button><span class="small muted">Or one at a time with its Make task.</span></div>' : ''}</div>
       <div><h3 class="nb-h">Links <span class="small muted">— to other pages, tasks and meetings</span></h3>
         ${Object.keys(NB_KIND).map((k) => (linksOf(k).length ? `<div class="nb-linkrow"><span class="small muted">${NB_KIND[k]}</span>${linksOf(k).map(linkChip).join('')}</div>` : '')).join('') || '<p class="muted small" style="margin:0 0 6px">None yet.</p>'}
-        <div class="row" style="gap:6px">${Object.keys(NB_KIND).map((k) => `<button type="button" class="small primary" data-nb-link="${k}">＋ ${NB_KIND[k].replace(/s$/, '')}</button>`).join('')}</div>
+        <div class="row" style="gap:6px">${Object.keys(NB_KIND).map((k) => `<button type="button" class="small nb-soft" data-nb-link="${k}">＋ ${NB_KIND[k].replace(/s$/, '')}</button>`).join('')}</div>
         ${n.backlinks.length ? `<div class="nb-linkrow" style="margin-top:8px"><span class="small muted">Linked from</span>${n.backlinks.map((b) => `<span class="nb-chip"><a href="#/notebook/${b.id}">${esc(b.title)}</a></span>`).join('')}</div>` : ''}</div>
     </div></div></div>`;
 }
@@ -605,7 +605,7 @@ function nbPersonView(p) {
   <div class="card"><div class="row" style="align-items:center"><h3 style="margin:0">To-dos with them</h3><span class="spacer"></span><button type="button" class="small" id="nbp-add-todo">+ To-do</button></div>
     <div id="nbp-todos">${(fl.todos || []).map(todo).join('') || '<div class="small muted">None yet: things to raise, follow up or do for them.</div>'}</div></div>
   <div class="card"><h3 style="margin:0 0 6px">About them</h3><textarea id="nbp-about" rows="5" placeholder="Strengths, development, what was agreed, anything to remember…">${esc(fl.about || '')}</textarea></div>
-  <div class="card"><div class="row" style="align-items:center"><h3 style="margin:0">Notes about them</h3><span class="spacer"></span><button type="button" class="small primary" id="nbp-note">＋ New note about them</button></div>
+  <div class="card"><div class="row" style="align-items:center"><h3 style="margin:0">Notes about them</h3><span class="spacer"></span><button type="button" class="small nb-soft" id="nbp-note">＋ New note about them</button></div>
     ${p.notes.length ? `<ul class="mini">${p.notes.map((n) => `<li><a href="#/notebook/${n.id}"><b>${esc(n.title)}</b></a> <span class="small muted">${[n.category, fmtDateTime(n.updated_at)].filter(Boolean).map(esc).join(' · ')}</span></li>`).join('')}</ul>` : '<div class="small muted">None yet: a 1:1 or meeting note with them as its person shows here.</div>'}</div>
   ${p.profile ? '<div class="row"><span class="spacer"></span><button type="button" class="small danger" id="nbp-remove" title="Stop keeping this overview (their notes stay)">Remove this overview</button></div>' : ''}`;
 }
