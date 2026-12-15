@@ -1497,6 +1497,9 @@ async function waitForServer() {
       '<h1 class="al-c">T</h1><table><tr><td>a</td></tr></table><span class="fz-xl tc-red">b</span>');
     assert.equal(sanitizeHtml('<span class="fz-l evil" style="position:fixed;color:#123456">x</span><p class="al-c al-r x">y</p>', { rich: true }), '<span class="fz-l">x</span><div class="al-c">y</div>', 'only the listed classes');
     assert.equal(sanitizeHtml('<h1>T</h1><table><tr><td>a</td></tr></table><font size=5>b</font>'), '<b>T</b>ab', 'meetings: as before');
+    // the ribbon's fonts, by the name the browser gives first (a pasted style's quoted name too); others dropped
+    assert.equal(sanitizeHtml('<font face="Calibri, Carlito, sans-serif">a</font><span style="font-family: &quot;Times New Roman&quot;, serif">b</span><font face="Wingdings">c</font><font face="Georgia, serif">d</font>', { rich: true }),
+      '<span class="ff-calibri">a</span><span class="ff-times">b</span>c<span class="ff-serif">d</span>', 'fonts kept by name');
     assert.equal(htmlToText('<b>Agenda</b><ul><li>Costs</li><li>Plan &amp; dates</li></ul><ol><li>a</li><li>b</li></ol>'),
       'Agenda\n• Costs\n• Plan & dates\n\n1. a\n2. b');
     const mp = await call('POST', '/projects', { name: 'Meeting test', ...CHARTER });

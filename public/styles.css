@@ -3591,7 +3591,18 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .rt-full td, .rt-full th { border: 1px solid var(--border); padding: 4px 8px; min-width: 60px; vertical-align: top; }
 .rt-full tr:first-child td { background: var(--panel-2); font-weight: 600; }
 .rt-full .al-c { text-align: center; } .rt-full .al-r { text-align: right; }
-.rt-full .ff-serif { font-family: Georgia, 'Times New Roman', serif; } .rt-full .ff-mono { font-family: Consolas, 'Courier New', monospace; }
+.rt-full .ff-arial { font-family: Arial, Helvetica, sans-serif; }
+.rt-full .ff-calibri { font-family: Calibri, Carlito, sans-serif; }
+.rt-full .ff-segoe { font-family: 'Segoe UI', system-ui, sans-serif; }
+.rt-full .ff-verdana { font-family: Verdana, sans-serif; }
+.rt-full .ff-tahoma { font-family: Tahoma, Verdana, sans-serif; }
+.rt-full .ff-trebuchet { font-family: 'Trebuchet MS', sans-serif; }
+.rt-full .ff-serif { font-family: Georgia, 'Times New Roman', serif; }
+.rt-full .ff-times { font-family: 'Times New Roman', Times, serif; }
+.rt-full .ff-cambria { font-family: Cambria, Caladea, Georgia, serif; }
+.rt-full .ff-garamond { font-family: Garamond, 'EB Garamond', Georgia, serif; }
+.rt-full .ff-mono { font-family: Consolas, 'Courier New', monospace; }
+.rt-full .ff-courier { font-family: 'Courier New', Courier, monospace; }
 .rt-full .fz-s { font-size: .82em; } .rt-full .fz-l { font-size: 1.2em; } .rt-full .fz-xl { font-size: 1.5em; }
 .rt-full .tc-red { color: color-mix(in srgb, #c0392b 78%, var(--text)); } .rt-full .tc-orange { color: color-mix(in srgb, #d35400 78%, var(--text)); }
 .rt-full .tc-green { color: color-mix(in srgb, #1e8449 78%, var(--text)); } .rt-full .tc-blue { color: color-mix(in srgb, #2471a3 78%, var(--text)); }
