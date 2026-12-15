@@ -424,3 +424,24 @@ The trial draws Now as the mockup, from the same figures (proddash.js works them
   on My tasks), Open all / Fold all, subtasks as cards, + subtask, and swimlanes per person; the filter chips still
   narrow it. A new chip **My lists** shows today's lists board as it is (a column per list and Not in a list, drag a
   card between lists to file it, + per list, a new list, rename, move, remove); Board on a single list opens it too.
+
+## Phase 6: Notebook, quick notes and the guide (done)
+
+- `public/nl-notebook.js` wraps today's `renderNotebook`: it draws exactly as before, then the trial adds its parts.
+- Head: Notebook, Mine | Team | Projects (today's Notebooks / Team / Projects switch), + New page (in the section
+  you're in), ⋯ (Export pages, Update from vault… when on the guide, Open the Library, Copy link, Print). Today's own
+  heading, Export button and switch are hidden; the search box too (Ctrl K finds pages, decision 7). The priority
+  filter and Hide stay.
+- **Unsorted** sits at the top of your first notebook, "quick notes land here", with the count. It is a list of the
+  quick notes, not a section: quick notes and pages are kept in different tables (checked in phase 0), so nothing is
+  moved. Its page: a quick note box (Enter saves), then each quick note with **Make a task** and **Attach to a
+  project** (today's Assign, opened on that choice), **Move to a section** (the note becomes a Blank page in the
+  section you pick, and the quick note is removed), change and delete.
+- **SITHUB guide · read only** comes after your notebooks: the Library's numbered pages, in number order (three,
+  then "N more guide pages"). A guide page opens in the page's place, read only, with previous / next; links to
+  other guide pages stay in Notebook. The "?" card's link is now "Open the whole guide in Notebook".
+- Home's Notes "Open Notebook" opens Unsorted.
+- Not done / no home: "Pages in Unsorted" (the mockup) has nothing to show, as Unsorted isn't a section; the
+  Library page itself stays (palette and ⋯), as the vault can hold more than the guide.
+- One line in notebook.js: a page is only asked for when the address has a page number (so Unsorted and the guide
+  don't ask for a page that isn't there). Same result for every real address.

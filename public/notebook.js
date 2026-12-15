@@ -37,7 +37,7 @@ async function renderNotebook(id, sub) {
   const f = store.get('nbFilter', { q: '', prio: '' });
   // #/notebook/person/<name>: a person's overview (Team)
   let who = null; if (id === 'person') { try { who = decodeURIComponent(sub || ''); } catch { who = sub || ''; } id = null; if (!who) { location.hash = '#/notebook'; return; } store.set('nbTab', 'team'); }
-  const [list, note, , , team, person] = await Promise.all([nbList(), id ? api.get(`/notebook/${id}`).catch(() => null) : null, nbTemplates(), nbPeople(),
+  const [list, note, , , team, person] = await Promise.all([nbList(), id && /^\d+$/.test(String(id)) ? api.get(`/notebook/${id}`).catch(() => null) : null, nbTemplates(), nbPeople(),
     api.get('/notebook/people').catch(() => ({ reports: [], profiles: [] })), who ? api.get(`/notebook/person/${encodeURIComponent(who)}`).catch(() => null) : null]);
   const books = list.books;
   const secOf = new Map(); books.forEach((b) => b.sections.forEach((s) => secOf.set(s.id, { ...s, book: b })));

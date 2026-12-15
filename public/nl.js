@@ -333,7 +333,7 @@ async function nlGuideOpen() {
       <button type="button" class="nl-x" data-nl="guide-x" aria-label="Close the guide">✕</button></div>
     ${heads.length ? `<div class="nl-gc-for"><div class="small muted">In this guide</div>${heads.map((h) => `<a href="#" data-nl-head="${esc(h.id || h.slug || '')}">${esc(h.text || h.title || '')}</a>`).join('')}</div>` : ''}
     <div class="nl-gc-body md">${d.html || ''}</div>
-    <div class="nl-gc-foot"><a href="#/library/${doc.id}" data-nl="guide-x">Open the whole guide</a></div>`;
+    <div class="nl-gc-foot"><a href="#/notebook/guide/${doc.id}" data-nl="guide-x">Open the whole guide in Notebook</a></div>`;
 }
 function nlGuideClose() { $('#nl-guide-card')?.remove(); const b = $('#nl-guide'); if (b) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('open'); } }
 

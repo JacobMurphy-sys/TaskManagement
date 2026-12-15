@@ -99,7 +99,7 @@ async function nlRenderHome() {
 
   // ---- notes: unsorted quick notes with File, then the latest notes
   const qn = d.quick_notes || [];
-  const notesCard = `<section class="nl-card nl-h-notes"><div class="nl-card-h"><h2>Notes</h2><div class="nl-card-r"><button type="button" class="nl-link" data-action="quick-note">+ Quick note</button>${nlTopShown('notebook') ? '<a href="#/notebook">Open Notebook</a>' : ''}</div></div><div class="nl-hb">
+  const notesCard = `<section class="nl-card nl-h-notes"><div class="nl-card-h"><h2>Notes</h2><div class="nl-card-r"><button type="button" class="nl-link" data-action="quick-note">+ Quick note</button>${nlTopShown('notebook') ? '<a href="#/notebook/unsorted">Open Notebook</a>' : ''}</div></div><div class="nl-hb">
       <h3 class="nl-h3">Unsorted quick notes · ${qn.length}</h3>
       ${qn.length ? `<ul class="nl-qns">${qn.map((n) => `<li class="nl-qn"><span class="nl-qn-t" title="Written ${esc(fmtDateTime(n.created_at))}">${n.title && !/^quick note$/i.test(n.title.trim()) ? `<b>${esc(n.title)}</b> ` : ''}${esc(n.body)}</span>
         <span class="nl-qn-a"><button type="button" class="nl-btn nl-primary nl-sm" data-action="qn-assign" data-id="${n.id}" title="Put it on a task, a new task or a project">File</button>
