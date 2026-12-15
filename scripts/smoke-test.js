@@ -1494,7 +1494,7 @@ async function waitForServer() {
     // the Notebook's rich mode keeps headings, tables, indents, alignment and the listed fonts, sizes and colours, as
     // class names only; a meeting's notes keep what they always did
     assert.equal(sanitizeHtml('<h1 onclick="x()" style="text-align:center">T</h1><table border=1><tr><th>a</th></tr></table><font size=5 color="#c0392b" face=Arial>b</font>', { rich: true }),
-      '<h1 class="al-c">T</h1><table><tr><td>a</td></tr></table><span class="fz-xl tc-red">b</span>');
+      '<h1 class="al-c">T</h1><table><tr><td>a</td></tr></table><span class="ff-arial fz-xl tc-red">b</span>');
     assert.equal(sanitizeHtml('<span class="fz-l evil" style="position:fixed;color:#123456">x</span><p class="al-c al-r x">y</p>', { rich: true }), '<span class="fz-l">x</span><div class="al-c">y</div>', 'only the listed classes');
     assert.equal(sanitizeHtml('<h1>T</h1><table><tr><td>a</td></tr></table><font size=5>b</font>'), '<b>T</b>ab', 'meetings: as before');
     // the ribbon's fonts, by the name the browser gives first (a pasted style's quoted name too); others dropped
