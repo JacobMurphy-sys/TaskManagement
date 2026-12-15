@@ -404,3 +404,6 @@ body.nl button.nl-pace-card:hover { border-color: var(--accent); }
 body.nl .nl-pace-card .nl-card-h { width: 100%; }
 body.nl .nl-h2 { flex: 1; font-size: 1.05rem; font-weight: 700; }
 body.nl .nl-link-t { color: var(--accent); font-weight: 600; font-size: 13px; }
+/* the scan field's barcode mark */
+body.nl .nl-scan-slot .pf-box .nl-barcode { display: inline-flex; align-items: center; color: var(--accent); }
+body.nl .nl-scan-slot .pf-box .nl-barcode svg { fill: currentColor; display: block; }

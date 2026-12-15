@@ -11,6 +11,8 @@
 // The old controls stay on the page, hidden, and the new ones press them (or set the same settings and draw the
 // page again, as the old ones do), so every action does exactly what it did. Only while the trial is on.
 
+// a barcode: bars of different widths
+const NL_BARCODE = '<svg viewBox="0 0 26 18" width="26" height="18" aria-hidden="true">' + [[0, 2], [3, 1], [5, 3], [9, 1], [11, 2], [14, 1], [16, 3], [20, 1], [22, 2], [25, 1]].map(([x, w]) => `<rect x="${x}" y="0" width="${w}" height="18" rx=".3"/>`).join('') + '</svg>';
 const NL_PL_VIEWKEY = (half) => (half === 'perso' ? 'planView' : `planView_${half}`);
 const nlPlStreams = [['perso', 'Perso'], ['otto', 'Matching'], ['disp', 'Dispatch']];
 const nlPlHid = (el) => el?.classList.add('nl-hid');
@@ -157,7 +159,11 @@ function nlProdDecorate() {
   k.wire(head);
   if (gearOk && w.cfg) $('.nl-head-r .nl-icon[aria-label^="Back from"]', head)?.setAttribute('aria-pressed', 'true');
   // the scan field: the work order finder itself, in the tabs row (F still jumps to it; scans anywhere still work)
-  if (bar) { $('.nl-scan-slot', head).append(bar); bar.hidden = false; $('input', bar)?.setAttribute('placeholder', 'Scan or type a work order or card'); }
+  if (bar) {
+    $('.nl-scan-slot', head).append(bar); bar.hidden = false; $('input', bar)?.setAttribute('placeholder', 'Scan or type a work order or card');
+    const ico = $('.pf-box > span:first-child', bar);
+    if (ico && !ico.dataset.nlWas) { ico.dataset.nlWas = ico.textContent; ico.classList.add('nl-barcode'); ico.setAttribute('aria-hidden', 'true'); ico.innerHTML = NL_BARCODE; }
+  }
   head.hidden = false;
 }
 
@@ -169,7 +175,8 @@ function nlPageHead() {
 }
 function nlProdClear() {
   const h = $('#nl-pagehead'); if (!h) return;
-  const bar = $('#pf-bar', h); if (bar) { $('input', bar)?.setAttribute('placeholder', 'Find a work order or card (AX)…'); document.body.append(bar); bar.hidden = state.view !== 'planning'; }
+  const bar = $('#pf-bar', h); if (bar) { $('input', bar)?.setAttribute('placeholder', 'Find a work order or card (AX)…');
+    const ico = $('.pf-box > span.nl-barcode', bar); if (ico) { ico.textContent = ico.dataset.nlWas || ''; delete ico.dataset.nlWas; ico.classList.remove('nl-barcode'); ico.removeAttribute('aria-hidden'); } document.body.append(bar); bar.hidden = state.view !== 'planning'; }
   h.innerHTML = ''; h.hidden = true;
 }
 

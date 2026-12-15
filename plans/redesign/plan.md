@@ -354,3 +354,5 @@ The trial draws Now as the mockup, from the same figures (proddash.js works them
   - "Runs, planned vs actual" is under Schedule › Actual (Timeline | Load | Runs), with the period control.
   - A link or search place that opens the old History view lands on Now with the pop-up open.
   - With the trial off, History is as before.
+
+- The scan field shows a barcode mark (as in the mockups) instead of the magnifier, in the new layout only.
