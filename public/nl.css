@@ -313,6 +313,7 @@ body.nl #nl-pagehead:not([hidden]) + #main { padding-top: 18px; }
 body.nl #nl-pagehead .nl-tabs-row { border-bottom: 0; }
 body.nl #nl-pagehead .nl-cfg-note { margin: 0; color: var(--muted); font-weight: 600; }
 body.nl #nl-pagehead .nl-head-r .nl-icon[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+body.nl #nl-pagehead .nl-side-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 /* the work order finder as the scan field in the tabs row */
 body.nl .nl-scan-slot #pf-bar { position: relative; right: auto; left: auto; bottom: auto; width: 360px; max-width: 100%; z-index: 30; }
 body.nl .nl-scan-slot #pf-bar .pf-box { box-shadow: none; border: 1px solid var(--border); border-radius: var(--nl-r-ctl); background: var(--panel); min-height: 38px; }

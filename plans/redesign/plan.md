@@ -349,7 +349,7 @@ The trial draws Now as the mockup, from the same figures (proddash.js works them
   - A line with no machines (Matching in the demo) opens Schedule on its Queue.
   - Now's "Open the queue" goes there.
 
-- **History removed from the trial's tabs** (requested). Production is Now · Schedule · Insights (· Delays for Dispatch).
+- **History removed from the trial's tabs** (requested). Production is Now · Schedule (· Delays for Dispatch).
   - Now's Pace card ("Done per day ›") opens **Done and on time**, History's own pages in a pop-up: the 7-day figures, done per day, latest finished (work orders open as before), and Compare with Power BI with its counting settings and Setup link.
   - "Runs, planned vs actual" is under Schedule › Actual (Timeline | Load | Runs), with the period control.
   - A link or search place that opens the old History view lands on Now with the pop-up open.
@@ -378,3 +378,8 @@ The trial draws Now as the mockup, from the same figures (proddash.js works them
 - **Team** (requested): reached from Tasks by its chip. It's People as today, under the Tasks head; the sidebar shows Tasks.
 - **Saved views** are kept in this browser (a view, its filters, project and grouping).
 - The page head is now shared: each page (Production, Tasks) says it's theirs, and it's cleared on any other page.
+
+- **Insights apart from the line's tabs** (requested, "separate within Production"). It covers the whole floor, not one
+  line, so it is no longer a tab: an **Insights** button at the right of Production's header opens it (pressed while
+  there; pressing it again goes back to Now). The Perso / Matching / Dispatch switch hides on What stands out and Merge
+  suggestions and stays on Notice given, with All. The tabs Now and Schedule stay clickable as the way back.

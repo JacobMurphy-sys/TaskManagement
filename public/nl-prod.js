@@ -2,10 +2,12 @@
 // ✨ The new layout (trial), phase 3: Production in the page pattern. Production's own code still draws every
 // figure, table and chart exactly as before (planning.js, proddash.js, dplus.js, production.js, planlearn.js,
 // optimise.js); this file only reorganises how you get around it:
-//   header: Production · Perso | Matching | Dispatch · the order (FIFO, BAU…) · data saved · Refresh · Generate
-//           plan · ⚙ (Config) · ⋯ (every secondary action and export)
-//   tabs:   Now (Overview | Jobs) · Schedule (Plan | Actual × Timeline | Load) · History (Finished jobs | Runs,
-//           planned vs actual) · Insights (What stands out | Notice given | Merge suggestions) · Delays (Dispatch)
+//   header: Production · Perso | Matching | Dispatch · data saved · Insights · Refresh · Generate plan · ⚙ (Config)
+//           · ⋯ (the plan order, every secondary action and export)
+//   tabs:   Now (the dashboard; the Pace card opens what was finished per day) · Schedule (Plan | Actual ×
+//           Timeline | Load | Queue | Runs) · Delays (Dispatch)
+//   Insights (What stands out | Notice given | Merge suggestions) is about the whole floor, so it sits apart: a
+//           button at the right of the header; the line switch hides there, except on Notice given
 //           with the work order / card scan field on the right (the floating finder, moved there)
 //   toolbar: the view's switches and one period control
 // The old controls stay on the page, hidden, and the new ones press them (or set the same settings and draw the
@@ -111,7 +113,8 @@ function nlProdDecorate() {
     nlPlGo({ tab: w.tab || 'now', sub: w.tab === 'now' ? w.view : w.sub, view: want, stream: s });
   };
 
-  const tabs = [['now', 'Now'], ['schedule', 'Schedule'], ['insights', 'Insights'], ...(w.stream === 'disp' || w.tab === 'delays' ? [['delays', 'Delays']] : [])];
+  // Insights is about the whole floor, not one line's view: it sits apart, as a button at the right of the header
+  const tabs = [['now', 'Now'], ['schedule', 'Schedule'], ...(w.stream === 'disp' || w.tab === 'delays' ? [['delays', 'Delays']] : [])];
   // the toolbar: the view's switch on the left, the period on the right
   let left = ''; let right = '';
   if (w.tab === 'schedule') {
@@ -153,9 +156,10 @@ function nlProdDecorate() {
   head.dataset.owner = 'prod';
   head.innerHTML = `${k.header({ title: 'Production', stream: streams ? { items: streams, value: w.stream === 'both' ? 'both' : w.stream, onChange: onStream, label: 'Stream' } : null,
       fresh: w.cfg ? null : fresh,
+      side: { label: 'Insights', pressed: w.tab === 'insights' && !w.cfg, title: w.tab === 'insights' ? 'Back to the line' : 'What stands out, notice given, merge suggestions', run: () => (w.tab === 'insights' && !w.cfg ? nlPlGo({ tab: 'now', sub: 'dash' }) : nlPlGo({ tab: 'insights', sub: 'learn' })) },
       refresh: refresh ? { run: () => refresh.click(), label: 'Refresh' } : null, primary: gen && !w.cfg ? { label: 'Generate plan', run: () => gen.click() } : null,
       gear: gearOk ? { run: () => (w.cfg ? nlPlGo({ tab: 'now', sub: 'dash' }) : cfgBtn.click()), title: w.cfg ? 'Back from Production settings' : 'Production settings (Config)' } : null, more })}
-    ${k.tabs({ items: tabs, value: w.cfg ? '' : w.tab, onChange: (t) => nlPlGo({ tab: t, sub: t === 'schedule' ? 'plan' : t === 'now' ? 'dash' : undefined }), right: '<div class="nl-scan-slot"></div>', label: 'Production views' })}
+    ${k.tabs({ items: tabs, value: w.cfg || w.tab === 'insights' ? '' : w.tab, onChange: (t) => nlPlGo({ tab: t, sub: t === 'schedule' ? 'plan' : t === 'now' ? 'dash' : undefined }), right: '<div class="nl-scan-slot"></div>', label: 'Production views' })}
     ${w.cfg ? '<p class="nl-cfg-note">Production settings</p>' : left || right ? k.toolbar({ left, right }) : ''}`;
   k.wire(head);
   if (gearOk && w.cfg) $('.nl-head-r .nl-icon[aria-label^="Back from"]', head)?.setAttribute('aria-pressed', 'true');
