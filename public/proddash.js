@@ -19,9 +19,9 @@ const pdKind = (prio) => { const p = String(prio || '').trim(); return /renew/i.
 function pdJobs(half, src) {
   if (half === 'disp') {
     return (src.jobs || []).map((d) => ({ key: d.key, wo: d.name, customer: d.customer, qty: d.qty || 0, due: d.due, deadline: d.deadline || null,
-      running: d.stage === 'ready', stage: d.stage, status: d.status || '', prio: d.prio || '', finish_at: d.ready_at || null, late_minutes: null, what: { perso: 'Waiting on perso', matching: 'Waiting on Matching', ready: 'Ready to dispatch' }[d.stage] || d.status || '' }));
+      running: d.stage === 'ready', stage: d.stage, status: d.status || '', shipper: d.shipper || '', prio: d.prio || '', finish_at: d.ready_at || null, late_minutes: null, what: { perso: 'Waiting on perso', matching: 'Waiting on Matching', ready: 'Ready to dispatch' }[d.stage] || d.status || '' }));
   }
-  const one = (j, running) => ({ status: j.status || '', prio: j.prio || '', key: j.key, wo: half === 'otto' ? j.name : `${j.wo} / ${j.per}`, customer: j.customer, qty: j.qty || 0, due: j.due, deadline: j.deadline || null, running,
+  const one = (j, running) => ({ status: j.status || '', prio: j.prio || '', shipper: j.shipper || '', key: j.key, wo: half === 'otto' ? j.name : `${j.wo} / ${j.per}`, customer: j.customer, qty: j.qty || 0, due: j.due, deadline: j.deadline || null, running,
     finish_at: j.finish_at || null, start_at: j.start_at || null, late_minutes: j.late_minutes || 0, unplanned: !!j.unplanned,
     what: half === 'otto' ? [j.status, j.machine].filter(Boolean).join(' · ') : (j.machines || []).join(', '),
     segs: (j.articles || []).filter((a) => a.start_at && a.finish_at).map((a) => ({ s: new Date(a.start_at), e: new Date(a.finish_at), qty: a.qty || 0 })) });
@@ -150,7 +150,88 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
       <div class="kdb-tile-s">${!sc ? 'source not linked' : `${lastDay && lastDay.persoed ? `${pct(lastDay.scrap / lastDay.persoed)} · ` : ''}month ${pdN(sc.month)} (${pct(sc.rate)})`}</div></button>`;
   const tile = (l, v, s, cls = '') => `<div class="kdb-tile"><div class="kdb-tile-l">${l}</div><div class="kdb-tile-v ${cls}">${v}</div><div class="kdb-tile-s">${s}</div></div>`;
   const d0 = jobs.filter((j) => j.due === today); const d1 = jobs.filter((j) => j.due === tomorrow);
-  el.innerHTML = `<div class="kdb-tiles pl-tiles pd-tiles">
+
+  // ✨ the new layout (trial): the same figures, laid out as the brief's Production › Now — six tiles, the cut-offs
+  // still open in one table, capacity by product type, and Running now, Machine load today and the pace beside them;
+  // Pending by customer and Coming up below. The handlers further down find the same data-pd-* hooks.
+  const pdNowNl = () => {
+    const warnSym = '<svg class="nl-sym" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></svg>';
+    const okSym = '<svg class="nl-sym" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4 10-10"/></svg>';
+    const tileNl = (l, v, sub, { warn = false, ok = false, attrs = '', tag = 'div' } = {}) => `<${tag} class="nl-kpi ${warn ? 'warn' : ''} ${ok ? 'ok' : ''}" ${attrs}><span class="nl-kpi-l">${l}</span><span class="nl-kpi-v">${warn ? warnSym : ''}${v}</span><span class="nl-kpi-s">${sub}</span></${tag}>`;
+    const d0l = lateOf(d0); const d1l = lateOf(d1);
+    const tiles = [
+      tileNl(half === 'disp' ? 'Ready to dispatch' : 'In progress', pdN(sum(running)), `${unit} · ${running.length} job${running.length === 1 ? '' : 's'} ${half === 'disp' ? 'ready' : 'running'}`),
+      tileNl('Due today', pdN(sum(d0)), `open · ${projected && d0l.length ? `${d0l.length} projected late` : `${pdN(sum(d.done.today))} done`}`, { warn: projected && d0l.length > 0 }),
+      tileNl('Due tomorrow', pdN(sum(d1)), `open · ${projected && d1l.length ? `${d1l.length} projected late` : `${pdN(sum(d.done.tomorrow))} done ahead`}`, { warn: projected && d1l.length > 0 }),
+      tileNl('Overdue', pdN(sum(overdue)), overdue.length ? `${unit} · ${overdue.length} job${overdue.length === 1 ? '' : 's'}` : 'nothing past its deadline', { warn: overdue.length > 0, ok: !overdue.length }),
+      tileNl('Done today', pdN(d.output.today), `${unit} · ${d.output.jobs_today} job${d.output.jobs_today === 1 ? '' : 's'}`),
+      ...(half === 'disp' ? [] : [tileNl(`Scrap${lastDay ? ` · ${esc(dShort(lastDay.day))}` : ''}`, lastDay ? pdN(lastDay.scrap) : '—', !sc ? 'source not linked' : `${lastDay && lastDay.persoed ? `${pct(lastDay.scrap / lastDay.persoed)} · ` : ''}month ${pct(sc.rate)}`,
+        { tag: 'button', attrs: 'type="button" data-pd-scrap title="Open the scrap: the month, 14 days, customers and causes"' })]),
+    ];
+    // the cut-offs, today then tomorrow, in one table; finished ones folded away
+    const rows = [];
+    for (const [day, done, word] of [[today, d.done.today, 'Today'], [tomorrow, d.done.tomorrow, 'Tomorrow']]) {
+      for (const s of cutoffs(day, done)) {
+        const o = sum(s.open); const dn = sum(s.done); if (!o && !dn) continue;
+        const pc = o + dn ? Math.round((dn / (o + dn)) * 100) : 0; const late = lateOf(s.open);
+        const passed = s.time !== '—' && day === today && pdAt(`${day}T${s.time}`) < now && o > 0;
+        const ships = [...new Set([...s.open, ...s.done].map((j) => j.shipper).filter(Boolean))];
+        rows.push({ label: `${word} ${s.time === '—' ? '(no cut-off)' : s.time}`, o, jobs: s.open.length, dn, pc, late, passed, ships, complete: !o });
+      }
+    }
+    const completed = rows.filter((r) => r.complete).length;
+    const state = (r) => (r.complete ? `<span class="nl-good">${okSym}done</span>` : r.passed ? `<span class="nl-amber">${warnSym}passed</span>`
+      : !projected ? '' : r.late.length ? `<span class="nl-amber">${warnSym}${r.late.length} late</span>` : `<span class="nl-good">${okSym}on time</span>`);
+    const cutTable = rows.length ? `<div class="nl-table-wrap"><table class="nl-table nl-cut"><thead><tr><th>Cut-off</th><th class="num">Open</th><th class="num">Done</th><th style="width:22%">Progress</th><th>Shippers</th>${projected ? '<th>Projected</th>' : ''}</tr></thead><tbody>
+      ${rows.map((r) => `<tr class="${r.complete ? 'nl-cut-done' : ''} ${!r.complete && (r.passed || r.late.length) ? 'warn' : ''}"><td><b>${esc(r.label)}</b></td>
+        <td class="num">${pdN(r.o)} <span class="muted small">· ${r.jobs} job${r.jobs === 1 ? '' : 's'}</span></td><td class="num">${pdN(r.dn)}</td>
+        <td><span class="nl-bar ${r.late.length || r.passed ? 'amber' : 'good'}" role="img" aria-label="${r.pc}% done"><span style="width:${r.pc}%"></span></span> ${r.pc}%</td>
+        <td class="small">${esc(r.ships.join(', ') || '—')}</td>${projected ? `<td class="nowrap">${state(r)}</td>` : ''}</tr>`).join('')}
+      </tbody></table></div>` : `<p class="nl-empty">No ${unit} due today or tomorrow.</p>`;
+    // capacity by product type (shown once, here)
+    const ms = (src.machines || []).filter((m) => m.active);
+    const capRows = (src.capacity_by_type || []).length && (ms.length || src.projected) ? src.capacity_by_type : [];
+    const capTable = capRows.length ? `<h2 class="nl-sub">Capacity by product type</h2><div class="nl-table-wrap"><table class="nl-table"><thead><tr><th>Type</th><th>Machines</th><th class="num">Speed</th><th class="num">Max a day</th><th class="num">Open</th><th class="num">Days of work</th></tr></thead><tbody>
+      ${capRows.map((t) => `<tr><td><b>${esc(t.type)}</b></td><td>${t.machines.length ? esc(t.machines.join(', ')) : `<span class="nl-amber">${warnSym}none runs it</span>`}</td><td class="num">${t.speed ? `${pdN(t.speed)}/h` : '—'}</td>
+        <td class="num">${t.max_per_day ? pdN(t.max_per_day) : '—'}</td><td class="num">${pdN(t.cards)}</td><td class="num ${t.days_of_work > 2 ? 'nl-amber' : ''}">${t.days_of_work ?? '—'}</td></tr>`).join('')}</tbody></table></div>` : '';
+    // running now
+    const runNl = half === 'disp' ? wip : wipRows.length ? `<div class="nl-runs">${wipRows.map((j) => `<button type="button" class="nl-run" data-pd-job="${esc(j.key)}">
+        <span class="nl-run-l"><b>${esc(j.wo)}</b><span class="small muted">${esc([j.customer, j.what, `${pdN(j.qty)} ${unit}`].filter(Boolean).join(' · '))}</span></span>
+        <span class="nl-run-r small">${projected && j.finish_at ? `<span class="${j.late_minutes > 0 ? 'nl-amber' : ''}">${j.late_minutes > 0 ? warnSym : ''}finishes ${esc(pdTime(new Date(j.finish_at)))}${j.late_minutes > 0 ? ` · ${pdSpan(j.late_minutes)} late` : ''}</span>` : ''}
+          <span class="muted">due ${esc(j.due ? (dayLabel ? dayLabel(j.due) : j.due) : '—')} ${esc(j.deadline ? j.deadline.slice(11, 16) : '')}</span></span></button>`).join('')}</div>
+        ${running.length > wipRows.length ? `<p class="small muted">and ${running.length - wipRows.length} more running</p>` : ''}` : '<p class="nl-empty">Nothing running.</p>';
+    // machine load today: today's booked share of each machine's working time, and how far ahead it's booked
+    const loads = new Map((src.machine_load || []).map((l) => [l.id, l]));
+    const day0 = Object.keys(src.available || {}).filter((x) => src.available[x] > 0).sort()[0];
+    const mload = half !== 'perso' || !ms.length || !day0 ? '' : `<section class="nl-card"><div class="nl-card-h"><h2>Machine load ${day0 === today ? 'today' : esc(dayLabel ? dayLabel(day0) : day0)}</h2><div class="nl-card-r"><a href="#" data-nl-pl-sched>Open schedule</a></div></div>
+      <div class="nl-mload">${ms.map((m) => { const l = loads.get(m.id) || { days: {} }; const p0 = src.available[day0] ? Math.round(((l.days?.[day0]?.minutes || 0) / src.available[day0]) * 100) : 0; const lvl = p0 >= 95 ? 'full' : p0 >= 70 ? 'tight' : 'room';
+        return `<div class="nl-ml-row" title="${esc(`${m.name}: ${p0}% of today's working time booked (${lvl === 'full' ? 'full' : lvl === 'tight' ? 'tight' : 'room'})`)}"><span class="nl-ml-n"><b>${esc(m.name)}</b> <span class="muted small">${esc(m.types || m.match || '')}</span></span>
+          <span class="nl-bar ${lvl}" role="img" aria-label="${p0}% booked, ${lvl}"><span style="width:${Math.min(100, p0)}%"></span></span><span class="num">${p0}%</span>
+          <span class="small muted">${l.until ? `to ${esc(new Date(l.until).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}` : 'free'}</span></div>`; }).join('')}</div></section>`;
+    // the pace, last working days (the backlog's catch-up figures)
+    const cu = src.backlog?.catch_up; const net = cu?.basis_days ? (cu.rate || 0) - (cu.demand || 0) : null;
+    const pace = !cu?.basis_days ? '' : `<section class="nl-card"><div class="nl-card-h"><h2>Pace, last ${cu.basis_days} working day${cu.basis_days === 1 ? '' : 's'}</h2></div>
+      <div class="nl-pace"><b>${pdN(cu.rate)}</b> <span class="muted">${unit} done a day</span></div>
+      <div>${pdN(cu.demand)} due a day · <b class="${net >= 0 ? 'nl-good' : 'nl-amber'}">${net >= 0 ? `${pdN(net)} ahead` : `${warnSym}${pdN(-net)} behind`}</b></div></section>`;
+    return `<div class="nl-now">
+      <div class="nl-kpis" style="--n:${tiles.length}">${tiles.join('')}</div>
+      <div class="nl-now-grid">
+        <section class="nl-card nl-now-main"><div class="nl-card-h"><h2>Cut-offs still open</h2>${completed ? `<div class="nl-card-r"><button type="button" class="nl-link" data-nl-cut-done aria-pressed="false">Show ${completed} completed cut-off${completed === 1 ? '' : 's'}</button></div>` : ''}</div>
+          ${cutTable}${capTable}</section>
+        <div class="nl-now-side">
+          <section class="nl-card"><div class="nl-card-h"><h2>${half === 'disp' ? 'Where the work is' : 'Running now'}</h2><div class="nl-card-r small muted">${half === 'disp' ? `${pdN(sum(jobs))} ${unit} open` : `${pdN(sum(queued))} queued · ${queued.length} job${queued.length === 1 ? '' : 's'}`}</div></div>${runNl}</section>
+          ${mload}${pace}
+        </div>
+      </div>
+      <div class="nl-grid2">
+        <section class="nl-card"><div class="nl-card-h"><h2>Pending by customer</h2><div class="nl-card-r"><span class="small muted" data-pd-custsub>${custHead()}</span>
+          <span class="pd-kfilter" role="group" aria-label="Daily or renewal">${KINDS.map((k) => `<button type="button" class="pd-chip ${custKind === k ? 'on' : ''}" data-pd-kind="${k}">${k || 'All'}</button>`).join('')}</span></div></div>
+          <div data-pd-custbody>${custChart(custKind).html}</div></section>
+        <section class="nl-card"><div class="nl-card-h"><h2>Coming up</h2><div class="nl-card-r"><a href="#" data-pd-jobs>All jobs</a></div></div>${comingUp}</section>
+      </div></div>`;
+  };
+  const nlNow = typeof nlOn === 'function' && nlOn();
+  el.innerHTML = nlNow ? pdNowNl() : `<div class="kdb-tiles pl-tiles pd-tiles">
       ${tile(half === 'disp' ? 'Ready to dispatch' : 'In progress', pdN(sum(running)), `${unit} · ${running.length} job${running.length === 1 ? '' : 's'} ${half === 'disp' ? 'ready' : 'running'}`)}
       ${tile(half === 'disp' ? 'Waiting' : 'Queued', pdN(sum(queued)), `${unit} · ${queued.length} job${queued.length === 1 ? '' : 's'}`)}
       ${tile('Due today (D+0)', pdN(sum(d0)), `${unit} open · ${pdN(sum(d.done.today))} done${projected && lateOf(d0).length ? ` · <span class="pl-late">${lateOf(d0).length} projected late</span>` : ''}`, d0.length ? 'kdb-warn' : 'kdb-ok')}
@@ -196,7 +277,12 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
   // All / Daily / Renewal: redraws the chart only, and is remembered for this line while the page is open
   el.querySelectorAll('[data-pd-kind]').forEach((b) => { b.onclick = () => { custKind = b.dataset.pdKind; PD_CUSTKIND[half] = custKind;
     el.querySelectorAll('[data-pd-kind]').forEach((x) => x.classList.toggle('on', x === b));
-    el.querySelector('[data-pd-custbody]').innerHTML = custChart(custKind).html; el.querySelector('[data-pd-custsub]').textContent = `— ${custHead()}`; bindCust(); }; });
+    el.querySelector('[data-pd-custbody]').innerHTML = custChart(custKind).html; el.querySelector('[data-pd-custsub]').textContent = nlNow ? custHead() : `— ${custHead()}`; bindCust(); }; });
   el.querySelector('[data-pd-scrap]')?.addEventListener('click', () => openModal(`<div class="modal-head"><h2 style="margin:0">Scrap</h2><button class="icon" data-action="close-modal">✕</button></div>${scrapView}`, { wide: true }));
   el.querySelector('[data-pd-jobs]')?.addEventListener('click', (e) => { e.preventDefault(); document.querySelector('.pl-views [data-pl-view="list"]')?.click(); });
+  if (nlNow) {
+    el.querySelector('[data-nl-cut-done]')?.addEventListener('click', (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on));
+      el.querySelector('.nl-cut')?.classList.toggle('show-done', on); const n = el.querySelectorAll('.nl-cut-done').length; e.currentTarget.textContent = on ? `Hide ${n} completed cut-off${n === 1 ? '' : 's'}` : `Show ${n} completed cut-off${n === 1 ? '' : 's'}`; });
+    el.querySelector('[data-nl-pl-sched]')?.addEventListener('click', (e) => { e.preventDefault(); if (typeof nlPlGo === 'function') nlPlGo({ tab: 'schedule', sub: 'plan', view: 'load' }); });
+  }
 }

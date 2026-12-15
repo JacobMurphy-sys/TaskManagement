@@ -305,12 +305,24 @@ Production's own code still draws every figure, table and chart. The new layout 
 - The old controls are still on the page, hidden; the new ones press them, so behaviour is unchanged. With the trial off, Production is exactly as before.
 - Below 900px, the head and page scroll together, and the header's buttons wrap onto their own line.
 
+### Phase 3b: Production › Now laid out as the brief
+
+The trial draws Now as the mockup, from the same figures (proddash.js works them out as before; only the layout differs, and the old layout is untouched with the trial off):
+
+- **Six tiles:** In progress, Due today (amber with "N projected late"), Due tomorrow, Overdue (amber when there is any), Done today, Scrap (opens the scrap as before). Queued moved to the Running now heading.
+- **Cut-offs still open:**
+  - today's and tomorrow's cut-offs in one table: open (with jobs), done, progress, shippers, projected (✓ on time, ▲ N late, ▲ passed);
+  - a row needing attention is amber;
+  - completed cut-offs fold behind "Show N completed cut-offs".
+- **Capacity by product type:** under the cut-offs (the same figures as on Jobs and Load).
+- **Right column:**
+  - Running now: job, customer, machines, cards, finish (amber when late) and due; click opens the work order.
+  - Machine load today: a bar per machine with %, room / tight / full at 70% and 95%, and booked until. "Open schedule" goes to Schedule › Load.
+  - Pace, last N working days: done a day, due a day, ahead or behind.
+- **Below:** Pending by customer (with All / Daily / Renewal) and Coming up, with "All jobs" to the Jobs view.
+
 ### Not yet done in phase 3 (next pass, if wanted)
 
-- The page contents are today's, restyled only by the frame. The brief's re-laid-out Now isn't built yet. That layout means:
-  - one cut-off table merging the two;
-  - Running now / Machine load today / Pace in a right column;
-  - capacity by product type shown once.
 - The Schedule timeline's higher contrast with ✓ ◆ ▲ marks isn't done yet either.
 - These need new drawing code over the same data; I'd do them as phase 3b.
 - Inline explainer lines and "more…" links in the reports are still shown (the brief moves them to the guide).

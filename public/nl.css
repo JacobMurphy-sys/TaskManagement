@@ -296,6 +296,9 @@ body.nl .nl-chip.bad { color: var(--nl-bad); border-color: currentColor; }
   body.nl .nl-split.open { grid-template-columns: minmax(0, 1fr); }
   body.nl .nl-scan { min-width: 0; width: 100%; }
   body.nl .nl-tabs-r { flex: 1 0 100%; }
+  body.nl .nl-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
   body.nl .nl-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media print { body.nl #nl-side, body.nl .nl-guide, body.nl .nl-more, body.nl .nl-head-r .nl-btn { display: none !important; } }
@@ -324,3 +327,33 @@ body.nl .nl-scan-slot #pf-bar .pf-list { top: calc(100% + 6px); bottom: auto; }
   body.nl .nl-scope .nl-lbl { overflow: visible; }
   body.nl .nl-scope { flex: none; } body.nl .nl-scope button { flex: none; padding: 0 12px; } body.nl .nl-search { min-width: 0; }
 }
+
+/* ---- Production › Now (proddash.js, the trial's layout) */
+body.nl .nl-now { display: flex; flex-direction: column; gap: 18px; max-width: 1560px; }
+body.nl .nl-now-grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr); gap: 18px; align-items: start; }
+body.nl .nl-now-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+body.nl .nl-sub { font-size: 1.05rem; margin: 22px 0 8px; }
+body.nl button.nl-kpi { cursor: pointer; font: inherit; }
+body.nl .nl-good { color: var(--nl-good); font-weight: 700; display: inline-flex; gap: 4px; align-items: center; }
+body.nl .nl-amber { display: inline-flex; gap: 4px; align-items: center; }
+body.nl .nl-cut tr.nl-cut-done { display: none; }
+body.nl .nl-cut.show-done tr.nl-cut-done { display: table-row; }
+body.nl .nl-cut tr.nl-cut-done td { color: var(--muted); }
+body.nl .nl-bar.good > span, body.nl .nl-bar.room > span { background: var(--nl-good); }
+body.nl .nl-bar.amber > span, body.nl .nl-bar.tight > span { background: var(--nl-amber-line); }
+body.nl .nl-bar.full > span { background: var(--nl-bad); }
+body.nl .nl-runs { display: flex; flex-direction: column; }
+body.nl .nl-run { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; width: 100%; padding: 10px 2px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; color: var(--text); text-align: left; }
+body.nl .nl-run:last-child { border-bottom: 0; }
+body.nl .nl-run:hover { background: var(--accent-soft); }
+body.nl .nl-run-l, body.nl .nl-run-r { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+body.nl .nl-run-r { text-align: right; flex: none; }
+body.nl .nl-mload { display: flex; flex-direction: column; gap: 8px; }
+body.nl .nl-ml-row { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(80px, 1.2fr) 44px minmax(80px, auto); gap: 10px; align-items: center; }
+body.nl .nl-ml-row .nl-bar { width: 100%; max-width: none; }
+body.nl .nl-ml-row .num { text-align: right; font-variant-numeric: tabular-nums; }
+body.nl .nl-pace { font-size: 1.1rem; margin-bottom: 4px; }
+body.nl .nl-pace b { font-size: 1.8rem; }
+body.nl .nl-now .pd-kfilter { margin-left: 8px; }
+@media (max-width: 1100px) { body.nl .nl-now-grid { grid-template-columns: minmax(0, 1fr); } }
+body.nl .nl-cut td:nth-child(-n+3) { white-space: nowrap; }
