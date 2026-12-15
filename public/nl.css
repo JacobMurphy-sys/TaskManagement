@@ -117,7 +117,7 @@ body.nl .nl-guide {
 body.nl .nl-guide:hover { color: var(--text); border-color: var(--accent); }
 body.nl .nl-guide.open { background: var(--nl-pill); border-color: var(--nl-pill); color: #fff; }
 body.nl .nl-guide-card {
-  position: fixed; right: 22px; bottom: 86px; z-index: 701; width: min(380px, calc(100vw - 32px)); max-height: min(70vh, 640px); overflow: auto;
+  position: fixed; right: 22px; bottom: 86px; z-index: 701; width: min(600px, calc(100vw - 32px)); max-height: min(78vh, 820px); overflow: auto;
   background: var(--panel-2, var(--panel)); color: var(--text); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px;
   box-shadow: 0 12px 36px rgba(0, 0, 0, .35);
 }

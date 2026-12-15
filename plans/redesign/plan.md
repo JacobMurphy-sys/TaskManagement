@@ -327,3 +327,5 @@ The trial draws Now as the mockup, from the same figures (proddash.js works them
 - These need new drawing code over the same data; I'd do them as phase 3b.
 - Inline explainer lines and "more…" links in the reports are still shown (the brief moves them to the guide).
 - The timing report's file path card ("Link the daily perso timing report") still shows on Actual / Runs when no file is linked. The brief puts paths in settings.
+
+- The guide card is wider than the brief's 380px (600px, up to 78% of the window's height), as asked.
