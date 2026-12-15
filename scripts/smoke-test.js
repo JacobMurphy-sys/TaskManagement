@@ -4643,6 +4643,13 @@ async function waitForServer() {
       assert.deepEqual([(await sam('GET', '/auth/me')).data.account.nav_hidden, (await admin('GET', '/auth/me')).data.account.nav_hidden], [['capex', 'sim'], []], 'theirs only');
       assert.equal((await sam('PATCH', '/auth/prefs', { nav_hidden: 'capex' })).status, 400);
       assert.deepEqual((await sam('PATCH', '/auth/prefs', { nav_hidden: [] })).data.nav_hidden, [], 'all back');
+      // ✨ the new layout trial: on or off and Mine / Everyone, kept with the account; anything else is dropped
+      assert.deepEqual((await sam('GET', '/auth/me')).data.account.ui, {}, 'off to start with');
+      assert.deepEqual((await sam('PATCH', '/auth/prefs', { ui: { trial: true, scope: 'mine', colour: 'red' } })).data.ui, { trial: true, scope: 'mine' });
+      assert.deepEqual([(await sam('GET', '/auth/me')).data.account.ui, (await admin('GET', '/auth/me')).data.account.ui], [{ trial: true, scope: 'mine' }, {}], 'theirs only');
+      assert.deepEqual((await sam('PATCH', '/auth/prefs', { ui: { trial: 'yes', scope: 'someone' } })).data.ui, {}, 'only true or false, mine or everyone');
+      assert.equal((await sam('PATCH', '/auth/prefs', { ui: ['trial'] })).status, 400);
+      assert.deepEqual((await sam('PATCH', '/auth/prefs', { ui: null })).data.ui, {}, 'cleared');
       // 👉 poking needs the right (or leading the task's project); the message goes to the person it's given to
       { const pt = (await admin('POST', '/tasks', { title: 'Check the ink stock', owner: 'Robin Diaz' })).data;
         assert.equal((await sam('POST', `/tasks/${pt.id}/poke`, {})).status, 404, '🔒 someone else\'s task: not even seen');

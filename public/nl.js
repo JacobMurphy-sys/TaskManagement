@@ -1,0 +1,357 @@
+'use strict';
+// ✨ The new layout (trial). Switched on per person (⋯ menu › New layout), kept with the account like the
+// theme (or in this browser without accounts). With it off, nothing here draws or listens: the site is
+// as it was. With it on, <body> has the class "nl", the top bar gives way to a sidebar on the left,
+// Ctrl K opens a palette for searching and jumping, and a "?" in the corner shows the guide for the page.
+// The pages themselves are drawn by their own code, unchanged. Loaded after app.js.
+
+const nlPrefs = () => (ACCT.account ? ACCT.account.ui || {} : store.get('nlUi', {}));
+const nlOn = () => document.body.classList.contains('nl');
+async function nlSave(patch) {
+  const ui = { ...nlPrefs(), ...patch };
+  store.set('nlLast', ui); // drawn this way straight away next time, before the account is known
+  if (ACCT.account) {
+    try { const a = await api.patch('/auth/prefs', { ui }); ACCT.account.ui = a.ui; } catch (err) { toast(err.message, 'error'); ACCT.account.ui = ui; }
+  } else store.set('nlUi', ui);
+}
+
+// ---- small line icons (no emoji in the new shell) -----------------------------------------------
+const NL_ICO = {
+  dashboard: 'M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10',
+  mine: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c1-4 4-6 8-6s7 2 8 6',
+  tasks: 'M4 6l2 2 4-4M4 13l2 2 4-4M13 7h8M13 14h8M4 20h17',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
+  kanban: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v7h-4z',
+  notebook: 'M6 3h12v18H6zM9 3v18M12 8h4M12 12h4',
+  ideas: 'M9 18h6M10 21h4M12 3a6 6 0 00-3 11v2h6v-2a6 6 0 00-3-11z',
+  capex: 'M4 7h16v12H4zM4 11h16M8 15h3',
+  planning: 'M3 20V10l5 3V10l5 3V6h8v14zM15 10h2M15 14h2',
+  cpm: 'M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3',
+  forecast: 'M4 18l5-6 4 3 7-9M15 6h5v5',
+  maintenance: 'M14 6a4 4 0 00-5 5l-6 6 3 3 6-6a4 4 0 005-5l-3 3-3-3z',
+  sim: 'M4 10v4h3l6 4V6L7 10zM17 9a4 4 0 010 6',
+  kpi: 'M4 20h16M7 17V11M12 17V6M17 17v-4',
+  library: 'M5 4h4v16H5zM10 4h4v16h-4zM15 5l4 1-3 15-4-1z',
+  search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l5 5',
+  note: 'M5 4h10l4 4v12H5zM14 4v5h5M8 13h8M8 17h5',
+  bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 20a2 2 0 004 0',
+  mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
+  chat: 'M4 5h16v11H9l-5 4z',
+  warn: 'M12 4l9 16H3zM12 10v4M12 17v1',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c1-4 4-6 8-6s7 2 8 6',
+  go: 'M5 12h14M13 6l6 6-6 6',
+  act: 'M13 3L5 14h6l-1 7 8-11h-6z',
+  doc: 'M6 3h9l4 4v14H6zM14 3v5h5',
+  box: 'M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10',
+  team: 'M9 11a3 3 0 100-6 3 3 0 000 6zM17 11a3 3 0 100-6M3 20c.7-3 3-5 6-5s5.3 2 6 5M15 15c3 0 5 2 6 5',
+};
+const nlIco = (k) => `<svg class="nl-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${NL_ICO[k] || NL_ICO.doc}"/></svg>`;
+
+// ---- the sidebar --------------------------------------------------------------------------------
+// The pages come from the top bar's own links, so module rights, pages someone took off the top bar,
+// My work (accounts) and a shared planner's link all carry over. Calendar keeps its own place; People
+// (as Team) is reached from Tasks and the palette.
+const NL_GROUPS = [
+  ['My work', ['dashboard', 'mine', 'tasks', 'calendar', 'kanban', 'notebook', 'ideas', 'capex']],
+  ['Operations', ['planning', 'cpm', 'forecast', 'maintenance', 'sim', 'kpi']],
+];
+const nlTop = (k) => document.querySelector(`#topnav a[data-nav="${k}"]`);
+const nlTopShown = (k) => { const a = nlTop(k); return !!a && !a.hidden && !a.classList.contains('nav-off'); };
+const nlLabel = (k) => ({ dashboard: 'Home', kanban: 'Projects', planning: 'Production', cpm: 'Capacity', kpi: 'Reporting', mine: 'My work' }[k] || (nlTop(k) ? ($('.lbl', nlTop(k))?.textContent || navLabel(nlTop(k))).trim() : k));
+
+// the existing top bar controls that move into the sidebar while it's on (and back after): their own
+// code keeps running them, so every function they had stays
+const NL_MOVE = ['#notices', '#bell', '#mail', '#menu-btn'];
+const nlHomes = new Map();
+
+function nlSideHtml() {
+  const scope = nlPrefs().scope || 'everyone';
+  const me = ACCT.account?.person;
+  return `<a class="nl-brand" href="#/dashboard" title="Home"><img src="favicon.svg" alt="" class="nl-logo"><span class="brand-name">${brandName()}</span></a>
+    <button type="button" class="nl-search" data-nl="palette" aria-keyshortcuts="Control+K">${nlIco('search')}<span>Search or jump to…</span><kbd>Ctrl K</kbd></button>
+    ${me ? `<div class="nl-scope" role="group" aria-label="Whose work the pages show">
+      <button type="button" data-nl-scope="mine" aria-pressed="${scope === 'mine'}">Mine</button><button type="button" data-nl-scope="everyone" aria-pressed="${scope !== 'mine'}">Everyone</button></div>` : ''}
+    <nav class="nl-nav" aria-label="Pages">${NL_GROUPS.map(([g, keys]) => {
+      const shown = keys.filter(nlTopShown);
+      return shown.length ? `<div class="nl-group">${esc(g)}</div>${shown.map((k) => { const a = nlTop(k);
+        return `<a href="${esc(a.getAttribute('href'))}"${a.target ? ` target="${esc(a.target)}" rel="noopener"` : ''} data-nl-nav="${k}">${nlIco(k)}<span class="nl-lbl">${esc(nlLabel(k))}</span><span class="nl-count" hidden></span></a>`; }).join('')}` : '';
+    }).join('')}</nav>
+    <div class="nl-bottom">
+      <div class="nl-slot" data-slot="#notices"></div>
+      <div class="nl-slot" data-slot="#bell"></div>
+      <div class="nl-slot" data-slot="#mail"></div>
+      <button type="button" class="nl-row" data-action="quick-note" aria-keyshortcuts="N">${nlIco('note')}<span class="nl-lbl">Quick note</span><kbd>N</kbd></button>
+      <button type="button" class="nl-row" data-action="ticket">${nlIco('chat')}<span class="nl-lbl">Report a bug or ask</span></button>
+      <div class="nl-slot nl-user" data-slot="#menu-btn"></div>
+    </div>`;
+}
+function nlBuild() {
+  let side = $('#nl-side');
+  if (!side) { side = document.createElement('aside'); side.id = 'nl-side'; side.setAttribute('aria-label', 'SITHUB'); document.body.prepend(side); }
+  // the moved controls back home first, so a redraw doesn't lose them
+  nlPutBack();
+  side.innerHTML = nlSideHtml();
+  for (const sel of NL_MOVE) {
+    const el = $(sel); const slot = $(`[data-slot="${sel}"]`, side); if (!el || !slot) continue;
+    const holder = sel === '#menu-btn' ? el.closest('.top-menu') : el;
+    const mark = document.createComment(`nl:${sel}`); holder.before(mark); nlHomes.set(sel, { mark, holder });
+    slot.append(holder);
+  }
+  // their own code redraws them now and then (counts): the label goes back on
+  if (window.MutationObserver) { nlBuild.mo?.disconnect(); nlBuild.mo = new MutationObserver(() => nlLabels()); nlBuild.mo.observe($('.nl-bottom', side), { childList: true, subtree: true }); }
+  nlSync();
+}
+// the bell, messages, notices and ⋯ get an icon and a label in the sidebar (again if their own code redrew them)
+function nlLabels() {
+  const add = (sel, ico, label) => { const el = $(sel); if (el && !$('.nl-lbl', el)) el.insertAdjacentHTML('afterbegin', `${nlIco(ico)}<span class="nl-lbl">${esc(label)}</span>`); };
+  add('#bell', 'bell', 'Notifications'); add('#mail-btn', 'mail', 'Messages'); add('#notices-btn', 'warn', 'Notices');
+  add('#menu-btn', 'user', ACCT.account?.person || 'Settings and more');
+}
+function nlPutBack() {
+  nlBuild.mo?.disconnect();
+  for (const [, { mark, holder }] of nlHomes) { if (mark.parentNode) { mark.before(holder); mark.remove(); } }
+  nlHomes.clear();
+  $$('#bell .nl-lbl, #bell .nl-ico, #mail-btn .nl-lbl, #mail-btn .nl-ico, #notices-btn .nl-lbl, #notices-btn .nl-ico, #menu-btn .nl-lbl, #menu-btn .nl-ico').forEach((el) => el.remove());
+}
+// where you are, and the counts the app already has (tasks overdue: the same list the bell reads)
+function nlSync() {
+  const side = $('#nl-side'); if (!side) return;
+  nlLabels();
+  const cur = $('#topnav a.active')?.dataset.nav || (state.view === 'team' ? 'tasks' : '');
+  $$('[data-nl-nav]', side).forEach((a) => { const on = a.dataset.nlNav === cur; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  const over = (typeof lastAlerts !== 'undefined' && lastAlerts?.due_tasks || []).filter((t) => dayDiff(t.due_at) < 0).length;
+  const c = $('[data-nl-nav="tasks"] .nl-count', side); if (c) { c.hidden = !over; c.textContent = over; c.title = `${over} overdue`; }
+}
+
+// ---- Mine / Everyone ----------------------------------------------------------------------------
+// One switch for the pages that have a person drop-down today (Home, Projects, Tasks, CAPEX): Mine sets
+// them to you, Everyone clears them. Picking someone else in a page's own drop-down still works.
+const NL_PERSON_KEYS = ['homePerson', 'boardPerson', 'tasksPerson', 'cxWho'];
+async function nlScope(scope) {
+  const me = ACCT.account?.person; if (!me) return;
+  for (const k of NL_PERSON_KEYS) store.set(k, scope === 'mine' ? me : '');
+  await nlSave({ scope });
+  $$('[data-nl-scope]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.nlScope === scope)));
+  route();
+}
+
+// ---- the palette (Ctrl K, and / while the trial is on) -------------------------------------------
+// Go to: every page and view as "Module › View". Records from the same search as today (/api/search).
+// Actions. Guides (the Library). Work orders and cards: a number or a scan jumps straight there.
+function nlGoTo() {
+  const out = [];
+  const page = (k, label, run) => { if (nlTopShown(k) || (nlTop(k) && !nlTop(k).hidden)) out.push({ label, run, ico: k }); };
+  const view = (hash, prep) => () => { prep?.(); if (location.hash === hash) route(); else location.hash = hash; };
+  for (const [, keys] of NL_GROUPS) for (const k of keys) page(k, nlLabel(k), view(nlTop(k)?.getAttribute('href') || `#/${k}`));
+  page('tasks', 'Tasks › Standalone', view('#/tasks', () => store.set('tasksScope', 'standalone')));
+  page('tasks', 'Tasks › All open', view('#/tasks', () => store.set('tasksScope', 'all')));
+  page('tasks', 'Tasks › My lists', view('#/tasks', () => store.set('tasksScope', 'lists')));
+  if (nlTop('team') && !nlTop('team').hidden) out.push({ label: 'Tasks › Team', sub: "what each person still has open", run: view('#/team'), ico: 'team' });
+  const pl = (k, l) => page('planning', `Production › ${l}`, view('#/planning', () => store.set('planHalf', k)));
+  pl('perso', 'Perso'); pl('otto', 'Matching'); pl('disp', 'Dispatch'); pl('insights', 'Insights');
+  for (const [k, l] of [['learn', 'Learned'], ['dplus', 'D+ due out'], ['timing', 'Timing'], ['optimise', 'Optimisation']]) page('planning', `Production › Insights › ${l}`, view('#/planning', () => { store.set('planHalf', 'insights'); store.set('planInsight', k); }));
+  if (typeof CPM_TABS !== 'undefined') for (const [k, l] of CPM_TABS) if (k !== 'config') page('cpm', `Capacity › ${l}`, view('#/cpm', () => store.set('cpmTab', k)));
+  if (typeof KPI_TABS !== 'undefined') for (const [k, l, , hash] of KPI_TABS) if (k !== 'sources' && kpiTabOk(k)) page('kpi', `Reporting › ${l}`, view(hash));
+  if (nlTop('library') && !nlTop('library').hidden) out.push({ label: 'Library', run: view('#/library'), ico: 'library' });
+  for (const a of $$('#top-menu a[data-nav]')) if (!a.hidden && !a.closest('#top-menu-hidden')) out.push({ label: a.textContent.trim(), run: view(a.getAttribute('href')), ico: 'go' });
+  return out;
+}
+function nlActions() {
+  const run = (name) => () => { const b = document.createElement('button'); b.dataset.action = name; runAction(b); };
+  const out = [
+    { label: 'Quick note', sub: 'N', run: run('quick-note') },
+    { label: 'New task', run: () => { store.set('tasksScope', 'standalone'); const go = () => setTimeout(() => $('#add-task-input')?.focus(), 250); if (location.hash === '#/tasks') { route().then(go); } else { location.hash = '#/tasks'; go(); } } },
+  ];
+  if (projOk()) out.push({ label: 'New project', run: run('new-project') });
+  if (modOk('planning')) { const i = PLACES.findIndex((p) => /^Generate plan/.test(p.label)); if (i >= 0) out.push({ label: 'Generate plan', sub: 'Production', run: () => goPlace(i) }); }
+  if (typeof kpiTabOk === 'function' && kpiTabOk('a3')) out.push({ label: 'Prepare this week', sub: 'Reporting', run: () => { location.hash = '#/kpi/prepare'; } });
+  out.push({ label: 'Report a bug or ask for something', run: run('ticket') });
+  out.push({ label: "What's new", run: run('whats-new') });
+  out.push({ label: 'Dark mode on or off', run: run('toggle-theme') });
+  out.push({ label: 'Back to the current layout', sub: 'switches the trial off', run: () => nlSet(false) });
+  return out;
+}
+let nlPal = null; let nlPalSeq = 0; let nlPalItems = []; let nlPalAt = 0; let nlPalTimer = null; let nlPalFrom = null;
+function nlPaletteOpen(q = '') {
+  if (!nlOn()) return;
+  if (nlPal) { $('input', nlPal).focus(); return; }
+  nlPalFrom = document.activeElement;
+  nlPal = document.createElement('div'); nlPal.id = 'nl-pal'; nlPal.className = 'nl-pal-back';
+  nlPal.innerHTML = `<div class="nl-pal" role="dialog" aria-modal="true" aria-label="Search or jump to">
+    <div class="nl-pal-in">${nlIco('search')}<input type="text" role="combobox" aria-expanded="true" aria-controls="nl-pal-list" aria-autocomplete="list" placeholder="Search, jump to a page, or scan a work order" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
+    <div id="nl-pal-list" class="nl-pal-list" role="listbox"></div>
+    <div class="nl-pal-foot small"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div></div>`;
+  document.body.append(nlPal);
+  const input = $('input', nlPal); input.value = q;
+  input.addEventListener('input', () => nlPalQuery(input.value));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!nlPalItems.length) return; nlPalAt = (nlPalAt + (e.key === 'ArrowDown' ? 1 : -1) + nlPalItems.length) % nlPalItems.length; nlPalMark(); }
+    else if (e.key === 'Enter') { e.preventDefault(); nlPalPick(nlPalAt); }
+    else if (e.key === 'Escape') { e.preventDefault(); nlPaletteClose(); }
+    else if (e.key === 'Tab') e.preventDefault(); // stays in the palette
+  });
+  nlPal.addEventListener('mousedown', (e) => { if (e.target === nlPal) nlPaletteClose(); });
+  $('.nl-pal-list', nlPal).addEventListener('click', (e) => { const r = e.target.closest('[data-pi]'); if (r) nlPalPick(Number(r.dataset.pi)); });
+  $('.nl-pal-list', nlPal).addEventListener('mousemove', (e) => { const r = e.target.closest('[data-pi]'); if (r && Number(r.dataset.pi) !== nlPalAt) { nlPalAt = Number(r.dataset.pi); nlPalMark(); } });
+  input.focus();
+  nlPalQuery(q);
+}
+function nlPaletteClose() { nlPal?.remove(); nlPal = null; clearTimeout(nlPalTimer); try { nlPalFrom?.focus?.(); } catch { /* gone */ } }
+function nlPalPick(i) { const it = nlPalItems[i]; if (!it) return; nlPaletteClose(); try { it.run(); } catch (err) { toast(err.message, 'error'); } }
+function nlPalMark() {
+  $$('[data-pi]', nlPal).forEach((r) => { const on = Number(r.dataset.pi) === nlPalAt; r.classList.toggle('on', on); r.setAttribute('aria-selected', String(on)); if (on) r.scrollIntoView({ block: 'nearest' }); });
+  const r = $(`[data-pi="${nlPalAt}"]`, nlPal); $('input', nlPal).setAttribute('aria-activedescendant', r ? r.id : '');
+}
+function nlPalDraw(groups) {
+  if (!nlPal) return;
+  nlPalItems = []; let html = '';
+  for (const [title, items] of groups) {
+    if (!items.length) continue;
+    html += `<div class="nl-pal-g" role="presentation">${esc(title)}</div>`;
+    for (const it of items) { const i = nlPalItems.push(it) - 1; html += `<div class="nl-pal-r" role="option" id="nl-pi-${i}" data-pi="${i}" aria-selected="false">${nlIco(it.ico || 'go')}<span class="nl-pal-l">${esc(it.label)}</span>${it.sub ? `<span class="nl-pal-s">${esc(it.sub)}</span>` : ''}</div>`; }
+  }
+  $('.nl-pal-list', nlPal).innerHTML = html || '<div class="nl-pal-empty">Nothing found</div>';
+  nlPalAt = Math.min(nlPalAt, Math.max(0, nlPalItems.length - 1)); nlPalMark();
+}
+function nlPalQuery(q) {
+  q = q.trim(); const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = (s) => words.every((w) => s.toLowerCase().includes(w));
+  const goto = nlGoTo().filter((g) => !words.length || hit(`${g.label} ${g.sub || ''}`));
+  const acts = nlActions().map((a) => ({ ...a, ico: 'act' })).filter((a) => !words.length || hit(a.label));
+  const places = words.length ? placesFor(q).map((pl) => ({ label: `${pl.where} › ${pl.label}`, run: () => goPlace(PLACES.indexOf(pl)), ico: 'go' })) : [];
+  // a number or a scan: straight to the work order or card, as the Production finder does
+  const code = /^\S{4,}$/.test(q) && /\d/.test(q) && modOk('planning') ? [{ label: `Open work order or card ${q}`, ico: 'box',
+    run: () => api.get(`/plan/find/scan?code=${encodeURIComponent(q)}`).then((r) => pfOpen('wo', r.wo)).catch(() => pfOpen('wo', q)) }] : [];
+  nlPalAt = 0;
+  const base = [['Work orders and cards', code], ['Go to', [...goto.slice(0, words.length ? 8 : 40), ...places].slice(0, words.length ? 12 : 40)], ['Actions', acts]];
+  nlPalDraw(base);
+  clearTimeout(nlPalTimer);
+  if (q.length < 2) return;
+  const seq = ++nlPalSeq;
+  nlPalTimer = setTimeout(async () => {
+    let r; try { r = await api.get(`/search?q=${encodeURIComponent(q)}`); } catch { return; }
+    if (seq !== nlPalSeq || !nlPal) return;
+    const wo = (r.production || []).slice(0, 6).map((x) => ({ label: `${x.kind === 'wo' ? 'Work order' : 'Card'} ${x.label}`, sub: [x.open ? 'open' : '', x.sub].filter(Boolean).join(' · '), ico: 'box', run: () => { pfBack.length = 0; pfOpen(x.kind, x.key); } }));
+    const rec = [
+      ...(projOk() ? r.projects || [] : []).slice(0, 5).map((p) => ({ label: p.name, sub: `Project · ${PSTATUS[p.status] || ''}`, ico: 'kanban', run: () => { location.hash = `#/project/${p.id}`; } })),
+      ...(r.tasks || []).slice(0, 6).map((t) => ({ label: t.title, sub: `Task${t.project_name ? ` · ${t.project_name}` : ''}`, ico: 'tasks', run: () => taskModal(t.id) })),
+      ...(r.notebook || []).slice(0, 4).map((n) => ({ label: n.title, sub: 'Notebook', ico: 'notebook', run: () => { location.hash = `#/notebook/${n.id}`; } })),
+      ...(modOk('ideas') ? r.ideas || [] : []).slice(0, 4).map((i) => ({ label: `${i.ref} ${i.title}`, sub: 'Idea', ico: 'ideas', run: () => { const b = document.createElement('button'); b.dataset.action = 'open-idea'; b.dataset.id = i.id; runAction(b); } })),
+      ...(r.meetings || []).slice(0, 3).map((m) => ({ label: m.title, sub: `Meeting · ${fmtDateTime(m.held_at)}`, ico: 'calendar', run: () => { const b = document.createElement('button'); b.dataset.action = 'open-meeting'; b.dataset.id = m.id; runAction(b); } })),
+      ...(r.notes || []).slice(0, 3).map((n) => ({ label: n.title || String(n.body || '').replace(/\s+/g, ' ').slice(0, 80), sub: `Note${n.project_name ? ` · ${n.project_name}` : ''}`, ico: 'note', run: () => { location.hash = `#/search/${encodeURIComponent(q)}`; } })),
+      ...(modOk('kpi') ? r.reporting || [] : []).slice(0, 3).map((x) => ({ label: `Weekly report ${x.week}`, sub: x.ref ? `A3 box ${x.ref}` : 'notes', ico: 'kpi', run: () => { location.hash = `#/kpi/${x.snap || ''}`; } })),
+      ...(modOk('contacts') ? r.contacts || [] : []).slice(0, 3).map((c) => ({ label: c.name, sub: 'Contact', ico: 'user', run: () => { location.hash = '#/contacts'; } })),
+    ];
+    const guides = (r.library || []).slice(0, 6).map((d) => ({ label: d.title, sub: d.folder || 'Library', ico: 'doc', run: () => { location.hash = `#/library/${d.id}`; } }));
+    const all = [['Work orders and cards', [...code, ...wo]], ['Go to', base[1][1]], ['Tasks, projects and records', rec], ['Actions', acts], ['Guides', guides],
+      ['', [{ label: `All results for “${q}”`, sub: 'the full search page', ico: 'search', run: () => { location.hash = `#/search/${encodeURIComponent(q)}`; } }]]];
+    const keep = nlPalItems[nlPalAt]; nlPalDraw(all);
+    const again = nlPalItems.indexOf(keep); if (again >= 0) { nlPalAt = again; nlPalMark(); }
+  }, 180);
+}
+
+// ---- the guide button ---------------------------------------------------------------------------
+// The guide is the Library's numbered pages ("11.1 - Perso", "11 Production planning", …), so each SITHUB
+// has its own copy and its own numbering. A page is found by words in its title (the first that matches,
+// most specific first), then by the number the brief's guide gives it. Pages with no match say so.
+function nlGuideWanted() {
+  const v = state.view === 'idea' ? 'ideas' : state.view === 'project' ? 'kanban' : state.view;
+  const half = store.get('planHalf', 'perso'); const cpm = store.get('cpmTab', 'overview');
+  const kpi = typeof kpiTabOf === 'function' ? kpiTabOf(location.hash.replace(/^#\/kpi\/?/, '').split('/').filter(Boolean)) : 'a3';
+  const W = {
+    dashboard: [['home and focus'], ['home']], panels: [['home']], mine: [['my work'], ['home']],
+    tasks: [['work with tasks'], ['board, list'], ['adding a task'], ['tasks']], team: [['people']],
+    calendar: [['calendar']], notebook: [['notes and templates'], ['notebook']], kanban: [['projects board'], ['project']],
+    ideas: [['ideas']], library: [['library']], capex: [['adding an investment'], ['capex']],
+    kpi: [[{ a3: 'weekly', database: 'database', operations: 'operations', otd: 'otd', quality: 'quality', ehs: 'ehs', vault: 'legacy', sources: 'setup and config' }[kpi] || 'weekly'], ['weekly'], ['report']],
+    planning: [[{ perso: 'perso', otto: 'matching', disp: 'dispatch', insights: 'insights', dplus: 'insights', config: 'setup and config' }[half] || 'perso'], ['production']],
+    maintenance: [['maintenance']], sim: [['sim']], forecast: [['forecast']],
+    cpm: [[{ overview: 'cpm monthly', day: 'cpm daily', site: 'site capacity', headcount: 'headcount', flex: 'flex' }[cpm] || 'scenarios'], ['capacity']],
+    settings: [['setup and config'], ['setting']], backups: [['backups']], log: [['setup and config']], contacts: [['management tree and contacts'], ['contacts']],
+    cards: [['card database']], tickets: [['help, bugs']], search: [['finding your way']], report: [['projects board and reports'], ['report']],
+  }[v] || [];
+  const N = { tasks: 3, mine: 3, capex: 9, kpi: 10, planning: 11, cpm: 12 }[v];
+  return { words: W, n: N };
+}
+let nlLib = null; // the Library's list, read once
+async function nlGuideDoc() {
+  if (!nlLib) { try { nlLib = (await api.get('/library')).docs || []; } catch { nlLib = []; } }
+  const { words, n } = nlGuideWanted();
+  const guide = nlLib.filter((d) => /^\d{1,2}([.\s_-]|$)/.test(d.title));
+  const bare = (d) => d.title.replace(/^[\d.\s_-]+/, '').toLowerCase();
+  for (const alt of words) { const hit = guide.find((d) => alt.every((w) => bare(d).includes(w))); if (hit) return hit; }
+  return (n && guide.find((d) => Number(d.title.match(/^\d+/)[0]) === n && !/^\d+\.\d/.test(d.title))) || null;
+}
+async function nlGuideOpen() {
+  const btn = $('#nl-guide'); if (!btn) return;
+  if ($('#nl-guide-card')) { nlGuideClose(); return; }
+  btn.setAttribute('aria-expanded', 'true'); btn.classList.add('open');
+  const card = document.createElement('div'); card.id = 'nl-guide-card'; card.className = 'nl-guide-card'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'Guide');
+  card.innerHTML = '<p class="muted">Loading…</p>'; document.body.append(card);
+  const doc = await nlGuideDoc();
+  if (!$('#nl-guide-card')) return;
+  if (!doc) {
+    card.innerHTML = `<div class="nl-gc-head"><b>Guide</b><button type="button" class="nl-x" data-nl="guide-x" aria-label="Close the guide">✕</button></div>
+      <p>${nlLib.length ? 'There is no guide page for this page yet.' : 'The guide isn\'t in this SITHUB yet: it comes in with the Library (Library › Update from vault…).'}</p>
+      ${nlTop('library') && !nlTop('library').hidden ? '<p><a href="#/library" data-nl="guide-x">Open the Library</a></p>' : ''}`;
+    return;
+  }
+  let d; try { d = await api.get(`/library/docs/${doc.id}`); } catch (err) { card.innerHTML = `<p>${esc(err.message)}</p>`; return; }
+  if (!$('#nl-guide-card')) return;
+  const heads = (d.headings || []).filter((h) => h.level === 2 || h.level === 3 || !h.level).slice(0, 8);
+  card.innerHTML = `<div class="nl-gc-head"><div><b>${esc(d.title)}</b><div class="small muted">Read only · updated ${esc(fmtDate(d.updated_at || doc.updated_at))}</div></div>
+      <button type="button" class="nl-x" data-nl="guide-x" aria-label="Close the guide">✕</button></div>
+    ${heads.length ? `<div class="nl-gc-for"><div class="small muted">In this guide</div>${heads.map((h) => `<a href="#" data-nl-head="${esc(h.id || h.slug || '')}">${esc(h.text || h.title || '')}</a>`).join('')}</div>` : ''}
+    <div class="nl-gc-body md">${d.html || ''}</div>
+    <div class="nl-gc-foot"><a href="#/library/${doc.id}" data-nl="guide-x">Open the whole guide</a></div>`;
+}
+function nlGuideClose() { $('#nl-guide-card')?.remove(); const b = $('#nl-guide'); if (b) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('open'); } }
+
+// ---- on and off ---------------------------------------------------------------------------------
+function nlApply(on) {
+  on = !!on && state.mode !== 'planner';
+  document.body.classList.toggle('nl', on);
+  const sw = $('#nl-toggle'); if (sw) sw.setAttribute('aria-checked', String(on));
+  if (on) {
+    nlBuild();
+    if (!$('#nl-guide')) document.body.insertAdjacentHTML('beforeend', '<button type="button" id="nl-guide" class="nl-guide" aria-label="Guide for this page" aria-expanded="false" title="Guide for this page">?</button>');
+  } else {
+    nlPutBack(); $('#nl-side')?.remove(); $('#nl-guide')?.remove(); nlGuideClose(); nlPaletteClose();
+  }
+  refitTopbar?.();
+}
+async function nlSet(on) { nlApply(on); await nlSave({ trial: !!on }); route(); }
+
+actions['toggle-nl'] = () => nlSet(!nlOn());
+
+// keys: Ctrl K anywhere, / outside a box (instead of the old search box), Esc closes the guide
+window.addEventListener('keydown', (e) => {
+  if (!nlOn()) return;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); e.stopImmediatePropagation(); if (nlPal) nlPaletteClose(); else nlPaletteOpen(); return; }
+  if (e.key === 'Escape' && $('#nl-guide-card') && !nlPal) { nlGuideClose(); $('#nl-guide')?.focus(); return; }
+  if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !modal().open && !nlPal) {
+    const a = document.activeElement; if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return;
+    e.preventDefault(); e.stopImmediatePropagation(); nlPaletteOpen();
+  }
+}, true);
+document.addEventListener('click', (e) => {
+  if (!nlOn()) return;
+  const t = e.target.closest('[data-nl], [data-nl-scope], [data-nl-head], #nl-guide');
+  if (!t) { if ($('#nl-guide-card') && !e.target.closest('#nl-guide-card')) nlGuideClose(); return; }
+  if (t.id === 'nl-guide') { nlGuideOpen(); return; }
+  if (t.dataset.nl === 'palette') { nlPaletteOpen(); return; }
+  if (t.dataset.nl === 'guide-x') { if (t.tagName !== 'A') e.preventDefault(); nlGuideClose(); return; }
+  if (t.dataset.nlScope) { nlScope(t.dataset.nlScope); return; }
+  if (t.dataset.nlHead !== undefined) { e.preventDefault(); const id = t.dataset.nlHead; const h = id && $(`#nl-guide-card .nl-gc-body [id="${CSS.escape(id)}"]`); (h || [...$$('#nl-guide-card .nl-gc-body h2, #nl-guide-card .nl-gc-body h3')].find((x) => x.textContent.trim() === t.textContent.trim()))?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+});
+// where you are follows the top bar's own highlighting (it's still kept, just hidden)
+if (window.MutationObserver && $('#topnav')) new MutationObserver(() => { if (nlOn()) { clearTimeout(nlSync.t); nlSync.t = setTimeout(nlSync, 30); } }).observe($('#topnav'), { subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+window.addEventListener('hashchange', () => { if (nlOn()) { nlGuideClose(); setTimeout(nlSync, 60); } });
+setInterval(() => { if (nlOn()) nlSync(); }, 30000);
+
+// As last used in this browser straight away; then the account's own once it's known (app.js init).
+nlApply(!!store.get('nlLast', {}).trial);
+async function nlStart() {
+  nlApply(!!nlPrefs().trial);
+}

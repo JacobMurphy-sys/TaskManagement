@@ -33,6 +33,7 @@ const TABLES = {
     theme         TEXT,
     nav_order     TEXT,
     nav_hidden    TEXT,  -- pages taken off the top bar (JSON list; they're in the ⋯ menu)
+    ui            TEXT,  -- the new layout trial: { trial: true|false, scope: 'mine'|'everyone' } (JSON)
     rights        TEXT,
     owner         INTEGER NOT NULL DEFAULT 0,
     training      INTEGER NOT NULL DEFAULT 0, -- 🎓 works in the training copy only (db.asTraining)

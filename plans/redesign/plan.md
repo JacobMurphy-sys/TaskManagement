@@ -221,3 +221,35 @@ Each phase stops for review, with screenshots at 1440px and about 800px wide and
 3. Keep CAPEX's own search box until global search covers CAPEX (recommended)?
 4. Leave "Edit layout" out of the new Home for the trial (recommended)?
 5. The one data change, a per-person `ui` preference column: OK?
+
+---
+
+## Decisions after phase 0 (15 Dec)
+
+- Calendar keeps its own place in the sidebar.
+- People is renamed Team and reached from Tasks, so managers can see what their direct reports still have open. For now it's in the palette as "Tasks › Team"; it becomes a Tasks view in phase 4.
+- All other recommendations accepted.
+
+## Phase 1: shell (done)
+
+- **Switch:** "New layout (trial)" in the ⋯ menu, kept per person (account column `ui`, or the browser without accounts).
+- **New code:** `public/nl.js` and `public/nl.css`. The only lines added to existing code:
+  - start-up reads the switch;
+  - in planner mode the trial stays off;
+  - the bell's pop-up opens beside the sidebar.
+- **Sidebar:**
+  - pages from the top bar's own links, so rights, hidden pages, My work and the planner link carry over;
+  - Tasks shows the overdue count the bell already has;
+  - the bell, messages, notices and ⋯ are the same controls, moved into the sidebar and moved back when switched off.
+- **Palette** (Ctrl K and /): Go to (pages, views, ⋯ pages, places), records from `/api/search`, actions, guides (Library), and work orders and cards (a number goes straight to it).
+- **Guide button:** matches the guide page by title words (most specific first), then by number. With the current guide every page maps except SIM.
+- **Mine / Everyone:** sets the existing person filters on Home, Projects, Tasks and CAPEX. The page drop-downs stay until each page's phase.
+- **Checked with the switch off:** 16 pages at 1440 and 800 compared pixel by pixel with `dev`. The only differences are times (clock, generated at, finishes at) and the new ⋯ item.
+
+### Not done yet / no home
+
+- No Production "projected late" count in the sidebar: the client doesn't have it without a new query (the brief says no new queries).
+- The projects list sidebar ([) is hidden in the new layout. Projects are reached from the Projects board and the palette.
+- The floating work order finder stays (moved clear of the "?") until phase 3 puts the scan field in the tabs row.
+- "Open the whole guide" goes to the Library until phase 6 adds the guide notebook.
+- Not in the palette, because global search doesn't cover them: CAPEX requests, tickets, inventory parts.

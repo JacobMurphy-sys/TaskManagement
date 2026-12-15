@@ -3594,6 +3594,7 @@ async function bellOpen() {
   const box = document.createElement('div'); box.id = 'bell-pop'; box.className = 'bell-pop card'; document.body.append(box);
   const r = bell.getBoundingClientRect(); box.style.top = `${Math.round(r.bottom + 6)}px`; // under the bell, kept on the screen
   const w = box.offsetWidth; box.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, Math.round(r.right - w)))}px`;
+  if (document.body.classList.contains('nl') && r.left < 300) { box.style.left = `${Math.round(r.right + 8)}px`; box.style.top = 'auto'; box.style.bottom = '8px'; } // ✨ new layout: beside the sidebar
   bell.setAttribute('aria-expanded', 'true'); bellDraw();
   try { lastAlerts = await api.get('/alerts'); } catch { /* the last one read */ } bellDraw();
   box.addEventListener('click', async (e) => {
@@ -3639,11 +3640,13 @@ window.addEventListener('hashchange', route);
   // 👤 with accounts on: signed in, or the sign-in page instead of the app
   if (!(await acctInit())) return;
   applyNavOrder(); // signed in: the account's own order
+  if (typeof nlStart === 'function') nlStart(); // ✨ the new layout trial, if this person has it on (nl.js)
   whatsNewNotice(state.version); // 📦 updated since this browser last looked: say so, once
   mailWire(); // ✉ messages to you
   if (state.mode === 'planner') {
     // SITHUB Planner: Planning on its own, shared by several people
     document.body.classList.add('planner-mode');
+    if (typeof nlApply === 'function') nlApply(false);
     document.title = 'SITHUB Planner';
     $('#topbar .brand').textContent = '🏭 SITHUB Planner';
     if (!me.name && !ACCT.account) { const n = (prompt('Your name — so others using the planner can see who\'s here:') || '').trim(); if (n) me.setName(n); }

@@ -63,6 +63,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'new-layout-trial', date: '2026-12-15', area: 'look', title: 'A new layout to try',
+    text: 'A switch in the menu tries out a new layout: the pages in a sidebar, one box to search and jump anywhere, and the guide one click away on every page. Switch it off and everything is as before.',
+    points: ['The pages in a sidebar on the left, grouped into My work and Operations, with notifications, messages and quick notes at the bottom', 'Ctrl K (or /) to search everything, jump to any page or view, run an action or open a work order by its number', 'One Mine / Everyone switch for the pages that show one person\'s work', 'A ? in the corner with the guide page for where you are', 'Kept per person, and nothing changes for anyone who leaves it off'] },
   { id: 'dispatch-no-gantt', date: '2026-12-15', area: 'production', title: 'Dispatch without a Gantt view',
     text: 'Dispatch no longer shows a Gantt button that did nothing: its export has no machines to draw one for. Its Dashboard, Jobs, Load, History and Delays are as before.' },
   { id: 'notebook-ribbon', date: '2026-12-15', area: 'knowledge', title: 'A word processing ribbon in the Notebook',

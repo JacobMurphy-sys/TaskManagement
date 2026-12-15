@@ -154,7 +154,7 @@ function setupGate(req, res, next) {
 // ---- accounts and sessions ---------------------------------------------------------------------
 const enabled = () => !!db.get('SELECT 1 FROM accounts WHERE active = 1 LIMIT 1');
 const publicAccount = (a) => (a ? { id: a.id, username: a.username, person: a.person, role: a.role, must_change: !!a.must_change, active: !!a.active, last_login: a.last_login, created_at: a.created_at,
-  modules: modulesOf(a), areas: areasOf(a), modules_set: a.modules !== null && a.modules !== undefined, theme: a.theme || null, nav_order: navOrderOf(a), nav_hidden: navOrderOf({ nav_order: a.nav_hidden }) || [], rights: rightsOf(a), owner: !!a.owner, training: !!a.training, training_view: a.training ? a.training_view ?? null : undefined, see_all: a.role === 'admin' && !!a.see_all, manages: managesOf(a), top_manager: isTopManager(a), blocked: blockOf(a) } : null);
+  modules: modulesOf(a), areas: areasOf(a), modules_set: a.modules !== null && a.modules !== undefined, theme: a.theme || null, nav_order: navOrderOf(a), nav_hidden: navOrderOf({ nav_order: a.nav_hidden }) || [], ui: uiOf(a), rights: rightsOf(a), owner: !!a.owner, training: !!a.training, training_view: a.training ? a.training_view ?? null : undefined, see_all: a.role === 'admin' && !!a.see_all, manages: managesOf(a), top_manager: isTopManager(a), blocked: blockOf(a) } : null);
 // ⛔ Stopping access: the manager at the top of a management tree (someone's manager in the 🌳 org chart, with no manager
 // of their own) can block a person reporting straight to them. A blocked account can do nothing but see that it's blocked
 // (and by whom) and sign out, until the same manager releases it. Only with accounts on.
@@ -180,6 +180,16 @@ function managesOf(a) {
   } catch { return []; }
 }
 // the order of the top bar's pages, chosen by the person: ['dashboard', 'tasks', …] or null (the standard order)
+// the new layout trial's choices: { trial, scope } (anything else is dropped)
+function uiOf(a) { try { return cleanUi(JSON.parse(a.ui || 'null')); } catch { return {}; } }
+function cleanUi(o) {
+  const out = {};
+  if (o && typeof o === 'object') {
+    if (typeof o.trial === 'boolean') out.trial = o.trial;
+    if (['mine', 'everyone'].includes(o.scope)) out.scope = o.scope;
+  }
+  return out;
+}
 function navOrderOf(a) { try { const o = JSON.parse(a.nav_order || 'null'); return Array.isArray(o) ? o : null; } catch { return null; } }
 const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
 function cookieToken(req) {
@@ -309,7 +319,7 @@ router.post('/auth/password', h((req, res) => {
 
 // your own preferences, kept with your account so they follow you to any PC:
 // { theme: auto | light | dark, nav_order: ['dashboard', 'tasks', …] | null (the standard order),
-//   nav_hidden: ['capex', …] (pages taken off the top bar) }
+//   nav_hidden: ['capex', …] (pages taken off the top bar), ui: { trial, scope } (the new layout trial) }
 router.patch('/auth/prefs', h((req, res) => {
   const a = req.account;
   if (!a) throw bad('Sign in first', 401);
@@ -326,6 +336,12 @@ router.patch('/auth/prefs', h((req, res) => {
     const o = req.body.nav_hidden || [];
     if (!Array.isArray(o) || o.length > 40 || o.some((k) => typeof k !== 'string' || !/^[a-z][a-z0-9_-]{0,30}$/.test(k))) throw bad('The hidden pages are a list of page names');
     db.run('UPDATE accounts SET nav_hidden = ? WHERE id = ?', [o.length ? JSON.stringify([...new Set(o)].filter((k) => k !== 'dashboard')) : null, a.id]);
+  }
+  if ('ui' in (req.body || {})) {
+    const u = req.body.ui;
+    if (u !== null && (typeof u !== 'object' || Array.isArray(u))) throw bad('The layout choices are { trial, scope }');
+    const clean = cleanUi(u);
+    db.run('UPDATE accounts SET ui = ? WHERE id = ?', [Object.keys(clean).length ? JSON.stringify(clean) : null, a.id]);
   }
   res.json(publicAccount(db.get('SELECT * FROM accounts WHERE id = ?', [a.id])));
 }));

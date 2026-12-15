@@ -1,0 +1,119 @@
+/* ✨ The new layout (trial): everything here is under body.nl, so with the trial off nothing changes.
+   Colours come from the site's own tokens (each edition keeps its colour); see nl.js. */
+:root {
+  --nl-side: color-mix(in srgb, var(--brand) 50%, #000);
+  --nl-side-in: rgba(0, 0, 0, .22);
+  --nl-side-line: rgba(255, 255, 255, .16);
+  --nl-side-ink: rgba(255, 255, 255, .92);
+  --nl-side-mute: rgba(255, 255, 255, .74);
+  --nl-pill: var(--btn, var(--brand));
+}
+
+body.nl #topbar, body.nl #sidebar { display: none !important; }
+
+/* ---- the sidebar */
+#nl-side { display: none; }
+body.nl #nl-side {
+  display: flex; flex-direction: column; gap: 10px; width: 228px; flex: none; height: 100vh; padding: 14px 12px 12px;
+  background: var(--nl-side); color: var(--nl-side-ink); border-right: 1px solid var(--nl-side-line); position: relative; z-index: 50;
+}
+body.nl .nl-ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+body.nl .nl-brand { display: flex; align-items: center; gap: 8px; padding: 4px 6px 6px; color: #fff; font-weight: 700; font-size: 1.1rem; text-decoration: none; }
+body.nl .nl-brand:hover { text-decoration: none; }
+body.nl .nl-logo { width: 22px; height: 22px; }
+body.nl .nl-brand .edition-tag { background: #fff; color: var(--brand); font-size: .62rem; }
+body.nl #nl-side kbd { margin-left: auto; font: 600 11px/1 inherit; padding: 3px 6px; border-radius: 5px; border: 1px solid var(--nl-side-line); color: var(--nl-side-mute); background: transparent; }
+body.nl .nl-search > span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
+body.nl .nl-search kbd { padding: 2px 4px; font-size: 10px; letter-spacing: 0; }
+body.nl .nl-search {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 38px; padding: 6px 7px; border-radius: 10px;
+  background: var(--nl-side-in); border: 1px solid var(--nl-side-line); color: var(--nl-side-mute); text-align: left;
+}
+body.nl .nl-search:hover { border-color: rgba(255, 255, 255, .45); color: #fff; }
+body.nl .nl-scope { display: flex; padding: 3px; border-radius: 10px; background: var(--nl-side-in); border: 1px solid var(--nl-side-line); }
+body.nl .nl-scope button { flex: 1; min-height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--nl-side-mute); font-weight: 600; }
+body.nl .nl-scope button[aria-pressed="true"] { background: rgba(255, 255, 255, .92); color: var(--nl-side); }
+body.nl .nl-nav { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin: 0 -4px; padding: 0 4px; }
+body.nl .nl-group { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--nl-side-mute); padding: 12px 10px 4px; }
+body.nl .nl-nav a, body.nl .nl-bottom .nl-row, body.nl .nl-bottom #bell, body.nl .nl-bottom #mail-btn, body.nl .nl-bottom #notices-btn, body.nl .nl-bottom #menu-btn {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; border-radius: 10px;
+  color: var(--nl-side-ink); background: transparent; border: 0; text-decoration: none; text-align: left; position: relative;
+}
+body.nl .nl-nav a:hover, body.nl .nl-bottom .nl-row:hover, body.nl .nl-bottom #bell:hover, body.nl .nl-bottom #mail-btn:hover, body.nl .nl-bottom #notices-btn:hover, body.nl .nl-bottom #menu-btn:hover { background: rgba(255, 255, 255, .1); text-decoration: none; }
+body.nl .nl-nav a.on { background: var(--nl-pill); color: #fff; font-weight: 700; }
+body.nl .nl-lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.nl .nl-count, body.nl .nl-bottom .count {
+  position: static; margin-left: auto; min-width: 22px; padding: 1px 7px; border-radius: 10px; text-align: center;
+  font-size: 12px; font-weight: 700; background: var(--warn, #ffc46b); color: #2a1600;
+}
+body.nl .nl-bottom { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--nl-side-line); padding-top: 8px; }
+/* the moved top bar controls: their emoji text hidden, the line icon and label shown */
+body.nl .nl-bottom #bell, body.nl .nl-bottom #mail-btn, body.nl .nl-bottom #notices-btn, body.nl .nl-bottom #menu-btn { font-size: 0; }
+body.nl .nl-bottom #bell > *, body.nl .nl-bottom #mail-btn > *, body.nl .nl-bottom #notices-btn > *, body.nl .nl-bottom #menu-btn > * { font-size: 14px; }
+body.nl .nl-bottom .nl-count, body.nl .nl-bottom .count { font-size: 12px; }
+body.nl .nl-user { border-top: 1px solid var(--nl-side-line); margin-top: 4px; padding-top: 6px; }
+body.nl .nl-bottom .top-menu-panel { position: absolute; left: calc(100% + 8px); right: auto; top: auto; bottom: 0; color: var(--text); }
+body.nl .nl-bottom .top-menu { position: relative; }
+body.nl #nl-side :focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+
+/* ---- the page beside it */
+body.nl #main { padding: 20px 28px 96px; }
+body.nl :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* the floating work order finder stays (phase 3 puts it in the tabs row): moved clear of the guide button */
+body.nl #pf-bar { right: 88px; }
+
+/* ---- the guide button and its card */
+.nl-guide { display: none; }
+body.nl .nl-guide {
+  display: grid; place-items: center; position: fixed; right: 22px; bottom: 22px; z-index: 700; width: 52px; height: 52px; padding: 0;
+  border-radius: 50%; border: 1px solid var(--border); background: var(--panel); color: var(--muted); font-size: 22px; font-weight: 700;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
+}
+body.nl .nl-guide:hover { color: var(--text); border-color: var(--accent); }
+body.nl .nl-guide.open { background: var(--nl-pill); border-color: var(--nl-pill); color: #fff; }
+body.nl .nl-guide-card {
+  position: fixed; right: 22px; bottom: 86px; z-index: 701; width: min(380px, calc(100vw - 32px)); max-height: min(70vh, 640px); overflow: auto;
+  background: var(--panel-2, var(--panel)); color: var(--text); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, .35);
+}
+body.nl .nl-gc-head { display: flex; align-items: flex-start; gap: 10px; justify-content: space-between; margin-bottom: 10px; }
+body.nl .nl-x { border: 0; background: none; color: var(--muted); min-width: 36px; min-height: 36px; font-size: 16px; }
+body.nl .nl-gc-for { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--bg); margin-bottom: 12px; }
+body.nl .nl-gc-body { font-size: 14px; }
+body.nl .nl-gc-body img { max-width: 100%; height: auto; }
+body.nl .nl-gc-foot { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 10px; }
+
+/* ---- the palette */
+.nl-pal-back { position: fixed; inset: 0; z-index: 1500; background: rgba(0, 0, 0, .45); display: flex; justify-content: center; align-items: flex-start; padding: 10vh 16px 16px; }
+.nl-pal { width: min(880px, 100%); max-height: 76vh; display: flex; flex-direction: column; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 20px 60px rgba(0, 0, 0, .45); overflow: hidden; }
+.nl-pal-in { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.nl-pal-in input { border: 0 !important; outline: 0 !important; background: transparent !important; font-size: 16px; padding: 6px 0; }
+.nl-pal kbd { font: 600 11px/1 inherit; padding: 3px 6px; border-radius: 5px; border: 1px solid var(--border); color: var(--muted); }
+.nl-pal-list { overflow-y: auto; padding: 6px 8px 8px; }
+.nl-pal-g { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding: 10px 10px 4px; }
+.nl-pal-r { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 6px 10px; border-radius: 10px; cursor: pointer; }
+.nl-pal-r.on { background: var(--accent-soft); }
+.nl-pal-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nl-pal-s { color: var(--muted); font-size: 12px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nl-pal-empty { padding: 18px 12px; color: var(--muted); }
+.nl-pal-foot { display: flex; gap: 16px; padding: 8px 16px; border-top: 1px solid var(--border); color: var(--muted); }
+.nl-pal-foot kbd { margin-right: 3px; }
+.nl-pal .nl-ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+
+/* ---- below about 900px: the sidebar stacks above the page */
+@media (max-width: 900px) {
+  body.nl { flex-direction: column; }
+  body.nl #page { height: auto; flex: 1; min-height: 0; }
+  body.nl #nl-side { width: auto; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--nl-side-line); }
+  body.nl .nl-search { width: auto; flex: 1; min-width: 180px; }
+  body.nl .nl-scope { order: 2; }
+  body.nl .nl-nav { order: 3; flex: 1 0 100%; flex-direction: row; flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
+  body.nl .nl-group { display: none; }
+  body.nl .nl-nav a { width: auto; padding: 6px 10px; }
+  body.nl .nl-bottom { order: 4; flex: 1 0 100%; flex-direction: row; flex-wrap: wrap; border-top: 0; padding-top: 0; }
+  body.nl .nl-bottom .nl-row, body.nl .nl-bottom #bell, body.nl .nl-bottom #mail-btn, body.nl .nl-bottom #notices-btn, body.nl .nl-bottom #menu-btn { width: auto; }
+  body.nl .nl-user { border-top: 0; margin: 0; padding: 0; }
+  body.nl .nl-bottom .top-menu-panel { left: auto; right: 0; top: calc(100% + 6px); bottom: auto; }
+  body.nl #main { padding: 16px 16px 96px; }
+}

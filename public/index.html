@@ -12,6 +12,7 @@
   <link rel="apple-touch-icon" href="sithub-192.png">
   <meta name="theme-color" content="#430099">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="nl.css">
   <!-- which SITHUB this is (the server, a computer's own Offline copy, or Dev): its name and colours -->
   <script src="edition.js"></script>
   <script>
@@ -75,6 +76,8 @@
           <hr>
           <button id="theme-toggle" class="theme-switch" role="switch" aria-checked="false" data-action="toggle-theme" title="Dark mode on/off">
             <span class="track"><span class="knob">☀</span></span><span>Dark mode</span></button>
+          <button id="nl-toggle" class="theme-switch" role="switch" aria-checked="false" data-action="toggle-nl" title="Try the new layout: a sidebar, Ctrl K to search or jump, and a guide on every page. Switch it off any time.">
+            <span class="track"><span class="knob"></span></span><span>New layout (trial)</span></button>
           <button id="notify-btn" data-action="enable-notifications" hidden>🔔 Enable desktop alerts</button>
           <hr>
           <button class="stop-server" data-action="stop-server" title="Shut down SITHUB">⏻ Stop server</button>
@@ -135,5 +138,6 @@
   <script src="whatsnew.js"></script>
   <script src="panels.js"></script>
   <script src="app.js"></script>
+  <script src="nl.js"></script>
 </body>
 </html>
