@@ -150,6 +150,7 @@ function nlProdDecorate() {
 
   const head = nlPageHead();
   const bar = $('#pf-bar'); if (bar && head.contains(bar)) document.body.append(bar); // out of the way while the head is drawn again
+  head.dataset.owner = 'prod';
   head.innerHTML = `${k.header({ title: 'Production', stream: streams ? { items: streams, value: w.stream === 'both' ? 'both' : w.stream, onChange: onStream, label: 'Stream' } : null,
       fresh: w.cfg ? null : fresh,
       refresh: refresh ? { run: () => refresh.click(), label: 'Refresh' } : null, primary: gen && !w.cfg ? { label: 'Generate plan', run: () => gen.click() } : null,
@@ -173,8 +174,16 @@ function nlPageHead() {
   if (!h) { h = document.createElement('div'); h.id = 'nl-pagehead'; h.className = 'nl-pagehead'; $('#main').before(h); }
   return h;
 }
-function nlProdClear() {
+// a new page: the head cleared unless it's that page's own (Production: planning; Tasks: tasks and team)
+const NL_HEAD_OF = { planning: 'prod', tasks: 'tasks', team: 'tasks' };
+function nlHeadReset(view) { const h = $('#nl-pagehead'); if (h && h.dataset.owner && h.dataset.owner !== NL_HEAD_OF[view]) nlHeadClear(); }
+function nlHeadClear() {
   const h = $('#nl-pagehead'); if (!h) return;
+  const bar = $('#pf-bar', h); if (bar) { $('input', bar)?.setAttribute('placeholder', 'Find a work order or card (AX)…'); document.body.append(bar); bar.hidden = state.view !== 'planning'; }
+  h.innerHTML = ''; h.hidden = true; delete h.dataset.owner;
+}
+function nlProdClear() {
+  const h = $('#nl-pagehead'); if (!h || (h.dataset.owner && h.dataset.owner !== 'prod')) return;
   const bar = $('#pf-bar', h); if (bar) { $('input', bar)?.setAttribute('placeholder', 'Find a work order or card (AX)…');
     const ico = $('.pf-box > span.nl-barcode', bar); if (ico) { ico.textContent = ico.dataset.nlWas || ''; delete ico.dataset.nlWas; ico.classList.remove('nl-barcode'); ico.removeAttribute('aria-hidden'); } document.body.append(bar); bar.hidden = state.view !== 'planning'; }
   h.innerHTML = ''; h.hidden = true;

@@ -468,13 +468,14 @@ async function route() {
   if (view === 'planning' && state.view !== 'planning') for (const k of ['planView', 'planView_otto', 'planView_disp']) store.set(k, 'dash');
   state.view = view;
   state.projectId = view === 'project' ? rest[0] : null;
+  if (typeof nlHeadReset === 'function') nlHeadReset(view); // ✨ the new layout's page head: cleared unless it's this page's
   renderSidebar();
   try {
     if (view === 'project') await renderProject(rest[0], rest[1]);
     else if (view === 'maintenance') await renderMaintModule(rest[0], rest[1]);
-    else if (view === 'tasks') await renderTasks();
+    else if (view === 'tasks') await (typeof nlTasksOn === 'function' && nlTasksOn() ? nlRenderTasks() : renderTasks()); // ✨ the trial's Tasks page (nl-tasks.js)
     else if (view === 'kanban') await renderKanban();
-    else if (view === 'team') await renderTeam();
+    else if (view === 'team') { await renderTeam(); if (typeof nlTeamHead === 'function') nlTeamHead(); }
     else if (view === 'capex') await renderCapex(rest[0]);
     else if (view === 'tickets') await renderTickets();
     else if (view === 'ideas') await renderIdeas();

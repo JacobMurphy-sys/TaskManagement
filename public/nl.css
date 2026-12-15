@@ -407,3 +407,50 @@ body.nl .nl-link-t { color: var(--accent); font-weight: 600; font-size: 13px; }
 /* the scan field's barcode mark */
 body.nl .nl-scan-slot .pf-box .nl-barcode { display: inline-flex; align-items: center; color: var(--accent); }
 body.nl .nl-scan-slot .pf-box .nl-barcode svg { fill: currentColor; display: block; }
+
+/* ======================================================================================================
+   Phase 4: Tasks (nl-tasks.js) */
+body.nl .nl-vchips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+body.nl .nl-vchip { min-height: 36px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-weight: 600; white-space: nowrap; }
+body.nl .nl-vchip:hover { border-color: var(--accent); }
+body.nl .nl-vchip[aria-pressed="true"] { background: var(--btn, var(--brand)); border-color: var(--btn, var(--brand)); color: #fff; }
+body.nl .nl-vchip-save { border-style: dashed; color: var(--accent); background: transparent; }
+body.nl .nl-vchip-w { display: inline-flex; align-items: center; }
+body.nl .nl-vchip-w .nl-vchip { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+body.nl .nl-vchip-x { min-height: 36px; padding: 0 10px; border: 1px solid var(--border); border-left: 0; border-radius: 0 999px 999px 0; background: var(--panel); color: var(--muted); }
+body.nl .nl-t-flabel { color: var(--muted); font-weight: 600; }
+body.nl .nl-fbtn { min-height: 36px; padding: 6px 14px; border-radius: var(--nl-r-ctl); border: 1px solid var(--border); background: var(--panel); color: var(--text); font-weight: 600; }
+body.nl .nl-fbtn.amber { color: var(--nl-amber); border-color: var(--nl-amber-line); }
+body.nl .nl-fbtn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+body.nl .nl-tasks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+body.nl .nl-tasks.with-detail { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); }
+body.nl .nl-t-add { grid-column: 1; }
+body.nl .nl-t-add input { min-height: 42px; border-radius: var(--nl-r-ctl); }
+body.nl .nl-t-main { grid-column: 1; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+body.nl .nl-t-detail { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 0; }
+body.nl .nl-t-group .nl-card-h h2 { font-size: 1.05rem; }
+body.nl .nl-t-fold { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: inherit; }
+body.nl .nl-t-warn .nl-t-fold { color: var(--nl-amber); }
+body.nl .nl-t-go .nl-t-fold { color: var(--accent); }
+body.nl .nl-t-hold .nl-t-fold { color: var(--muted); }
+body.nl .nl-t-table td { vertical-align: middle; }
+body.nl .nl-t-table th:nth-child(3), body.nl .nl-t-table td:nth-child(3) { width: 18%; }
+body.nl .nl-t-table th:nth-child(4), body.nl .nl-t-table td:nth-child(4) { width: 16%; }
+body.nl .nl-t-table th:nth-child(5), body.nl .nl-t-table td:nth-child(5) { width: 11%; }
+body.nl .nl-t-table th:nth-child(6), body.nl .nl-t-table td:nth-child(6) { width: 9%; }
+body.nl .nl-t-chk { width: 34px; }
+body.nl .nl-t-title { font-weight: 600; }
+body.nl .nl-chip-s { padding: 1px 8px; font-size: 12px; }
+body.nl .nl-t-dh { margin: 0 40px 10px 0; font-size: 1.25rem; }
+body.nl .nl-t-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 6px; }
+body.nl .nl-t-nh { margin: 14px 0 6px; font-size: 1rem; border-top: 1px solid var(--border); padding-top: 12px; }
+body.nl .nl-t-note { margin: 0 0 4px; white-space: pre-wrap; }
+body.nl .nl-t-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+body.nl .nl-t-head .nl-head-l { gap: 14px; }
+@media (max-width: 1100px) { body.nl .nl-tasks.with-detail { grid-template-columns: minmax(0, 1fr); } body.nl .nl-t-detail { grid-column: 1; grid-row: auto; position: static; } }
+body.nl .nl-t-head { flex-wrap: nowrap; align-items: flex-start; }
+body.nl .nl-t-head .nl-head-l { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; align-items: flex-start; }
+body.nl .nl-t-head .nl-head-r { flex: none; }
+body.nl .nl-t-head .nl-vchips { flex: 1; min-width: 0; }
+body.nl .nl-t-filters .nl-ctx { max-width: 240px; }
+@media (max-width: 900px) { body.nl .nl-t-head { flex-wrap: wrap; } body.nl .nl-t-head .nl-head-l { flex-wrap: wrap; } }

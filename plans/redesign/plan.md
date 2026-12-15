@@ -356,3 +356,25 @@ The trial draws Now as the mockup, from the same figures (proddash.js works them
   - With the trial off, History is as before.
 
 - The scan field shows a barcode mark (as in the mockups) instead of the magnifier, in the new layout only.
+
+## Phase 4: Tasks (done)
+
+`public/nl-tasks.js` draws Tasks when the trial is on. It uses the same API and helpers as today's page (status changes, quick entry, the task window), and the page is unchanged with the trial off.
+
+- **Head:**
+  - the views as chips: My tasks (accounts on), All open, Standalone, one per personal list, saved views (× removes one), + Save view, and Team;
+  - Board | List and + New task.
+- **Filter row:** Overdue (amber with ▲ when there are any), Blocked, On hold and High priority as toggles with counts (any of them), Project, Group (status, project, owner), and the totals ("completed hidden").
+- **List:**
+  - one card per status: Blocked, In progress, To do, On hold (folded until opened);
+  - columns: task (subtask progress, a High / Critical label), project or list, waiting on (who and for how long), due (▲ "Nd late" in amber), owner;
+  - an overdue row is amber; five rows, then "Show N more";
+  - the tick marks a task done (asking about open subtasks, as today);
+  - Add a task at the top keeps the quick entry (!high, @fri, *weekly…).
+- **Details beside the list** (below it on a narrow screen):
+  - the status, priority and project as chips; waiting on, due, owner and subtasks; notes (the latest shown);
+  - actions: Unblock / Start / Mark done / Resume as fits, Add note, Add to today (Home's focus for today), Open full page (today's task window).
+- **Board:** today's board (drag to change the status, subtasks, lanes, the filters as its focus), without the status tiles, as the brief asks.
+- **Team** (requested): reached from Tasks by its chip. It's People as today, under the Tasks head; the sidebar shows Tasks.
+- **Saved views** are kept in this browser (a view, its filters, project and grouping).
+- The page head is now shared: each page (Production, Tasks) says it's theirs, and it's cleared on any other page.

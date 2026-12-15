@@ -147,7 +147,7 @@ function nlPutBack() {
 function nlSync() {
   const side = $('#nl-side'); if (!side) return;
   nlLabels();
-  const cur = $('#topnav a.active')?.dataset.nav || (state.view === 'team' ? 'tasks' : '');
+  const cur0 = $('#topnav a.active')?.dataset.nav || state.view; const cur = cur0 === 'team' ? 'tasks' : cur0; // Team is reached from Tasks
   $$('[data-nl-nav]', side).forEach((a) => { const on = a.dataset.nlNav === cur; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   const over = (typeof lastAlerts !== 'undefined' && lastAlerts?.due_tasks || []).filter((t) => dayDiff(t.due_at) < 0).length;
   const c = $('[data-nl-nav="tasks"] .nl-count', side); if (c) { c.hidden = !over; c.textContent = over; c.title = `${over} overdue`; }
@@ -349,7 +349,7 @@ function nlApply(on) {
     if (!$('#nl-guide')) document.body.insertAdjacentHTML('beforeend', '<button type="button" id="nl-guide" class="nl-guide" aria-label="Guide for this page" aria-expanded="false" title="Guide for this page">?</button>');
   } else {
     nlPutBack(); $('#nl-side')?.remove(); $('#nl-guide')?.remove(); nlGuideClose(); nlPaletteClose();
-    if (typeof nlProdClear === 'function') nlProdClear();
+    if (typeof nlHeadClear === 'function') nlHeadClear();
   }
   refitTopbar?.();
 }
