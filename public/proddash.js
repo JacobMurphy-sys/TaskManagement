@@ -5,6 +5,7 @@
 // the plan's (planning.js passes them in); what's done, the output and the scrap come from /plan/dashboard
 // (src/proddash.js). The full list of jobs is the Jobs tab.
 
+const PD_CUSTKIND = {}; // the Pending by customer filter (All, Daily, Renewal) per line, kept across refreshes
 const PD_UNIT = { perso: 'cards', otto: 'items', disp: 'pieces' };
 const pdN = (v) => Number(v || 0).toLocaleString('en-GB');
 const pdYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -88,20 +89,25 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
   const others = statuses.filter((st) => !ORDER.includes(st.toLowerCase()));
   const other = new Set(others.slice(3)); if (other.size) statuses = [...statuses.filter((st) => !other.has(st)), 'Other'];
   const stOf = (j) => { const k = j.status || 'No status'; return other.has(k) ? 'Other' : k; };
-  const custs = new Map(); for (const j of jobs) { const c = j.customer || '—'; const e = custs.get(c) || { name: c, total: 0, by: new Map() }; e.total += j.qty; e.by.set(stOf(j), (e.by.get(stOf(j)) || 0) + j.qty); custs.set(c, e); }
+  // each status keeps its colour whatever else is pending: the known ones their own slot, the others the slots after
+  const extra = statuses.filter((st) => st !== 'Other' && !ORDER.includes(st.toLowerCase()));
+  const slot = (st) => (st === 'Other' ? 'o' : ORDER.includes(st.toLowerCase()) ? ORDER.indexOf(st.toLowerCase()) + 1 : ORDER.length + extra.indexOf(st) + 1);
+  // the chart for all the pending work, the daily work or the renewals (the statuses and their colours stay those of all of it)
+  const custChart = (kf) => { const js = kf ? jobs.filter((j) => pdKind(j.prio) === kf) : jobs;
+  const custs = new Map(); for (const j of js) { const c = j.customer || '—'; const e = custs.get(c) || { name: c, total: 0, by: new Map() }; e.total += j.qty; e.by.set(stOf(j), (e.by.get(stOf(j)) || 0) + j.qty); custs.set(c, e); }
   const custRows = [...custs.values()].sort((a, b) => b.total - a.total);
   const kfmt = (v) => (v >= 1000 ? `${(v / 1000).toLocaleString('en-GB', { maximumFractionDigits: 1 })}K` : pdN(v));
   const cMax = Math.max(1, ...custRows.map((c) => c.total));
   const cNice = (() => { const p = 10 ** Math.floor(Math.log10(cMax)); const m = cMax / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; })();
-  // each status keeps its colour whatever else is pending: the known ones their own slot, the others the slots after
-  const extra = statuses.filter((st) => st !== 'Other' && !ORDER.includes(st.toLowerCase()));
-  const slot = (st) => (st === 'Other' ? 'o' : ORDER.includes(st.toLowerCase()) ? ORDER.indexOf(st.toLowerCase()) + 1 : ORDER.length + extra.indexOf(st) + 1);
-  const byCust = custRows.length ? `<div class="pd-legend small pd-stleg"><b>Status</b>${statuses.map((st) => `<span><i class="pd-key pd-st${slot(st)}"></i>${esc(st)}</span>`).join('')}</div>
+  const byCust = custRows.length ? `<div class="pd-legend small pd-stleg"><b>Status</b>${statuses.filter((st) => custRows.some((c) => c.by.get(st))).map((st) => `<span><i class="pd-key pd-st${slot(st)}"></i>${esc(st)}</span>`).join('')}</div>
     <div class="pd-hbars">${custRows.map((c) => `<div class="pd-hrow" data-pd-cust="${esc(c.name)}" title=""${esc(`${c.name}: ${pdN(c.total)} ${unit} pending\n${statuses.filter((st) => c.by.get(st)).map((st) => `${st}: ${pdN(c.by.get(st))}`).join('\n')}\n\nClick for the jobs`)}">
         <span class="pd-hlab">${esc(c.name)}</span><span class="pd-htrack">${statuses.filter((st) => c.by.get(st)).map((st) => { const v = c.by.get(st); const w = (v / cNice) * 100;
           return `<i class="pd-seg pd-st${slot(st)}" data-pd-st="${esc(st)}" style="width:${w}%">${w >= 9 && c.by.size > 1 ? `<em>${kfmt(v)}</em>` : ''}</i>`; }).join('')}<b class="pd-htot">${kfmt(c.total)}</b></span></div>`).join('')}
       <div class="pd-hrow pd-haxis"><span class="pd-hlab"></span><span class="pd-htrack"><span class="pd-hax">${[0, 0.25, 0.5, 0.75, 1].map((f) => `<span style="left:${f * 100}%">${kfmt(cNice * f)}</span>`).join('')}</span></span></div></div>`
-    : `<div class="pd-chart-none small muted" style="height:80px">Nothing pending.</div>`;
+    : `<div class="pd-chart-none small muted" style="height:80px">Nothing ${kf ? `${kf.toLowerCase()} ` : ''}pending.</div>`;
+  return { html: byCust, total: sum(js) }; };
+  const KINDS = ['', 'Daily', 'Renewal']; let custKind = KINDS.includes(PD_CUSTKIND[half]) ? PD_CUSTKIND[half] : '';
+  const custHead = () => `${pdN(custChart(custKind).total)} ${custKind ? `${custKind.toLowerCase()} ` : ''}${unit}, by status`;
   // ---- the work in progress, and what's next
   const wipRows = running.slice(0, 8);
   const wip = half === 'disp'
@@ -159,13 +165,15 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
       <div class="card pd-card"><h3 class="pl-h">${half === 'disp' ? 'Where the work is' : 'In progress'} <span class="muted small">— ${half === 'disp' ? `${pdN(sum(jobs))} ${unit} open` : `${pdN(sum(running))} ${unit}`}</span></h3>${wip}</div>
     </div>
     <div class="pd-grid">
-      <div class="card pd-card"><h3 class="pl-h">Pending by customer <span class="muted small">— ${pdN(sum(jobs))} ${unit}, by status</span></h3>${byCust}</div>
+      <div class="card pd-card"><h3 class="pl-h pd-custh">Pending by customer <span class="muted small" data-pd-custsub>— ${custHead()}</span>
+        <span class="pd-kfilter" role="group" aria-label="Daily or renewal">${KINDS.map((k) => `<button type="button" class="pd-chip ${custKind === k ? 'on' : ''}" data-pd-kind="${k}">${k || 'All'}</button>`).join('')}</span></h3>
+        <div data-pd-custbody>${custChart(custKind).html}</div></div>
       <div class="card pd-card"><h3 class="pl-h">Coming up <span class="muted small">— pending ${unit} by due date, status and daily or renewal</span></h3>${comingUp}</div>
     </div>
     <p class="small muted">The full list of jobs, with pinning and each job's detail, is in <a href="#" data-pd-jobs>Jobs</a>.</p>`;
   el.querySelectorAll('[data-pd-job]').forEach((r) => { r.onclick = () => onJob?.(r.dataset.pdJob); });
   const custJobs = (cust, only) => {
-    const mine = jobs.filter((j) => (j.customer || '—') === cust); let sel = only || '';
+    const mine = jobs.filter((j) => (j.customer || '—') === cust && (!custKind || pdKind(j.prio) === custKind)); let sel = only || '';
     const draw = () => {
       const list = mine.filter((j) => !sel || stOf(j) === sel).sort((a, b) => String(a.deadline || a.due || '9').localeCompare(String(b.deadline || b.due || '9')));
       const chip = (st, n) => `<button type="button" class="pd-chip ${sel === st ? 'on' : ''}" data-pd-sel="${esc(st)}">${st ? `<i class="pd-key pd-st${slot(st)}"></i>` : ''}${esc(st || 'All')} <b>${pdN(n)}</b></button>`;
@@ -183,7 +191,12 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
     openModal(`<div class="modal-head"><h2 style="margin:0">${esc(cust)} <span class="muted small" style="font-weight:400">— ${pdN(sum(mine))} ${unit} pending, ${mine.length} job${mine.length === 1 ? '' : 's'}</span></h2><button class="icon" data-action="close-modal">✕</button></div><div id="pd-cj"></div>`, { wide: true });
     draw();
   };
-  el.querySelectorAll('[data-pd-cust]').forEach((r) => { r.onclick = (e) => custJobs(r.dataset.pdCust, e.target.closest('[data-pd-st]')?.dataset.pdSt); });
+  const bindCust = () => el.querySelectorAll('[data-pd-cust]').forEach((r) => { r.onclick = (e) => custJobs(r.dataset.pdCust, e.target.closest('[data-pd-st]')?.dataset.pdSt); });
+  bindCust();
+  // All / Daily / Renewal: redraws the chart only, and is remembered for this line while the page is open
+  el.querySelectorAll('[data-pd-kind]').forEach((b) => { b.onclick = () => { custKind = b.dataset.pdKind; PD_CUSTKIND[half] = custKind;
+    el.querySelectorAll('[data-pd-kind]').forEach((x) => x.classList.toggle('on', x === b));
+    el.querySelector('[data-pd-custbody]').innerHTML = custChart(custKind).html; el.querySelector('[data-pd-custsub]').textContent = `— ${custHead()}`; bindCust(); }; });
   el.querySelector('[data-pd-scrap]')?.addEventListener('click', () => openModal(`<div class="modal-head"><h2 style="margin:0">Scrap</h2><button class="icon" data-action="close-modal">✕</button></div>${scrapView}`, { wide: true }));
   el.querySelector('[data-pd-jobs]')?.addEventListener('click', (e) => { e.preventDefault(); document.querySelector('.pl-views [data-pl-view="list"]')?.click(); });
 }

@@ -3665,3 +3665,6 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .nbs-who { flex: 1; min-width: 0; font-weight: 600; } .nbs-row select { width: auto; }
 .nbs-team { font-size: 10.5px; font-weight: 700; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; margin-right: 6px; }
 #nbs-add select { width: auto; } #nbs-add #nbs-who { flex: 1; }
+.pd-custh { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.pd-kfilter { margin-left: auto; display: inline-flex; gap: 4px; }
+.pd-kfilter .pd-chip { font-weight: 500; }
