@@ -383,3 +383,8 @@ The trial draws Now as the mockup, from the same figures (proddash.js works them
   line, so it is no longer a tab: an **Insights** button at the right of Production's header opens it (pressed while
   there; pressing it again goes back to Now). The Perso / Matching / Dispatch switch hides on What stands out and Merge
   suggestions and stays on Notice given, with All. The tabs Now and Schedule stay clickable as the way back.
+- **Now in fixed panels** (requested). Six tiles, then the same panels at the same size and place on Perso, Matching
+  and Dispatch: Cut-offs still open (left, two rows tall), Running now / Where the work is and Pace (right), Capacity
+  by product type and Machine load today, then Pending by customer and Coming up. What doesn't fit scrolls inside its
+  panel; a panel with nothing for that line says so instead of disappearing (Dispatch's scrap tile, machine load
+  outside Perso). Nothing resizes when the page is drawn again.

@@ -165,7 +165,7 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
       tileNl('Due tomorrow', pdN(sum(d1)), `open · ${projected && d1l.length ? `${d1l.length} projected late` : `${pdN(sum(d.done.tomorrow))} done ahead`}`, { warn: projected && d1l.length > 0 }),
       tileNl('Overdue', pdN(sum(overdue)), overdue.length ? `${unit} · ${overdue.length} job${overdue.length === 1 ? '' : 's'}` : 'nothing past its deadline', { warn: overdue.length > 0, ok: !overdue.length }),
       tileNl('Done today', pdN(d.output.today), `${unit} · ${d.output.jobs_today} job${d.output.jobs_today === 1 ? '' : 's'}`),
-      ...(half === 'disp' ? [] : [tileNl(`Scrap${lastDay ? ` · ${esc(dShort(lastDay.day))}` : ''}`, lastDay ? pdN(lastDay.scrap) : '—', !sc ? 'source not linked' : `${lastDay && lastDay.persoed ? `${pct(lastDay.scrap / lastDay.persoed)} · ` : ''}month ${pct(sc.rate)}`,
+      ...(half === 'disp' ? [tileNl('Scrap', '—', 'not counted for dispatch')] : [tileNl(`Scrap${lastDay ? ` · ${esc(dShort(lastDay.day))}` : ''}`, lastDay ? pdN(lastDay.scrap) : '—', !sc ? 'source not linked' : `${lastDay && lastDay.persoed ? `${pct(lastDay.scrap / lastDay.persoed)} · ` : ''}month ${pct(sc.rate)}`,
         { tag: 'button', attrs: 'type="button" data-pd-scrap title="Open the scrap: the month, 14 days, customers and causes"' })]),
     ];
     // the cut-offs, today then tomorrow, in one table; finished ones folded away
@@ -191,9 +191,9 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
     // capacity by product type (shown once, here)
     const ms = (src.machines || []).filter((m) => m.active);
     const capRows = (src.capacity_by_type || []).length && (ms.length || src.projected) ? src.capacity_by_type : [];
-    const capTable = capRows.length ? `<h2 class="nl-sub">Capacity by product type</h2><div class="nl-table-wrap"><table class="nl-table"><thead><tr><th>Type</th><th>Machines</th><th class="num">Speed</th><th class="num">Max a day</th><th class="num">Open</th><th class="num">Days of work</th></tr></thead><tbody>
+    const capTable = capRows.length ? `<div class="nl-table-wrap"><table class="nl-table"><thead><tr><th>Type</th><th>Machines</th><th class="num">Speed</th><th class="num">Max a day</th><th class="num">Open</th><th class="num">Days of work</th></tr></thead><tbody>
       ${capRows.map((t) => `<tr><td><b>${esc(t.type)}</b></td><td>${t.machines.length ? esc(t.machines.join(', ')) : `<span class="nl-amber">${warnSym}none runs it</span>`}</td><td class="num">${t.speed ? `${pdN(t.speed)}/h` : '—'}</td>
-        <td class="num">${t.max_per_day ? pdN(t.max_per_day) : '—'}</td><td class="num">${pdN(t.cards)}</td><td class="num ${t.days_of_work > 2 ? 'nl-amber' : ''}">${t.days_of_work ?? '—'}</td></tr>`).join('')}</tbody></table></div>` : '';
+        <td class="num">${t.max_per_day ? pdN(t.max_per_day) : '—'}</td><td class="num">${pdN(t.cards)}</td><td class="num ${t.days_of_work > 2 ? 'nl-amber' : ''}">${t.days_of_work ?? '—'}</td></tr>`).join('')}</tbody></table></div>` : `<p class="nl-empty">${half === 'disp' ? 'Dispatch has no product types to plan.' : 'No product types with machines for this line yet.'}</p>`;
     // running now
     const runNl = half === 'disp' ? wip : wipRows.length ? `<div class="nl-runs">${wipRows.map((j) => `<button type="button" class="nl-run" data-pd-job="${esc(j.key)}">
         <span class="nl-run-l"><b>${esc(j.wo)}</b><span class="small muted">${esc([j.customer, j.what, `${pdN(j.qty)} ${unit}`].filter(Boolean).join(' · '))}</span></span>
@@ -203,32 +203,33 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
     // machine load today: today's booked share of each machine's working time, and how far ahead it's booked
     const loads = new Map((src.machine_load || []).map((l) => [l.id, l]));
     const day0 = Object.keys(src.available || {}).filter((x) => src.available[x] > 0).sort()[0];
-    const mload = half !== 'perso' || !ms.length || !day0 ? '' : `<section class="nl-card"><div class="nl-card-h"><h2>Machine load ${day0 === today ? 'today' : esc(dayLabel ? dayLabel(day0) : day0)}</h2><div class="nl-card-r"><a href="#" data-nl-pl-sched>Open schedule</a></div></div>
-      <div class="nl-mload">${ms.map((m) => { const l = loads.get(m.id) || { days: {} }; const p0 = src.available[day0] ? Math.round(((l.days?.[day0]?.minutes || 0) / src.available[day0]) * 100) : 0; const lvl = p0 >= 95 ? 'full' : p0 >= 70 ? 'tight' : 'room';
+    const mload = half !== 'perso' || !ms.length || !day0 ? `<section class="nl-card nl-fx nl-fx-load"><div class="nl-card-h"><h2>Machine load today</h2></div><div class="nl-fx-b"><p class="nl-empty">${half === 'perso' ? 'No machines or working time set up yet.' : 'Planned per machine for Perso only.'}</p></div></section>`
+      : `<section class="nl-card nl-fx nl-fx-load"><div class="nl-card-h"><h2>Machine load ${day0 === today ? 'today' : esc(dayLabel ? dayLabel(day0) : day0)}</h2><div class="nl-card-r"><a href="#" data-nl-pl-sched>Open schedule</a></div></div>
+      <div class="nl-fx-b nl-mload">${ms.map((m) => { const l = loads.get(m.id) || { days: {} }; const p0 = src.available[day0] ? Math.round(((l.days?.[day0]?.minutes || 0) / src.available[day0]) * 100) : 0; const lvl = p0 >= 95 ? 'full' : p0 >= 70 ? 'tight' : 'room';
         return `<div class="nl-ml-row" title="${esc(`${m.name}: ${p0}% of today's working time booked (${lvl === 'full' ? 'full' : lvl === 'tight' ? 'tight' : 'room'})`)}"><span class="nl-ml-n"><b>${esc(m.name)}</b> <span class="muted small">${esc(m.types || m.match || '')}</span></span>
           <span class="nl-bar ${lvl}" role="img" aria-label="${p0}% booked, ${lvl}"><span style="width:${Math.min(100, p0)}%"></span></span><span class="num">${p0}%</span>
           <span class="small muted">${l.until ? `to ${esc(new Date(l.until).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}` : 'free'}</span></div>`; }).join('')}</div></section>`;
     // the pace, last working days (the backlog's catch-up figures)
     const cu = src.backlog?.catch_up; const net = cu?.basis_days ? (cu.rate || 0) - (cu.demand || 0) : null;
-    const pace = `<button type="button" class="nl-card nl-pace-card" data-nl-history title="Done per day, on time, lead time and the latest finished">
+    const pace = `<button type="button" class="nl-card nl-pace-card nl-fx nl-fx-pace" data-nl-history title="Done per day, on time, lead time and the latest finished">
       <span class="nl-card-h"><span class="nl-h2">${cu?.basis_days ? `Pace, last ${cu.basis_days} working day${cu.basis_days === 1 ? '' : 's'}` : 'Done and on time'}</span><span class="nl-card-r nl-link-t">Done per day ›</span></span>
       ${cu?.basis_days ? `<span class="nl-pace"><b>${pdN(cu.rate)}</b> <span class="muted">${unit} done a day</span></span>
       <span>${pdN(cu.demand)} due a day · <b class="${net >= 0 ? 'nl-good' : 'nl-amber'}">${net >= 0 ? `${pdN(net)} ahead` : `${warnSym}${pdN(-net)} behind`}</b></span>` : `<span class="muted">${unit[0].toUpperCase()}${unit.slice(1)} done per day, on time and the latest finished</span>`}</button>`;
-    return `<div class="nl-now">
+    return `<div class="nl-now nl-fix">
       <div class="nl-kpis" style="--n:${tiles.length}">${tiles.join('')}</div>
-      <div class="nl-now-grid">
-        <section class="nl-card nl-now-main"><div class="nl-card-h"><h2>Cut-offs still open</h2>${completed ? `<div class="nl-card-r"><button type="button" class="nl-link" data-nl-cut-done aria-pressed="false">Show ${completed} completed cut-off${completed === 1 ? '' : 's'}</button></div>` : ''}</div>
-          ${cutTable}${capTable}</section>
-        <div class="nl-now-side">
-          <section class="nl-card"><div class="nl-card-h"><h2>${half === 'disp' ? 'Where the work is' : 'Running now'}</h2><div class="nl-card-r small muted">${half === 'disp' ? `${pdN(sum(jobs))} ${unit} open` : `${pdN(sum(queued))} queued · ${queued.length} job${queued.length === 1 ? '' : 's'}`}</div></div>${runNl}</section>
-          ${mload}${pace}
-        </div>
+      <div class="nl-fix-top">
+        <section class="nl-card nl-fx nl-fx-cut"><div class="nl-card-h"><h2>Cut-offs still open</h2>${completed ? `<div class="nl-card-r"><button type="button" class="nl-link" data-nl-cut-done aria-pressed="false">Show ${completed} completed cut-off${completed === 1 ? '' : 's'}</button></div>` : ''}</div>
+          <div class="nl-fx-b">${cutTable}</div></section>
+        <section class="nl-card nl-fx nl-fx-run"><div class="nl-card-h"><h2>${half === 'disp' ? 'Where the work is' : 'Running now'}</h2><div class="nl-card-r small muted">${half === 'disp' ? `${pdN(sum(jobs))} ${unit} open` : `${pdN(sum(queued))} queued · ${queued.length} job${queued.length === 1 ? '' : 's'}`}</div></div><div class="nl-fx-b">${runNl}</div></section>
+        ${pace}
+        <section class="nl-card nl-fx nl-fx-cap"><div class="nl-card-h"><h2>Capacity by product type</h2></div><div class="nl-fx-b">${capTable}</div></section>
+        ${mload}
       </div>
-      <div class="nl-grid2">
-        <section class="nl-card"><div class="nl-card-h"><h2>Pending by customer</h2><div class="nl-card-r"><span class="small muted" data-pd-custsub>${custHead()}</span>
+      <div class="nl-fix-bottom">
+        <section class="nl-card nl-fx nl-fx-cust"><div class="nl-card-h"><h2>Pending by customer</h2><div class="nl-card-r"><span class="small muted" data-pd-custsub>${custHead()}</span>
           <span class="pd-kfilter" role="group" aria-label="Daily or renewal">${KINDS.map((k) => `<button type="button" class="pd-chip ${custKind === k ? 'on' : ''}" data-pd-kind="${k}">${k || 'All'}</button>`).join('')}</span></div></div>
-          <div data-pd-custbody>${custChart(custKind).html}</div></section>
-        <section class="nl-card"><div class="nl-card-h"><h2>Coming up</h2><div class="nl-card-r"><a href="#" data-pd-jobs>Open the queue</a></div></div>${comingUp}</section>
+          <div class="nl-fx-b" data-pd-custbody>${custChart(custKind).html}</div></section>
+        <section class="nl-card nl-fx nl-fx-due"><div class="nl-card-h"><h2>Coming up</h2><div class="nl-card-r"><a href="#" data-pd-jobs>Open the queue</a></div></div><div class="nl-fx-b">${comingUp}</div></section>
       </div></div>`;
   };
   const nlNow = typeof nlOn === 'function' && nlOn();

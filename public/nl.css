@@ -455,3 +455,28 @@ body.nl .nl-t-head .nl-head-r { flex: none; }
 body.nl .nl-t-head .nl-vchips { flex: 1; min-width: 0; }
 body.nl .nl-t-filters .nl-ctx { max-width: 240px; }
 @media (max-width: 900px) { body.nl .nl-t-head { flex-wrap: wrap; } body.nl .nl-t-head .nl-head-l { flex-wrap: wrap; } }
+
+/* ---- Production › Now: fixed panels, the same size and in the same place on Perso, Matching and Dispatch; what
+   doesn't fit scrolls inside its panel, so nothing moves or resizes when the page is drawn again */
+body.nl .nl-fix { --fx-run: 236px; --fx-pace: 150px; --fx-mid: 300px; --fx-low: 440px; }
+body.nl .nl-fix-top { display: grid; gap: 18px; grid-template-columns: minmax(0, 7fr) minmax(320px, 4fr);
+  grid-template-rows: var(--fx-run) var(--fx-pace) var(--fx-mid); grid-template-areas: "cut run" "cut pace" "cap load"; }
+body.nl .nl-fix-bottom { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: var(--fx-low); }
+body.nl .nl-fx { display: flex; flex-direction: column; min-height: 0; overflow: hidden; margin: 0; }
+body.nl .nl-fx > .nl-card-h { flex: none; }
+body.nl .nl-fx-b { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; }
+body.nl .nl-fx-cut { grid-area: cut; } body.nl .nl-fx-run { grid-area: run; } body.nl .nl-fx-pace { grid-area: pace; text-align: left; }
+body.nl .nl-fx-cap { grid-area: cap; } body.nl .nl-fx-load { grid-area: load; }
+body.nl .nl-fx .nl-table thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+body.nl .nl-fx .nl-table-wrap { overflow: visible; }
+/* the two lower panels keep their legend and header in view and scroll only the rows */
+body.nl .nl-fx-cust .nl-fx-b, body.nl .nl-fx-due .nl-fx-b { display: flex; flex-direction: column; overflow: hidden; }
+body.nl .nl-fx-cust .pd-hbars, body.nl .nl-fx-due .pd-pend { flex: 1 1 auto; min-height: 0; max-height: none; }
+body.nl .nl-fx-cust .nl-fx-b > :not(.pd-hbars) { flex: none; }
+@media (max-width: 1100px) {
+  body.nl .nl-fix-top { grid-template-columns: minmax(0, 1fr); grid-template-rows: calc(var(--fx-run) + var(--fx-pace) + 18px) var(--fx-run) var(--fx-pace) var(--fx-mid) var(--fx-mid);
+    grid-template-areas: "cut" "run" "pace" "cap" "load"; }
+  body.nl .nl-fix-bottom { grid-template-columns: minmax(0, 1fr); }
+}
+@media print { body.nl .nl-fix-top, body.nl .nl-fix-bottom { grid-template-rows: none; grid-auto-rows: auto; } body.nl .nl-fx, body.nl .nl-fx-b { overflow: visible; } }
+body.nl #nl-pagehead .nl-head { min-height: 44px; } /* the same with or without Generate plan, so Now starts at the same height on every line */
