@@ -567,3 +567,12 @@ body.nl .nl-fit .nl-h-col > .nl-h-fx[data-fx-card="day"] { flex-grow: 1.1; }
   body.nl .nl-fit .nl-h-col > .nl-h-ops { max-height: none; }
   body.nl .nl-fit .nl-hb { overflow: visible; margin-right: 0; padding-right: 0; }
 }
+
+/* Tasks › Board: today's kanban (Done column, + in To do, open or fold the cards, subtasks as cards, swimlanes,
+   drag between columns), in the page's look */
+body.nl .nl-board-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 0 0 12px; }
+body.nl .nl-board-tools .tb-open .link, body.nl .nl-board-tools .link { color: var(--accent); font-weight: 600; }
+body.nl .nl-lanes { display: inline-flex; align-items: center; gap: 6px; }
+body.nl .nl-board .tcol, body.nl .tlists .tcol { border-radius: var(--nl-r-panel); }
+body.nl .nl-board .kcard, body.nl .tlists .kcard { border-radius: 10px; }
+body.nl .nl-board-foot { margin: 10px 0 0; }

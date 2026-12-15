@@ -174,7 +174,7 @@ function nlGoTo() {
   const view = (hash, prep) => () => { prep?.(); if (location.hash === hash) route(); else location.hash = hash; };
   for (const [, keys] of NL_GROUPS) for (const k of keys) page(k, nlLabel(k), view(nlTop(k)?.getAttribute('href') || `#/${k}`));
   page('tasks', 'Tasks › My tasks', view('#/tasks', () => store.set('nlTaskView', 'mine')));
-  page('tasks', 'Tasks › My lists', view('#/tasks', () => store.set('tasksScope', 'lists')));
+  page('tasks', 'Tasks › My lists', view('#/tasks', () => store.set('nlTaskView', 'lists')));
   if (nlTop('team') && !nlTop('team').hidden) out.push({ label: 'Tasks › Team', sub: "what each person still has open", run: view('#/team'), ico: 'team' });
   const pl = (k, l) => page('planning', `Production › ${l}`, view('#/planning', () => store.set('planHalf', k)));
   pl('perso', 'Perso'); pl('otto', 'Matching'); pl('disp', 'Dispatch'); pl('insights', 'Insights');

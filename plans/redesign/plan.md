@@ -418,3 +418,9 @@ The trial draws Now as the mockup, from the same figures (proddash.js works them
   now lists all of them, scrolling in its panel) and from Team. A list still shows whatever was put on it, so the
   project filter and "Group: project" show only on a list. The sidebar's overdue count counts standalone tasks.
   No home: the cross-project list of every open task (today's Tasks › All tasks) isn't in the trial.
+
+- **The task kanban back in full** (requested). Board draws the standalone tasks' kanban itself with today's board
+  code: To do, In progress, Blocked, On hold and Done columns, drag between columns, "+ Add a task" in To do (yours
+  on My tasks), Open all / Fold all, subtasks as cards, + subtask, and swimlanes per person; the filter chips still
+  narrow it. A new chip **My lists** shows today's lists board as it is (a column per list and Not in a list, drag a
+  card between lists to file it, + per list, a new list, rename, move, remove); Board on a single list opens it too.

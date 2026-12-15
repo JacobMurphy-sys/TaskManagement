@@ -22,6 +22,11 @@ async function nlRenderTasks() {
   const f = store.get('nlTaskFilter', {}) || {}; const proj = store.get('nlTaskProject', ''); const group = store.get('nlTaskGroup', 'status');
   const [all, L] = await Promise.all([api.get('/tasks?open=1'), api.get('/task-lists').catch(() => ({ lists: [], items: [] }))]);
   const listOf = new Map(L.items.map((x) => [x.task_id, L.lists.find((l) => l.id === x.list_id)?.name]));
+  if (view === 'lists') {
+    main().onclick = null; main().onkeydown = null; await nlListsBoard();
+    nlTasksHead({ view, board: true, f: {}, proj: '', group, lists: L.lists, all, roots: [], shown: [], subs: 0, saved: nlTSaved(), sv: null, lb: true });
+    return;
+  }
   const saved = nlTSaved(); const sv = view.startsWith('saved:') ? saved[Number(view.slice(6))] : null;
   const base = sv?.view || view;
   // the view's tasks: open ones, a subtask only where its task isn't also listed
@@ -37,7 +42,7 @@ async function nlRenderTasks() {
   const subs = pick.filter((t) => t.parent_id).length;
   if (nlTState.sel && !shown.some((t) => t.id === nlTState.sel)) nlTState.sel = null;
 
-  if (board) { main().onclick = null; main().onkeydown = null; await nlTasksBoard(base, ff, fp); }
+  if (board) { main().onclick = null; main().onkeydown = null; await nlTasksBoard(base, ff); }
   else {
     main().innerHTML = `<div class="nl-tasks ${nlTState.sel ? 'with-detail' : ''}">
       <div class="nl-t-add"><input type="text" id="add-task-input" placeholder="Add a task… (Enter)   e.g. Call the supplier @fri !high *weekly" autocomplete="off" aria-label="Add a task"></div>
@@ -130,23 +135,47 @@ async function nlTDetail(id) {
 }
 
 // the Board: today's board (its own code: drag to change the status, subtasks on the cards, lanes), without the tiles
-async function nlTasksBoard(base, f, proj) {
+async function nlTasksBoard(base, f) {
+  if (base.startsWith('list:')) return nlListsBoard();
   const focus = f.overdue ? 'overdue' : f.blocked ? 'blocked' : f.on_hold ? 'on_hold' : f.high ? 'p3' : '';
-  store.set('taskPageView', 'board'); store.set('taskFocus', focus);
-  if (base.startsWith('list:')) store.set('tasksScope', 'lists');
-  else { store.set('tasksScope', 'all'); store.set('tasksPerson', base === 'mine' ? nlMe() : ''); store.set('tasksProject', '0'); } // the standalone tasks (project 0), everyone's or mine
-  await renderTasks();
-  $$(':scope > .kanban-tools, .task-strip', main()).forEach((el) => el.classList.add('nl-hid'));
+  const list0 = await api.get('/tasks?standalone=1'); // done ones too: the Done column
+  const list = base === 'mine' ? list0.filter(nlMine) : list0;
+  const lanes = store.get('nlBoardLanes', ''); const subCards = store.get('boardSubCards', false);
+  main().innerHTML = `<div class="nl-board-tools">${subCardsToggle()}
+      <label class="small muted nl-lanes">Swimlanes <select data-nl-lanes aria-label="Swimlanes">${[['', 'None'], ['owner', 'A lane per person']].map(([v, l]) => `<option value="${v}" ${lanes === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+    <div class="task-board-wrap nl-board">${taskBoardHtml(list, { focus, subCards, lanes, project: false })}
+      <p class="small muted nl-board-foot">Drag a card to another column to change its status · ▸ on a card opens its details and subtasks · + subtask adds one${lanes ? '' : ' · type in To do to add a task'}</p></div>`;
+  $('[data-nl-lanes]', main()).onchange = (e) => { store.set('nlBoardLanes', e.target.value); nlRenderTasks(); };
+  wireDrag(main(), async (id, status) => {
+    const t = list.find((x) => String(x.id) === id);
+    if (!t || t.status === status) return;
+    await setTaskStatus(t.id, status, t.subtask_count - t.subtask_done);
+  });
+  $('#board-add', main())?.addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter') return;
+    const q = parseQuick(e.target.value); if (!q.title) return;
+    try { const t = await api.post('/tasks', { ...q, ...(base === 'mine' && nlMe() && !q.owner ? { owner: nlMe() } : {}) }); await nlRenderTasks(); taskModal(t.id); } catch (err) { toast(err.message, 'error'); }
+  });
+}
+
+// the lists board: today's My lists board as it is (a column per list and "Not in a list"; drag a card between
+// them, + adds a task into a list, a new list, rename, move, remove), with its own heading and switch left out
+async function nlListsBoard() {
+  store.set('tasksScope', 'lists');
+  await renderMyLists();
+  $$(':scope > .kanban-tools > h1', main()).forEach((el) => el.classList.add('nl-hid'));
+  $$('[data-tasks-scope]', main()).forEach((b) => b.closest('.seg')?.classList.add('nl-hid')); // the chips choose the view
+  $(':scope > .kanban-tools', main())?.classList.add('nl-board-tools');
 }
 
 // the head: the views as chips, Board | List, + New task; then the filters with their counts, and the totals
-function nlTasksHead({ view, board, f, proj, group, lists, all, roots, shown, subs, saved, sv, team = false }) {
+function nlTasksHead({ view, board, f, proj, group, lists, all, roots, shown, subs, saved, sv, team = false, lb = false }) {
   const head = nlPageHead(); head.dataset.owner = 'tasks'; const k = nlParts();
   const count = (test) => (roots || []).filter(test).length;
   const chip = (key, label, n) => `<button type="button" class="nl-vchip" data-nl-view="${esc(key)}" aria-pressed="${view === key}">${esc(label)}${n != null ? ` · ${n}` : ''}</button>`;
   const mineN = nlMe() ? all.filter((t) => nlSolo(t) && nlMine(t) && !t.parent_id).length : null;
   const chips = `${nlMe() ? chip('mine', 'My tasks', mineN) : ''}${chip('all', 'All', all.filter((t) => nlSolo(t) && !t.parent_id).length)}
-    ${lists.map((l) => chip(`list:${l.id}`, l.name, null)).join('')}
+    ${chip('lists', 'My lists', null)}${lists.map((l) => chip(`list:${l.id}`, l.name, null)).join('')}
     ${saved.map((s, i) => `<span class="nl-vchip-w">${chip(`saved:${i}`, s.name, null)}<button type="button" class="nl-vchip-x" data-nl-unsave="${i}" aria-label="Remove the saved view ${esc(s.name)}">✕</button></span>`).join('')}
     ${team ? '' : '<button type="button" class="nl-vchip nl-vchip-save" data-nl-save>+ Save view</button>'}
     ${nlTop('team') && !nlTop('team').hidden ? `<button type="button" class="nl-vchip" data-nl-team aria-pressed="${team}" title="What each person still has open, and their next action">Team</button>` : ''}`;
@@ -154,9 +183,9 @@ function nlTasksHead({ view, board, f, proj, group, lists, all, roots, shown, su
     ${!view.startsWith('list:') && !(sv && String(sv.view).startsWith('list:')) ? '' : `<select class="nl-ctx" data-nl-proj aria-label="Project"><option value="">Project: all</option><option value="0" ${proj === '0' ? 'selected' : ''}>Standalone</option>${[...new Map(all.filter((t) => t.project_id).map((t) => [t.project_id, t.project_name])).entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => `<option value="${id}" ${String(proj) === String(id) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`}
     ${board ? '' : `<select class="nl-ctx" data-nl-group aria-label="Group by">${[['status', 'Group: status'], ...(view.startsWith('list:') ? [['project', 'Group: project']] : []), ['owner', 'Group: owner']].map(([v, l]) => `<option value="${v}" ${group === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`}`;
   head.innerHTML = `<header class="nl-head nl-t-head"><div class="nl-head-l"><h1>${team ? 'Tasks' : 'Tasks'}</h1><div class="nl-vchips" role="group" aria-label="Views">${chips}</div></div>
-      <div class="nl-head-r">${team ? '' : k.seg({ items: [['board', 'Board'], ['list', 'List']], value: board ? 'board' : 'list', onChange: (v) => { store.set('nlTaskLayout', v); nlRenderTasks(); }, label: 'Layout' })}
-        ${team ? '' : '<button type="button" class="nl-btn nl-primary" data-nl-new>+ New task</button>'}${k.more([])}</div></header>
-    ${team ? '' : `<div class="nl-toolbar nl-t-filters"><div class="nl-tb-l">${filters}</div><div class="nl-tb-r small muted">${(shown || []).length} task${(shown || []).length === 1 ? '' : 's'} · ${subs || 0} subtask${subs === 1 ? '' : 's'} · completed hidden</div></div>`}`;
+      <div class="nl-head-r">${team || lb ? '' : k.seg({ items: [['board', 'Board'], ['list', 'List']], value: board ? 'board' : 'list', onChange: (v) => { store.set('nlTaskLayout', v); nlRenderTasks(); }, label: 'Layout' })}
+        ${team || lb ? '' : '<button type="button" class="nl-btn nl-primary" data-nl-new>+ New task</button>'}${k.more([])}</div></header>
+    ${team || lb ? '' : `<div class="nl-toolbar nl-t-filters"><div class="nl-tb-l">${filters}</div><div class="nl-tb-r small muted">${(shown || []).length} task${(shown || []).length === 1 ? '' : 's'} · ${subs || 0} subtask${subs === 1 ? '' : 's'}${board ? '' : ' · completed hidden'}</div></div>`}`;
   k.wire(head); head.hidden = false;
   head.onclick = (e) => {
     const v = e.target.closest('[data-nl-view]'); if (v) { store.set('nlTaskView', v.dataset.nlView); if (location.hash !== '#/tasks') location.hash = '#/tasks'; else nlRenderTasks(); return; }
