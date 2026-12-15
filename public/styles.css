@@ -3618,7 +3618,7 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
    without frames, and its tasks and links at its foot */
 .nb-sheet { padding: 0; overflow: visible; }
 .nb-ribbon { position: sticky; top: -20px; z-index: 15; /* flush under the top bar: the page scrolls in main, padded 20px at its top */ padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--panel-2); border-radius: 12px 12px 0 0; }
-.nb-ribbon.idle { opacity: .72; }
+.nb-ribbon.idle > * { opacity: .72; } /* (its buttons faded, never its background: the page scrolls under it) */
 .nb-sheet-in { padding: 12px 28px 22px; }
 .nb-topline { gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
 .nb-quiet { background: transparent; border-color: transparent; color: var(--muted); }
@@ -3652,3 +3652,8 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 /* (the page scrolls in main, padded 20px above and 60px below the top bar's 53: the panel fills what's left and stays
    put, never pushed up at the end of a long page) */
 @media (min-width: 1151px) { .nb.nb-treed { min-height: calc(100vh - 133px); } .nb-treed .nb-nav { top: 0; height: calc(100vh - 133px); max-height: none; } }
+/* the Notebook's + buttons: filled, so adding something is easy to find */
+.nb-tadd.primary { color: #fff; margin: 4px 0 2px 24px; padding: 3px 10px; border-radius: 6px; font-size: 12.5px; }
+.nb-tadd.primary:hover { color: #fff; }
+button.icon.nb-plus { flex: none; width: 20px; height: 20px; padding: 0; border-radius: 50%; background: var(--btn, var(--brand)); border: none; color: #fff; font-size: 13px; line-height: 20px; text-align: center; opacity: .85; }
+button.icon.nb-plus:hover { opacity: 1; background: var(--btn-hover, #5a1bc0); color: #fff; }
