@@ -259,7 +259,7 @@ Each phase stops for review, with screenshots at 1440px and about 800px wide and
 - The sidebar collapses to an icon strip (64px) with the button at its top or **[**. It's remembered in this browser.
 - Hovering over it, or tabbing into it, opens it over the page for a moment without moving the page.
 - Collapsed, the sidebar is its own layer over the page (the page keeps a 64px margin), so opening it slides over the page and nothing underneath moves or redraws.
-- Every icon stays in exactly the same place in both modes: rows keep their height, labels are only hidden, group headings become a line of the same height, and Mine / Everyone shows the current choice as an icon. The collapse button sits at the bottom, above your name.
+- Every icon stays in exactly the same place in both modes: rows keep their height, labels are only hidden, group headings become a line of the same height, and Mine / Everyone shows the current choice as an icon. The collapse button is a round handle on the sidebar's edge, taking no row. "Report a bug or ask" moved into the ⋯ menu (as on a phone), so the whole list fits a 900px-high window without scrolling.
 - The brief had the icon strip out of scope; it was added on request.
 
 ## Phase 2: page pieces (done)

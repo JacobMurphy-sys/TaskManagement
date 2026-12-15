@@ -14,7 +14,7 @@ body.nl #topbar, body.nl #sidebar { display: none !important; }
 /* ---- the sidebar */
 #nl-side { display: none; }
 body.nl #nl-side {
-  display: flex; flex-direction: column; gap: 10px; width: 228px; flex: none; height: 100vh; padding: 14px 12px 12px;
+  display: flex; flex-direction: column; gap: 8px; width: 228px; flex: none; height: 100vh; padding: 12px 12px 10px;
   background: var(--nl-side); color: var(--nl-side-ink); border-right: 1px solid var(--nl-side-line); position: relative; z-index: 50;
 }
 body.nl .nl-ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -33,9 +33,9 @@ body.nl .nl-search:hover { border-color: rgba(255, 255, 255, .45); color: #fff; 
 body.nl .nl-scope { display: flex; padding: 3px; border-radius: 10px; background: var(--nl-side-in); border: 1px solid var(--nl-side-line); }
 body.nl .nl-scope button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; padding: 0 6px; min-height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--nl-side-mute); font-weight: 600; }
 body.nl .nl-scope button[aria-pressed="true"] { background: rgba(255, 255, 255, .92); color: var(--nl-side); }
-body.nl .nl-nav { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin: 0 -4px; padding: 0 4px; }
+body.nl .nl-nav { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0; margin: 0 -4px; padding: 0 4px; }
 body.nl .nl-nav > * { flex-shrink: 0; } /* a short window scrolls the list; nothing in it is squashed */
-body.nl .nl-group { font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--nl-side-mute); padding: 12px 11px 4px; white-space: nowrap; overflow: hidden; }
+body.nl .nl-group { font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--nl-side-mute); padding: 8px 11px 2px; white-space: nowrap; overflow: hidden; }
 body.nl .nl-nav a, body.nl .nl-bottom .nl-row, body.nl .nl-bottom #bell, body.nl .nl-bottom #mail-btn, body.nl .nl-bottom #notices-btn, body.nl .nl-bottom #menu-btn {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 11px; border-radius: 10px;
   color: var(--nl-side-ink); background: transparent; border: 0; text-decoration: none; text-align: left; position: relative;
@@ -43,19 +43,26 @@ body.nl .nl-nav a, body.nl .nl-bottom .nl-row, body.nl .nl-bottom #bell, body.nl
 body.nl .nl-nav a:hover, body.nl .nl-bottom .nl-row:hover, body.nl .nl-bottom #bell:hover, body.nl .nl-bottom #mail-btn:hover, body.nl .nl-bottom #notices-btn:hover, body.nl .nl-bottom #menu-btn:hover { background: rgba(255, 255, 255, .1); text-decoration: none; }
 body.nl .nl-top { display: flex; align-items: center; }
 body.nl .nl-top .nl-brand { flex: 1; min-width: 0; }
-body.nl .nl-bottom .nl-rail-btn { color: var(--nl-side-mute); }
+/* collapse / keep open: a round handle on the sidebar's edge, so it takes no row and never moves */
+body.nl .nl-rail-btn { position: absolute; top: 18px; right: -14px; z-index: 2; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--nl-side-line); background: var(--nl-side); color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); opacity: .9; }
+body.nl .nl-rail-btn::before { content: ''; position: absolute; inset: -4px; } /* a 36px target */
+body.nl .nl-rail-btn:hover { opacity: 1; background: var(--nl-pill); }
+body.nl .nl-rail-btn .nl-ico { width: 16px; height: 16px; }
 body.nl .nl-nav a.on { background: var(--nl-pill); color: #fff; font-weight: 700; }
 body.nl .nl-lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body.nl .nl-count, body.nl .nl-bottom .count, body.nl .nl-bottom .ncount {
   position: static; margin-left: auto; min-width: 22px; padding: 1px 7px; border-radius: 10px; text-align: center;
   font-size: 12px; font-weight: 700; background: var(--warn, #ffc46b); color: #2a1600;
 }
-body.nl .nl-bottom { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--nl-side-line); padding-top: 8px; }
+body.nl .nl-bottom { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--nl-side-line); padding-top: 6px; }
 /* the moved top bar controls: their emoji text hidden, the line icon and label shown */
 body.nl .nl-bottom #bell, body.nl .nl-bottom #mail-btn, body.nl .nl-bottom #notices-btn, body.nl .nl-bottom #menu-btn { font-size: 0; }
 body.nl .nl-bottom #bell > *, body.nl .nl-bottom #mail-btn > *, body.nl .nl-bottom #notices-btn > *, body.nl .nl-bottom #menu-btn > * { font-size: 14px; }
 body.nl .nl-bottom .nl-count, body.nl .nl-bottom .count { font-size: 12px; }
-body.nl .nl-user { border-top: 1px solid var(--nl-side-line); margin-top: 4px; padding-top: 6px; }
+/* Report a bug or ask: in the ⋯ menu (as on a phone), not a sidebar row */
+body.nl #top-menu button.phone-only[data-action="ticket"] { display: block !important; }
+body.nl .nl-user { border-top: 1px solid var(--nl-side-line); margin-top: 4px; padding-top: 4px; }
 body.nl .nl-bottom .top-menu-panel { position: absolute; left: calc(100% + 8px); right: auto; top: auto; bottom: 0; color: var(--text); }
 body.nl .nl-bottom .top-menu { position: relative; }
 body.nl #nl-side :focus-visible { outline: 2px solid #fff; outline-offset: 1px; }

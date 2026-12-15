@@ -41,6 +41,7 @@ const NL_ICO = {
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c1-4 4-6 8-6s7 2 8 6',
   go: 'M5 12h14M13 6l6 6-6 6',
+  prev: 'M15 6l-6 6 6 6', next: 'M9 6l6 6-6 6',
   railIn: 'M4 4v16M15 7l-5 5 5 5M10 12h10',
   railOut: 'M4 4v16M14 7l5 5-5 5M19 12H9',
   act: 'M13 3L5 14h6l-1 7 8-11h-6z',
@@ -66,13 +67,13 @@ const nlLabel = (k) => ({ dashboard: 'Home', kanban: 'Projects', planning: 'Prod
 // page for a moment without moving the page
 const nlRailOn = () => !!store.get('nlRail', false);
 // the collapse button's icon and words (nothing else in the sidebar is redrawn, so nothing moves)
-const nlRailBtn = (rail) => `${nlIco(rail ? 'railOut' : 'railIn')}<span class="nl-lbl">${rail ? 'Keep open' : 'Collapse'}</span><kbd>[</kbd>`;
+const nlRailBtn = (rail) => nlIco(rail ? 'next' : 'prev');
 function nlRail(on) {
   store.set('nlRail', !!on);
   document.body.classList.toggle('nl-rail', !!on);
   const side = $('#nl-side'); side?.classList.remove('nl-peek');
   const b = $('.nl-rail-btn', side || document);
-  if (b) { b.innerHTML = nlRailBtn(!!on); b.setAttribute('aria-pressed', String(!!on)); b.title = on ? 'Keep the sidebar open ( [ )' : 'Collapse the sidebar to its icons ( [ )'; }
+  if (b) { b.innerHTML = nlRailBtn(!!on); b.setAttribute('aria-pressed', String(!!on)); b.title = on ? 'Keep the sidebar open ( [ )' : 'Collapse the sidebar to its icons ( [ )'; b.setAttribute('aria-label', `${on ? 'Keep the sidebar open' : 'Collapse the sidebar'} ( [ )`); }
 }
 let nlPeekT = null;
 function nlPeek(open) {
@@ -92,6 +93,7 @@ function nlSideHtml() {
   const me = ACCT.account?.person;
   const rail = nlRailOn();
   return `<div class="nl-top"><a class="nl-brand" href="#/dashboard" title="Home"><img src="favicon.svg" alt="" class="nl-logo"><span class="brand-name">${brandName()}</span></a></div>
+    <button type="button" class="nl-rail-btn" data-nl="rail" aria-keyshortcuts="[" aria-pressed="${rail}" aria-label="${rail ? 'Keep the sidebar open' : 'Collapse the sidebar'} ( [ )" title="${rail ? 'Keep the sidebar open' : 'Collapse the sidebar to its icons'} ( [ )">${nlRailBtn(rail)}</button>
     <button type="button" class="nl-search" data-nl="palette" aria-keyshortcuts="Control+K" title="Search or jump to (Ctrl K)">${nlIco('search')}<span>Search or jump to…</span><kbd>Ctrl K</kbd></button>
     ${me ? `<div class="nl-scope" role="group" aria-label="Whose work the pages show">
       <button type="button" data-nl-scope="mine" aria-pressed="${scope === 'mine'}" title="Mine: the pages show your own work">${nlIco('user')}<span class="nl-lbl">Mine</span></button><button type="button" data-nl-scope="everyone" aria-pressed="${scope !== 'mine'}" title="Everyone: the pages show everyone's work">${nlIco('team')}<span class="nl-lbl">Everyone</span></button></div>` : ''}
@@ -105,8 +107,6 @@ function nlSideHtml() {
       <div class="nl-slot" data-slot="#bell"></div>
       <div class="nl-slot" data-slot="#mail"></div>
       <button type="button" class="nl-row" data-action="quick-note" aria-keyshortcuts="N" title="Quick note (N)">${nlIco('note')}<span class="nl-lbl">Quick note</span><kbd>N</kbd></button>
-      <button type="button" class="nl-row" data-action="ticket" title="Report a bug or ask">${nlIco('chat')}<span class="nl-lbl">Report a bug or ask</span></button>
-      <button type="button" class="nl-row nl-rail-btn" data-nl="rail" aria-keyshortcuts="[">${nlRailBtn(rail)}</button>
       <div class="nl-slot nl-user" data-slot="#menu-btn"></div>
     </div>`;
 }
