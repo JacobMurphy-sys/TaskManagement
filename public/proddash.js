@@ -222,14 +222,16 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
           <div class="nl-fx-b">${cutTable}</div></section>
         <section class="nl-card nl-fx nl-fx-run"><div class="nl-card-h"><h2>${half === 'disp' ? 'Where the work is' : 'Running now'}</h2><div class="nl-card-r small muted">${half === 'disp' ? `${pdN(sum(jobs))} ${unit} open` : `${pdN(sum(queued))} queued · ${queued.length} job${queued.length === 1 ? '' : 's'}`}</div></div><div class="nl-fx-b">${runNl}</div></section>
         ${pace}
-        <section class="nl-card nl-fx nl-fx-cap"><div class="nl-card-h"><h2>Capacity by product type</h2></div><div class="nl-fx-b">${capTable}</div></section>
-        ${mload}
       </div>
       <div class="nl-fix-bottom">
         <section class="nl-card nl-fx nl-fx-cust"><div class="nl-card-h"><h2>Pending by customer</h2><div class="nl-card-r"><span class="small muted" data-pd-custsub>${custHead()}</span>
           <span class="pd-kfilter" role="group" aria-label="Daily or renewal">${KINDS.map((k) => `<button type="button" class="pd-chip ${custKind === k ? 'on' : ''}" data-pd-kind="${k}">${k || 'All'}</button>`).join('')}</span></div></div>
           <div class="nl-fx-b" data-pd-custbody>${custChart(custKind).html}</div></section>
         <section class="nl-card nl-fx nl-fx-due"><div class="nl-card-h"><h2>Coming up</h2><div class="nl-card-r"><a href="#" data-pd-jobs>Open the queue</a></div></div><div class="nl-fx-b">${comingUp}</div></section>
+      </div>
+      <div class="nl-fix-low">
+        <section class="nl-card nl-fx nl-fx-cap"><div class="nl-card-h"><h2>Capacity by product type</h2></div><div class="nl-fx-b">${capTable}</div></section>
+        ${mload}
       </div></div>`;
   };
   const nlNow = typeof nlOn === 'function' && nlOn();
