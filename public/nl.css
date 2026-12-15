@@ -35,6 +35,12 @@ body.nl .nl-scope button { flex: 1; display: flex; align-items: center; justify-
 body.nl .nl-scope button[aria-pressed="true"] { background: rgba(255, 255, 255, .92); color: var(--nl-side); }
 body.nl .nl-nav { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0; margin: 0 -4px; padding: 0 4px; }
 body.nl .nl-nav > * { flex-shrink: 0; }
+/* nothing in the sidebar may wrap onto a second line while it slides open (it starts narrow): fixed heights and
+   one-line labels, so no row grows for a moment and pushes the icons below it down */
+body.nl #nl-side kbd { white-space: nowrap; flex: none; }
+body.nl #nl-side .nl-search { height: 38px; }
+body.nl #nl-side :is(.nl-nav a, .nl-row, #bell, #mail-btn, #notices-btn, #menu-btn) { height: 36px; white-space: nowrap; }
+body.nl #nl-side .nl-scope { height: 40px; } body.nl #nl-side .nl-scope button { white-space: nowrap; overflow: hidden; }
 /* a list too tall for the window scrolls up and down only, with a slim bar that doesn't take the icons' room
    (none at all while collapsed: the wheel still scrolls it) */
 body.nl .nl-nav { overflow-x: hidden; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .28) transparent; }
