@@ -65,12 +65,14 @@ const nlLabel = (k) => ({ dashboard: 'Home', kanban: 'Projects', planning: 'Prod
 // ---- collapsed to its icons (button or [), kept in this browser; a hover or the keyboard opens it over the
 // page for a moment without moving the page
 const nlRailOn = () => !!store.get('nlRail', false);
+// the collapse button's icon and words (nothing else in the sidebar is redrawn, so nothing moves)
+const nlRailBtn = (rail) => `${nlIco(rail ? 'railOut' : 'railIn')}<span class="nl-lbl">${rail ? 'Keep open' : 'Collapse'}</span><kbd>[</kbd>`;
 function nlRail(on) {
   store.set('nlRail', !!on);
   document.body.classList.toggle('nl-rail', !!on);
-  $('#nl-side')?.classList.remove('nl-peek');
-  if (nlOn()) nlBuild();
-  $('#nl-side .nl-rail-btn')?.focus();
+  const side = $('#nl-side'); side?.classList.remove('nl-peek');
+  const b = $('.nl-rail-btn', side || document);
+  if (b) { b.innerHTML = nlRailBtn(!!on); b.setAttribute('aria-pressed', String(!!on)); b.title = on ? 'Keep the sidebar open ( [ )' : 'Collapse the sidebar to its icons ( [ )'; }
 }
 let nlPeekT = null;
 function nlPeek(open) {
@@ -89,11 +91,10 @@ function nlSideHtml() {
   const scope = nlPrefs().scope || 'everyone';
   const me = ACCT.account?.person;
   const rail = nlRailOn();
-  return `<div class="nl-top"><a class="nl-brand" href="#/dashboard" title="Home"><img src="favicon.svg" alt="" class="nl-logo"><span class="brand-name">${brandName()}</span></a>
-    <button type="button" class="nl-rail-btn" data-nl="rail" aria-pressed="${rail}" aria-keyshortcuts="[" aria-label="${rail ? 'Keep the sidebar open' : 'Collapse the sidebar'} ( [ )" title="${rail ? 'Keep the sidebar open' : 'Collapse the sidebar to its icons'} ( [ )">${nlIco(rail ? 'railOut' : 'railIn')}</button></div>
+  return `<div class="nl-top"><a class="nl-brand" href="#/dashboard" title="Home"><img src="favicon.svg" alt="" class="nl-logo"><span class="brand-name">${brandName()}</span></a></div>
     <button type="button" class="nl-search" data-nl="palette" aria-keyshortcuts="Control+K" title="Search or jump to (Ctrl K)">${nlIco('search')}<span>Search or jump to…</span><kbd>Ctrl K</kbd></button>
     ${me ? `<div class="nl-scope" role="group" aria-label="Whose work the pages show">
-      <button type="button" data-nl-scope="mine" aria-pressed="${scope === 'mine'}">Mine</button><button type="button" data-nl-scope="everyone" aria-pressed="${scope !== 'mine'}">Everyone</button></div>` : ''}
+      <button type="button" data-nl-scope="mine" aria-pressed="${scope === 'mine'}" title="Mine: the pages show your own work">${nlIco('user')}<span class="nl-lbl">Mine</span></button><button type="button" data-nl-scope="everyone" aria-pressed="${scope !== 'mine'}" title="Everyone: the pages show everyone's work">${nlIco('team')}<span class="nl-lbl">Everyone</span></button></div>` : ''}
     <nav class="nl-nav" aria-label="Pages">${NL_GROUPS.map(([g, keys]) => {
       const shown = keys.filter(nlTopShown);
       return shown.length ? `<div class="nl-group">${esc(g)}</div>${shown.map((k) => { const a = nlTop(k);
@@ -105,6 +106,7 @@ function nlSideHtml() {
       <div class="nl-slot" data-slot="#mail"></div>
       <button type="button" class="nl-row" data-action="quick-note" aria-keyshortcuts="N" title="Quick note (N)">${nlIco('note')}<span class="nl-lbl">Quick note</span><kbd>N</kbd></button>
       <button type="button" class="nl-row" data-action="ticket" title="Report a bug or ask">${nlIco('chat')}<span class="nl-lbl">Report a bug or ask</span></button>
+      <button type="button" class="nl-row nl-rail-btn" data-nl="rail" aria-keyshortcuts="[">${nlRailBtn(rail)}</button>
       <div class="nl-slot nl-user" data-slot="#menu-btn"></div>
     </div>`;
 }
