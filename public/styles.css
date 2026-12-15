@@ -3352,9 +3352,6 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .inv-rp-table td { vertical-align: top; padding: 6px 10px; border-bottom: 1px solid var(--border); }
 .inv-rp-next { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin-top: 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .inv-count:not(:empty) { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
-.inv-item > .card + .card { margin-top: 0; } /* side by side: both tops line up */
-.inv-savebar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 2px 2px 0; }
-.inv-savebar #inv-save-what:not(.muted) { color: var(--accent); font-weight: 600; }
 .inv-edit .form-grid { align-items: end; } /* a label on two lines: the boxes in a row still line up */
 
 /* 📊 Production's Dashboard (proddash.js): tiles, then cards two to a row; the cut-offs across the full width */

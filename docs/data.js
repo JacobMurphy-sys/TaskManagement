@@ -46,6 +46,8 @@ window.TIMELINE = {
   // brought (by id) and smaller changes in a line each. SITHUB shows them under ⋯ › What's new (with the text for
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
+    { version: '1.2', date: '2026-12-15', summary: 'Maintenance gets its own module with a spare parts inventory (labels, shelf cards and a weekly review), Perso, Matching and Dispatch open on a dashboard for the production manager, and scanning a work order opens it from any page.',
+      pins: ['production-dashboard', 'scan-work-orders', 'maintenance-module'], also: [] },
     { version: '1.1.1', date: '2026-12-10', summary: 'A fix: OTD now counts PIN mailers shipped as well as cards, as the OTD report always has.',
       pins: ['otd-pin-mailers'], also: [] },
     { version: '1.1', date: '2026-12-08', summary: 'The Weekly SC commentary written in a form beside the A3 with suggestions, a Refresh on every dashboard, an 8D summary for each complaint, a Notes tab on projects with every note editable, CAPEX approval up the management tree, a Maintenance register, and moving your own work onto the server.',
@@ -57,9 +59,15 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'production-dashboard', date: '2026-12-14', area: 'production', title: 'A dashboard for each production line',
+    text: 'Perso, Matching and Dispatch now open on a dashboard for the production manager: what is in progress, what is coming, the work due by each cut-off today and tomorrow, today\'s output hour by hour and the scrap. The full job list moved to its own Jobs view.',
+    points: ['Due today and tomorrow at each cut-off: still open, already done, projected late', 'Pending work by customer, split by status, for all the work, the daily work or the renewals; click a bar for its jobs', 'Work in progress, and what\'s pending by due date, status and daily or renewal', 'The month\'s scrap and scrap rate, day by day, with the biggest customers and causes', 'A job on the dashboard opens its work order with everything known about it', 'Gantt, Load and History as before'] },
+  { id: 'scan-work-orders', date: '2026-12-11', area: 'production', title: 'Scan a work order to open it',
+    text: 'A barcode scanner now finds work orders too: scanning a work order\'s paperwork on any page opens everything known about it, as the Planning search does.',
+    points: ['Works with the work order or any of its jobs (perso, Matching, Dispatch)', 'The same scanner opens spare parts by their label', 'A scan no longer sets off keyboard shortcuts on the way'] },
   { id: 'maintenance-module', date: '2026-12-10', area: 'production', title: 'Maintenance gets its own module, with a spare parts inventory',
     text: 'Maintenance moves out of Production into its own module with two tabs: the machine tickets, and a new inventory of spare parts that works with a barcode scanner.',
-    points: ['Parts sorted into categories, with machine group and source company, each with its own INV number', 'Quick adding with buttons for the usual choices and quantities', 'A label to print for each part with its name, number and barcode', 'Scanning a label opens the part to take stock out or put it in, with its history kept', 'Low and empty parts stand out'] },
+    points: ['One Save in a part\'s window for the stock change and the details together', 'Parts sorted into categories, with machine group and source company, each with its own INV number', 'Quick adding with buttons for the usual choices and quantities', 'A shelf card to print for each part with its name, number and where it is kept, in large print, and its number as a QR code', 'Scanning a label opens the part to take stock out or put it in, with its history kept', 'Low and empty parts stand out', 'Shelf cards for production with a box for each day of the week, entered in the office by scanning each card when it comes back', 'Shelf cards carry no dates, so only the ones written on or changed need printing again, listed and printed in one go', 'Review week: the week\'s stock changes, as a one-page PDF or in Excel, then new shelf cards for what changed in one click', 'A stock report for any dates and category'] },
   { id: 'otd-pin-mailers', date: '2026-12-10', area: 'reporting', title: 'OTD counts PIN mailers shipped too',
     text: 'OTD is now worked out against everything shipped, cards and PIN mailers, as the OTD report always counted it: on the weekly report, the OTD tab, the Quality OTD chart and Operations.',
     points: ['Complaints per million and productivity stay on cards only'] },
