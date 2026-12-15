@@ -38,7 +38,8 @@ function nlPlGo({ tab, sub, view, stream }) {
   const timing = (pv) => { store.set('planHalf', 'insights'); store.set('planInsight', 'timing'); store.set('prodView', pv); if (stream === 'perso' || stream === 'otto') store.set('prodSource', stream); };
   if (tab === 'now') { store.set('planHalf', stream); store.set(NL_PL_VIEWKEY(stream), sub === 'list' ? 'list' : 'dash'); }
   else if (tab === 'schedule') {
-    const v = stream === 'disp' ? 'load' : (view || store.get('nlProdSchedView', 'gantt')); store.set('nlProdSchedView', view || store.get('nlProdSchedView', 'gantt'));
+    store.set('nlProdWant', 'schedule'); // (Production shows the dashboard instead when the line has no machines to plan: said once drawn)
+    const v = stream === 'disp' ? 'load' : sub === 'actual' ? (view || store.get('nlProdSchedView', 'gantt')) : 'gantt'; if (sub === 'actual' && view) store.set('nlProdSchedView', view);
     if (sub === 'actual' && stream !== 'disp') timing(v); else { store.set('planHalf', stream); store.set(NL_PL_VIEWKEY(stream), v); }
   } else if (tab === 'history') {
     if (sub === 'runs' && stream !== 'disp') timing('runs'); else { store.set('planHalf', stream); store.set(NL_PL_VIEWKEY(stream), 'history'); }
@@ -53,6 +54,10 @@ const nlPlPress = (el) => { const inp = el.matches('label') ? $('input[type=file
 function nlProdDecorate() {
   if (!nlOn() || state.view !== 'planning') { nlProdClear(); return; }
   const m = main(); const w = nlPlWhere(); const k = nlParts();
+  if (store.get('nlProdWant', null) && $('[data-pl-view]', m)) {
+    const wanted = store.get('nlProdWant'); store.set('nlProdWant', null);
+    if (wanted === 'schedule' && w.tab === 'now') { const why = $('[data-pl-view="gantt"]', m)?.title || $('[data-pl-view="load"]', m)?.title; toast(`${({ perso: 'Perso', otto: 'Matching', disp: 'Dispatch' })[w.stream] || 'This line'} has no schedule yet${why ? `: ${why.charAt(0).toLowerCase()}${why.slice(1)}` : ''}`); }
+  }
   // the old header and tab rows: kept (their handlers, their state), hidden
   const oldHead = $(':scope > .kanban-tools', m); const oldViews = $(':scope > .row.pl-views', m) || $('.row.pl-views', m);
   nlPlHid(oldHead); nlPlHid(oldViews);
@@ -97,8 +102,15 @@ function nlProdDecorate() {
   if (w.tab === 'now') left = k.seg({ items: [['dash', 'Overview'], ['list', 'Jobs']], value: w.view === 'list' ? 'list' : 'dash', onChange: (v) => nlPlGo({ tab: 'now', sub: v }), label: 'Show' });
   if (w.tab === 'schedule') {
     const noGantt = $('[data-pl-view="gantt"]', m)?.disabled || w.stream === 'disp';
-    left = `${w.stream === 'disp' ? '' : k.seg({ items: [['plan', 'Plan'], ['actual', 'Actual']], value: w.sub, onChange: (v) => nlPlGo({ tab: 'schedule', sub: v, view: w.view }), label: 'Plan or what ran' })}
-      ${k.seg({ items: noGantt && w.sub !== 'actual' ? [['load', 'Load']] : [['gantt', 'Timeline'], ['load', 'Load']], value: w.view === 'load' || (noGantt && w.sub !== 'actual') ? 'load' : 'gantt', onChange: (v) => (w.timing ? $(`[data-prod-view="${v}"]`, m)?.click() : nlPlGo({ tab: 'schedule', sub: 'plan', view: v })), label: 'Timeline or load' })}`;
+    const planOrActual = w.stream === 'disp' ? '' : k.seg({ items: [['plan', 'Plan'], ['actual', 'Actual']], value: w.sub, onChange: (v) => nlPlGo({ tab: 'schedule', sub: v, view: v === 'plan' ? 'gantt' : w.view }), label: 'Plan or what ran' });
+    if (w.timing) left = `${planOrActual}${k.seg({ items: [['gantt', 'Timeline'], ['load', 'Load']], value: w.view === 'load' ? 'load' : 'gantt', onChange: (v) => $(`[data-prod-view="${v}"]`, m)?.click(), label: 'Timeline or load' })}`;
+    else if (noGantt || w.view === 'load') left = planOrActual; // no machines (or Dispatch): the load only
+    else {
+      // the plan: the timeline with the load under it; the range, and what the colours and marks say
+      const span = Number(store.get('planSpan', 3)) || 3;
+      left = `${planOrActual}${k.seg({ items: [[1, '1 day'], [3, '3 days'], [4, '4 days'], [7, '1 week']], value: span, onChange: (v) => { store.set('planSpan', Number(v)); renderPlanning(); }, label: 'Range' })}
+        <span class="nl-legend" aria-label="Key"><span><i class="nl-key ok"></i>✓ on time</span><span><i class="nl-key tight"></i>◆ within 2 h of cut-off</span><span><i class="nl-key late"></i>▲ late</span><span><i class="nl-key high"></i>high priority</span></span>`;
+    }
   }
   if (w.tab === 'history' && w.stream !== 'disp') left = k.seg({ items: [['finished', 'Finished jobs'], ['runs', 'Runs, planned vs actual']], value: w.sub, onChange: (v) => nlPlGo({ tab: 'history', sub: v }), label: 'Report' });
   if (w.tab === 'insights') left = k.seg({ items: [['learn', 'What stands out'], ['dplus', 'Notice given'], ['optimise', 'Merge suggestions']], value: w.sub, onChange: (v) => nlPlGo({ tab: 'insights', sub: v }), label: 'Report' });
@@ -157,3 +169,8 @@ if (window.MutationObserver) {
   const orig = planFindBar;
   planFindBar = function nlPlanFindBar(show) { const r = orig(show); if (nlOn() && show) nlProdDecorate(); else nlProdClear(); return r; }; // eslint-disable-line no-func-assign
 }
+
+// a job picked on the timeline opens its details beside it: the timeline is drawn again to fit the narrower room
+// (Production draws it to its box's width, and does so again on a resize)
+// (caught on the way down: Production redraws the timeline on the click, so the clicked bar is gone by the time it bubbles up)
+document.addEventListener('click', (e) => { if (!nlOn() || !e.target.closest('#pl-gantt, #pl-gantt-info')) return; requestAnimationFrame(() => requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))); }, true);

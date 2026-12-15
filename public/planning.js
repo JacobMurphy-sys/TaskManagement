@@ -623,7 +623,7 @@ async function renderPlanning() {
     ${viewsRow()}
     ${view === 'gantt' ? '<div class="card pl-gantt-card"><div id="pl-gantt-info" class="small"></div><div id="pl-gantt"></div></div>' : ''}
     ${view === 'dash' ? dashBox : ''}
-    ${view === 'load' ? loadHtml((ot.machines || []).filter((m) => m.active), ot.load, 'items') : ''}
+    ${view === 'load' || (view === 'gantt' && typeof nlOn === 'function' && nlOn()) ? loadHtml((ot.machines || []).filter((m) => m.active), ot.load, 'items') : ''}
     ${view === 'history' ? historyHtml() : ''}
     ${view !== 'list' ? '' : `${backlogCard(ot.backlog, 'items', true)}
     <div class="row pl-filters">
@@ -754,7 +754,7 @@ ${half === 'otto' ? ottoSetup() : `
     ${src.status === 'ok' ? viewsRow() : ''}
     ${view === 'gantt' ? '<div class="card pl-gantt-card"><div id="pl-gantt-info" class="small"></div><div id="pl-gantt"></div></div>' : ''}
     ${view === 'dash' && src.status === 'ok' ? dashBox : ''}
-    ${view === 'load' ? `${loadHtml()}${capCard}` : ''}
+    ${view === 'load' ? `${loadHtml()}${capCard}` : view === 'gantt' && typeof nlOn === 'function' && nlOn() ? loadHtml() : ''}
     ${view === 'history' ? historyHtml() : ''}
     ${view !== 'list' ? '' : `${backlogCard(p.backlog, 'cards', false)}${capCard}
     <div class="card"><h3 class="pl-h">Cards due by each cut-off</h3>

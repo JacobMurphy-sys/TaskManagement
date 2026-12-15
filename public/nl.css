@@ -357,3 +357,38 @@ body.nl .nl-pace b { font-size: 1.8rem; }
 body.nl .nl-now .pd-kfilter { margin-left: 8px; }
 @media (max-width: 1100px) { body.nl .nl-now-grid { grid-template-columns: minmax(0, 1fr); } }
 body.nl .nl-cut td:nth-child(-n+3) { white-space: nowrap; }
+
+/* ---- Production › Schedule: the timeline, higher contrast, state by colour and a mark; details beside it */
+body.nl .nl-legend { display: inline-flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--text); }
+body.nl .nl-legend > span { display: inline-flex; gap: 5px; align-items: center; }
+body.nl .nl-key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+body.nl .nl-key.ok, body.nl .pg-bar.pg-ok { background-color: #24734f; }
+body.nl .nl-key.tight, body.nl .pg-bar.pg-tight { background-color: #8a5a12; }
+body.nl .nl-key.late, body.nl .pg-bar.pg-late { background-color: #a8323e; }
+body.nl .pg-bar { border: 0; border-radius: 6px; color: #fff; }
+body.nl .pg-bar span { font-size: 12px; }
+body.nl .pg-bar.pg-ok span::before { content: '\2713\00a0'; }
+body.nl .pg-bar.pg-tight span::before { content: '\25C6\00a0'; }
+body.nl .pg-bar.pg-late span::before { content: '\25B2\00a0'; }
+body.nl .pg-bar.pg-run { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.16), rgba(255,255,255,.16) 4px, transparent 4px, transparent 8px); }
+body.nl .pg-bar.pg-sel { outline: 3px solid var(--text); outline-offset: 1px; }
+body.nl .pg-row:nth-child(odd) { background: color-mix(in srgb, var(--panel-2, var(--panel)) 50%, transparent); }
+body.nl .pg-name { font-size: 13px; }
+body.nl .pl-gantt-card { border-radius: var(--nl-r-panel); padding: 16px 18px; }
+body.nl .pl-gantt-card::before { content: 'Timeline by machine'; display: block; font-weight: 700; font-size: 1.05rem; margin-bottom: 10px; }
+/* a picked job: its details beside the timeline, the timeline drawn again to the narrower width */
+body.nl .pl-gantt-card:has(#pl-gantt-info [data-pg-clear]) { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0 18px; }
+body.nl .pl-gantt-card:has(#pl-gantt-info [data-pg-clear])::before { grid-column: 1 / -1; }
+body.nl .pl-gantt-card:has(#pl-gantt-info [data-pg-clear]) #pl-gantt { grid-row: 2; grid-column: 1; }
+body.nl .pl-gantt-card:has(#pl-gantt-info [data-pg-clear]) #pl-gantt-info { grid-row: 2; grid-column: 2; align-self: start; position: relative; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--nl-r-ctl); background: var(--panel-2, var(--panel)); font-size: 14px; line-height: 1.7; }
+body.nl #pl-gantt-info [data-pg-clear] { position: absolute; top: 6px; right: 6px; min-width: 32px; min-height: 32px; }
+body.nl #pl-gantt-info:not(:has([data-pg-clear])) { margin-bottom: 8px; }
+@media (max-width: 900px) { body.nl .pl-gantt-card:has(#pl-gantt-info [data-pg-clear]) { grid-template-columns: minmax(0, 1fr); } body.nl .pl-gantt-card:has(#pl-gantt-info [data-pg-clear]) #pl-gantt-info { grid-row: 3; grid-column: 1; margin-top: 12px; } }
+/* high priority: a white line along the top of the bar (a ring made small bars hard to read) */
+body.nl .pg-bar.pg-high { box-shadow: inset 0 3px 0 rgba(255, 255, 255, .9); }
+body.nl .nl-key.high { background: #24734f; box-shadow: inset 0 3px 0 #fff; }
+/* the load: a solid bar along the foot of each cell, room / tight / full, with the % above it */
+body.nl .pl-load td.pl-load-cell { padding-bottom: 16px; }
+body.nl .pl-load-bar { top: auto; bottom: 6px; height: 6px; background: var(--nl-good); border-radius: 3px; }
+body.nl .pl-load-bar.busy { background: var(--nl-amber-line); }
+body.nl .pl-load-bar.full { background: var(--nl-bad); }

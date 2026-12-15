@@ -321,9 +321,19 @@ The trial draws Now as the mockup, from the same figures (proddash.js works them
   - Pace, last N working days: done a day, due a day, ahead or behind.
 - **Below:** Pending by customer (with All / Daily / Renewal) and Coming up, with "All jobs" to the Jobs view.
 
+### Phase 3c: Production › Schedule
+
+- **Plan:** the timeline by machine with the load under it, on one page (Production's own drawing, and its own load table).
+- **Toolbar:** Plan | Actual, the range 1 day | 3 days | 4 days | 1 week (4 days is new), and the key.
+- **Bars:** solid colours with white labels and a mark: ✓ on time, ◆ within 2 h of the cut-off, ▲ late. High priority is a white line along the top. Rows alternate in shade.
+- **Picking a bar:** opens the job's details beside the timeline, which is drawn again to fit; ✕ closes it.
+- **Load:** a solid bar per day, room / tight / full (70%, 95%), with the %.
+- **No schedule:** a line with no machines (Matching in the demo) says so: "Matching has no schedule yet: add Matching machines with a speed in Config to plan them". Dispatch shows its load only.
+- **Actual** (what ran) keeps Timeline | Load from the timing report.
+- With the trial off, Production's Gantt is unchanged: no load under it, and its own 1 day / 3 days / 1 week.
+
 ### Not yet done in phase 3 (next pass, if wanted)
 
-- The Schedule timeline's higher contrast with ✓ ◆ ▲ marks isn't done yet either.
 - These need new drawing code over the same data; I'd do them as phase 3b.
 - Inline explainer lines and "more…" links in the reports are still shown (the brief moves them to the guide).
 - The timing report's file path card ("Link the daily perso timing report") still shows on Actual / Runs when no file is linked. The brief puts paths in settings.
