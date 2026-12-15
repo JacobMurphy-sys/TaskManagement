@@ -104,7 +104,7 @@ async function renderNotebook(id, sub) {
   main().innerHTML = `<div class="nb nb-one nb-treed ${shut ? 'nav-shut' : ''}">
     <aside class="nb-nav card">
       <div class="row nb-navtop" style="gap:6px;align-items:center"><h2 style="margin:0">Notebook</h2><span class="spacer"></span><button type="button" class="small" id="nb-export" title="Download pages as a PDF or a Word document">Export</button>
-        <button type="button" class="icon nb-navtoggle" id="nb-navtoggle" title="${shut ? `Open the notebooks panel${f.prio || f.q ? ' (a filter is on)' : ''}` : 'Fold the notebooks panel away, for more room'}" aria-expanded="${!shut}">${shut ? '»' : '«'}</button></div>
+        <button type="button" class="small nb-navtoggle ${shut ? 'primary' : ''}" id="nb-navtoggle" title="${shut ? `Show the notebooks panel${f.prio || f.q ? ' (a filter is on)' : ''}` : 'Hide the notebooks panel, for more room for the page'}" aria-expanded="${!shut}">${shut ? '<span class="nb-nt-ic">»</span>' : '<span class="nb-nt-ic">«</span> Hide'}</button></div>
       ${shut ? strip : `<div class="row nb-navf"><input type="search" id="nb-q" placeholder="Search notebooks…" title="Searches every notebook and section" value="${esc(f.q)}">
         <select id="nb-prio" title="Priority"><option value="">Any priority</option>${[4, 3, 2, 1].map((p) => `<option value="${p}" ${String(p) === f.prio ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select></div>
       ${viewTabs}
