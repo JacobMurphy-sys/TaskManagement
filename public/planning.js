@@ -248,8 +248,8 @@ async function renderPlanning() {
       ${view === 'gantt' ? `<div class="seg">${[[1, '1 day'], [3, '3 days'], [7, '1 week']].map(([d, l]) => `<button type="button" data-pl-span="${d}" class="${Number(store.get('planSpan', 3)) === d ? 'on' : ''}">${l}</button>`).join('')}</div>
         <span class="small muted">Click a job to see its deadline; green on time · amber within 2 h of its cut-off · red late</span>` : ''}</div>`;
   const hist = view === 'history' ? await api.get(`/plan/history?days=14&half=${half}`) : null;
-  const historyHtml = () => {
-    const h = hist; const max = Math.max(1, ...h.daily.map((d) => d.cards));
+  const historyHtml = (h = hist) => {
+    const max = Math.max(1, ...h.daily.map((d) => d.cards));
     const kfmt = (x) => (x >= 1000 ? `${n(Math.round(x / 100) / 10)}k` : n(x));
     const dshort = (d) => { const dt = new Date(`${d}T12:00`); return `${dt.toLocaleDateString('en-GB', { weekday: 'short' })}<br>${dt.getDate()}/${dt.getMonth() + 1}`; };
     if (h.from === 'runs') return runsHistoryHtml(h, max, kfmt, dshort);
@@ -799,10 +799,8 @@ ${half === 'otto' ? ottoSetup() : `
   }
 
   const setO = (k, v) => { const of = store.get('planOttoFilter', {}) || {}; of[k] = v || ''; store.set('planOttoFilter', of); renderPlanning(); };
-  $$('[data-pdata-set]').forEach((el) => el.addEventListener('change', async () => {
-    const k = el.dataset.pdataSet; const v = el.hasAttribute('data-inv') ? (el.checked ? '0' : '1') : (el.checked ? '1' : '0');
-    try { await api.patch('/settings', { [k]: v }); toast('Counting changed'); renderPlanning(); } catch (err) { toast(err.message, 'error'); }
-  }));
+  plPdataBind(document);
+  plHistoryHtml = { half, html: historyHtml }; // ✨ the new layout's History pop-up (nl-prod.js)
   $('#pl-mode')?.addEventListener('change', (e) => { store.set('planMode', e.target.value); renderPlanning(); });
   $('#plo-q')?.addEventListener('change', (e) => setO('q', e.target.value.trim()));
   const setD = (k, v) => { const df = store.get('planDispFilter', {}) || {}; df[k] = v || ''; store.set('planDispFilter', df); renderPlanning(); };
@@ -1231,6 +1229,14 @@ function fmtSpan(min) {
 // over 1 day / 3 days / a week; non-working time shaded. A click picks a job: its bars stay
 // bright and its deadline is drawn.
 let planSel = null;
+let plHistoryHtml = null; // { half, html(figures) }: History's drawing for the line drawn last
+// the "count as Power BI does" boxes on History (the page, or the new layout's pop-up)
+function plPdataBind(root) {
+  $$('[data-pdata-set]', root).forEach((el) => el.addEventListener('change', async () => {
+    const k = el.dataset.pdataSet; const v = el.hasAttribute('data-inv') ? (el.checked ? '0' : '1') : (el.checked ? '1' : '0');
+    try { await api.patch('/settings', { [k]: v }); toast('Counting changed'); renderPlanning(); } catch (err) { toast(err.message, 'error'); }
+  }));
+}
 let plLastTab = null; // the tab and view drawn last (a redraw of the same one keeps its scroll)
 const plDelaySel = new Set(); const plDelayOpen = new Set(); // Delays: groups selected / opened (customer|due)
 let plDelayText = () => '';

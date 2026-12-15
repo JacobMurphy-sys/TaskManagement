@@ -23,12 +23,12 @@ function nlPlWhere() {
   if (ins === 'timing') {
     const pv = $('[data-prod-view].on', m)?.dataset.prodView || store.get('prodView', 'gantt');
     const src = $('[data-prod-source].on', m)?.dataset.prodSource || store.get('prodSource', 'perso');
-    return pv === 'runs' ? { tab: 'history', sub: 'runs', stream: src, timing: true } : { tab: 'schedule', sub: 'actual', view: pv, stream: src, timing: true };
+    return { tab: 'schedule', sub: 'actual', view: pv, stream: src, timing: true };
   }
   if (ins) return { tab: 'insights', sub: ins, stream: ins === 'dplus' ? ($('[data-dpl-source].on', m)?.dataset.dplSource || 'perso') : null };
   const v = $('[data-pl-view].on', m)?.dataset.plView || 'dash';
-  const tab = { dash: 'now', list: 'schedule', gantt: 'schedule', load: 'schedule', history: 'history', delays: 'delays' }[v] || 'now';
-  return { tab, sub: tab === 'schedule' ? 'plan' : tab === 'history' ? 'finished' : null, view: v, stream: half, half };
+  const tab = { dash: 'now', list: 'schedule', gantt: 'schedule', load: 'schedule', history: 'now', delays: 'delays' }[v] || 'now';
+  return { tab, sub: tab === 'schedule' ? 'plan' : null, view: v, stream: half, half };
 }
 // go somewhere: the same settings the old buttons set, then the page drawn again by its own code
 function nlPlGo({ tab, sub, view, stream }) {
@@ -44,8 +44,6 @@ function nlPlGo({ tab, sub, view, stream }) {
     const planPick = planView || (store.get('nlProdPlanView', 'chart') === 'list' ? 'list' : stream === 'disp' ? 'load' : 'gantt');
     const v = sub === 'actual' && stream !== 'disp' ? (view || store.get('nlProdSchedView', 'gantt')) : planPick; if (sub === 'actual' && view) store.set('nlProdSchedView', view);
     if (sub === 'actual' && stream !== 'disp') timing(v); else { store.set('planHalf', stream); store.set(NL_PL_VIEWKEY(stream), v); }
-  } else if (tab === 'history') {
-    if (sub === 'runs' && stream !== 'disp') timing('runs'); else { store.set('planHalf', stream); store.set(NL_PL_VIEWKEY(stream), 'history'); }
   } else if (tab === 'insights') { store.set('planHalf', 'insights'); store.set('planInsight', sub || store.get('nlProdIns', 'learn')); store.set('nlProdIns', sub || store.get('nlProdIns', 'learn')); }
   else if (tab === 'delays') { store.set('planHalf', 'disp'); store.set(NL_PL_VIEWKEY('disp'), 'delays'); }
   renderPlanning();
@@ -57,6 +55,7 @@ const nlPlPress = (el) => { const inp = el.matches('label') ? $('input[type=file
 function nlProdDecorate() {
   if (!nlOn() || state.view !== 'planning') { nlProdClear(); return; }
   const m = main(); const w = nlPlWhere(); const k = nlParts();
+  if (w.view === 'history') { store.set(NL_PL_VIEWKEY(w.stream), 'dash'); renderPlanning().then(() => nlPlHistoryPop(w.stream)); return; }
   if (store.get('nlProdWant', null) && $('[data-pl-view]', m)) {
     const wanted = store.get('nlProdWant'); store.set('nlProdWant', null);
     if (wanted === 'schedule' && w.tab === 'now' && $('[data-pl-view="list"]', m)) { store.set(NL_PL_VIEWKEY(w.stream), 'list'); store.set('nlProdPlanView', 'list'); renderPlanning(); return; }
@@ -110,13 +109,13 @@ function nlProdDecorate() {
     nlPlGo({ tab: w.tab || 'now', sub: w.tab === 'now' ? w.view : w.sub, view: want, stream: s });
   };
 
-  const tabs = [['now', 'Now'], ['schedule', 'Schedule'], ['history', 'History'], ['insights', 'Insights'], ...(w.stream === 'disp' || w.tab === 'delays' ? [['delays', 'Delays']] : [])];
+  const tabs = [['now', 'Now'], ['schedule', 'Schedule'], ['insights', 'Insights'], ...(w.stream === 'disp' || w.tab === 'delays' ? [['delays', 'Delays']] : [])];
   // the toolbar: the view's switch on the left, the period on the right
   let left = ''; let right = '';
   if (w.tab === 'schedule') {
     const noGantt = $('[data-pl-view="gantt"]', m)?.disabled || w.stream === 'disp';
     const planOrActual = w.stream === 'disp' ? '' : k.seg({ items: [['plan', 'Plan'], ['actual', 'Actual']], value: w.sub, onChange: (v) => nlPlGo({ tab: 'schedule', sub: v, view: v === 'plan' ? 'gantt' : w.view }), label: 'Plan or what ran' });
-    if (w.timing) left = `${planOrActual}${k.seg({ items: [['gantt', 'Timeline'], ['load', 'Load']], value: w.view === 'load' ? 'load' : 'gantt', onChange: (v) => $(`[data-prod-view="${v}"]`, m)?.click(), label: 'Timeline or load' })}`;
+    if (w.timing) left = `${planOrActual}${k.seg({ items: [['gantt', 'Timeline'], ['load', 'Load'], ['runs', 'Runs, planned vs actual']], value: ['load', 'runs'].includes(w.view) ? w.view : 'gantt', onChange: (v) => $(`[data-prod-view="${v}"]`, m)?.click(), label: 'What ran' })}`;
     else {
       // the plan: the timeline (with the load under it; Dispatch: the load) or the queue, in plan order
       const loadBtn = $('[data-pl-view="load"]', m);
@@ -128,7 +127,6 @@ function nlProdDecorate() {
         <span class="nl-legend" aria-label="Key"><span><i class="nl-key ok"></i>✓ on time</span><span><i class="nl-key tight"></i>◆ within 2 h of cut-off</span><span><i class="nl-key late"></i>▲ late</span><span><i class="nl-key high"></i>high priority</span></span>` : ''}`;
     }
   }
-  if (w.tab === 'history' && w.stream !== 'disp') left = k.seg({ items: [['finished', 'Finished jobs'], ['runs', 'Runs, planned vs actual']], value: w.sub, onChange: (v) => nlPlGo({ tab: 'history', sub: v }), label: 'Report' });
   if (w.tab === 'insights') left = k.seg({ items: [['learn', 'What stands out'], ['dplus', 'Notice given'], ['optimise', 'Merge suggestions']], value: w.sub, onChange: (v) => nlPlGo({ tab: 'insights', sub: v }), label: 'Report' });
   // one period control, driving each report's own setting
   if (w.timing && $('#prod-from', m)) {
@@ -154,7 +152,7 @@ function nlProdDecorate() {
       fresh: w.cfg ? null : fresh,
       refresh: refresh ? { run: () => refresh.click(), label: 'Refresh' } : null, primary: gen && !w.cfg ? { label: 'Generate plan', run: () => gen.click() } : null,
       gear: gearOk ? { run: () => (w.cfg ? nlPlGo({ tab: 'now', sub: 'dash' }) : cfgBtn.click()), title: w.cfg ? 'Back from Production settings' : 'Production settings (Config)' } : null, more })}
-    ${k.tabs({ items: tabs, value: w.cfg ? '' : w.tab, onChange: (t) => nlPlGo({ tab: t, sub: t === 'history' ? 'finished' : t === 'schedule' ? 'plan' : t === 'now' ? 'dash' : undefined }), right: '<div class="nl-scan-slot"></div>', label: 'Production views' })}
+    ${k.tabs({ items: tabs, value: w.cfg ? '' : w.tab, onChange: (t) => nlPlGo({ tab: t, sub: t === 'schedule' ? 'plan' : t === 'now' ? 'dash' : undefined }), right: '<div class="nl-scan-slot"></div>', label: 'Production views' })}
     ${w.cfg ? '<p class="nl-cfg-note">Production settings</p>' : left || right ? k.toolbar({ left, right }) : ''}`;
   k.wire(head);
   if (gearOk && w.cfg) $('.nl-head-r .nl-icon[aria-label^="Back from"]', head)?.setAttribute('aria-pressed', 'true');
@@ -189,3 +187,18 @@ if (window.MutationObserver) {
 // (Production draws it to its box's width, and does so again on a resize)
 // (caught on the way down: Production redraws the timeline on the click, so the clicked bar is gone by the time it bubbles up)
 document.addEventListener('click', (e) => { if (!nlOn() || !e.target.closest('#pl-gantt, #pl-gantt-info')) return; requestAnimationFrame(() => requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))); }, true);
+
+// Done and on time (what History showed): the figures, done per day, the latest finished and the comparison with
+// Power BI, drawn by Production's own History code, in a pop-up from Now's Pace card
+async function nlPlHistoryPop(half) {
+  const H = typeof plHistoryHtml !== 'undefined' ? plHistoryHtml : null;
+  if (!H || H.half !== half) { toast('Open Production first'); return; }
+  let h; try { h = await api.get(`/plan/history?days=14&half=${half}`); } catch (err) { toast(err.message, 'error'); return; }
+  const name = { perso: 'Perso', otto: 'Matching', disp: 'Dispatch' }[half] || '';
+  openModal(`<div class="modal-head"><h2 style="margin:0">Done and on time${name ? ` · ${esc(name)}` : ''}</h2><button class="icon" data-action="close-modal" aria-label="Close">✕</button></div><div class="nl-hist-pop">${H.html(h)}</div>`, { wide: true });
+  const box = $('#modal'); plPdataBind(box);
+  // a work order in Latest finished: everything about it, as on the page
+  box.addEventListener('click', (e) => { const wo = e.target.closest('#modal .nl-hist-pop [data-pf-wo-open]'); if (wo) { e.preventDefault(); pfBack.length = 0; pfOpen('wo', wo.dataset.pfWoOpen); } });
+  // its link to the setup: the page's own (closing the pop-up first)
+  $$('[data-pl="setup-pdata"]', box).forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); closeModal(); const t = document.createElement('button'); t.type = 'button'; t.dataset.pl = 'setup-pdata'; t.hidden = true; main().append(t); t.click(); t.remove(); }));
+}

@@ -210,9 +210,10 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
           <span class="small muted">${l.until ? `to ${esc(new Date(l.until).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}` : 'free'}</span></div>`; }).join('')}</div></section>`;
     // the pace, last working days (the backlog's catch-up figures)
     const cu = src.backlog?.catch_up; const net = cu?.basis_days ? (cu.rate || 0) - (cu.demand || 0) : null;
-    const pace = !cu?.basis_days ? '' : `<section class="nl-card"><div class="nl-card-h"><h2>Pace, last ${cu.basis_days} working day${cu.basis_days === 1 ? '' : 's'}</h2></div>
-      <div class="nl-pace"><b>${pdN(cu.rate)}</b> <span class="muted">${unit} done a day</span></div>
-      <div>${pdN(cu.demand)} due a day · <b class="${net >= 0 ? 'nl-good' : 'nl-amber'}">${net >= 0 ? `${pdN(net)} ahead` : `${warnSym}${pdN(-net)} behind`}</b></div></section>`;
+    const pace = `<button type="button" class="nl-card nl-pace-card" data-nl-history title="Done per day, on time, lead time and the latest finished">
+      <span class="nl-card-h"><span class="nl-h2">${cu?.basis_days ? `Pace, last ${cu.basis_days} working day${cu.basis_days === 1 ? '' : 's'}` : 'Done and on time'}</span><span class="nl-card-r nl-link-t">Done per day ›</span></span>
+      ${cu?.basis_days ? `<span class="nl-pace"><b>${pdN(cu.rate)}</b> <span class="muted">${unit} done a day</span></span>
+      <span>${pdN(cu.demand)} due a day · <b class="${net >= 0 ? 'nl-good' : 'nl-amber'}">${net >= 0 ? `${pdN(net)} ahead` : `${warnSym}${pdN(-net)} behind`}</b></span>` : `<span class="muted">${unit[0].toUpperCase()}${unit.slice(1)} done per day, on time and the latest finished</span>`}</button>`;
     return `<div class="nl-now">
       <div class="nl-kpis" style="--n:${tiles.length}">${tiles.join('')}</div>
       <div class="nl-now-grid">
@@ -283,6 +284,7 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
   if (nlNow) {
     el.querySelector('[data-nl-cut-done]')?.addEventListener('click', (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on));
       el.querySelector('.nl-cut')?.classList.toggle('show-done', on); const n = el.querySelectorAll('.nl-cut-done').length; e.currentTarget.textContent = on ? `Hide ${n} completed cut-off${n === 1 ? '' : 's'}` : `Show ${n} completed cut-off${n === 1 ? '' : 's'}`; });
-    el.querySelector('[data-nl-pl-sched]')?.addEventListener('click', (e) => { e.preventDefault(); if (typeof nlPlGo === 'function') nlPlGo({ tab: 'schedule', sub: 'plan', view: 'load' }); });
+    el.querySelector('[data-nl-pl-sched]')?.addEventListener('click', (e) => { e.preventDefault(); if (typeof nlPlGo === 'function') nlPlGo({ tab: 'schedule', sub: 'plan', view: 'gantt' }); });
+    el.querySelector('[data-nl-history]')?.addEventListener('click', () => { if (typeof nlPlHistoryPop === 'function') nlPlHistoryPop(half); });
   }
 }

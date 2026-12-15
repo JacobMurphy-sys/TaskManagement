@@ -398,3 +398,9 @@ body.nl .nl-menu > .nl-menu-radio { display: grid; grid-template-columns: 18px 1
 body.nl .nl-menu-tick { color: var(--accent); font-weight: 700; grid-row: span 2; }
 body.nl .nl-menu-sub { grid-column: 2; font-size: 12px; color: var(--muted); }
 body.nl .nl-menu > .nl-menu-radio[aria-checked="true"] { font-weight: 700; }
+/* Now's Pace card opens Done and on time (History's pages) */
+body.nl button.nl-pace-card { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; font: inherit; color: var(--text); cursor: pointer; }
+body.nl button.nl-pace-card:hover { border-color: var(--accent); }
+body.nl .nl-pace-card .nl-card-h { width: 100%; }
+body.nl .nl-h2 { flex: 1; font-size: 1.05rem; font-weight: 700; }
+body.nl .nl-link-t { color: var(--accent); font-weight: 600; font-size: 13px; }

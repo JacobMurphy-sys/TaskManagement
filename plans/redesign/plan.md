@@ -348,3 +348,9 @@ The trial draws Now as the mockup, from the same figures (proddash.js works them
   - The Queue is the old Jobs view: the plan order numbered, filters, pinning, each job's details, the backlog and the cut-offs ahead, without the figure tiles and capacity table Now already shows. Its heading says Recovery for Mitigation.
   - A line with no machines (Matching in the demo) opens Schedule on its Queue.
   - Now's "Open the queue" goes there.
+
+- **History removed from the trial's tabs** (requested). Production is Now · Schedule · Insights (· Delays for Dispatch).
+  - Now's Pace card ("Done per day ›") opens **Done and on time**, History's own pages in a pop-up: the 7-day figures, done per day, latest finished (work orders open as before), and Compare with Power BI with its counting settings and Setup link.
+  - "Runs, planned vs actual" is under Schedule › Actual (Timeline | Load | Runs), with the period control.
+  - A link or search place that opens the old History view lands on Now with the pop-up open.
+  - With the trial off, History is as before.
