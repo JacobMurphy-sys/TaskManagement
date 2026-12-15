@@ -3779,8 +3779,8 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
    put, never pushed up at the end of a long page) */
 @media (min-width: 1151px) { .nb.nb-treed { min-height: calc(100vh - 133px); } .nb-treed .nb-nav { top: 0; height: calc(100vh - 133px); max-height: none; } }
 /* the Notebook's + buttons: a soft tint of the accent, easy to find without shouting (＋ Task stays the one solid one) */
-button.nb-soft { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); color: var(--accent); font-weight: 600; }
+button.nb-soft { font-size: 12px; padding: 2px 9px; line-height: 1.5; background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); color: var(--accent); font-weight: 600; }
 button.nb-soft:hover { background: color-mix(in srgb, var(--accent) 22%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); color: var(--accent); }
-.nb-tadd.nb-soft { margin: 4px 0 2px 24px; padding: 2px 10px; border-radius: 6px; font-size: 12.5px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); }
-button.icon.nb-plus { flex: none; width: 20px; height: 20px; padding: 0; border-radius: 50%; background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); color: var(--accent); font-size: 13px; font-weight: 700; line-height: 18px; text-align: center; }
+.nb-tadd.nb-soft { margin: 4px 0 2px 24px; padding: 1px 8px; border-radius: 6px; font-size: 12px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); }
+button.icon.nb-plus { flex: none; width: 17px; height: 17px; padding: 0; border-radius: 50%; background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); color: var(--accent); font-size: 11px; font-weight: 700; line-height: 15px; text-align: center; }
 button.icon.nb-plus:hover { background: color-mix(in srgb, var(--accent) 26%, var(--panel)); color: var(--accent); }
