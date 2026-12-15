@@ -7,6 +7,7 @@ const PDFDocument = require('pdfkit');
 const NBT = require('./nbtemplates');
 const { pdf } = require('./capex');
 const { zip, xmlEsc } = require('./xlsx');
+const { RT_FONTS } = require('./richtext');
 
 const { band, BRAND, BRAND2, INK, MUTED, LINE } = pdf;
 const PRIORITY = { 1: 'Low', 2: 'Medium', 3: 'High', 4: 'Critical' };
@@ -33,7 +34,7 @@ function htmlBlocks(html) {
   const decode = (t) => t.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(Number(n))).replace(/&amp;/g, '&');
   const look = () => { const c = looks.flat(); const of = (p) => c.filter((x) => x.startsWith(p)).pop() || '';
-    return { font: of('ff-').slice(3), size: of('fz-').slice(3), color: RT_COL[of('tc-')] || null }; };
+    return { font: of('ff-'), size: of('fz-').slice(3), color: RT_COL[of('tc-')] || null }; };
   const push = (r) => { if (cell) { cell.runs.push(r); return; } if (!cur) start('p'); cur.runs.push(r); };
   for (const part of String(html || '').split(/(<[^>]*>)/)) {
     if (!part) continue;
@@ -122,7 +123,7 @@ async function toPdf(notes, { stamp = '' } = {}) {
   // and colour from the box's ribbon; a heading bigger and bold)
   const FAM = { '': ['Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Helvetica-BoldOblique'], serif: ['Times-Roman', 'Times-Bold', 'Times-Italic', 'Times-BoldItalic'], mono: ['Courier', 'Courier-Bold', 'Courier-Oblique', 'Courier-BoldOblique'] };
   const SIZE = { s: 8, '': 9.5, l: 12, xl: 15 }; const HEAD = { 1: 15, 2: 12.5, 3: 10.5 };
-  const fontOf = (r) => (FAM[r.font] || FAM[''])[(r.b ? 1 : 0) + (r.i ? 2 : 0)];
+  const fontOf = (r) => (FAM[RT_FONTS[r.font]?.pdf || ''] || FAM[''])[(r.b ? 1 : 0) + (r.i ? 2 : 0)]; // the nearest the PDF has
   const sizeOf = (r, h) => (r.size ? SIZE[r.size] : h ? HEAD[h] : SIZE['']) || SIZE[''];
   const runs = (rs, x, width, { head = 0, align } = {}) => {
     const list = rs.filter((r) => r.text);
@@ -259,8 +260,8 @@ function docxNote(n) {
     out.push(para(run(p.label), { style: 'NbHeading', keepNext: true }));
     if (p.kind === 'line') out.push(para(run(p.text)));
     else if (p.kind === 'rich') {
-      const W_FONT = { serif: 'Georgia', mono: 'Consolas' }; const W_SIZE = { s: 16, l: 24, xl: 30 }; const W_HEAD = { 1: 30, 2: 25, 3: 21 };
-      const wrun = (r, head) => run(r.text, { ...r, font: W_FONT[r.font], size: W_SIZE[r.size] || W_HEAD[head], color: r.color || (head ? BRAND : null) });
+      const W_SIZE = { s: 16, l: 24, xl: 30 }; const W_HEAD = { 1: 30, 2: 25, 3: 21 };
+      const wrun = (r, head) => run(r.text, { ...r, font: RT_FONTS[r.font]?.name, size: W_SIZE[r.size] || W_HEAD[head], color: r.color || (head ? BRAND : null) });
       const jc = (a) => (a === 'center' ? 'center' : a === 'right' ? 'right' : undefined);
       for (const bk of p.blocks) {
         const ind = (bk.indent || 0) * 540;

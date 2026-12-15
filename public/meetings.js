@@ -50,7 +50,8 @@ function richEditor(root, html, onChange, { ribbon = null } = {}) {
 // ---- the Notebook's ribbon: one for the page, above it --------------------------------------------------------------
 // Fonts, sizes and colours come from short lists, as the server keeps them (richtext.js: class names, never styles).
 const RT_STYLES = [['p', 'Normal text'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3']];
-const RT_FONTS = [['inherit', 'Default font'], ['Georgia, serif', 'Serif'], ['Consolas, monospace', 'Monospace']];
+// (the server keeps these by name, src/richtext.js; their classes are in styles.css)
+const RT_FONTS = [['inherit', 'Default font'], ["Arial, Helvetica, sans-serif", 'Arial'], ["Calibri, Carlito, sans-serif", 'Calibri'], ["'Segoe UI', system-ui, sans-serif", 'Segoe UI'], ["Verdana, sans-serif", 'Verdana'], ["Tahoma, Verdana, sans-serif", 'Tahoma'], ["'Trebuchet MS', sans-serif", 'Trebuchet MS'], ["Georgia, 'Times New Roman', serif", 'Georgia'], ["'Times New Roman', Times, serif", 'Times New Roman'], ["Cambria, Caladea, Georgia, serif", 'Cambria'], ["Garamond, 'EB Garamond', Georgia, serif", 'Garamond'], ["Consolas, 'Courier New', monospace", 'Consolas'], ["'Courier New', Courier, monospace", 'Courier New']];
 const RT_SIZES = [['2', 'Small'], ['3', 'Normal size'], ['4', 'Large'], ['5', 'Huge']];
 const RT_COLOURS = [['', 'Automatic'], ['#c0392b', 'Red'], ['#d35400', 'Orange'], ['#1e8449', 'Green'], ['#2471a3', 'Blue'], ['#7d3c98', 'Purple'], ['#717d7e', 'Grey']];
 const rtSel = (id, title, opts, dflt = opts[0][0]) => `<select data-rtsel="${id}" title="${title}">${opts.map(([v, l]) => `<option value="${v}" ${v === dflt ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
@@ -118,7 +119,9 @@ function rtShow(bar, area) {
   bar.querySelector('.rt-tbl').hidden = !inTbl; bar.querySelector('[data-rt="table"]').hidden = inTbl;
   if (!el) return;
   const blk = el.closest('h1, h2, h3, p, div, li, td'); bar.querySelector('[data-rtsel="style"]').value = /^H[1-3]$/.test(blk?.tagName) ? blk.tagName.toLowerCase() : 'p';
-  const face = document.queryCommandValue('fontName') || ''; bar.querySelector('[data-rtsel="font"]').value = /mono|consolas|courier/i.test(face) ? 'Consolas, monospace' : /georgia|(^|,\s*)serif/i.test(face) ? 'Georgia, serif' : 'inherit';
+  // the font where the caret is: by its first name, as the browser gives it (a font picked, or a class kept)
+  const first = (document.queryCommandValue('fontName') || '').split(',')[0].trim().replace(/^['"]|['"]$/g, '').toLowerCase();
+  bar.querySelector('[data-rtsel="font"]').value = (RT_FONTS.find(([v]) => v !== 'inherit' && v.split(',')[0].trim().replace(/^'|'$/g, '').toLowerCase() === first) || ['inherit'])[0];
   const fz = el.closest('font[size]')?.getAttribute('size') || ({ 'fz-s': '2', 'fz-l': '4', 'fz-xl': '5' }[[...(el.closest('[class*="fz-"]')?.classList || [])].find((x) => x.startsWith('fz-'))] || '3');
   bar.querySelector('[data-rtsel="size"]').value = ['2', '3', '4', '5'].includes(fz) ? fz : Number(fz) > 5 ? '5' : '2';
 }
