@@ -41,6 +41,8 @@ const NL_ICO = {
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c1-4 4-6 8-6s7 2 8 6',
   go: 'M5 12h14M13 6l6 6-6 6',
+  railIn: 'M4 4v16M15 7l-5 5 5 5M10 12h10',
+  railOut: 'M4 4v16M14 7l5 5-5 5M19 12H9',
   act: 'M13 3L5 14h6l-1 7 8-11h-6z',
   doc: 'M6 3h9l4 4v14H6zM14 3v5h5',
   box: 'M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10',
@@ -60,6 +62,24 @@ const nlTop = (k) => document.querySelector(`#topnav a[data-nav="${k}"]`);
 const nlTopShown = (k) => { const a = nlTop(k); return !!a && !a.hidden && !a.classList.contains('nav-off'); };
 const nlLabel = (k) => ({ dashboard: 'Home', kanban: 'Projects', planning: 'Production', cpm: 'Capacity', kpi: 'Reporting', mine: 'My work' }[k] || (nlTop(k) ? ($('.lbl', nlTop(k))?.textContent || navLabel(nlTop(k))).trim() : k));
 
+// ---- collapsed to its icons (button or [), kept in this browser; a hover or the keyboard opens it over the
+// page for a moment without moving the page
+const nlRailOn = () => !!store.get('nlRail', false);
+function nlRail(on) {
+  store.set('nlRail', !!on);
+  document.body.classList.toggle('nl-rail', !!on);
+  $('#nl-side')?.classList.remove('nl-peek');
+  if (nlOn()) nlBuild();
+  $('#nl-side .nl-rail-btn')?.focus();
+}
+let nlPeekT = null;
+function nlPeek(open) {
+  clearTimeout(nlPeekT); const side = $('#nl-side'); if (!side) return;
+  if (!document.body.classList.contains('nl-rail')) { side.classList.remove('nl-peek'); return; }
+  if (open) nlPeekT = setTimeout(() => side.classList.add('nl-peek'), 180);
+  else if (!side.querySelector('.top-menu-panel:not([hidden])')) nlPeekT = setTimeout(() => side.classList.remove('nl-peek'), 220); // stays while one of its menus is open
+}
+
 // the existing top bar controls that move into the sidebar while it's on (and back after): their own
 // code keeps running them, so every function they had stays
 const NL_MOVE = ['#notices', '#bell', '#mail', '#menu-btn'];
@@ -68,27 +88,34 @@ const nlHomes = new Map();
 function nlSideHtml() {
   const scope = nlPrefs().scope || 'everyone';
   const me = ACCT.account?.person;
-  return `<a class="nl-brand" href="#/dashboard" title="Home"><img src="favicon.svg" alt="" class="nl-logo"><span class="brand-name">${brandName()}</span></a>
-    <button type="button" class="nl-search" data-nl="palette" aria-keyshortcuts="Control+K">${nlIco('search')}<span>Search or jump to…</span><kbd>Ctrl K</kbd></button>
+  const rail = nlRailOn();
+  return `<div class="nl-top"><a class="nl-brand" href="#/dashboard" title="Home"><img src="favicon.svg" alt="" class="nl-logo"><span class="brand-name">${brandName()}</span></a>
+    <button type="button" class="nl-rail-btn" data-nl="rail" aria-pressed="${rail}" aria-keyshortcuts="[" aria-label="${rail ? 'Keep the sidebar open' : 'Collapse the sidebar'} ( [ )" title="${rail ? 'Keep the sidebar open' : 'Collapse the sidebar to its icons'} ( [ )">${nlIco(rail ? 'railOut' : 'railIn')}</button></div>
+    <button type="button" class="nl-search" data-nl="palette" aria-keyshortcuts="Control+K" title="Search or jump to (Ctrl K)">${nlIco('search')}<span>Search or jump to…</span><kbd>Ctrl K</kbd></button>
     ${me ? `<div class="nl-scope" role="group" aria-label="Whose work the pages show">
       <button type="button" data-nl-scope="mine" aria-pressed="${scope === 'mine'}">Mine</button><button type="button" data-nl-scope="everyone" aria-pressed="${scope !== 'mine'}">Everyone</button></div>` : ''}
     <nav class="nl-nav" aria-label="Pages">${NL_GROUPS.map(([g, keys]) => {
       const shown = keys.filter(nlTopShown);
       return shown.length ? `<div class="nl-group">${esc(g)}</div>${shown.map((k) => { const a = nlTop(k);
-        return `<a href="${esc(a.getAttribute('href'))}"${a.target ? ` target="${esc(a.target)}" rel="noopener"` : ''} data-nl-nav="${k}">${nlIco(k)}<span class="nl-lbl">${esc(nlLabel(k))}</span><span class="nl-count" hidden></span></a>`; }).join('')}` : '';
+        return `<a href="${esc(a.getAttribute('href'))}"${a.target ? ` target="${esc(a.target)}" rel="noopener"` : ''} data-nl-nav="${k}" title="${esc(nlLabel(k))}">${nlIco(k)}<span class="nl-lbl">${esc(nlLabel(k))}</span><span class="nl-count" hidden></span></a>`; }).join('')}` : '';
     }).join('')}</nav>
     <div class="nl-bottom">
       <div class="nl-slot" data-slot="#notices"></div>
       <div class="nl-slot" data-slot="#bell"></div>
       <div class="nl-slot" data-slot="#mail"></div>
-      <button type="button" class="nl-row" data-action="quick-note" aria-keyshortcuts="N">${nlIco('note')}<span class="nl-lbl">Quick note</span><kbd>N</kbd></button>
-      <button type="button" class="nl-row" data-action="ticket">${nlIco('chat')}<span class="nl-lbl">Report a bug or ask</span></button>
+      <button type="button" class="nl-row" data-action="quick-note" aria-keyshortcuts="N" title="Quick note (N)">${nlIco('note')}<span class="nl-lbl">Quick note</span><kbd>N</kbd></button>
+      <button type="button" class="nl-row" data-action="ticket" title="Report a bug or ask">${nlIco('chat')}<span class="nl-lbl">Report a bug or ask</span></button>
       <div class="nl-slot nl-user" data-slot="#menu-btn"></div>
     </div>`;
 }
 function nlBuild() {
   let side = $('#nl-side');
-  if (!side) { side = document.createElement('aside'); side.id = 'nl-side'; side.setAttribute('aria-label', 'SITHUB'); document.body.prepend(side); }
+  if (!side) {
+    side = document.createElement('aside'); side.id = 'nl-side'; side.setAttribute('aria-label', 'SITHUB'); document.body.prepend(side);
+    side.addEventListener('mouseenter', () => nlPeek(true)); side.addEventListener('mouseleave', () => nlPeek(false));
+    side.addEventListener('focusin', () => { clearTimeout(nlPeekT); if (document.body.classList.contains('nl-rail')) side.classList.add('nl-peek'); });
+    side.addEventListener('focusout', (e) => { if (!side.contains(e.relatedTarget)) nlPeek(false); });
+  }
   // the moved controls back home first, so a redraw doesn't lose them
   nlPutBack();
   side.innerHTML = nlSideHtml();
@@ -312,6 +339,7 @@ function nlGuideClose() { $('#nl-guide-card')?.remove(); const b = $('#nl-guide'
 function nlApply(on) {
   on = !!on && state.mode !== 'planner';
   document.body.classList.toggle('nl', on);
+  document.body.classList.toggle('nl-rail', on && nlRailOn());
   const sw = $('#nl-toggle'); if (sw) sw.setAttribute('aria-checked', String(on));
   if (on) {
     nlBuild();
@@ -329,6 +357,10 @@ actions['toggle-nl'] = () => nlSet(!nlOn());
 window.addEventListener('keydown', (e) => {
   if (!nlOn()) return;
   if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); e.stopImmediatePropagation(); if (nlPal) nlPaletteClose(); else nlPaletteOpen(); return; }
+  if (e.key === '[' && !e.ctrlKey && !e.metaKey && !e.altKey && !modal().open && !nlPal) {
+    const a = document.activeElement; if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return;
+    e.preventDefault(); e.stopImmediatePropagation(); nlRail(!nlRailOn()); return;
+  }
   if (e.key === 'Escape' && $('#nl-guide-card') && !nlPal) { nlGuideClose(); $('#nl-guide')?.focus(); return; }
   if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !modal().open && !nlPal) {
     const a = document.activeElement; if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return;
@@ -341,6 +373,7 @@ document.addEventListener('click', (e) => {
   if (!t) { if ($('#nl-guide-card') && !e.target.closest('#nl-guide-card')) nlGuideClose(); return; }
   if (t.id === 'nl-guide') { nlGuideOpen(); return; }
   if (t.dataset.nl === 'palette') { nlPaletteOpen(); return; }
+  if (t.dataset.nl === 'rail') { nlRail(!nlRailOn()); return; }
   if (t.dataset.nl === 'guide-x') { if (t.tagName !== 'A') e.preventDefault(); nlGuideClose(); return; }
   if (t.dataset.nlScope) { nlScope(t.dataset.nlScope); return; }
   if (t.dataset.nlHead !== undefined) { e.preventDefault(); const id = t.dataset.nlHead; const h = id && $(`#nl-guide-card .nl-gc-body [id="${CSS.escape(id)}"]`); (h || [...$$('#nl-guide-card .nl-gc-body h2, #nl-guide-card .nl-gc-body h3')].find((x) => x.textContent.trim() === t.textContent.trim()))?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }

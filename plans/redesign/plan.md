@@ -253,3 +253,9 @@ Each phase stops for review, with screenshots at 1440px and about 800px wide and
 - The floating work order finder stays (moved clear of the "?") until phase 3 puts the scan field in the tabs row.
 - "Open the whole guide" goes to the Library until phase 6 adds the guide notebook.
 - Not in the palette, because global search doesn't cover them: CAPEX requests, tickets, inventory parts.
+
+### Added after phase 1 (requested)
+
+- The sidebar collapses to an icon strip (64px) with the button at its top or **[**. It's remembered in this browser.
+- Hovering over it, or tabbing into it, opens it over the page for a moment without moving the page.
+- The brief had the icon strip out of scope; it was added on request.

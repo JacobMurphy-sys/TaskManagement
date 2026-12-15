@@ -40,9 +40,13 @@ body.nl .nl-nav a, body.nl .nl-bottom .nl-row, body.nl .nl-bottom #bell, body.nl
   color: var(--nl-side-ink); background: transparent; border: 0; text-decoration: none; text-align: left; position: relative;
 }
 body.nl .nl-nav a:hover, body.nl .nl-bottom .nl-row:hover, body.nl .nl-bottom #bell:hover, body.nl .nl-bottom #mail-btn:hover, body.nl .nl-bottom #notices-btn:hover, body.nl .nl-bottom #menu-btn:hover { background: rgba(255, 255, 255, .1); text-decoration: none; }
+body.nl .nl-top { display: flex; align-items: center; gap: 4px; }
+body.nl .nl-top .nl-brand { flex: 1; min-width: 0; }
+body.nl .nl-rail-btn { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 10px; border: 0; background: transparent; color: var(--nl-side-mute); }
+body.nl .nl-rail-btn:hover { background: rgba(255, 255, 255, .1); color: #fff; }
 body.nl .nl-nav a.on { background: var(--nl-pill); color: #fff; font-weight: 700; }
 body.nl .nl-lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-body.nl .nl-count, body.nl .nl-bottom .count {
+body.nl .nl-count, body.nl .nl-bottom .count, body.nl .nl-bottom .ncount {
   position: static; margin-left: auto; min-width: 22px; padding: 1px 7px; border-radius: 10px; text-align: center;
   font-size: 12px; font-weight: 700; background: var(--warn, #ffc46b); color: #2a1600;
 }
@@ -55,6 +59,19 @@ body.nl .nl-user { border-top: 1px solid var(--nl-side-line); margin-top: 4px; p
 body.nl .nl-bottom .top-menu-panel { position: absolute; left: calc(100% + 8px); right: auto; top: auto; bottom: 0; color: var(--text); }
 body.nl .nl-bottom .top-menu { position: relative; }
 body.nl #nl-side :focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+
+/* ---- collapsed to its icons: about 64px; a hover or focus opens it over the page (the page doesn't move) */
+body.nl #nl-side { transition: width .15s ease, box-shadow .15s ease; }
+body.nl.nl-rail #nl-side:not(.nl-peek) { width: 64px; padding-left: 10px; padding-right: 10px; }
+body.nl.nl-rail #nl-side.nl-peek { width: 228px; margin-right: -164px; z-index: 900; box-shadow: 8px 0 28px rgba(0, 0, 0, .35); }
+body.nl.nl-rail #nl-side:not(.nl-peek) :is(.nl-lbl, .brand-name, .nl-search > span, kbd, .nl-scope) { display: none; }
+body.nl.nl-rail #nl-side:not(.nl-peek) .nl-top { flex-direction: column; gap: 6px; }
+body.nl.nl-rail #nl-side:not(.nl-peek) .nl-brand { padding: 4px 0; justify-content: center; }
+body.nl.nl-rail #nl-side:not(.nl-peek) .nl-search { justify-content: center; padding: 6px 0; }
+body.nl.nl-rail #nl-side:not(.nl-peek) .nl-group { font-size: 0; height: 1px; padding: 0; margin: 10px 6px; background: var(--nl-side-line); }
+body.nl.nl-rail #nl-side:not(.nl-peek) :is(.nl-nav a, .nl-row, #bell, #mail-btn, #notices-btn, #menu-btn) { justify-content: center; padding: 6px 0; }
+body.nl.nl-rail #nl-side:not(.nl-peek) :is(.nl-count, .count, .ncount) { position: absolute; top: 1px; left: calc(50% + 4px); min-width: 16px; padding: 0 4px; font-size: 10px; line-height: 15px; }
+body.nl.nl-rail #nl-side:not(.nl-peek) .nl-count[hidden] { display: none; }
 
 /* ---- the page beside it */
 body.nl #main { padding: 20px 28px 96px; }
@@ -104,6 +121,9 @@ body.nl .nl-gc-foot { border-top: 1px solid var(--border); margin-top: 12px; pad
 /* ---- below about 900px: the sidebar stacks above the page */
 @media (max-width: 900px) {
   body.nl { flex-direction: column; }
+  body.nl #nl-side .nl-rail-btn { display: none; } /* stacked above the page: nothing to collapse */
+  body.nl.nl-rail #nl-side:not(.nl-peek) { width: auto; }
+  body.nl.nl-rail #nl-side:not(.nl-peek) :is(.nl-lbl, .brand-name, .nl-search > span, .nl-scope) { display: revert; }
   body.nl #page { height: auto; flex: 1; min-height: 0; }
   body.nl #nl-side { width: auto; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--nl-side-line); }
   body.nl .nl-search { width: auto; flex: 1; min-width: 180px; }
