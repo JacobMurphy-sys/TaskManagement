@@ -58,8 +58,10 @@ The smoke test checks the numbers match and every named pin exists.
 ### The `server` branch (the office server)
 
 - **`server`** is what the office server runs: **live (`main`) plus what hosting it needs** — `node_modules`
-  committed (so GitHub's zip of the branch is the whole app; the server keeps its own `runtime\node.exe`), no
-  self-updating (`server-run.bat` only keeps it running; an update is the branch's zip copied in by hand, then
+  committed (so GitHub's zip of the branch is the whole app; the server keeps its own `runtime\node.exe`), run as
+  the Windows service *SITHUB server* (`service\sithub-service.exe`, WinSW 2.15, settings in `service\sithub-service.xml`;
+  `server-install.bat` makes it; Windows starts it again when it stops unexpectedly; `server-run.bat` is the older
+  way, kept to run it by hand), no self-updating (an update is the branch's zip copied in by hand, then
   Settings › Server › Restart), the timeline served by SITHUB. Work on that goes to `server`, not `dev`, so local
   installs (`dev`, `main`) stay as they are.
 - **After each release to `main`, merge `main` into `server`** (a merge, never a rebase), then on `server`:

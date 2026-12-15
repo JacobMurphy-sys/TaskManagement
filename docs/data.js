@@ -61,6 +61,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'server-service', date: '2026-12-15', area: 'platform', title: 'The shared server runs as a Windows service',
+    text: 'On the shared server, SITHUB now runs as a Windows service: Windows starts it with the computer and starts it again by itself if it ever stops unexpectedly.',
+    points: ['A crash, a frozen app or a restart from Settings: back within seconds', 'Stopped on purpose, it stays stopped', 'Whoever is logged on at the server PC can start and stop it, no administrator needed', 'Set up by running the server setup again; nothing else changes'] },
   { id: 'notebook-ribbon', date: '2026-12-15', area: 'knowledge', title: 'A word processing ribbon in the Notebook',
     text: 'A Notebook page is now one sheet with a ribbon like a small word processor at its top, and everything the ribbon does comes out in the PDF and Word exports.',
     points: ['One ribbon for the page, staying in view as you scroll, working on whichever box you are typing in', 'The title written large at the top of the page; who it is about, a project and a priority added only when wanted', 'Headings, twelve fonts, a size and a text colour', 'Strikethrough, alignment, undo and redo', 'Indent with Tab and Shift+Tab, lists with sub-items', 'Simple tables: pick the size from a grid, Tab from cell to cell, add or remove rows and columns', 'Every + button picked out in the accent colour, so adding a page, section, item or link is easy to spot'] },

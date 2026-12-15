@@ -72,7 +72,7 @@ const PLACES = [
   // admin
   { label: 'Accounts, modules and rights', where: 'Settings › Accounts', keys: 'accounts users modules rights admin permissions', right: 'accounts', hash: '#/settings', find: '.acct-card' },
   { label: 'Backups and restore', where: '⋯ › Backups', keys: 'backup restore', right: 'backups', hash: '#/backups' },
-  { label: 'The server PC\'s password: reminders', where: 'Settings › Server', keys: 'password windows account expire scheduled task reminder server', right: 'server', hash: '#/settings', find: '#srv-pw' },
+  { label: 'The server PC\'s password: reminders', where: 'Settings › Server', keys: 'password windows account expire scheduled task service reminder server', right: 'server', hash: '#/settings', find: '#srv-pw' },
   { label: 'Server log and restart', where: 'Settings › Server', keys: 'server log restart update errors', right: 'server', hash: '#/settings', find: '[data-srv="log"]' },
 ];
 

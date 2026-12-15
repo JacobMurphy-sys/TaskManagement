@@ -14,8 +14,8 @@ sh.CurrentDirectory = dir
 url = "http://localhost:" & ReadPort() & "/"
 
 If Not IsRunning() And IsServer() Then
-  ' The shared server's PC (HOST in .env answers the network): start it the server's way, through
-  ' server-run.bat, which keeps it going and lets it be restarted from Settings.
+  ' The shared server's PC (HOST in .env answers the network): start it the server's way (server-start.vbs: the
+  ' SITHUB service, or server-run.bat), which keeps it going and lets it be restarted from Settings.
   If Not fso.FileExists(dir & "\runtime\node.exe") And sh.Run("cmd /c where node", 0, True) <> 0 Then
     MsgBox "Node.js was not found. Install it from https://nodejs.org and try again.", vbExclamation, "SITHUB"
     WScript.Quit 1
@@ -31,7 +31,7 @@ If Not IsRunning() And IsServer() Then
   Next
   If Not IsRunning() Then
     MsgBox "The SITHUB server hasn't started yet (it may be updating)." & vbCrLf & vbCrLf & _
-      "Give it a minute and try again, or look in logs\server-run.log in " & dir & ".", vbExclamation, "SITHUB"
+      "Give it a minute and try again, or look in the logs folder in " & dir & " (sithub-service.wrapper.log, or server-run.log).", vbExclamation, "SITHUB"
     WScript.Quit 1
   End If
 End If

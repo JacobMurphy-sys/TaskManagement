@@ -422,19 +422,21 @@ router.post('/training/reset', h((req, res) => {
 }));
 
 // ---- 🖥 the server, from any PC (the Server right) ------------------------------------------------
-// its log (today's, the last lines), and a restart: under server-run.bat, stopping with code 75 makes
-// it check for an update, install it if there is one, and start again
+// its log (today's, the last lines), and a restart: run as the server (the SITHUB service, or server-run.bat), stopping
+// with code 75 has it started again at once (the service: by Windows, a few seconds later)
 // with accounts on: the Server right; with them off: only on the server itself
 const needServer = (req) => { if (enabled()) needRight(req, 'server'); else if (!isLocal(req)) throw bad('Only on the server itself — or turn accounts on and give someone the Server right', 403); };
 router.get('/server/log', h((req, res) => {
   needServer(req);
   const config = require('./config'); const fs = require('fs'); const path = require('path');
   const n = Math.min(2000, Math.max(50, Number(req.query.lines) || 400));
-  // ?which=runner: server-run.bat's own log (starts, stops and restarts), in the app folder
+  // ?which=runner: the starts, stops and restarts, in the app folder: the service wrapper's log (sithub-service.exe),
+  // or server-run.bat's
   if (req.query.which === 'runner') {
-    const f = path.join(config.ROOT, 'logs', 'server-run.log');
+    const name = process.env.CIM_SERVICE === '1' ? 'sithub-service.wrapper.log' : 'server-run.log';
+    const f = path.join(config.ROOT, 'logs', name);
     const lines = fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split(/\r?\n/).filter(Boolean) : [];
-    return res.json({ file: fs.existsSync(f) ? 'server-run.log' : null, lines: lines.slice(-n), runner: process.env.CIM_SERVER === '1' });
+    return res.json({ file: fs.existsSync(f) ? name : null, lines: lines.slice(-n), runner: process.env.CIM_SERVER === '1', service: process.env.CIM_SERVICE === '1' });
   }
   const files = fs.existsSync(config.logDir) ? fs.readdirSync(config.logDir).filter((f) => /^app-.*\.log$/.test(f)).sort() : [];
   const file = files[files.length - 1];
@@ -456,15 +458,15 @@ router.get('/server/version', h((req, res) => {
 }));
 router.post('/server/restart', h((req, res) => {
   needServer(req);
-  if (process.env.CIM_SERVER !== '1') throw bad('This SITHUB wasn\'t started as the server (by server-run.bat), so it can\'t restart itself. On the server PC: ⋯ › Stop server, then start the "SITHUB server" task again (Task Scheduler, or schtasks /Run /TN "SITHUB server")');
+  if (process.env.CIM_SERVER !== '1') throw bad('This SITHUB wasn\'t started as the server (the SITHUB service, or server-run.bat), so it can\'t restart itself. On the server PC: ⋯ › Stop server, then start it the server\'s way: the SITHUB shortcut there, or Services › SITHUB server › Start');
   log.info(`Restart asked for by ${req.account?.username || req.ip}`);
   res.json({ ok: true });
   setTimeout(() => process.exit(75), 300).unref();
 }));
 
 // ---- 🔑 the server PC's Windows password -----------------------------------------------------------
-// The shared server runs as a Windows account (the "SITHUB server" scheduled task keeps its password).
-// If that password expires or is changed, the task can't start SITHUB after the next restart and the
+// The shared server runs as a Windows account (the "SITHUB server" service, or before it a scheduled task, keeps its
+// password). If that password expires or is changed, Windows can't start SITHUB after the next restart and the
 // network folders can stop answering. So every few weeks (server_pw_weeks, default 8, 0 = off) everyone
 // with the Server right gets a ✉ reminder to check it, again each week until someone ticks it off.
 const DAY = 86400000;
@@ -478,7 +480,8 @@ function pwState(now = new Date()) {
   if (!checked) { checked = now.toISOString(); setKv('server_pw_checked_at', checked); } // the clock starts when it's first looked at
   const due = weeks ? new Date(new Date(checked).getTime() + weeks * 7 * DAY) : null;
   return { weeks, checked_at: checked, checked_by: kv('server_pw_checked_by'), due_at: due ? due.toISOString() : null,
-    due: !!due && now >= due, reminded_at: kv('server_pw_reminded_at'), account: windowsAccount(), computer: process.env.COMPUTERNAME || null };
+    due: !!due && now >= due, reminded_at: kv('server_pw_reminded_at'), account: windowsAccount(), computer: process.env.COMPUTERNAME || null,
+    service: process.env.CIM_SERVICE === '1' }; // run as the SITHUB service (else the scheduled task of before)
 }
 // the people (names) of the active accounts with a right: admins and the host have them all; none with accounts off
 const peopleWithRight = (right) => {
@@ -496,9 +499,11 @@ function pwRemind(now = new Date()) {
   if (!s.due || (s.reminded_at && now - new Date(s.reminded_at) < 7 * DAY)) return 0;
   const people = serverPeople(); if (!people.length) return 0;
   const acct = s.account ? `the Windows account ${s.account}` : 'a Windows account';
-  const body = `SITHUB runs on the server PC${s.computer ? ` (${s.computer})` : ''} under ${acct}, and the "SITHUB server" scheduled task keeps its password. `
+  const keeper = s.service ? 'the "SITHUB server" service' : 'the "SITHUB server" scheduled task';
+  const where = s.service ? 'Services › SITHUB server › Log On, or run server-install.bat again' : 'Task Scheduler › SITHUB server › Properties › OK, or run server-install.bat again';
+  const body = `SITHUB runs on the server PC${s.computer ? ` (${s.computer})` : ''} under ${acct}, and ${keeper} keeps its password. `
     + 'If that password expires or is changed, SITHUB won\'t start after the next restart, and reading the network folders can stop. '
-    + 'Check when it expires; after a change, give the task the new password (Task Scheduler › SITHUB server › Properties › OK, or run server-install.bat again). '
+    + `Check when it expires; after a change, give ${s.service ? 'the service' : 'the task'} the new password (${where}). `
     + 'Then tick it off in Settings › Server.';
   db.tx(() => {
     db.run("DELETE FROM messages WHERE topic = 'server-password'"); // one at a time: the latest

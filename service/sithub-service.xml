@@ -1,0 +1,39 @@
+<!--
+  SITHUB as a Windows service: the settings of the service wrapper beside this file (sithub-service.exe is WinSW 2.15,
+  MIT licence: WinSW-LICENSE.txt). server-install.bat installs it; %BASE% is this folder, so the app folder is %BASE%\..
+  - Windows starts it with the computer (a little after the rest, once the network is up), whether anyone is logged on or not.
+  - It runs the folder's own Node.js (runtime\node.exe) on src\server.js.
+  - If SITHUB stops unexpectedly (a crash, the watchdog ending a frozen app, or Settings > Server > Restart), Windows
+    starts it again: after 5 seconds, then 15, then every minute; after an hour without trouble the count starts again.
+  - Stopped on purpose (Stop server on the server PC, or stopping the service) it stays stopped.
+  - The wrapper's own log (each start, stop and restart) is logs\sithub-service.wrapper.log in the app folder; what
+    SITHUB prints is in logs\sithub-service.out.log and .err.log (kept small). SITHUB's own log is in its data folder, as before.
+-->
+<service>
+  <id>SITHUB</id>
+  <name>SITHUB server</name>
+  <description>SITHUB, the shared copy everyone opens in their browser. Windows starts it again if it stops unexpectedly.</description>
+  <executable>%BASE%\..\runtime\node.exe</executable>
+  <arguments>src\server.js</arguments>
+  <workingdirectory>%BASE%\..</workingdirectory>
+  <!-- the app knows it's the server (Restart from Settings works) and that it runs as a service (the wording in Settings) -->
+  <env name="CIM_SERVER" value="1"/>
+  <env name="CIM_SERVICE" value="1"/>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <onfailure action="restart" delay="5 sec"/>
+  <onfailure action="restart" delay="15 sec"/>
+  <onfailure action="restart" delay="60 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <!-- who may do what with the service: Windows' usual rights (SYSTEM and administrators everything, anyone may look at
+       it), plus starting and stopping it for whoever is logged on at the server PC itself, so the SITHUB shortcut there
+       and Stop server work without "Run as administrator". (IU: interactive users; nobody over the network.) -->
+  <securityDescriptor>D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWRPWPDTLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)</securityDescriptor>
+  <!-- stopping: SITHUB is asked to close (it closes its database), and ended after 15 seconds if it hasn't -->
+  <stoptimeout>15 sec</stoptimeout>
+  <logpath>%BASE%\..\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>5120</sizeThreshold>
+    <keepFiles>4</keepFiles>
+  </log>
+</service>
