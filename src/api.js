@@ -2191,6 +2191,9 @@ const nbAccountName = (id) => { const a = id ? db.get('SELECT person, username F
 // a page they may change: their own, or in a section they may edit (accounts off: all)
 const nbCanEdit = (req, n) => { const acc = nbOwner(req); if (!acc) return true; const fa = db.get("SELECT min(id) AS id FROM accounts WHERE role = 'admin'")?.id;
   return (n.created_by ?? fa) === acc || nbAccess(req).nb_edit.has(n.section_id); };
+// deleting a page: the notebook's owner, or whoever made the page (someone it's shared with can't delete the owner's pages)
+const nbCanDelete = (req, n) => { const acc = nbOwner(req); if (!acc) return true; const fa = db.get("SELECT min(id) AS id FROM accounts WHERE role = 'admin'")?.id;
+  return (n.created_by ?? fa) === acc || (!!n.section_id && db.get('SELECT owner FROM nb_sections WHERE id = ?', [n.section_id])?.owner === acc); };
 const nbMustEdit = (req, n) => { if (!nbCanEdit(req, n)) throw new HttpError(403, 'This page is shared with you to read only'); };
 // a page as sent: its note, and what sharing means for it (who shared it, read or edit, who changed it last)
 const nbOut = (req, n) => {
@@ -2199,7 +2202,7 @@ const nbOut = (req, n) => {
   const via = acc ? nbAccess(req).nb_via.get(n.section_id) : null;
   const shares = sec && sec.owner === acc && acc ? db.get("SELECT count(*) AS n FROM nb_shares WHERE owner = ? AND ((kind = 'section' AND ref_id = ?) OR (kind = 'book' AND ref_id = (SELECT book_id FROM nb_sections WHERE id = ?)))", [acc, n.section_id, n.section_id]).n : 0;
   if (via && full.book_name) full.book_name = `${nbAccountName(via.owner) || 'Shared'}: ${full.book_name}`; // whose notebook it's in
-  return { ...full, can_edit: nbCanEdit(req, n), shared_from: via ? nbAccountName(via.owner) : null, shared_role: via ? via.role : null, shared_count: shares,
+  return { ...full, can_edit: nbCanEdit(req, n), can_delete: nbCanDelete(req, n), shared_from: via ? nbAccountName(via.owner) : null, shared_role: via ? via.role : null, shared_count: shares,
     edited_by_name: n.edited_by && n.edited_by !== acc ? nbAccountName(n.edited_by) : null, made_by_name: n.created_by && acc && n.created_by !== acc ? nbAccountName(n.created_by) : null };
 };
 const nbNextSort = (sql, args) => (db.get(`SELECT max(sort) AS m FROM ${sql}`, args)?.m ?? 0) + 1;
@@ -2509,6 +2512,7 @@ router.patch('/notebook/:id', h((req, res) => {
 }));
 router.delete('/notebook/:id', h((req, res) => {
   const n = nbGet(req.params.id); nbMustEdit(req, n);
+  if (!nbCanDelete(req, n)) throw new HttpError(403, 'Only the owner of this notebook can delete its pages');
   db.tx(() => nbDeletePage(n.id)); // its subpages become pages of the section
   res.status(204).end();
 }));

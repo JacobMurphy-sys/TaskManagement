@@ -4896,6 +4896,10 @@ async function waitForServer() {
           assert.equal((await admin('PATCH', `/notebook/${pg.id}`, { title: 'Our 1:1', base: fresh.updated_at })).status, 200, 'with the latest: saved');
           const samPg = (await sam('POST', '/notebook', { template: 'blank', title: 'Sam adds a page', section_id: sec.id })).data;
           assert.ok((await admin('GET', '/notebook')).data.notes.some((n) => n.id === samPg.id), 'a page Sam adds is in the shared section');
+          const del = await sam('DELETE', `/notebook/${pg.id}`);
+          assert.deepEqual([del.status, (await sam('GET', `/notebook/${pg.id}`)).data.can_delete], [403, false], 'can edit, but only the owner deletes the owner\'s pages');
+          assert.equal((await admin('GET', `/notebook/${pg.id}`)).status, 200, 'still there');
+          assert.deepEqual([(await sam('GET', `/notebook/${samPg.id}`)).data.can_delete, (await admin('GET', `/notebook/${samPg.id}`)).data.can_delete], [true, true], 'a page Sam made: Sam or the owner can delete it');
           assert.equal((await sam('PATCH', `/notebook/sections/${sec.id}`, { name: 'Mine now' })).status, 404, 'only the owner renames it');
           await admin('PATCH', `/notebook/shares/${sh.data.shares[0].id}`, { role: 'read' });
           assert.equal((await sam('PATCH', `/notebook/${pg.id}`, { title: 'x' })).status, 403, 'read only: no changes');
@@ -4922,7 +4926,12 @@ async function waitForServer() {
           assert.ok(!(await sam('GET', '/notebook')).data.notes.some((n) => n.id === pg.id), 'moved to another department: not any more');
           await admin('DELETE', `/notebook/shares/${td.data.shares[0].id}`); await admin('DELETE', `/name-list-items/${item.id}`);
           for (const id of [pg.id, own.id]) await (id === own.id ? sam : admin)('DELETE', `/notebook/${id}`);
-          await sam('DELETE', `/notebook/${samPg.id}`); }
+          await sam('DELETE', `/notebook/${samPg.id}`);
+          await admin('POST', '/notebook/shares', { kind: 'section', id: sec.id, account_id: samId });
+          const p2 = (await sam('POST', '/notebook', { template: 'blank', title: 'Sam again', section_id: sec.id })).data;
+          assert.equal((await admin('DELETE', `/notebook/${p2.id}`)).status, 204);
+          assert.equal((await sam('GET', `/notebook/${p2.id}`)).status, 404, 'the owner deletes a page Sam made in it');
+          await admin('DELETE', `/notebook/sections/${sec.id}`); }
         assert.equal((await ids(admin)).includes(samOwn.id), false, 'and off again');
         for (const t of [own, given, parent]) await admin('DELETE', `/tasks/${t.id}`);
         await sam('DELETE', `/tasks/${samOwn.id}`); await admin('DELETE', `/projects/${pr.id}`); await admin('DELETE', `/notes/${qn.id}`); await admin('DELETE', `/reminders/${rm.id}`);

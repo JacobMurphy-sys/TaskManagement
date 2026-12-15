@@ -61,7 +61,7 @@ window.TIMELINE = {
   PINS: [
   { id: 'notebook-sharing', date: '2026-12-14', area: 'knowledge', title: 'Share a notebook or a section',
     text: 'A notebook or one of its sections can be shared with a colleague or a whole team, who see it in their own Notebook under Shared with you.',
-    points: ['Each share is Can edit or Read only; only the owner renames, moves, deletes or changes who it is shared with', 'A team is a department in the contacts, so people joining or leaving it get or lose access by themselves', 'The people it is shared with get a message', 'Pages show who changed them last, and a save that would overwrite someone else\'s newer change is stopped with a Reload button', 'Everything else in a notebook stays private, admins included'] },
+    points: ['Each share is Can edit or Read only; only the owner renames, moves, deletes or changes who it is shared with', 'Only the owner deletes pages; others can delete only the pages they added', 'A team is a department in the contacts, so people joining or leaving it get or lose access by themselves', 'The people it is shared with get a message', 'Pages show who changed them last, and a save that would overwrite someone else\'s newer change is stopped with a Reload button', 'Everything else in a notebook stays private, admins included'] },
   { id: 'search-readable', date: '2026-12-14', area: 'look', title: 'A readable search box',
     text: 'The search box in the top bar turned white while you typed, with pale text in dark mode and a placeholder you couldn\'t see. It now takes the page\'s own colours, so what you type reads clearly in light and dark mode.' },
   { id: 'production-dashboard', date: '2026-12-14', area: 'production', title: 'A dashboard for each production line',

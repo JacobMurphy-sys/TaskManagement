@@ -329,7 +329,7 @@ function nbEditor(n, categories) {
       <button type="button" class="small" id="nb-sub" title="A new page under this one">＋ Subpage</button>
       <button type="button" class="small" id="nb-move" title="Move it to another section or notebook, or under another page (or drag it in the list)">Move</button>
       <button type="button" class="small" id="nb-copy" title="Copy it as text (for an email)">Copy</button>
-      <button type="button" class="small" id="nb-del" title="Delete this page (the tasks made from it stay; its subpages become pages)">Delete</button></div>
+      ${n.can_delete === false ? '' : '<button type="button" class="small" id="nb-del" title="Delete this page (the tasks made from it stay; its subpages become pages)">Delete</button>'}</div>
     <div class="row small" style="gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 10px">
       <span class="nb-crumb" style="--sec:${esc(n.section_color || '#999')}" title="Where it's filed"><span class="nb-dot"></span>${esc([n.book_name, n.section_name].filter(Boolean).join(' › '))}</span>
       <span class="nb-tplname">${esc(tpl.label)}</span>
@@ -400,7 +400,7 @@ function nbWire(n) {
   $('#nb-pin').onclick = () => save({ pinned: !n.pinned }, true);
   $('#nb-proj-f').onchange = (e) => save({ project_ref: e.target.value ? Number(e.target.value) : null }, true);
   ownerPicker($('#nb-person-f'), { value: n.person || '', groups: NB_PEOPLE || [], placeholder: 'Who it\'s about…', bookTitle: 'Who is this note about?', single: true, onChange: (v) => save({ person: v || null }, true) });
-  $('#nb-del').onclick = async () => { if (!confirm(`Delete “${n.title}”? The tasks made from it stay in your Tasks list.`)) return; try { await api.del(`/notebook/${n.id}`); toast('Page deleted'); location.hash = '#/notebook'; } catch (err) { toast(err.message, 'error'); } };
+  if ($('#nb-del')) $('#nb-del').onclick = async () => { if (!confirm(`Delete “${n.title}”? The tasks made from it stay in your Tasks list.`)) return; try { await api.del(`/notebook/${n.id}`); toast('Page deleted'); location.hash = '#/notebook'; } catch (err) { toast(err.message, 'error'); } };
   $('#nb-copy').onclick = async () => { await flush(); try { await navigator.clipboard.writeText(`${n.title}\n\n${n.body || ''}`); toast('Copied as text'); } catch { toast('Couldn\'t copy here', 'error'); } };
   // the form: saved as you type; rows added, removed, ticked
   const form = $('#nb-form');
