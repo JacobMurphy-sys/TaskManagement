@@ -3397,6 +3397,11 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .pd-pendt thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
 .pd-pendt tfoot td { position: sticky; bottom: 0; background: var(--panel); border-top: 2px solid var(--accent); }
 .pd-pendt tr.pd-daystart td { border-top: 1px solid color-mix(in srgb, var(--border) 100%, var(--text) 15%); }
+.pd-pendt tr.pd-duerow { cursor: pointer; }
+.pd-pendt tr.pd-duerow:hover td { background: var(--accent-soft); }
+.pd-pendt .pd-duebtn { padding: 0; color: inherit; text-align: left; }
+.pd-pendt .pd-duebtn:hover b { color: var(--accent); text-decoration: underline; }
+.pd-cchips { margin-bottom: 6px; }
 .pd-pendt tr.pd-over td:first-child b { color: var(--danger); }
 .pd-pendt tr.pd-today td { background: color-mix(in srgb, var(--warn) 7%, transparent); }
 .pd-kind { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 0 7px; border-radius: 999px; border: 1px solid var(--border); }

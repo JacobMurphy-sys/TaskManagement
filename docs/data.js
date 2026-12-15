@@ -63,6 +63,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'coming-up-details', date: '2026-12-15', area: 'production', title: 'What makes up a day in Coming up',
+    text: 'On each Production dashboard, clicking a due date in Coming up shows the customers and work orders behind that day\'s figure, as Pending by customer does for a customer.',
+    points: ['A due date: every job due that day, the customers with their share, and the statuses', 'Any other row: just that status and daily or renewal', 'A customer or a status narrows the list, and a work order opens its details'] },
   { id: 'dispatch-no-gantt', date: '2026-12-15', area: 'production', title: 'Dispatch without a Gantt view',
     text: 'Dispatch no longer shows a Gantt button that did nothing: its export has no machines to draw one for. Its Dashboard, Jobs, Load, History and Delays are as before.' },
   { id: 'notebook-ribbon', date: '2026-12-15', area: 'knowledge', title: 'A word processing ribbon in the Notebook',
