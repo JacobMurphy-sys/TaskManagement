@@ -3424,7 +3424,7 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .nb-sectab:hover { background: color-mix(in srgb, var(--sec) 26%, var(--panel)); }
 .nb-sectab.on { background: var(--sec); border-color: var(--sec); color: #fff; padding-top: 9px; }
 .nb-sectab.add { background: var(--panel); box-shadow: none; color: var(--muted); padding: 6px 11px; }
-.nb-sectabs #nb-secedit { margin: 0 0 5px; }
+.nb-sectabs #nb-secedit, .nb-sectabs #nb-share { margin: 0 0 5px; }
 .nb-split { display: grid; grid-template-columns: minmax(210px, 280px) minmax(0, 1fr); gap: 12px; margin-top: 12px; align-items: start; }
 .nb-pages { position: sticky; top: 8px; max-height: calc(100vh - 150px); display: flex; flex-direction: column; padding: 10px; margin: 0; }
 .nb-pages .nb-tabs { margin: 0 0 8px; }
