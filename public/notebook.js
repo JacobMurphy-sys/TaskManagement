@@ -61,67 +61,88 @@ async function renderNotebook(id, sub) {
     const go = ordered.find((n) => n.id === lastPage[sec.id]) || ordered.find(match);
     if (go) { location.replace(`#/notebook/${go.id}`); return; }
   }
-  const pageRow = (n, where = false) => `<a class="nb-page ${n.parent_id && !where ? 'sub' : ''} ${note && note.id === n.id ? 'on' : ''}" href="#/notebook/${n.id}" draggable="${where || n.can_move === false ? 'false' : 'true'}" data-page="${n.id}">
-      <span class="nb-page-top"><span class="nb-page-t">${esc(n.title)}</span>${n.pinned ? '<span class="nb-tag">Pinned</span>' : ''}${n.priority !== 2 ? prioPill(n.priority) : ''}</span>
-      <span class="nb-page-d small muted">${where ? `<span class="nb-dot" style="--sec:${esc(secOf.get(n.section_id)?.color || '#999')}"></span>${esc(nbWhere(n))} · ` : ''}${esc(nbShortDate(n.updated_at))}</span></a>`;
-  const pages = tab === 'pages'
-    ? (q ? `<div class="nb-colhead"><b>Found in all your notebooks</b></div>${list.notes.filter(match).map((n) => pageRow(n, true)).join('') || '<div class="empty small">No page matches.</div>'}`
-      : `<div class="nb-colhead" style="--sec:${esc(sec.color)}"><b>${esc(sec.name)}</b><span class="spacer"></span>${sec.role === 'read' ? '<span class="small muted" title="Shared with you to read">Read only</span>' : '<button type="button" class="small primary" id="nb-new" title="A new page in this section">＋ Page</button>'}</div>
-        ${filterBar}<div class="nb-pagelist" data-drop-end="1">${ordered.filter(match).map((n) => pageRow(n)).join('') || `<div class="empty small">${ordered.length ? `No page matches the filter. <button type="button" class="link small" data-nb-clearf>Show all ${ordered.length}</button>` : 'No pages yet: ＋ Page starts one.'}</div>`}</div>`)
-    : `${tab === 'team' ? `<div class="row nb-findp"><input type="search" list="nb-people" id="nb-person" placeholder="Someone's overview…" title="Open the overview of anyone: type or pick a name, then Enter"><datalist id="nb-people">${(NB_PEOPLE || []).map((x) => `<option value="${esc(x.name || x)}">`).join('')}</datalist></div>` : ''}
-      ${nbFolders(list.notes.filter(match), tab, note, (n) => pageRow(n, true), !!q, { team, who: person?.person || who }) || '<div class="empty small">No pages yet.</div>'}`;
+  const pageRow = (n, where = false) => `<a class="nb-page ${n.parent_id && !where ? 'sub' : ''} ${where ? 'where' : ''} ${note && note.id === n.id ? 'on' : ''}" href="#/notebook/${n.id}" draggable="${where || n.can_move === false ? 'false' : 'true'}" data-page="${n.id}" title="${esc(n.title)} · ${esc(nbShortDate(n.updated_at))}">
+      <span class="nb-page-top"><span class="nb-page-t">${esc(n.title)}</span>${n.pinned ? '<span class="nb-pin" title="Pinned">●</span>' : ''}${n.priority !== 2 ? prioPill(n.priority) : ''}</span>
+      ${where ? `<span class="nb-page-d small muted"><span class="nb-dot" style="--sec:${esc(secOf.get(n.section_id)?.color || '#999')}"></span>${esc(nbWhere(n))} · ${esc(nbShortDate(n.updated_at))}</span>` : ''}</a>`;
+  // ---- the tree, as OneNote: notebooks › sections › pages (› subpages), each folding open. The open notebook and
+  // section are always open; any other is opened or closed by its arrow, and stays so (remembered)
+  const fold = store.get('nbTree', {});
+  const isOpen = (k, dflt) => (k in fold ? !!fold[k] : dflt);
   const count = (b) => list.notes.filter((n) => b.sections.some((s) => s.id === n.section_id)).length;
+  const chev = (k, open) => `<button type="button" class="nb-chev ${open ? 'open' : ''}" data-fold="${k}" aria-expanded="${open}" title="${open ? 'Close' : 'Open'}">›</button>`;
+  const secTree = (b, x) => {
+    const open = isOpen(`s${x.id}`, x.id === sec.id); const mine = nbOrdered(list.notes, x.id); const shown = mine.filter(match); const ro = x.role === 'read';
+    return `<div class="nb-tnode">
+      <div class="nb-tsec ${x.id === sec.id ? 'on' : ''}" data-sec="${x.id}" draggable="${b.shared_with_me ? 'false' : 'true'}" style="--sec:${esc(x.color || NB_SWATCH[1])}" title="${esc(x.name)}${b.shared_with_me ? ` — shared by ${esc(x.from)}${ro ? ', to read' : ''}` : x.shared ? ' — shared' : ''}">
+        ${chev(`s${x.id}`, open)}<span class="nb-tsec-bar"></span><span class="nb-tsec-n">${esc(x.name)}</span>${x.shared ? '<span class="nb-shared-dot" title="Shared"></span>' : ''}${ro ? '<span class="small muted" title="Shared with you to read">read</span>' : ''}
+        <span class="nb-count">${mine.length}</span>
+        ${ro ? '' : `<button type="button" class="icon nb-more" data-newpage="${x.id}" title="A new page in ${esc(x.name)}">＋</button>`}
+        ${b.shared_with_me ? '' : `<button type="button" class="icon nb-more" data-sec-edit="${x.id}" title="Rename, colour, move, share or delete this section">⋯</button>`}</div>
+      ${open ? `<div class="nb-pagelist" data-sec-list="${x.id}">${shown.map((n) => pageRow(n)).join('') || `<div class="nb-tempty small muted">${mine.length ? `No page matches the filter. <button type="button" class="link small" data-nb-clearf>Show all ${mine.length}</button>` : ro ? 'No pages.' : `No pages yet. <button type="button" class="link small" data-newpage="${x.id}">＋ Page</button>`}</div>`}</div>` : ''}</div>`;
+  };
+  const bookTree = (b) => {
+    const open = isOpen(`b${b.id}`, b.id === book.id); const inn = !!b.shared_with_me;
+    return `<div class="nb-tnode nb-tbook">
+      <div class="nb-book ${inn ? 'nb-book-in' : ''} ${b.id === book.id ? 'on' : ''}" data-book="${b.id}" draggable="${inn ? 'false' : 'true'}" style="--bk:${esc(b.color || NB_SWATCH[0])}" title="${esc(b.name)}${inn ? ` — shared by ${esc(b.from)}${b.role === 'read' ? ', to read' : ''}` : nbSharedOut(b) ? ' — shared' : ''}">
+        ${chev(`b${b.id}`, open)}<span class="nb-book-ic"></span><span class="nb-book-n">${esc(b.name)}${inn ? `<span class="nb-from">${b.single ? '' : `${esc(b.from)} · `}${b.role === 'read' ? 'read only' : 'can edit'}</span>` : ''}</span>
+        ${nbSharedOut(b) ? '<span class="nb-shared" title="Shared with others (the notebook or a section of it)">Shared</span>' : ''}<span class="nb-count">${count(b)}</span>
+        ${inn ? '' : `<button type="button" class="icon nb-more" data-book-edit="${b.id}" title="Rename, colour, share or delete this notebook">⋯</button>`}</div>
+      ${open ? `<div class="nb-tsecs">${b.sections.map((x) => secTree(b, x)).join('')}
+        ${inn ? '' : `<button type="button" class="nb-tadd" data-addsec="${b.id}" title="A new section in ${esc(b.name)}">＋ New section</button>`}</div>` : ''}</div>`;
+  };
+  const viewTabs = `<div class="seg nb-tabs" role="tablist">${[['pages', 'Notebooks'], ['team', 'Team'], ['projects', 'Projects']].map(([k, l]) => `<button type="button" role="tab" data-nb-tab="${k}" class="${tab === k ? 'on' : ''}" title="${{ pages: 'Your notebooks, sections and pages', team: 'Pages by the person they\'re about, across your notebooks', projects: 'Pages by project, across your notebooks' }[k]}">${l}</button>`).join('')}</div>`;
+  const tree = tab === 'pages'
+    ? (q ? `<div class="nb-booklabel small muted">Found in all your notebooks</div><div class="nb-found">${list.notes.filter(match).map((n) => pageRow(n, true)).join('') || '<div class="empty small">No page matches.</div>'}</div>`
+      : `${filterBar}<div class="nb-books nb-tree">${books.filter((b) => !b.shared_with_me).map(bookTree).join('')}</div>
+        ${books.some((b) => b.shared_with_me) ? `<div class="nb-booklabel small muted">Shared with you</div><div class="nb-books nb-tree">${books.filter((b) => b.shared_with_me).map(bookTree).join('')}</div>` : ''}
+        <button type="button" class="small nb-addbook" id="nb-addbook" title="A new notebook">＋<span class="nb-addbook-l"> Notebook</span></button>`)
+    : `${tab === 'team' ? `<div class="row nb-findp"><input type="search" list="nb-people" id="nb-person" placeholder="Someone's overview…" title="Open the overview of anyone: type or pick a name, then Enter"><datalist id="nb-people">${(NB_PEOPLE || []).map((x) => `<option value="${esc(x.name || x)}">`).join('')}</datalist></div>` : ''}
+      <div class="nb-list">${nbFolders(list.notes.filter(match), tab, note, (n) => pageRow(n, true), !!q, { team, who: person?.person || who }) || '<div class="empty small">No pages yet.</div>'}</div>`;
+  // folded away: a strip of the notebooks' icons
+  const strip = `<div class="nb-books nb-strip">${books.map((b) => `<div class="nb-book ${b.id === book.id ? 'on' : ''}" data-book="${b.id}" draggable="false" style="--bk:${esc(b.color || NB_SWATCH[0])}" title="${esc(b.name)}"><span class="nb-book-ic"></span></div>`).join('')}</div>`;
   const shut = !!store.get('nbNavShut', false); // the notebooks panel folded to a strip of their icons (remembered)
-  main().innerHTML = `<div class="nb nb-one ${shut ? 'nav-shut' : ''}">
+  main().innerHTML = `<div class="nb nb-one nb-treed ${shut ? 'nav-shut' : ''}">
     <aside class="nb-nav card">
       <div class="row nb-navtop" style="gap:6px;align-items:center"><h2 style="margin:0">Notebook</h2><span class="spacer"></span><button type="button" class="small" id="nb-export" title="Download pages as a PDF or a Word document">Export</button>
         <button type="button" class="icon nb-navtoggle" id="nb-navtoggle" title="${shut ? `Open the notebooks panel${f.prio || f.q ? ' (a filter is on)' : ''}` : 'Fold the notebooks panel away, for more room'}" aria-expanded="${!shut}">${shut ? '»' : '«'}</button></div>
-      <input type="search" id="nb-q" placeholder="Search notebooks…" title="Searches every notebook and section" value="${esc(f.q)}" style="width:100%;margin:8px 0 6px">
-      <select id="nb-prio" title="Priority" style="width:100%"><option value="">Any priority</option>${[4, 3, 2, 1].map((p) => `<option value="${p}" ${String(p) === f.prio ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select>
-      <div class="nb-booklabel small muted">Notebooks</div>
-      <div class="nb-books">${books.filter((b) => !b.shared_with_me).map((b) => `<div class="nb-book ${b.id === book.id ? 'on' : ''}" data-book="${b.id}" draggable="true" style="--bk:${esc(b.color || NB_SWATCH[0])}" title="${esc(b.name)}${nbSharedOut(b) ? ' — shared' : ''}">
-          <span class="nb-book-ic"></span><span class="nb-book-n">${esc(b.name)}</span>${nbSharedOut(b) ? '<span class="nb-shared" title="Shared with others (the notebook or a section of it)">Shared</span>' : ''}<span class="nb-count">${count(b)}</span>
-          <button type="button" class="icon nb-more" data-book-edit="${b.id}" title="Rename, colour, share or delete this notebook">⋯</button></div>`).join('')}</div>
-      ${books.some((b) => b.shared_with_me) ? `<div class="nb-booklabel small muted">Shared with you</div>
-      <div class="nb-books">${books.filter((b) => b.shared_with_me).map((b) => `<div class="nb-book nb-book-in ${b.id === book.id ? 'on' : ''}" data-book="${b.id}" style="--bk:${esc(b.color || NB_SWATCH[0])}" title="${esc(b.name)} — shared by ${esc(b.from)}${b.role === 'read' ? ', to read' : ''}">
-          <span class="nb-book-ic"></span><span class="nb-book-n">${esc(b.name)}<span class="nb-from">${b.single ? '' : `${esc(b.from)} · `}${b.role === 'read' ? 'read only' : 'can edit'}</span></span><span class="nb-count">${count(b)}</span></div>`).join('')}</div>` : ''}
-      <button type="button" class="small nb-addbook" id="nb-addbook" title="A new notebook">＋<span class="nb-addbook-l"> Notebook</span></button>
-      <p class="small muted" style="margin:auto 0 0">${books.some((b) => nbSharedOut(b)) ? 'Only you see your notebooks, apart from what you share (marked Shared).' : 'Only you see your notebooks, unless you share one (⋯ or Share).'}</p>
+      ${shut ? strip : `<div class="row nb-navf"><input type="search" id="nb-q" placeholder="Search notebooks…" title="Searches every notebook and section" value="${esc(f.q)}">
+        <select id="nb-prio" title="Priority"><option value="">Any priority</option>${[4, 3, 2, 1].map((p) => `<option value="${p}" ${String(p) === f.prio ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select></div>
+      ${viewTabs}
+      <div class="nb-tscroll">${tree}</div>
+      <p class="small muted nb-navfoot">${books.some((b) => nbSharedOut(b)) ? 'Only you see your notebooks, apart from what you share (marked Shared).' : 'Only you see your notebooks, unless you share one (⋯).'}</p>`}
     </aside>
-    <section class="nb-work">
-      <div class="nb-sectabs" style="--bk:${esc(book.color || NB_SWATCH[0])}">${book.sections.map((s) => `<button type="button" class="nb-sectab ${s.id === sec.id ? 'on' : ''}" data-sec="${s.id}" draggable="${book.shared_with_me ? 'false' : 'true'}" style="--sec:${esc(s.color || NB_SWATCH[1])}" title="${esc(s.name)}${book.shared_with_me ? ` — shared by ${esc(s.from)}${s.role === 'read' ? ', to read' : ''}` : `${s.shared ? ' — shared' : ''}${s.id === sec.id ? ': double-click to rename' : ''}`}">${esc(s.name)}${s.shared ? ' <span class="nb-shared-dot" title="Shared"></span>' : ''}${book.single ? ` <span class="nb-from-tab">${esc(s.from)}</span>` : ''}</button>`).join('')}
-        ${book.shared_with_me ? `<span class="spacer"></span><span class="small muted nb-sharedby">Shared with you by <b>${esc(sec.from)}</b> · ${sec.role === 'read' ? 'read only' : 'you can edit its pages'}</span>`
-          : `<button type="button" class="nb-sectab add" id="nb-addsec" title="A new section in ${esc(book.name)}">＋</button><span class="spacer"></span>
-        <button type="button" class="small" id="nb-share" title="Share this section, or the whole notebook, with people or a team">Share</button>
-        <button type="button" class="small" id="nb-secedit" title="Rename, colour, move, share or delete the section">Section ⋯</button>`}</div>
-      <div class="nb-split">
-        <div class="nb-pages card"><div class="seg nb-tabs" role="tablist">${[['pages', 'Pages'], ['team', 'Team'], ['projects', 'Projects']].map(([k, l]) => `<button type="button" role="tab" data-nb-tab="${k}" class="${tab === k ? 'on' : ''}" title="${{ pages: 'The section\'s pages', team: 'Pages by the person they\'re about, across your notebooks', projects: 'Pages by project, across your notebooks' }[k]}">${l}</button>`).join('')}</div>
-          <div class="nb-list">${pages}</div></div>
-        <div class="nb-main">${person ? nbPersonView(person) : who ? '<div class="card empty">That person couldn\'t be opened.</div>' : note ? nbEditor(note, list.categories) : `<div class="card empty">${id ? 'That page isn\'t there (or isn\'t yours).' : tab === 'team' ? 'Pick a page, or a person\'s name for their overview.' : 'Pick a page, or ＋ Page to start one.'}</div>`}</div>
-      </div>
-    </section></div>`;
+    <section class="nb-work"><div class="nb-main">${person ? nbPersonView(person) : who ? '<div class="card empty">That person couldn\'t be opened.</div>' : note ? nbEditor(note, list.categories)
+      : `<div class="card empty">${id ? 'That page isn\'t there (or isn\'t yours).' : tab === 'team' ? 'Pick a page, or a person\'s name for their overview.' : sec.role === 'read' ? 'No pages in this section yet.' : `<b>${esc(sec.name)}</b> has no pages yet. <button type="button" class="primary small" data-newpage="${sec.id}">＋ Page</button>`}</div>`}</div></section></div>`;
   const redraw = () => (location.hash === '#/notebook' ? renderNotebook() : (location.hash = '#/notebook'));
   const setF = (k, v) => { store.set('nbFilter', { ...f, [k]: v }); renderNotebook(id, sub); };
-  $('#nb-q').oninput = (e) => { clearTimeout(nbSearchTimer); const v = e.target.value; nbSearchTimer = setTimeout(() => { if ($('#nb-q')?.value === v) { store.set('nbFilter', { ...store.get('nbFilter', f), q: v }); renderNotebook(id, sub).then(() => { const el = $('#nb-q'); if (el) { el.focus(); el.setSelectionRange(v.length, v.length); } }); } }, 250); };
-  $('#nb-prio').onchange = (e) => setF('prio', e.target.value);
+  if ($('#nb-q')) $('#nb-q').oninput = (e) => { clearTimeout(nbSearchTimer); const v = e.target.value; nbSearchTimer = setTimeout(() => { if ($('#nb-q')?.value === v) { store.set('nbFilter', { ...store.get('nbFilter', f), q: v }); renderNotebook(id, sub).then(() => { const el = $('#nb-q'); if (el) { el.focus(); el.setSelectionRange(v.length, v.length); } }); } }, 250); };
+  if ($('#nb-prio')) $('#nb-prio').onchange = (e) => setF('prio', e.target.value);
   $$('[data-nb-clearf]').forEach((b) => { b.onclick = () => { store.set('nbFilter', { ...f, prio: '' }); renderNotebook(id, sub); }; });
   $('#nb-navtoggle').onclick = () => { store.set('nbNavShut', !shut); renderNotebook(id, sub); };
-  if ($('#nb-new')) $('#nb-new').onclick = () => nbNewDialog({ section_id: sec.id });
+  $$('[data-newpage]').forEach((b) => { b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); nbNewDialog({ section_id: Number(b.dataset.newpage) }); }; });
   const findP = $('#nb-person'); if (findP) findP.onkeydown = (e) => { if (e.key === 'Enter' && findP.value.trim()) location.hash = `#/notebook/person/${encodeURIComponent(findP.value.trim())}`; };
   $$('[data-nb-tab]').forEach((b) => { b.onclick = () => { store.set('nbTab', b.dataset.nbTab); renderNotebook(id, sub); }; });
   $$('.nb-folder').forEach((d) => { d.addEventListener('toggle', () => { if (d.open) nbOpenNow.add(d.dataset.key); else nbOpenNow.delete(d.dataset.key); }); });
   $('#nb-export').onclick = () => nbExportDialog(list.notes, note ? [note.id] : []);
-  // notebooks and sections: open, add, change
-  $$('[data-book]').forEach((el) => { el.onclick = (e) => { if (e.target.closest('[data-book-edit]')) return; const bid = Number(el.dataset.book); if (bid === book.id && !id) return; store.set('nbBook', bid); if (tab !== 'pages') store.set('nbTab', 'pages'); redraw(); }; });
-  $$('[data-book-edit]').forEach((el) => { el.onclick = () => nbBookDialog(books.find((b) => b.id === Number(el.dataset.bookEdit)), count(books.find((b) => b.id === Number(el.dataset.bookEdit))), books); });
+  // a notebook's or a section's arrow: open or close it, nothing else
+  $$('[data-fold]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const k = b.dataset.fold; store.set('nbTree', { ...store.get('nbTree', {}), [k]: !b.classList.contains('open') }); renderNotebook(id, sub); }; });
+  // a notebook: open it (its section and page last open), or, the open one, fold it
+  $$('[data-book]').forEach((el) => { el.onclick = (e) => { if (e.target.closest('[data-book-edit],[data-fold]')) return; const bid = Number(el.dataset.book);
+    if (bid === book.id && !shut) { store.set('nbTree', { ...store.get('nbTree', {}), [`b${bid}`]: !isOpen(`b${bid}`, true) }); renderNotebook(id, sub); return; }
+    store.set('nbBook', bid); store.set('nbTree', { ...store.get('nbTree', {}), [`b${bid}`]: true }); if (tab !== 'pages') store.set('nbTab', 'pages'); redraw(); }; });
+  $$('[data-book-edit]').forEach((el) => { el.onclick = (e) => { e.stopPropagation(); const b = books.find((x) => x.id === Number(el.dataset.bookEdit)); nbBookDialog(b, count(b), books); }; });
+  // a section: open it (its page last open), or, the open one, fold its pages
   $$('[data-sec]').forEach((el) => {
-    el.onclick = () => { const sid = Number(el.dataset.sec); if (sid === sec.id && tab === 'pages' && !q) return; store.set('nbSecOf', { ...store.get('nbSecOf', {}), [book.id]: sid }); if (tab !== 'pages') store.set('nbTab', 'pages'); if (q) store.set('nbFilter', { ...f, q: '' }); redraw(); };
-    el.ondblclick = () => { if (!book.shared_with_me) nbSectionDialog(secOf.get(Number(el.dataset.sec)), books, list.notes); };
+    el.onclick = (e) => { if (e.target.closest('[data-sec-edit],[data-newpage],[data-fold]')) return; const sid = Number(el.dataset.sec); const x = secOf.get(sid);
+      if (sid === sec.id && !q) { store.set('nbTree', { ...store.get('nbTree', {}), [`s${sid}`]: !isOpen(`s${sid}`, true) }); renderNotebook(id, sub); return; }
+      store.set('nbBook', x.book.id); store.set('nbSecOf', { ...store.get('nbSecOf', {}), [x.book.id]: sid }); store.set('nbTree', { ...store.get('nbTree', {}), [`s${sid}`]: true });
+      if (q) store.set('nbFilter', { ...f, q: '' }); redraw(); };
+    el.ondblclick = (e) => { if (!e.target.closest('button') && !secOf.get(Number(el.dataset.sec)).book.shared_with_me) nbSectionDialog(secOf.get(Number(el.dataset.sec)), books, list.notes); };
   });
-  if ($('#nb-secedit')) $('#nb-secedit').onclick = () => nbSectionDialog(sec, books, list.notes);
-  if ($('#nb-share')) $('#nb-share').onclick = () => nbShareDialog('section', sec, book);
-  $('#nb-addbook').onclick = () => nbNameDialog('New notebook', 'Its name', '', async (name) => { const r = await api.post('/notebook/books', { name }); store.set('nbBook', r.id); redraw(); });
-  if ($('#nb-addsec')) $('#nb-addsec').onclick = () => nbNameDialog(`New section in ${book.name}`, 'Its name', '', async (name) => { const r = await api.post('/notebook/sections', { book_id: book.id, name }); store.set('nbSecOf', { ...store.get('nbSecOf', {}), [book.id]: r.id }); redraw(); });
+  $$('[data-sec-edit]').forEach((el) => { el.onclick = (e) => { e.stopPropagation(); nbSectionDialog(secOf.get(Number(el.dataset.secEdit)), books, list.notes); }; });
+  if ($('#nb-addbook')) $('#nb-addbook').onclick = () => nbNameDialog('New notebook', 'Its name', '', async (name) => { const r = await api.post('/notebook/books', { name }); store.set('nbBook', r.id); redraw(); });
+  $$('[data-addsec]').forEach((el) => { el.onclick = () => { const b = books.find((x) => x.id === Number(el.dataset.addsec));
+    nbNameDialog(`New section in ${b.name}`, 'Its name', '', async (name) => { const r = await api.post('/notebook/sections', { book_id: b.id, name }); store.set('nbBook', b.id); store.set('nbSecOf', { ...store.get('nbSecOf', {}), [b.id]: r.id }); redraw(); }); }; });
   nbDrag({ notes: list.notes, sec, books, ordered, reload: () => renderNotebook(id, sub) });
   if (note) nbWire(note);
   if (person) nbPersonWire(person);
@@ -224,17 +245,16 @@ function nbDrag({ notes, sec, books, ordered, reload }) {
       const { t, into } = pageSpot(row, e); const id = drag.id; clear();
       if (into) { move(id, { section_id: t.section_id, parent_id: t.id, sort: endOf(t.section_id, t.id) }); return; }
       // before it, among its siblings
-      const sibs = ordered.filter((x) => (x.parent_id || null) === (t.parent_id || null) && x.id !== id); const k = sibs.findIndex((x) => x.id === t.id);
+      const sibs = nbOrdered(notes, t.section_id).filter((x) => (x.parent_id || null) === (t.parent_id || null) && x.id !== id); const k = sibs.findIndex((x) => x.id === t.id);
       const before = sibs[k - 1]; const sort = before ? ((before.sort ?? 0) + (t.sort ?? 0)) / 2 : (t.sort ?? 1) - 1;
       move(id, { section_id: t.section_id, parent_id: t.parent_id || null, sort });
     });
   });
-  const listEl = $('.nb-pagelist');
-  if (listEl) {
+  $$('.nb-pagelist[data-sec-list]').forEach((listEl) => { const sid = Number(listEl.dataset.secList);
     listEl.addEventListener('dragover', (e) => { if (drag?.kind === 'page' && e.target === listEl) e.preventDefault(); });
-    listEl.addEventListener('drop', (e) => { if (drag?.kind !== 'page' || e.target !== listEl) return; e.preventDefault(); move(drag.id, { section_id: sec.id, parent_id: null, sort: endOf(sec.id) }); });
-  }
-  // a section's tab: a page dropped on it goes there (at the end); a tab dropped on another goes before it
+    listEl.addEventListener('drop', (e) => { if (drag?.kind !== 'page' || e.target !== listEl) return; e.preventDefault(); move(drag.id, { section_id: sid, parent_id: null, sort: endOf(sid) }); });
+  });
+  // a section: a page dropped on it goes there (at the end); a section dropped on another goes before it
   $$('[data-sec]').forEach((tabEl) => {
     const sid = Number(tabEl.dataset.sec);
     tabEl.addEventListener('dragstart', start('sec', sid)); tabEl.addEventListener('dragend', end);

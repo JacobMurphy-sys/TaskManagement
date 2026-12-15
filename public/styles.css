@@ -3419,18 +3419,6 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .nb-book .nb-more { opacity: 0; padding: 0 4px; flex: none; } .nb-book .nb-count { flex: none; } .nb-book:hover .nb-more, .nb-book.on .nb-more { opacity: .75; }
 .nb-addbook { align-self: flex-start; margin: 8px 0 12px; }
 .nb-work { min-width: 0; display: flex; flex-direction: column; }
-.nb-sectabs { display: flex; align-items: flex-end; gap: 3px; flex-wrap: wrap; border-bottom: 3px solid var(--bk); padding: 0 4px; }
-.nb-sectab { margin: 0; border: 1px solid var(--border); border-bottom: none; border-radius: 8px 8px 0 0; padding: 6px 14px; background: color-mix(in srgb, var(--sec) 15%, var(--panel)); color: var(--text); font-weight: 600; cursor: pointer; box-shadow: inset 0 3px 0 var(--sec); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nb-sectab:hover { background: color-mix(in srgb, var(--sec) 26%, var(--panel)); }
-.nb-sectab.on { background: var(--sec); border-color: var(--sec); color: #fff; padding-top: 9px; }
-.nb-sectab.add { background: var(--panel); box-shadow: none; color: var(--muted); padding: 6px 11px; }
-.nb-sectabs #nb-secedit, .nb-sectabs #nb-share { margin: 0 0 5px; }
-.nb-split { display: grid; grid-template-columns: minmax(210px, 280px) minmax(0, 1fr); gap: 12px; margin-top: 12px; align-items: start; }
-.nb-pages { position: sticky; top: 8px; max-height: calc(100vh - 150px); display: flex; flex-direction: column; padding: 10px; margin: 0; }
-.nb-pages .nb-tabs { margin: 0 0 8px; }
-.nb-pages .nb-list { margin: 0 -4px; padding: 0 4px; }
-.nb-colhead { display: flex; align-items: center; gap: 6px; padding: 0 2px 8px; border-bottom: 2px solid var(--sec, var(--border)); margin-bottom: 6px; }
-.nb-colhead b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb-pagelist { min-height: 80px; padding-bottom: 20px; }
 .nb-page, .nb-page:hover, .nb-page:focus { text-decoration: none; }
 .nb-page { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border-radius: 6px; color: inherit; text-decoration: none; border-left: 3px solid transparent; margin-bottom: 2px; }
@@ -3442,12 +3430,10 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .nb-page.sub .nb-page-t { font-weight: 500; }
 .nb-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--sec, var(--muted)); margin-right: 5px; flex: none; }
 .nb-crumb { display: inline-flex; align-items: center; font-weight: 600; }
-.nb-page.dragging, .nb-sectab.dragging, .nb-book.dragging { opacity: .45; }
+.nb-page.dragging, .nb-tsec.dragging, .nb-book.dragging { opacity: .45; }
 .nb-page.drop-before { box-shadow: 0 -3px 0 var(--accent); }
 .nb-page.drop-into { outline: 2px dashed var(--accent); outline-offset: -2px; }
-.nb-sectab.drop-before, .nb-book.drop-before { box-shadow: -3px 0 0 var(--accent); }
 .nb-book.drop-before { box-shadow: 0 -3px 0 var(--accent); }
-.nb-sectab.drop-on, .nb-book.drop-on { outline: 2px solid var(--accent); outline-offset: -2px; }
 .nb-swatches { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .nb-sw { width: 26px; height: 26px; border-radius: 50%; background: var(--sw); border: 2px solid transparent; cursor: pointer; padding: 0; }
 .nb-sw.on { border-color: var(--text); box-shadow: inset 0 0 0 2px var(--panel); }
@@ -3466,7 +3452,6 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 }
 @media (max-width: 1150px) { .nb-navtoggle { display: none; } }
 @media (max-width: 1150px) { .nb.nb-one { grid-template-columns: minmax(0, 1fr); } .nb-nav { position: static; max-height: none; } .nb-books { flex-direction: row; flex-wrap: wrap; } }
-@media (max-width: 800px) { .nb-split { grid-template-columns: minmax(0, 1fr); } .nb-pages { position: static; max-height: 45vh; } }
 
 /* the panel Home (being tried out): a grid of boxes as wide and high as the screen allows */
 .pn-beta { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; border: 1px solid currentColor; border-radius: 6px; padding: 0 4px; margin-left: 4px; opacity: .8; }
@@ -3657,7 +3642,6 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .nb-book-in .nb-book-n { display: flex; flex-direction: column; line-height: 1.2; }
 .nb-from { font-size: 10.5px; color: var(--muted); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nb-from-tab { font-size: 10px; opacity: .75; font-weight: 400; }
-.nb-sharedby { white-space: nowrap; }
 .nb-ro-note { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
 .nb-conflict { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--danger) 10%, transparent); border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); }
 .nbs-list { display: flex; flex-direction: column; gap: 6px; }
@@ -3668,3 +3652,39 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .pd-custh { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .pd-kfilter { margin-left: auto; display: inline-flex; gap: 4px; }
 .pd-kfilter .pd-chip { font-weight: 500; }
+/* the Notebook as OneNote: one panel with notebooks › sections › pages nested, the page beside it */
+.nb.nb-treed { grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); }
+.nb-treed .nb-nav { padding: 12px 10px; }
+.nb-navf { gap: 6px; margin: 8px 0 6px; } .nb-navf input { flex: 1; min-width: 0; } .nb-navf select { width: auto; flex: none; }
+.nb-treed .nb-tabs { margin: 2px 0 6px; }
+.nb-tscroll { flex: 1; min-height: 0; overflow: auto; margin: 0 -4px; padding: 0 4px; }
+.nb-navfoot { margin: 8px 0 0; }
+.nb-tree { gap: 0; }
+.nb-chev { border: none; background: none; padding: 0; width: 16px; height: 20px; flex: none; color: var(--muted); font-size: 15px; line-height: 1; cursor: pointer; transition: transform .15s; }
+.nb-chev:hover { color: var(--text); background: none; }
+.nb-chev.open { transform: rotate(90deg); }
+.nb-tree .nb-book { gap: 6px; padding: 5px 4px 5px 2px; }
+.nb-tsecs { margin: 1px 0 4px 14px; }
+.nb-tsec { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 2px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+.nb-tsec:hover { background: var(--panel-2); }
+.nb-tsec.on { background: color-mix(in srgb, var(--sec) 14%, transparent); }
+.nb-tsec-bar { width: 4px; height: 18px; border-radius: 2px; background: var(--sec); flex: none; }
+.nb-tsec-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; }
+.nb-tsec.on .nb-tsec-n { font-weight: 700; }
+.nb-tsec .nb-count, .nb-tree .nb-book .nb-count { flex: none; }
+.nb-tsec .nb-more { opacity: 0; padding: 0 4px; flex: none; } .nb-tsec:hover .nb-more, .nb-tsec.on .nb-more { opacity: .75; }
+.nb-tsec.drop-before { box-shadow: 0 -3px 0 var(--accent); }
+.nb-tsec.drop-on, .nb-book.drop-on { outline: 2px solid var(--accent); outline-offset: -2px; }
+.nb-tree .nb-pagelist { min-height: 0; padding: 1px 0 4px 26px; }
+.nb-tree .nb-page { padding: 4px 8px; margin-bottom: 1px; }
+.nb-tree .nb-page.sub { margin-left: 14px; }
+.nb-tree .nb-page-t { font-weight: 500; font-size: 13px; }
+.nb-tree .nb-page.on .nb-page-t { font-weight: 700; }
+.nb-pin { color: var(--accent); font-size: 9px; flex: none; }
+.nb-tempty { padding: 4px 8px; }
+.nb-tadd { border: none; background: none; color: var(--muted); padding: 4px 8px 4px 24px; font: inherit; font-size: 13px; cursor: pointer; text-align: left; border-radius: 6px; }
+.nb-tadd:hover { color: var(--text); background: var(--panel-2); }
+.nb-found .nb-page { padding: 6px 8px; }
+.nb-treed .nb-list { margin: 0; padding: 0; }
+.nb-treed .nb-filterbar { margin: 0 0 6px; }
+@media (max-width: 1150px) { .nb.nb-treed { grid-template-columns: minmax(0, 1fr); } .nb-treed .nb-tscroll { max-height: 50vh; } }
