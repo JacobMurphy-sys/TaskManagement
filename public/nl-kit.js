@@ -98,20 +98,20 @@ function nlParts() {
     // row 3 (only when the view needs it): a mode switch on the left, the period on the right
     toolbar({ left = '', right = '' }) { return `<div class="nl-toolbar"><div class="nl-tb-l">${left}</div><div class="nl-tb-r">${right}</div></div>`; },
     // one period control everywhere: ‹ the range (presets and a custom range) ›
-    period({ value, onChange, presets = nlPresets(), step, custom = true, label }) {
+    period({ value, onChange, presets = nlPresets(), step, custom = true, label, arrows = true }) {
       const move = (dir) => reg(() => onChange(step ? step(value, dir) : nlRangeStep(value, dir)));
       const tog = reg((el) => { const p = el.nextElementSibling; const open = p.hidden; nlKitCloseAll(); p.hidden = !open; el.setAttribute('aria-expanded', String(open)); if (open) p.querySelector('button')?.focus(); });
       const pick = reg((el) => { nlKitCloseAll(); const pr = presets[Number(el.dataset.i)]; onChange({ from: pr.from, to: pr.to }); });
       const apply = reg((el) => { const box = el.closest('.nl-pop'); const f = $('[data-nl-from]', box).value; const t = $('[data-nl-to]', box).value || f; if (!f) return; nlKitCloseAll(); onChange(f <= t ? { from: f, to: t } : { from: t, to: f }); });
       const cur = presets.findIndex((p) => p.from === value.from && p.to === value.to);
       return `<div class="nl-period" role="group" aria-label="Period">
-        <button type="button" class="nl-btn nl-icon" data-nlk="${move(-1)}" aria-label="Previous period">${nlSym('prev')}</button>
+        ${arrows ? `<button type="button" class="nl-btn nl-icon" data-nlk="${move(-1)}" aria-label="Previous period">${nlSym('prev')}</button>` : ''}
         <div class="nl-period-mid"><button type="button" class="nl-btn nl-range" data-nlk="${tog}" aria-haspopup="dialog" aria-expanded="false">${nlSym('cal')}<span>${esc(label || nlRangeLabel(value))}</span></button>
           <div class="nl-pop nl-period-pop" role="dialog" aria-label="Choose a period" hidden>
             ${presets.length ? `<div class="nl-presets">${presets.map((p, i) => `<button type="button" data-nlk="${pick}" data-i="${i}" aria-pressed="${i === cur}">${esc(p.label)}</button>`).join('')}</div>` : ''}
             ${custom ? `<div class="nl-custom"><label>From <input type="date" data-nl-from value="${esc(value.from)}"></label><label>To <input type="date" data-nl-to value="${esc(value.to || value.from)}"></label><button type="button" class="nl-btn nl-primary-s" data-nlk="${apply}">Show</button></div>` : ''}
           </div></div>
-        <button type="button" class="nl-btn nl-icon" data-nlk="${move(1)}" aria-label="Next period">${nlSym('next')}</button></div>`;
+        ${arrows ? `<button type="button" class="nl-btn nl-icon" data-nlk="${move(1)}" aria-label="Next period">${nlSym('next')}</button>` : ''}</div>`;
     },
     // the KPI strip: one row of tiles, the same place and size on every view of a module; one that needs
     // attention is amber with a mark and says why

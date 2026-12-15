@@ -279,3 +279,39 @@ Each phase stops for review, with screenshots at 1440px and about 800px wide and
 - New tokens only where the site has none: amber (text, background, line), good, bad, and the radii. Light and dark both set.
 
 Nothing on the existing pages changes yet. Phase 3 is the first to use these pieces, on Production.
+
+## Phase 3: Production (first pass: the page pattern around Production's own content)
+
+Production's own code still draws every figure, table and chart. The new layout reorganises how you get around it, with a head above the scrolling page (header, tabs, toolbar):
+
+- **Header:** Production · Perso | Matching | Dispatch · the order (FIFO, BAU, Score, Mitigation; Perso only) · "Data saved …" (the file name as its tooltip) · Refresh · Generate plan · gear (Config, for those who have it today) · ⋯.
+- **⋯** holds every secondary action: Load a file…, Priority modifiers, Volume extensions, and on Runs / Actual: Read now, Anomalies to Excel, Load reports…, plus Copy link and Print.
+- **Tabs:**
+  - Now (Overview = today's Dashboard | Jobs);
+  - Schedule (Plan | Actual × Timeline | Load);
+  - History (Finished jobs | Runs, planned vs actual);
+  - Insights (What stands out | Notice given | Merge suggestions);
+  - Delays (Dispatch only).
+- **Scan field:** in the tabs row is the floating work order finder itself, moved there. F, suggestions, Enter and the global scanner all work as before.
+- **Stream switch:** one switch that drives each view.
+  - Timing (Actual and Runs) offers Perso and Matching, as the timing reports do.
+  - Notice given also offers All.
+  - What stands out and Merge suggestions have no stream.
+- **Period control:**
+  - Actual and Runs: a day plus a span (1, 3, 7, 14 or 31 days).
+  - Notice given: From / To with its quick picks.
+  - What stands out: the last 30 days to 1 year (presets only).
+  - Merge suggestions keeps its own controls (what must match, open or history).
+- The old controls are still on the page, hidden; the new ones press them, so behaviour is unchanged. With the trial off, Production is exactly as before.
+- Below 900px, the head and page scroll together, and the header's buttons wrap onto their own line.
+
+### Not yet done in phase 3 (next pass, if wanted)
+
+- The page contents are today's, restyled only by the frame. The brief's re-laid-out Now isn't built yet. That layout means:
+  - one cut-off table merging the two;
+  - Running now / Machine load today / Pace in a right column;
+  - capacity by product type shown once.
+- The Schedule timeline's higher contrast with ✓ ◆ ▲ marks isn't done yet either.
+- These need new drawing code over the same data; I'd do them as phase 3b.
+- Inline explainer lines and "more…" links in the reports are still shown (the brief moves them to the guide).
+- The timing report's file path card ("Link the daily perso timing report") still shows on Actual / Runs when no file is linked. The brief puts paths in settings.

@@ -178,7 +178,8 @@ body.nl .nl-link { border: 0; background: none; color: var(--accent); padding: 4
 /* row 1: the header */
 body.nl .nl-head { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; }
 body.nl .nl-head-l, body.nl .nl-head-r { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-body.nl .nl-head-l { flex: 1; min-width: 0; }
+body.nl .nl-head-l { flex: 1 1 auto; }
+body.nl .nl-head-r { margin-left: auto; }
 body.nl .nl-head h1 { margin: 0; font-size: 1.6rem; }
 body.nl .nl-fresh { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
 body.nl .nl-fresh.warn { color: var(--nl-amber); font-weight: 600; }
@@ -284,3 +285,28 @@ body.nl .nl-chip.bad { color: var(--nl-bad); border-color: currentColor; }
   body.nl .nl-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media print { body.nl #nl-side, body.nl .nl-guide, body.nl .nl-more, body.nl .nl-head-r .nl-btn { display: none !important; } }
+
+/* ======================================================================================================
+   Phase 3: a page's head (header · tabs · toolbar) above the scrolling page; Production first (nl-prod.js) */
+.nl-pagehead { display: none; }
+body.nl .nl-hid { display: none !important; }
+body.nl #nl-pagehead:not([hidden]) { display: flex; flex-direction: column; gap: 12px; padding: 18px 28px 12px; background: var(--bg); border-bottom: 1px solid var(--border); position: relative; z-index: 20; }
+body.nl #nl-pagehead:not([hidden]) > * { max-width: 1560px; width: 100%; }
+body.nl #nl-pagehead:not([hidden]) + #main { padding-top: 18px; }
+body.nl #nl-pagehead .nl-tabs-row { border-bottom: 0; }
+body.nl #nl-pagehead .nl-cfg-note { margin: 0; color: var(--muted); font-weight: 600; }
+body.nl #nl-pagehead .nl-head-r .nl-icon[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+/* the work order finder as the scan field in the tabs row */
+body.nl .nl-scan-slot #pf-bar { position: relative; right: auto; left: auto; bottom: auto; width: 360px; max-width: 100%; z-index: 30; }
+body.nl .nl-scan-slot #pf-bar .pf-box { box-shadow: none; border: 1px solid var(--border); border-radius: var(--nl-r-ctl); background: var(--panel); min-height: 38px; }
+body.nl .nl-scan-slot #pf-bar .pf-list { top: calc(100% + 6px); bottom: auto; }
+@media (max-width: 900px) { body.nl #nl-pagehead:not([hidden]) { padding: 14px 16px 10px; } body.nl .nl-scan-slot, body.nl .nl-scan-slot #pf-bar { width: 100%; } }
+
+/* narrow screens: the sidebar, the page's head and the page scroll as one, so the page gets the room */
+@media (max-width: 900px) {
+  body.nl #page { overflow-y: auto; }
+  body.nl #main { flex: none; overflow: visible; }
+  body.nl .nl-head-r { flex: 1 0 100%; justify-content: flex-start; margin-left: 0; }
+  body.nl .nl-scope .nl-lbl { overflow: visible; }
+  body.nl .nl-scope { flex: none; } body.nl .nl-scope button { flex: none; padding: 0 12px; } body.nl .nl-search { min-width: 0; }
+}

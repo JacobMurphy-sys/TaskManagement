@@ -349,6 +349,7 @@ function nlApply(on) {
     if (!$('#nl-guide')) document.body.insertAdjacentHTML('beforeend', '<button type="button" id="nl-guide" class="nl-guide" aria-label="Guide for this page" aria-expanded="false" title="Guide for this page">?</button>');
   } else {
     nlPutBack(); $('#nl-side')?.remove(); $('#nl-guide')?.remove(); nlGuideClose(); nlPaletteClose();
+    if (typeof nlProdClear === 'function') nlProdClear();
   }
   refitTopbar?.();
 }
