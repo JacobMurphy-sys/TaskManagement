@@ -181,6 +181,7 @@ function nlGoTo() {
   if (typeof CPM_TABS !== 'undefined') for (const [k, l] of CPM_TABS) if (k !== 'config') page('cpm', `Capacity › ${l}`, view('#/cpm', () => store.set('cpmTab', k)));
   if (typeof KPI_TABS !== 'undefined') for (const [k, l, , hash] of KPI_TABS) if (k !== 'sources' && kpiTabOk(k)) page('kpi', `Reporting › ${l}`, view(hash));
   if (nlTop('library') && !nlTop('library').hidden) out.push({ label: 'Library', run: view('#/library'), ico: 'library' });
+  out.push({ label: 'New layout › Page pieces (preview)', sub: 'the trial\'s building blocks, made-up figures', run: view('#/nl-kit'), ico: 'doc' });
   for (const a of $$('#top-menu a[data-nav]')) if (!a.hidden && !a.closest('#top-menu-hidden')) out.push({ label: a.textContent.trim(), run: view(a.getAttribute('href')), ico: 'go' });
   return out;
 }

@@ -137,3 +137,139 @@ body.nl .nl-gc-foot { border-top: 1px solid var(--border); margin-top: 12px; pad
   body.nl .nl-bottom .top-menu-panel { left: auto; right: 0; top: calc(100% + 6px); bottom: auto; }
   body.nl #main { padding: 16px 16px 96px; }
 }
+
+/* ======================================================================================================
+   Phase 2: the pieces pages are built from (nl-kit.js). Tokens for what the site has no token for yet:
+   the amber "needs attention" state and the panel radii; everything else is the site's own. */
+:root {
+  --nl-amber: #8a5300; --nl-amber-bg: #fff4df; --nl-amber-line: #e0a64a;
+  --nl-good: #17794a; --nl-bad: #b3262f;
+  --nl-r-panel: 14px; --nl-r-ctl: 10px; --nl-r-small: 8px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --nl-amber: #ffc46b; --nl-amber-bg: #33240f; --nl-amber-line: #a8732a; --nl-good: #7fe0ae; --nl-bad: #ff9a6b; } }
+:root[data-theme="dark"] { --nl-amber: #ffc46b; --nl-amber-bg: #33240f; --nl-amber-line: #a8732a; --nl-good: #7fe0ae; --nl-bad: #ff9a6b; }
+
+body.nl .nl-page { max-width: 1560px; display: flex; flex-direction: column; gap: 18px; }
+body.nl .nl-sym { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
+body.nl .nl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+body.nl .nl-note { display: flex; gap: 8px; align-items: center; margin: 0; padding: 10px 14px; border-radius: var(--nl-r-ctl); background: var(--accent-soft); color: var(--text); }
+
+/* buttons */
+body.nl .nl-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 6px 14px; border-radius: var(--nl-r-ctl); border: 1px solid var(--border); background: var(--panel); color: var(--text); font-weight: 600; white-space: nowrap; }
+body.nl .nl-btn:hover:not(:disabled) { border-color: var(--accent); }
+body.nl .nl-btn:disabled { opacity: .55; cursor: default; }
+body.nl .nl-icon { width: 36px; padding: 0; }
+body.nl .nl-primary { min-height: 44px; padding: 8px 18px; background: var(--btn, var(--brand)); border-color: var(--btn, var(--brand)); color: #fff; }
+body.nl .nl-primary:hover:not(:disabled) { background: var(--btn-hover, var(--brand)); border-color: var(--btn-hover, var(--brand)); }
+body.nl .nl-primary-s { background: var(--btn, var(--brand)); border-color: var(--btn, var(--brand)); color: #fff; }
+body.nl .nl-link { border: 0; background: none; color: var(--accent); padding: 4px 2px; min-height: 0; font-weight: 600; }
+
+/* row 1: the header */
+body.nl .nl-head { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; }
+body.nl .nl-head-l, body.nl .nl-head-r { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+body.nl .nl-head-l { flex: 1; min-width: 0; }
+body.nl .nl-head h1 { margin: 0; font-size: 1.6rem; }
+body.nl .nl-fresh { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+body.nl .nl-fresh.warn { color: var(--nl-amber); font-weight: 600; }
+body.nl .nl-ctx { width: auto; min-height: 36px; border-radius: var(--nl-r-ctl); }
+
+/* a segmented choice (the stream switch is one) */
+body.nl .nl-seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--nl-r-ctl); border: 1px solid var(--border); background: var(--panel); }
+body.nl .nl-seg button { min-height: 30px; padding: 4px 12px; border: 0; border-radius: var(--nl-r-small); background: transparent; color: var(--muted); font-weight: 600; }
+body.nl .nl-seg button:hover { color: var(--text); }
+body.nl .nl-seg button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+body.nl .nl-seg-n { opacity: .8; font-weight: 500; }
+body.nl .nl-stream button { min-height: 34px; padding: 4px 14px; font-size: 14px; }
+
+/* row 2: underlined tabs */
+body.nl .nl-tabs-row { display: flex; align-items: flex-end; gap: 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+body.nl .nl-tabs { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; }
+body.nl .nl-tabs button { min-height: 40px; padding: 8px 14px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--muted); font-weight: 600; font-size: 14px; white-space: nowrap; }
+body.nl .nl-tabs button:hover { color: var(--text); }
+body.nl .nl-tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+body.nl .nl-tab-n { color: var(--muted); font-weight: 500; }
+body.nl .nl-tabs-r { padding-bottom: 6px; }
+body.nl .nl-scan { display: flex; align-items: center; gap: 6px; min-width: 300px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--nl-r-ctl); background: var(--panel); }
+body.nl .nl-scan input { border: 0 !important; outline: 0 !important; background: transparent !important; min-height: 34px; padding: 0; }
+body.nl .nl-scan kbd, body.nl .nl-page kbd { font: 600 11px/1 inherit; padding: 3px 6px; border-radius: 5px; border: 1px solid var(--border); color: var(--muted); }
+
+/* row 3: the toolbar */
+body.nl .nl-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+body.nl .nl-tb-l { flex: 1; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+body.nl .nl-tb-r { display: flex; gap: 10px; align-items: center; }
+
+/* the period control */
+body.nl .nl-period { display: inline-flex; align-items: center; gap: 4px; }
+body.nl .nl-period-mid, body.nl .nl-more { position: relative; }
+body.nl .nl-range { min-width: 190px; }
+body.nl .nl-pop { position: absolute; z-index: 820; top: calc(100% + 6px); right: 0; min-width: 220px; padding: 8px; border-radius: var(--nl-r-ctl); border: 1px solid var(--border); background: var(--panel-2, var(--panel)); box-shadow: 0 12px 32px rgba(0, 0, 0, .25); }
+body.nl .nl-period-pop { width: 300px; }
+body.nl .nl-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+body.nl .nl-presets button { min-height: 36px; border-radius: var(--nl-r-small); border: 1px solid transparent; background: transparent; text-align: left; padding: 6px 10px; }
+body.nl .nl-presets button:hover { background: var(--accent-soft); }
+body.nl .nl-presets button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+body.nl .nl-custom { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: end; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+body.nl .nl-custom > button { grid-column: 1 / -1; }
+body.nl .nl-custom label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+body.nl .nl-menu { min-width: 240px; display: flex; flex-direction: column; }
+body.nl .nl-menu > button, body.nl .nl-menu > a { display: block; min-height: 36px; padding: 8px 12px; border: 0; border-radius: var(--nl-r-small); background: none; color: var(--text); text-align: left; font-weight: 500; }
+body.nl .nl-menu > button:hover, body.nl .nl-menu > a:hover { background: var(--accent-soft); text-decoration: none; }
+body.nl .nl-menu hr { border: 0; border-top: 1px solid var(--border); margin: 6px 4px; }
+
+/* the KPI strip: one row, tiles keep their place */
+body.nl .nl-kpis { display: grid; grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); gap: 12px; }
+body.nl .nl-kpi { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border-radius: var(--nl-r-ctl); border: 1px solid var(--border); background: var(--panel); color: var(--text); text-align: left; text-decoration: none; min-width: 0; }
+body.nl a.nl-kpi:hover, body.nl button.nl-kpi:hover { border-color: var(--accent); text-decoration: none; }
+body.nl .nl-kpi-l { font-size: 13px; color: var(--muted); }
+body.nl .nl-kpi-v { display: flex; align-items: center; gap: 6px; font-size: 1.6rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+body.nl .nl-kpi-s { font-size: 12px; color: var(--muted); }
+body.nl .nl-kpi.warn { border-color: var(--nl-amber-line); box-shadow: inset 0 0 0 1px var(--nl-amber-line); }
+body.nl .nl-kpi.warn .nl-kpi-v { color: var(--nl-amber); }
+body.nl .nl-kpi.ok .nl-kpi-v { color: var(--nl-good); }
+
+/* cards */
+body.nl .nl-card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--nl-r-panel); padding: 16px 18px; min-width: 0; }
+body.nl .nl-card-h { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+body.nl .nl-card-h h2 { margin: 0; font-size: 1.05rem; flex: 1; }
+body.nl .nl-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+
+/* tables */
+body.nl .nl-table-wrap { overflow-x: auto; }
+body.nl .nl-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+body.nl .nl-table th { font-size: 12px; font-weight: 600; color: var(--muted); text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+body.nl .nl-table td { padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+body.nl .nl-table .num { text-align: right; }
+body.nl .nl-table tr.sel { cursor: pointer; }
+body.nl .nl-table tr.sel:hover td { background: var(--accent-soft); }
+body.nl .nl-table tr.on td { background: var(--accent-soft); }
+body.nl .nl-table tr.on td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+body.nl .nl-table tr.warn td { background: var(--nl-amber-bg); } /* still amber when selected (the bar at its left says selected) */
+body.nl .nl-why { display: flex; gap: 5px; align-items: center; margin-top: 3px; font-size: 12px; font-weight: 600; color: var(--nl-amber); }
+body.nl .nl-amber { color: var(--nl-amber); font-weight: 700; }
+body.nl .nl-empty { color: var(--muted); margin: 6px 0; }
+body.nl .nl-bar { display: inline-block; width: calc(100% - 46px); max-width: 160px; height: 8px; border-radius: 4px; background: var(--border); vertical-align: middle; overflow: hidden; }
+body.nl .nl-bar > span { display: block; height: 100%; background: var(--accent); }
+
+/* details beside the list */
+body.nl .nl-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+body.nl .nl-split.open { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); }
+body.nl .nl-detail { position: relative; align-self: start; background: var(--panel); border: 1px solid var(--border); border-radius: var(--nl-r-panel); padding: 16px 18px; }
+body.nl .nl-detail-x { position: absolute; top: 10px; right: 10px; border: 0; background: none; }
+body.nl .nl-dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 12px 0; }
+body.nl .nl-dl dt { color: var(--muted); }
+body.nl .nl-dl dd { margin: 0; }
+
+/* states: words and a mark */
+body.nl .nl-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text); }
+body.nl .nl-chip.ok { color: var(--nl-good); border-color: currentColor; }
+body.nl .nl-chip.warn { color: var(--nl-amber); border-color: var(--nl-amber-line); background: var(--nl-amber-bg); }
+body.nl .nl-chip.bad { color: var(--nl-bad); border-color: currentColor; }
+
+@media (max-width: 1100px) { body.nl .nl-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 900px) {
+  body.nl .nl-split.open { grid-template-columns: minmax(0, 1fr); }
+  body.nl .nl-scan { min-width: 0; width: 100%; }
+  body.nl .nl-tabs-r { flex: 1 0 100%; }
+  body.nl .nl-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media print { body.nl #nl-side, body.nl .nl-guide, body.nl .nl-more, body.nl .nl-head-r .nl-btn { display: none !important; } }

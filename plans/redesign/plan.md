@@ -259,3 +259,21 @@ Each phase stops for review, with screenshots at 1440px and about 800px wide and
 - The sidebar collapses to an icon strip (64px) with the button at its top or **[**. It's remembered in this browser.
 - Hovering over it, or tabbing into it, opens it over the page for a moment without moving the page.
 - The brief had the icon strip out of scope; it was added on request.
+
+## Phase 2: page pieces (done)
+
+`public/nl-kit.js` holds the pieces every page in the new layout is built from, previewed with made-up figures at `#/nl-kit` (in the palette: "New layout › Page pieces (preview)"; only with the trial on).
+
+- **Header row:** title, stream switch, one context control; freshness (amber with a mark when out of date, the file name as its tooltip), Refresh, at most one primary button, the gear, ⋯.
+- **Stream switch / segmented control:** a radio group; ←/→ move.
+- **View tabs:** underlined, one row, with a slot on the right (the scan field in phase 3).
+- **Toolbar:** a mode switch on the left, the period on the right.
+- **Period control:** ‹ range › with presets (today, this/last week, last 4 weeks, this/last month) and a custom From/To. A whole month steps by months, anything else by its own length. A page can pass its own presets and step, so the four pickers used today can all map onto it.
+- **KPI strip:** one row, tiles keep their place; one that needs attention gets an amber border, an amber figure and a mark.
+- **Card, table:** text left, numbers right, muted header; a row needing attention is amber and says why under its first cell; selectable rows open details (Enter or click; ↑/↓ move).
+- **Detail panel:** beside the list (below it under 900px), not in a pop-up.
+- **⋯ menu:** the page's own export and secondary actions first, then "Copy link to this view" and "Print" on every page.
+- **States:** always a word and a mark (✓ on time, ▲ near or late), never colour alone.
+- New tokens only where the site has none: amber (text, background, line), good, bad, and the radii. Light and dark both set.
+
+Nothing on the existing pages changes yet. Phase 3 is the first to use these pieces, on Production.
