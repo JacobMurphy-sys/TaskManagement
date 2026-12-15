@@ -174,7 +174,7 @@ body.nl .nl-gc-foot { border-top: 1px solid var(--border); margin-top: 12px; pad
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --nl-amber: #ffc46b; --nl-amber-bg: #33240f; --nl-amber-line: #a8732a; --nl-good: #7fe0ae; --nl-bad: #ff9a6b; } }
 :root[data-theme="dark"] { --nl-amber: #ffc46b; --nl-amber-bg: #33240f; --nl-amber-line: #a8732a; --nl-good: #7fe0ae; --nl-bad: #ff9a6b; }
 
-body.nl .nl-page { max-width: 1560px; display: flex; flex-direction: column; gap: 18px; }
+body.nl .nl-page { max-width: none; display: flex; flex-direction: column; gap: 18px; }
 body.nl .nl-sym { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
 body.nl .nl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 body.nl .nl-note { display: flex; gap: 8px; align-items: center; margin: 0; padding: 10px 14px; border-radius: var(--nl-r-ctl); background: var(--accent-soft); color: var(--text); }
@@ -308,7 +308,7 @@ body.nl .nl-chip.bad { color: var(--nl-bad); border-color: currentColor; }
 .nl-pagehead { display: none; }
 body.nl .nl-hid { display: none !important; }
 body.nl #nl-pagehead:not([hidden]) { display: flex; flex-direction: column; gap: 12px; padding: 18px 28px 12px; background: var(--bg); border-bottom: 1px solid var(--border); position: relative; z-index: 20; }
-body.nl #nl-pagehead:not([hidden]) > * { max-width: 1560px; width: 100%; }
+body.nl #nl-pagehead:not([hidden]) > * { max-width: none; width: 100%; }
 body.nl #nl-pagehead:not([hidden]) + #main { padding-top: 18px; }
 body.nl #nl-pagehead .nl-tabs-row { border-bottom: 0; }
 body.nl #nl-pagehead .nl-cfg-note { margin: 0; color: var(--muted); font-weight: 600; }
@@ -329,7 +329,7 @@ body.nl .nl-scan-slot #pf-bar .pf-list { top: calc(100% + 6px); bottom: auto; }
 }
 
 /* ---- Production › Now (proddash.js, the trial's layout) */
-body.nl .nl-now { display: flex; flex-direction: column; gap: 18px; max-width: 1560px; }
+body.nl .nl-now { display: flex; flex-direction: column; gap: 18px; max-width: none; }
 body.nl .nl-now-grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr); gap: 18px; align-items: start; }
 body.nl .nl-now-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 body.nl .nl-sub { font-size: 1.05rem; margin: 22px 0 8px; }

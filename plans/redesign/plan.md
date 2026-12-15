@@ -339,3 +339,5 @@ The trial draws Now as the mockup, from the same figures (proddash.js works them
 - The timing report's file path card ("Link the daily perso timing report") still shows on Actual / Runs when no file is linked. The brief puts paths in settings.
 
 - The guide card is wider than the brief's 380px (600px, up to 78% of the window's height), as asked.
+
+- Pages in the new layout use the full width of the window (the brief's width cap left an empty band on wide screens), as asked.
