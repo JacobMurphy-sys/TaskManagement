@@ -290,18 +290,20 @@ function invRefresh() {
 function invPrintSheet(parts) {
   const meta = (p) => [p.machine_group, p.source].filter(Boolean).map(esc).join(' · ');
   const card = (p) => `<div class="sc"><div class="sc-row"><div class="sc-id"><div class="nm">${esc(p.name)}</div><div class="loc">${esc(p.location || '—')}</div>
-    <div class="meta"><span class="urn-s">${esc(p.urn)}</span>${meta(p) ? ` · ${meta(p)}` : ''}</div></div><div class="qr">${qrSvg(p.urn, { mm: 22 })}</div></div>
+    <div class="meta"><span class="urn-s">${esc(p.urn)}</span>${meta(p) ? ` · ${meta(p)}` : ''}</div></div><div class="qr">${qrSvg(p.urn, { mm: 15 })}</div></div>
     <table class="days"><tr>${INV_DAYS.map((d) => `<th>${d}</th>`).join('')}</tr><tr>${INV_DAYS.map((x, i) => (i ? '<td></td>' : `<td class="start"><span>In stock</span><b>${p.quantity}</b></td>`)).join('')}</tr></table></div>`;
+  // the bins' label slot: 85 × 40 mm (a double-width bin takes the same card, with room either side); 2 across and
+  // 6 down on A4, each with its own border to cut along
   const css = `
-    .sheet { display: grid; grid-template-columns: repeat(2, 95mm); gap: 3mm 4mm; }
-    .sc { width: 95mm; height: 65mm; box-sizing: border-box; border: 0.3mm solid #000; padding: 2.5mm 3mm; display: flex; flex-direction: column; gap: 1.2mm; overflow: hidden; break-inside: avoid; }
-    .nm { font-weight: 700; font-size: 10.5pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .sc-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 2mm; height: 22mm; }
-    .sc-id { min-width: 0; flex: 1; padding-top: .5mm; } .sc-id .nm { margin-bottom: 1.5mm; } .loc { font-weight: 700; font-size: 18pt; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .meta { font-size: 7pt; color: #222; margin-top: .6mm; } .urn-s { font: 700 8.5pt 'Courier New', monospace; color: #000; }
-    .qr { flex: none; margin: -1mm -1.5mm 0 0; } .qr svg { display: block; } .wk { font-size: 7.5pt; }
-    .days { width: 100%; border-collapse: collapse; table-layout: fixed; } .days th { font-size: 7pt; font-weight: 700; border: 0.25mm solid #000; padding: .4mm 0; background: #eee; }
-    .days { margin-top: auto; } .days td { height: 31mm; border: 0.25mm solid #000; vertical-align: top; } .days td.start { padding: .8mm 1mm; } .start span { display: block; font-size: 6pt; color: #444; } .start b { font-size: 11pt; } .foot { font-size: 6.5pt; color: #333; margin-top: auto; }`;
+    .sheet { display: grid; grid-template-columns: repeat(2, 85mm); grid-auto-rows: 40mm; gap: 3mm 4mm; }
+    .sc { width: 85mm; height: 40mm; box-sizing: border-box; border: 0.3mm solid #000; padding: 1.8mm 2.2mm; display: flex; flex-direction: column; gap: 1mm; overflow: hidden; break-inside: avoid; }
+    .nm { font-weight: 700; font-size: 8.5pt; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sc-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 1.5mm; height: 15.5mm; flex: none; }
+    .sc-id { min-width: 0; flex: 1; } .sc-id .nm { margin-bottom: .6mm; } .loc { font-weight: 700; font-size: 14pt; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .meta { font-size: 6pt; color: #222; margin-top: .5mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .urn-s { font: 700 7.5pt 'Courier New', monospace; color: #000; }
+    .qr { flex: none; margin: -.5mm -.6mm 0 0; } .qr svg { display: block; }
+    .days { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: auto; } .days th { font-size: 6pt; font-weight: 700; border: 0.25mm solid #000; padding: .2mm 0; background: #eee; line-height: 1.2; }
+    .days td { height: 14mm; border: 0.25mm solid #000; vertical-align: top; } .days td.start { padding: .5mm .7mm; } .start span { display: block; font-size: 5pt; color: #444; line-height: 1.1; } .start b { font-size: 9pt; }`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Labels</title><style>
     @page { size: A4; margin: 8mm; } body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }${css}
   </style></head><body><div class="sheet">${parts.map(card).join('')}</div></body></html>`;
