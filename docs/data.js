@@ -46,6 +46,8 @@ window.TIMELINE = {
   // brought (by id) and smaller changes in a line each. SITHUB shows them under ⋯ › What's new (with the text for
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
+    { version: '1.2', date: '2026-12-15', summary: 'Maintenance gets its own module with a spare parts inventory (labels, shelf cards and a weekly review), Perso, Matching and Dispatch open on a dashboard for the production manager, and scanning a work order opens it from any page.',
+      pins: ['production-dashboard', 'scan-work-orders', 'maintenance-module'], also: [] },
     { version: '1.1.1', date: '2026-12-10', summary: 'A fix: OTD now counts PIN mailers shipped as well as cards, as the OTD report always has.',
       pins: ['otd-pin-mailers'], also: [] },
     { version: '1.1', date: '2026-12-08', summary: 'The Weekly SC commentary written in a form beside the A3 with suggestions, a Refresh on every dashboard, an 8D summary for each complaint, a Notes tab on projects with every note editable, CAPEX approval up the management tree, a Maintenance register, and moving your own work onto the server.',
