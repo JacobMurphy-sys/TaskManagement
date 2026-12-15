@@ -236,11 +236,11 @@ async function renderPlanning() {
       <p class="small muted">Max cards a day: the machines able to run the type, for the working day, at the type's speed (the open cards' average). A machine running several types counts for each — the ceiling for that type on its own.</p></div>` : '';
   const cdb = p.cards_db;
   // ☰ List / ▤ Gantt / ▦ Load / History on each tab (its own choice kept): Gantt and Load need machines
-  // (perso: Setup's machines; Matching: its machines with a speed); Dispatch has no machines, so its Load is pieces due a day
+  // (perso: Setup's machines; Matching: its machines with a speed); Dispatch has no machines, so no Gantt, and its Load is pieces due a day
   const withMachines = half === 'otto' ? !!p.otto?.projected : half === 'perso' ? (p.machines || []).some((m) => m.active) && p.projected : false;
   const noMachines = half === 'disp' ? 'The Dispatch export has no machines to plan on' : half === 'otto' ? 'Add Matching machines with a speed in Config to plan them' : 'Add machines in Config to plan them';
   const viewKey = half === 'perso' ? 'planView' : `planView_${half}`;
-  const viewList = [['dash', 'Dashboard'], ['list', 'Jobs'], ['gantt', 'Gantt', withMachines], ['load', 'Load', withMachines || half === 'disp'], ['history', 'History'], ...(half === 'disp' ? [['delays', 'Delays']] : [])]; // Learned: in Insights
+  const viewList = [['dash', 'Dashboard'], ['list', 'Jobs'], ...(half === 'disp' ? [] : [['gantt', 'Gantt', withMachines]]), ['load', 'Load', withMachines || half === 'disp'], ['history', 'History'], ...(half === 'disp' ? [['delays', 'Delays']] : [])]; // Learned: in Insights
   const view = viewList.some(([k, , ok]) => ok !== false && k === store.get(viewKey, 'dash')) ? store.get(viewKey, 'dash') : 'dash';
   const dashBox = '<div id="pl-dash" class="pd"><p class="small muted">Loading the dashboard…</p></div>'; // 📊 filled in by proddash.js
   const unitOf = { perso: 'cards', otto: 'items', disp: 'pieces' }[half];
