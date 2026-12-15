@@ -676,13 +676,11 @@ async function renderDashboard() {
     return left.length ? `<details class="fx-sugg" ${store.get(`fxSugg:${k}`, false) ? 'open' : ''} data-fx-sugg="${k}"><summary>Suggested <b>${left.length}</b> <span class="muted small">— worked out from due dates, blockers and projects</span></summary><ul class="fx-slist">${left.map((x) => `<li class="fx-srow">
         <button type="button" class="icon fx-pick" data-fx-pick="${k}" data-kind="${x.kind === 'project' ? 'project' : 'task'}" data-id="${x.id}" title="Add to the focus">＋</button>
         <span class="fx-stitle" data-action="${x.kind === 'project' ? 'open-project' : 'open-task'}" data-id="${x.id}">${x.kind === 'project' ? '' : ''}${esc(x.title)}</span>${why(x)}</li>`).join('')}</ul></details>` : ''; };
-  const meetRow = (m, withDay) => { const past = new Date(m.held_at) < new Date(); return `<li class="fx-mrow ${past ? 'past' : ''}">
-      <span class="fx-mwhen">${withDay ? `${esc(new Date(m.held_at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }))} · ` : ''}${esc(new Date(m.held_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }))}</span>
-      <span class="fx-mt" data-action="open-meeting" data-id="${m.id}" title="Open the meeting">${esc(m.title)}</span>${m.project_name ? `<a class="ck-proj" href="#/project/${m.project_id}">${esc(m.project_name)}</a>` : ''}</li>`; };
+  const meetRow = homeMeetRow; // SITHUB's meetings and Outlook's (calendar.js)
   // the meetings of the day shown under the day; the rest of the week shown's under the week
-  const mToday = d.meetings_day || [];
+  const mToday = outlookMerge(d.meetings_day, d.outlook_day);
   const shownIds = new Set(mToday.map((m) => m.id));
-  const mRest = (d.meetings_week || []).filter((m) => !shownIds.has(m.id));
+  const mRest = outlookMerge(d.meetings_week, d.outlook_week).filter((m) => !shownIds.has(m.id));
   // ◀ ▶, a calendar to pick a day (or a week) and the way back to today (this week)
   const weekInput = (() => { const i = document.createElement('input'); i.type = 'week'; return i.type === 'week'; })();
   const fxNav = (k) => (k === 'day'
@@ -2920,6 +2918,7 @@ const actions = {
     if ($('#theme-choice')) $('#theme-choice').value = store.get('theme');
   },
   'new-meeting': (el) => newMeetingDialog({ projectId: Number(el.dataset.project) || null, taskId: Number(el.dataset.task) || null }),
+  'outlook-event': (el) => outlookEventDialog(JSON.parse(el.dataset.ev)),
   'open-meeting': (el) => meetingEditor(el.dataset.id, { returnTask: Number(el.dataset.returnTask) || null }),
   'toggle-all-meetings': (el) => { store.set(`allMeetings:${el.dataset.id}`, !store.get(`allMeetings:${el.dataset.id}`, false)); refresh(); },
   'add-member': (el) => memberDialog(state.project, null, el.dataset.name || ''),

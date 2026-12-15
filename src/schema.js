@@ -310,7 +310,11 @@ const TABLES = {
     person      TEXT,     -- who it's about (a contact), to file it by person; optional
     project_ref INTEGER REFERENCES projects(id) ON DELETE SET NULL, -- the project it's about, optional (not project_id:
                           -- that would put the note in the project's history, which the project's team sees)
-    created_by  INTEGER,  -- 🔒 the account that wrote it: only theirs
+    section_id  INTEGER REFERENCES nb_sections(id) ON DELETE SET NULL, -- the section (of one of their books) it's a page of
+    parent_id   INTEGER REFERENCES notebook(id) ON DELETE SET NULL,    -- a subpage: the page it's under (same section)
+    sort        REAL,     -- its place in the section (pinned pages first)
+    created_by  INTEGER,  -- 🔒 the account that wrote it: theirs, and its section's owner's and whoever that's shared with
+    edited_by   INTEGER,  -- the account that last changed it (a shared page: who, and whether a save would overwrite them)
     created_at  TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
 
@@ -526,6 +530,65 @@ const TABLES = {
   // 📓 A person's overview in someone's Notebook (Team): what a manager keeps about one of their people — the department
   // and role when SITHUB's don't fit, and fields (JSON: objectives, to-dos with them, start date, next review, notes).
   // owner: the account that keeps it (0 with accounts off); only theirs, like their notes. Not in the audit log.
+// 📓 Notebook books and their sections (OneNote-style: books › sections › pages), each person's own (owner = the
+  // account, 0 with accounts off, as nb_people). A note's section_id puts it in one; a note with none, or one not theirs,
+  // is filed in their first section when they open the Notebook.
+  nb_books: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner       INTEGER NOT NULL DEFAULT 0,
+    name        TEXT    NOT NULL,
+    color       TEXT,
+    sort        REAL    NOT NULL DEFAULT 0,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+  // 📓 a notebook or a section shared by its owner: with an account, or a department (everyone in it, as it changes);
+  // to read, or to edit its pages too. Only the owner changes the notebook or section itself, and who it's shared with
+  nb_shares: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner       INTEGER NOT NULL,
+    kind        TEXT    NOT NULL CHECK (kind IN ('book', 'section')),
+    ref_id      INTEGER NOT NULL,
+    account_id  INTEGER,
+    department  TEXT    COLLATE NOCASE,
+    role        TEXT    NOT NULL DEFAULT 'edit' CHECK (role IN ('read', 'edit')),
+    created_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+
+  nb_sections: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner       INTEGER NOT NULL DEFAULT 0,
+    book_id     INTEGER NOT NULL REFERENCES nb_books(id) ON DELETE CASCADE,
+    name        TEXT    NOT NULL,
+    color       TEXT,
+    sort        REAL    NOT NULL DEFAULT 0,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+
+// 📅 Outlook, one way: each account's published calendar link (an ICS address; private, like a password: never sent back
+  // whole), when it was last read and how that went
+  outlook_links: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner       INTEGER NOT NULL DEFAULT 0 UNIQUE,
+    url         TEXT    NOT NULL,
+    last_sync   TEXT,
+    last_ok     TEXT,
+    last_error  TEXT,
+    events      INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+
+  // its events as last read (each repeat worked out), from a month back to six months ahead; replaced at each read.
+  // Timed: starts_at / ends_at are UTC times; all day: dates (YYYY-MM-DD, the end not included)
+  outlook_events: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner       INTEGER NOT NULL DEFAULT 0,
+    uid         TEXT,
+    starts_at   TEXT    NOT NULL,
+    ends_at     TEXT    NOT NULL,
+    all_day     INTEGER NOT NULL DEFAULT 0,
+    title       TEXT    NOT NULL DEFAULT '',
+    location    TEXT,
+    private     INTEGER NOT NULL DEFAULT 0`,
+
   nb_people: `
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     owner       INTEGER NOT NULL DEFAULT 0,
@@ -1139,6 +1202,8 @@ const TABLES = {
 
 const INDEXES = `
   CREATE INDEX IF NOT EXISTS tasks_project_idx ON tasks(project_id);
+  CREATE INDEX IF NOT EXISTS nb_shares_idx ON nb_shares(kind, ref_id);
+  CREATE INDEX IF NOT EXISTS outlook_events_idx ON outlook_events(owner, starts_at);
   CREATE INDEX IF NOT EXISTS tasks_parent_idx  ON tasks(parent_id);
   CREATE INDEX IF NOT EXISTS tasks_due_idx     ON tasks(due_at);
   CREATE INDEX IF NOT EXISTS reschedules_idx ON reschedules(kind, record_id);

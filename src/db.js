@@ -102,7 +102,7 @@ const touchesShadow = (sql) => { let t = touchCache.get(sql); if (t === undefine
 const WRITE_TARGET = new RegExp(`(\\b(?:INSERT(?:\\s+OR\\s+\\w+)?\\s+INTO|REPLACE\\s+INTO|UPDATE(?:\\s+OR\\s+\\w+)?|DELETE\\s+FROM)\\s+)(${SHADOWED.join('|')})\\b`, 'gi');
 const mainWrites = (sql) => sql.replace(WRITE_TARGET, '$1main.$2');
 const STAMPED = /^\s*INSERT(?:\s+OR\s+\w+)?\s+INTO\s+(?:main\.)?(tasks|projects|notes|reminders|capex|meetings|notebook)\b/i; // made by the request's account
-const WATCH = /\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+(?:main\.)?(tasks|projects|project_team|shares|name_list_items|capex|capex_steps|org_links|meetings)\b/i; // changes who sees what
+const WATCH = /\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+(?:main\.)?(tasks|projects|project_team|shares|name_list_items|capex|capex_steps|org_links|meetings|nb_shares|nb_sections|nb_books)\b/i; // changes who sees what
 const ANY_WRITE = /\b(?:INSERT|REPLACE|UPDATE|DELETE)\b/i;
 let dataVersion = 0; // goes up with every change to what decides visibility
 const visCache = new Map(); // `${key}|${version}` → sets (the last few)
@@ -113,6 +113,9 @@ function ensureShadow(c) {
   if (shadowed.has(c)) return;
   const inT = 'IN (SELECT id FROM temp.vis_t)'; const inP = 'IN (SELECT id FROM temp.vis_p)'; const inM = 'IN (SELECT id FROM temp.vis_m)';
   const acc = '(SELECT acc FROM temp.vis_who)'; const fa = '(SELECT fa FROM temp.vis_who)';
+  // 📓 the Notebook is each account's own, even for an admin seeing "All work": every page only for the server's own
+  // work (no account), otherwise the account's pages
+  const NB_ALL = `(${ALL_SQL} AND ${acc} IS NULL)`;
   const childOfP = (t) => `CREATE TEMP VIEW ${t} AS SELECT * FROM main.${t} WHERE ${ALL_SQL} OR project_id ${inP};`;
   const guardP = (t) => ['UPDATE', 'DELETE'].map((op) => `CREATE TEMP TRIGGER g_${t}_${op[0]} BEFORE ${op} ON main.${t} WHEN NOT ${ALL_SQL} AND OLD.project_id NOT ${inP} BEGIN SELECT RAISE(IGNORE); END;`).join('\n')
     + `\nCREATE TEMP TRIGGER g_${t}_i BEFORE INSERT ON main.${t} WHEN NOT ${ALL_SQL} AND NEW.project_id NOT ${inP} BEGIN SELECT RAISE(ABORT, 'Project not found'); END;`;
@@ -122,6 +125,8 @@ function ensureShadow(c) {
     CREATE TEMP TABLE IF NOT EXISTS vis_p (id INTEGER PRIMARY KEY);
     CREATE TEMP TABLE IF NOT EXISTS vis_c (id INTEGER PRIMARY KEY);
     CREATE TEMP TABLE IF NOT EXISTS vis_m (id INTEGER PRIMARY KEY);
+    CREATE TEMP TABLE IF NOT EXISTS vis_nbr (id INTEGER PRIMARY KEY);
+    CREATE TEMP TABLE IF NOT EXISTS vis_nbe (id INTEGER PRIMARY KEY);
     DELETE FROM temp.vis_who; INSERT INTO temp.vis_who VALUES (1, NULL, NULL);
     CREATE TEMP VIEW tasks AS SELECT * FROM main.tasks WHERE ${ALL_SQL} OR id ${inT};
     CREATE TEMP VIEW projects AS SELECT * FROM main.projects WHERE ${ALL_SQL} OR id ${inP};
@@ -132,11 +137,12 @@ function ensureShadow(c) {
     ${['UPDATE', 'DELETE'].map((op) => `CREATE TEMP TRIGGER g_meetings_${op[0]} BEFORE ${op} ON main.meetings WHEN NOT ${ALL_SQL} AND OLD.id NOT ${inM} BEGIN SELECT RAISE(IGNORE); END;`).join('\n')}
     CREATE TEMP TRIGGER g_meetings_i BEFORE INSERT ON main.meetings WHEN NOT ${ALL_SQL} AND ((NEW.task_id IS NOT NULL AND NEW.task_id NOT ${inT}) OR (NEW.task_id IS NULL AND NEW.project_id IS NOT NULL AND NEW.project_id NOT ${inP})) BEGIN SELECT RAISE(ABORT, 'Not found'); END;
     CREATE TEMP VIEW reminders AS SELECT * FROM main.reminders WHERE ${ALL_SQL} OR coalesce(created_by, ${fa}) = ${acc};
-    CREATE TEMP VIEW notebook AS SELECT * FROM main.notebook WHERE ${ALL_SQL} OR coalesce(created_by, ${fa}) = ${acc};
-    ${['UPDATE', 'DELETE'].map((op) => `CREATE TEMP TRIGGER g_notebook_${op[0]} BEFORE ${op} ON main.notebook WHEN NOT ${ALL_SQL} AND coalesce(OLD.created_by, ${fa}) IS NOT ${acc} BEGIN SELECT RAISE(IGNORE); END;`).join('\n')}
-    CREATE TEMP VIEW notebook_links AS SELECT * FROM main.notebook_links WHERE ${ALL_SQL} OR note_id IN (SELECT id FROM main.notebook WHERE coalesce(created_by, ${fa}) = ${acc});
-    CREATE TEMP TRIGGER g_notebook_links_i BEFORE INSERT ON main.notebook_links WHEN NOT ${ALL_SQL} AND NEW.note_id NOT IN (SELECT id FROM main.notebook WHERE coalesce(created_by, ${fa}) = ${acc}) BEGIN SELECT RAISE(ABORT, 'Note not found'); END;
-    CREATE TEMP TRIGGER g_notebook_links_d BEFORE DELETE ON main.notebook_links WHEN NOT ${ALL_SQL} AND OLD.note_id NOT IN (SELECT id FROM main.notebook WHERE coalesce(created_by, ${fa}) = ${acc}) BEGIN SELECT RAISE(IGNORE); END;
+    CREATE TEMP VIEW notebook AS SELECT * FROM main.notebook WHERE ${NB_ALL} OR coalesce(created_by, ${fa}) = ${acc} OR section_id IN (SELECT id FROM temp.vis_nbr);
+    CREATE TEMP TRIGGER g_notebook_U BEFORE UPDATE ON main.notebook WHEN NOT ${NB_ALL} AND coalesce(OLD.created_by, ${fa}) IS NOT ${acc} AND coalesce(OLD.section_id, 0) NOT IN (SELECT id FROM temp.vis_nbe) BEGIN SELECT RAISE(IGNORE); END;
+    CREATE TEMP TRIGGER g_notebook_D BEFORE DELETE ON main.notebook WHEN NOT ${NB_ALL} AND coalesce(OLD.created_by, ${fa}) IS NOT ${acc} AND coalesce(OLD.section_id, 0) NOT IN (SELECT id FROM main.nb_sections WHERE owner = ${acc}) BEGIN SELECT RAISE(IGNORE); END;
+    CREATE TEMP VIEW notebook_links AS SELECT * FROM main.notebook_links WHERE ${NB_ALL} OR note_id IN (SELECT id FROM main.notebook WHERE coalesce(created_by, ${fa}) = ${acc} OR section_id IN (SELECT id FROM temp.vis_nbr));
+    CREATE TEMP TRIGGER g_notebook_links_i BEFORE INSERT ON main.notebook_links WHEN NOT ${NB_ALL} AND NEW.note_id NOT IN (SELECT id FROM main.notebook WHERE coalesce(created_by, ${fa}) = ${acc} OR section_id IN (SELECT id FROM temp.vis_nbe)) BEGIN SELECT RAISE(ABORT, 'Note not found'); END;
+    CREATE TEMP TRIGGER g_notebook_links_d BEFORE DELETE ON main.notebook_links WHEN NOT ${NB_ALL} AND OLD.note_id NOT IN (SELECT id FROM main.notebook WHERE coalesce(created_by, ${fa}) = ${acc} OR section_id IN (SELECT id FROM temp.vis_nbe)) BEGIN SELECT RAISE(IGNORE); END;
     ${['project_costs', 'project_team', 'project_kpis', 'project_phases'].map(childOfP).join('\n')}
     CREATE TEMP VIEW task_links AS SELECT * FROM main.task_links WHERE ${ALL_SQL} OR (task_id ${inT} AND depends_on_id ${inT});
     CREATE TEMP VIEW attachments AS SELECT * FROM main.attachments WHERE ${ALL_SQL} OR (CASE WHEN task_id IS NOT NULL THEN task_id ${inT} WHEN meeting_id IS NOT NULL THEN meeting_id ${inM} WHEN project_id IS NOT NULL THEN project_id ${inP} ELSE 1 END);
@@ -171,8 +177,19 @@ function dropShadow(c) {
 function syncViewer(c) {
   if (!shadowed.has(c)) return;
   const v = viewer(); const st = shadowState.get(c);
-  const key = v && v.id && !v.all ? `a${v.id}|${String(v.person || '').toLowerCase()}` : 'ALL';
-  if (key === 'ALL') { if (st.key !== 'ALL') { c.prepare('UPDATE temp.vis_who SET allv = 1').run(); st.key = 'ALL'; } return; }
+  const key = v && v.id && !v.all ? `a${v.id}|${String(v.person || '').toLowerCase()}` : v && v.id ? `ALL|${v.id}` : 'ALL';
+  const fillNb = (sets) => {
+    c.prepare('DELETE FROM temp.vis_nbr').run(); c.prepare('DELETE FROM temp.vis_nbe').run();
+    const ir = c.prepare('INSERT INTO temp.vis_nbr (id) VALUES (?)'); for (const id of sets.nb_read) ir.run(id);
+    const ie = c.prepare('INSERT INTO temp.vis_nbe (id) VALUES (?)'); for (const id of sets.nb_edit) ie.run(id);
+  };
+  if (key.startsWith('ALL')) {
+    if (st.key !== key || (v?.id && st.version !== dataVersion)) { const fa = v?.id ? c.prepare("SELECT min(id) AS id FROM main.accounts WHERE role = 'admin'").get()?.id ?? null : null;
+      c.prepare('UPDATE temp.vis_who SET allv = 1, acc = ?, fa = ?').run(v?.id ? Number(v.id) : null, fa);
+      if (v?.id) { const q = (sql, ...p) => { try { return c.prepare(sql).all(...p); } catch { return []; } }; fillNb(require('./visibility').notebookAccess(q, Number(v.id), v.person)); }
+      st.key = key; st.version = dataVersion; }
+    return;
+  }
   if (st.key === key && st.version === dataVersion) return;
   const ck = `${key}|${dataVersion}`; let sets = visCache.get(ck);
   if (!sets) {
@@ -186,6 +203,7 @@ function syncViewer(c) {
   const ip = c.prepare('INSERT INTO temp.vis_p (id) VALUES (?)'); for (const id of sets.projects) ip.run(id);
   c.prepare('DELETE FROM temp.vis_m').run(); const im = c.prepare('INSERT INTO temp.vis_m (id) VALUES (?)'); for (const id of sets.meetings) im.run(id);
   c.prepare('DELETE FROM temp.vis_c').run(); const ic = c.prepare('INSERT INTO temp.vis_c (id) VALUES (?)'); for (const id of sets.capex) ic.run(id);
+  fillNb(sets);
   c.prepare('UPDATE temp.vis_who SET allv = 0, acc = ?, fa = ?').run(Number(v.id), fa);
   st.key = key; st.version = dataVersion;
 }
@@ -218,9 +236,9 @@ function owned(sql, fn) {
   let out;
   try { out = fn(); } finally { if (WATCH.test(sql)) dataVersion++; }
   if (before !== null) {
-    const allv = shadowed.has(c) ? c.prepare('SELECT allv FROM temp.vis_who').get().allv : 1;
-    if (shadowed.has(c)) c.prepare('UPDATE temp.vis_who SET allv = 1').run(); // stamping its own new row
-    try { c.prepare(`UPDATE main.${m[1]} SET created_by = ? WHERE id > ? AND created_by IS NULL`).run(Number(v.id), before); } finally { if (shadowed.has(c)) c.prepare('UPDATE temp.vis_who SET allv = ?').run(allv); }
+    const was = shadowed.has(c) ? c.prepare('SELECT allv, acc FROM temp.vis_who').get() : null;
+    if (was) c.prepare('UPDATE temp.vis_who SET allv = 1, acc = NULL').run(); // stamping its own new row
+    try { c.prepare(`UPDATE main.${m[1]} SET created_by = ? WHERE id > ? AND created_by IS NULL`).run(Number(v.id), before); } finally { if (was) c.prepare('UPDATE temp.vis_who SET allv = ?, acc = ?').run(was.allv, was.acc); }
     dataVersion++;
   }
   return out;

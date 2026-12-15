@@ -34,7 +34,7 @@ async function waitForServer() {
     env: {
       ...process.env, PORT: String(PORT), BACKUP_INTERVAL_HOURS: '0', VAULT_AUTO: '0', CARDWRITE_TEST_LOG: path.join(tmp, 'cardwrite-server.log'),
       DATA_DIR: tmp, DB_FILE: path.join(tmp, 'test.db'), BACKUP_DIR: path.join(tmp, 'backups'), LOG_DIR: path.join(tmp, 'logs'),
-      DEFAULTS_FILE: path.join(tmp, 'share', 'cimanager-defaults.json'),
+      DEFAULTS_FILE: path.join(tmp, 'share', 'cimanager-defaults.json'), OUTLOOK_SYNC: '0', OUTLOOK_RETRY_MS: '50,50',
     },
     stdio: 'inherit',
   });
@@ -368,6 +368,18 @@ async function waitForServer() {
           const { htmlBlocks } = require('../src/nbexport');
           assert.deepEqual(htmlBlocks('<p>Plan <b>B</b></p><ol><li>one</li><li>t&amp;o</li></ol>').map((k) => [k.kind, k.n, k.runs.map((q) => q.text + (q.b ? '*' : '')).join('')]),
             [['p', 0, 'Plan B*'], ['li', 1, 'one'], ['li', 2, 't&o']], 'a box with formatting as paragraphs and list items');
+          // the ribbon's formats: headings, a font, size and colour, an indent, alignment and a table — kept, as text, and exported
+          const rich = '<h2 style="text-align:center">Belts</h2><p>Order <font face="Georgia, serif" size="5" color="#c0392b">now</font></p><blockquote style="margin: 0 0 0 40px"><div>later</div></blockquote>'
+            + '<table><tbody><tr><td>Part</td><td>Qty</td></tr><tr><td>V-belt</td><td style="text-align: right">4</td></tr></tbody></table>';
+          const rx = await call('PATCH', `/notebook/${nb2.id}`, { fields: { notes: rich } });
+          assert.equal(rx.answers.notes, '<h2 class="al-c">Belts</h2><div>Order <span class="ff-serif fz-xl tc-red">now</span></div><blockquote><div>later</div></blockquote><table><tbody><tr><td>Part</td><td>Qty</td></tr><tr><td>V-belt</td><td class="al-r">4</td></tr></tbody></table>', 'kept as safe class names');
+          assert.match(rx.body, /Belts\nOrder now\nlater\n+Part \| Qty\nV-belt \| 4/, 'as text: headings and indents as lines, a table\'s cells side by side');
+          ({ r, b } = await get(`ids=${nb2.id}&format=pdf`)); assert.ok(r.ok && b.slice(0, 5).toString() === '%PDF-', 'a PDF with them');
+          ({ r, b } = await get(`ids=${nb2.id}&format=docx`)); const dx = String(readZip(b)['word/document.xml']);
+          assert.ok(/<w:tbl>.*V-belt.*<\/w:tbl>/s.test(dx) && /<w:jc w:val="center"\/>.*Belts/s.test(dx) && /Georgia.*C0392B.*now/s.test(dx) && /<w:ind w:left="540"/.test(dx), 'and in Word: the table, the centred heading, the font and colour, the indent');
+          const tb = htmlBlocks(rx.answers.notes);
+          assert.deepEqual(tb.map((k) => [k.kind, k.head || 0, k.indent || 0]), [['p', 2, 0], ['p', 0, 0], ['p', 0, 1], ['table', 0, 0]], 'as blocks');
+          assert.deepEqual(tb[3].rows.map((row) => row.map((c) => c.runs.map((q) => q.text).join(''))), [['Part', 'Qty'], ['V-belt', '4']]);
         }
         // links: another note, a task, a meeting; the other note shows it as linked from
         const mt = await call('POST', '/meetings', { title: 'Sync', held_at: '2031-05-01T09:00:00.000Z' });
@@ -375,6 +387,17 @@ async function waitForServer() {
         full = await call('POST', `/notebook/${nb.id}/links`, { kind: 'meeting', ref_id: mt.id });
         assert.deepEqual(full.links.map((l) => l.kind).sort(), ['meeting', 'note', 'task']);
         assert.deepEqual((await call('GET', `/meetings/${mt.id}`)).notebook.map((x) => x.id), [nb.id], 'the meeting lists the notes linked to it');
+        // ＋ New meeting note: the meeting's notes and actions copied in, beside its title, date and attendees
+        { const mm = await call('POST', '/meetings', { title: 'Trial review', held_at: '2031-05-02T09:00:00.000Z', attendees: 'Sam, Alex', notes: '<p>Night shift: <b>22 min</b></p><ul><li>clamps slow</li></ul>' });
+          const a1 = await call('POST', `/meetings/${mm.id}/actions`, { title: 'Order new clamps' });
+          const a2 = await call('POST', `/meetings/${mm.id}/actions`, { title: 'Write the SOP' }); await call('PATCH', `/tasks/${a2.id}`, { status: 'done' });
+          const mn = await call('POST', '/notebook', { template: 'meeting', title: 'Trial review — 2 May', fields: { when: '2031-05-02T10:00' }, from_meeting: mm.id });
+          assert.deepEqual([mn.answers.attendees, /22 min/.test(mn.answers.notes) && /clamps slow/.test(mn.answers.notes), mn.answers.when],
+            ['Sam, Alex', true, '2031-05-02T10:00'], 'the meeting\'s attendees and notes (with their formatting); the date as given');
+          assert.deepEqual(mn.answers.actions.map((x) => [x.text, x.done, x.task_id]), [['Order new clamps', false, a1.id], ['Write the SOP', true, a2.id]], 'its actions, done or not, each its task');
+          const again = await call('POST', `/notebook/${mn.id}/tasks`, { from_checklist: true }).catch((e) => e.message);
+          assert.match(String(again), /No open checklist items/, 'the actions are tasks already: none made twice');
+          await call('DELETE', `/notebook/${mn.id}`); for (const t of [a1, a2]) await call('DELETE', `/tasks/${t.id}`); await call('DELETE', `/meetings/${mm.id}`); }
         // 👤 a person's overview (Team): SITHUB's facts, what's kept about them, their notes
         { const P = `/notebook/person/${encodeURIComponent('Pat Person')}`;
           let pv = await call('GET', P);
@@ -417,6 +440,120 @@ async function waitForServer() {
           assert.ok(D.scrap === null || typeof D.scrap.month === 'number', 'the KPI scrap, when its source is read');
           const DD = await call('GET', '/plan/dashboard?half=disp'); assert.equal(DD.scrap, null, 'no scrap for Dispatch'); assert.equal(DD.output.hours.length, 24);
           const rw2 = new DatabaseSync(path.join(tmp, 'test.db')); rw2.prepare("DELETE FROM prod_runs WHERE customer = 'DASH'").run(); rw2.prepare("DELETE FROM plan_history_jobs WHERE customer = 'DASH'").run(); rw2.close(); }
+        // 📓 books › sections › pages: the notes filed in My notebook, a section per category
+        { let L = await call('GET', '/notebook'); const my = L.books[0];
+          assert.ok(my.name === 'My notebook' && my.sections.length, 'a first notebook, with its sections');
+          assert.ok(L.notes.every((x) => my.sections.some((y) => y.id === x.section_id)), 'every note filed');
+          const mtg = (await call('POST', '/notebook/sections', { book_id: my.id, name: 'Meetings' })).id;
+          const fromMtg = await call('POST', '/notebook', { template: 'meeting', category: 'Meetings', title: 'From a meeting' });
+          assert.equal(fromMtg.section_id, mtg, 'a page made elsewhere: in the section named as its category');
+          await call('DELETE', `/notebook/${fromMtg.id}`); await call('DELETE', `/notebook/sections/${mtg}`);
+          const bk = await call('POST', '/notebook/books', { name: 'Line 3' }); L = await call('GET', '/notebook');
+          const b3 = L.books.find((x) => x.id === bk.id); assert.equal(b3.sections.length, 1, 'a new notebook starts with a section');
+          await assert.rejects(call('POST', '/notebook/books', { name: ' ' }), /name/);
+          const sB = (await call('POST', '/notebook/sections', { book_id: bk.id, name: 'Suppliers' })).id; const sA = b3.sections[0].id;
+          const pg = await call('POST', '/notebook', { title: 'Trial plan', section_id: sA });
+          assert.ok(pg.section_id === sA && pg.section_name && pg.book_name === 'Line 3', 'a page in the section asked for, with where it is');
+          const sp = await call('POST', '/notebook', { title: 'Week 1', parent_id: pg.id });
+          assert.ok(sp.parent_id === pg.id && sp.section_id === sA, 'a subpage, in its page\'s section');
+          await assert.rejects(call('PATCH', `/notebook/${pg.id}`, { parent_id: sp.id }), /subpage/);
+          const other = await call('POST', '/notebook', { title: 'Elsewhere', section_id: sB });
+          await assert.rejects(call('PATCH', `/notebook/${other.id}`, { parent_id: pg.id }), /same section/);
+          const was = (await call('GET', `/notebook/${pg.id}`)).updated_at;
+          const mv = await call('PATCH', `/notebook/${pg.id}`, { section_id: sB, sort: 0.5 });
+          assert.ok(mv.section_id === sB && mv.updated_at === was, 'moved, not changed');
+          assert.equal((await call('GET', `/notebook/${sp.id}`)).section_id, sB, 'its subpage went with it');
+          await assert.rejects(call('DELETE', `/notebook/sections/${sB}`), /holds 3 pages/);
+          await call('DELETE', `/notebook/sections/${sB}?move_to=${sA}`);
+          assert.ok([pg, sp, other].every(() => true) && (await call('GET', '/notebook')).notes.filter((x) => x.section_id === sA).length === 3, 'a section deleted, its pages moved');
+          await assert.rejects(call('DELETE', `/notebook/sections/${sA}`), /at least one section/);
+          await call('PATCH', `/notebook/sections/${sA}`, { name: 'Trials', color: '#16a085' });
+          assert.equal((await call('GET', '/notebook')).books.find((x) => x.id === bk.id).sections[0].name, 'Trials', 'renamed');
+          await assert.rejects(call('DELETE', `/notebook/books/${bk.id}`), /holds 3 pages/);
+          await call('DELETE', `/notebook/books/${bk.id}?pages=delete`);
+          L = await call('GET', '/notebook');
+          assert.ok(!L.books.some((x) => x.id === bk.id) && !L.notes.some((x) => [pg.id, sp.id, other.id].includes(x.id)), 'a notebook deleted with its pages');
+          await assert.rejects(call('DELETE', `/notebook/books/${my.id}?pages=delete`), /last notebook/); }
+        // 📅 Outlook, one way: reading a published calendar (time zones, repeats, exceptions), then linking one
+        { const ical = require('../src/ical');
+          const TZ = 'BEGIN:VTIMEZONE\nTZID:W. Europe Standard Time\nBEGIN:STANDARD\nDTSTART:16010101T030000\nTZOFFSETFROM:+0200\nTZOFFSETTO:+0100\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10\nEND:STANDARD\nBEGIN:DAYLIGHT\nDTSTART:16010101T020000\nTZOFFSETFROM:+0100\nTZOFFSETTO:+0200\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3\nEND:DAYLIGHT\nEND:VTIMEZONE';
+          const ev = (lines) => `BEGIN:VEVENT\n${lines.join('\n')}\nEND:VEVENT`;
+          const cal = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${TZ}\n${[
+            ev(['UID:w', 'SUMMARY:Weekly\\, ops', 'DTSTART;TZID=W. Europe Standard Time:20270301T090000', 'DTEND;TZID=W. Europe Standard Time:20270301T100000', 'RRULE:FREQ=WEEKLY;UNTIL=20270426T070000Z;BYDAY=MO', 'EXDATE;TZID=W. Europe Standard Time:20270315T090000']),
+            ev(['UID:w', 'RECURRENCE-ID;TZID=W. Europe Standard Time:20270322T090000', 'SUMMARY:Moved', 'DTSTART;TZID=W. Europe Standard Time:20270322T140000', 'DTEND;TZID=W. Europe Standard Time:20270322T150000']),
+            ev(['UID:p', 'SUMMARY:Doctor', 'CLASS:PRIVATE', 'LOCATION:Clinic', 'DTSTART:20270302T100000Z', 'DTEND:20270302T110000Z']),
+            ev(['UID:a', 'SUMMARY:Shutdown', 'DTSTART;VALUE=DATE:20270310', 'DTEND;VALUE=DATE:20270312']),
+            ev(['UID:x', 'SUMMARY:Off', 'STATUS:CANCELLED', 'DTSTART:20270303T090000Z', 'DTEND:20270303T100000Z']),
+            ev(['UID:m', 'SUMMARY:Last weekday', 'DTSTART;TZID=W. Europe Standard Time:20270129T160000', 'DURATION:PT1H', 'RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=4']),
+            ev(['UID:f', 'SUMMARY:A title folded over', '  two lines', 'DTSTART:20270304T150000Z', 'DTEND:20270304T154500Z'])].join('\n')}\nEND:VCALENDAR`;
+          const E = ical.events(cal, { from: new Date('2027-01-01T00:00:00Z'), to: new Date('2027-07-01T00:00:00Z') });
+          const w = E.filter((e) => e.uid === 'w');
+          assert.deepEqual(w.map((e) => e.start.slice(0, 16)), ['2027-03-01T08:00', '2027-03-08T08:00', '2027-03-22T13:00', '2027-03-29T07:00', '2027-04-05T07:00', '2027-04-12T07:00', '2027-04-19T07:00', '2027-04-26T07:00'],
+            '09:00 in its zone both sides of the clocks changing, the 15th taken out, the 22nd moved to 14:00, up to its UTC end');
+          assert.equal(w[0].title, 'Weekly, ops'); assert.equal(w[2].title, 'Moved'); assert.equal(w[0].end.slice(11, 16), '09:00');
+          const pv = E.find((e) => e.uid === 'p'); assert.ok(pv.private && pv.title === 'Busy' && !pv.location, 'a private event: busy, nothing more');
+          assert.deepEqual(E.filter((e) => e.uid === 'a').map((e) => [e.allDay, e.start, e.end]), [[true, '2027-03-10', '2027-03-12']], 'all day, by dates');
+          assert.ok(!E.some((e) => e.uid === 'x'), 'a cancelled one left out');
+          assert.deepEqual(E.filter((e) => e.uid === 'm').map((e) => e.start.slice(0, 10)), ['2027-01-29', '2027-02-26', '2027-03-31', '2027-04-30'], 'the last weekday of each month');
+          assert.equal(E.find((e) => e.uid === 'f').title, 'A title folded over two lines');
+          // linking: a little web server gives a calendar with events today and this week
+          const http = require('http'); const pad2 = (n) => String(n).padStart(2, '0');
+          const loc = (h, m, plusDays = 0) => { const x = new Date(); x.setDate(x.getDate() + plusDays); x.setHours(h, m, 0, 0); return x; };
+          const z = (x) => `${x.getUTCFullYear()}${pad2(x.getUTCMonth() + 1)}${pad2(x.getUTCDate())}T${pad2(x.getUTCHours())}${pad2(x.getUTCMinutes())}00Z`;
+          const dd = (x) => `${x.getFullYear()}${pad2(x.getMonth() + 1)}${pad2(x.getDate())}`;
+          const today = loc(12, 0); const tomorrow = loc(12, 0, 1);
+          let body = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${[ev(['UID:t1', 'SUMMARY:Supplier call', `DTSTART:${z(loc(11, 0))}`, `DTEND:${z(loc(11, 30))}`, 'LOCATION:Teams']),
+            ev(['UID:t2', 'SUMMARY:Line walk', `DTSTART:${z(loc(14, 0))}`, `DTEND:${z(loc(15, 0))}`]),
+            ev(['UID:t3', 'SUMMARY:Holiday', `DTSTART;VALUE=DATE:${dd(today)}`, `DTEND;VALUE=DATE:${dd(tomorrow)}`])].join('\r\n')}\r\nEND:VCALENDAR\r\n`;
+          let status = 200;
+          const srv = http.createServer((req, res) => { if (!req.url.endsWith('/calendar.ics')) { res.writeHead(404); res.end(); return; } res.writeHead(status, { 'Content-Type': 'text/calendar' }); res.end(status === 200 ? body : ''); });
+          await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const port = srv.address().port;
+          try {
+            assert.deepEqual(await call('GET', '/me/outlook'), { connected: false });
+            await assert.rejects(call('PUT', '/me/outlook', { url: 'http://example.com/calendar.ics' }), /https/, 'not https: refused');
+            await assert.rejects(call('PUT', '/me/outlook', { url: 'not a link' }), /web address/);
+            const secret = `s3cr3t${Date.now()}`;
+            const st = await call('PUT', '/me/outlook', { url: `http://127.0.0.1:${port}/owa/calendar/${secret}/reachcalendar/calendar.html` });
+            assert.ok(st.connected && !st.error && st.events === 3, `the HTML link made the ICS one, read at once: ${JSON.stringify(st)}`);
+            assert.ok(!JSON.stringify(st).includes(secret) && !JSON.stringify(await call('GET', '/me/outlook')).includes(secret), 'the link never comes back whole');
+            const d0 = new Date(today); d0.setHours(0, 0, 0, 0); const d1 = new Date(d0); d1.setDate(d1.getDate() + 1);
+            const evs = await call('GET', `/me/outlook/events?from=${encodeURIComponent(d0.toISOString())}&to=${encodeURIComponent(d1.toISOString())}`);
+            assert.deepEqual(evs.map((e) => [e.title, e.all_day, e.duration_min]).sort(), [['Holiday', true, 0], ['Line walk', false, 60], ['Supplier call', false, 30]], 'today\'s');
+            assert.ok(evs.every((e) => e.outlook && /^o\d+$/.test(e.id)) && evs.find((e) => e.title === 'Supplier call').location === 'Teams');
+            let dash = await call('GET', '/dashboard');
+            assert.deepEqual(dash.outlook_day.map((e) => e.title).sort(), ['Holiday', 'Line walk', 'Supplier call'], 'on Home: today');
+            assert.ok(dash.outlook_week.length >= 3, 'and this week');
+            // made a SITHUB meeting (same start and title): the Outlook copy is left out
+            const mt = await call('POST', '/meetings', { title: 'Line walk', held_at: loc(14, 0).toISOString(), duration_min: 60 });
+            dash = await call('GET', '/dashboard');
+            assert.deepEqual(dash.outlook_day.map((e) => e.title).sort(), ['Holiday', 'Supplier call'], 'shown once, as the SITHUB meeting');
+            await call('DELETE', `/meetings/${mt.id}`);
+            // changed in Outlook: read again, the change follows
+            body = body.replace('SUMMARY:Supplier call', 'SUMMARY:Supplier call (moved)');
+            assert.equal((await call('POST', '/me/outlook/sync')).events, 3);
+            assert.ok((await call('GET', '/dashboard')).outlook_day.some((e) => e.title === 'Supplier call (moved)'), 'read again');
+            assert.equal(st.busy_only, false, 'titles: the details are there');
+            // published as free/busy only: every event Busy or Tentative, said so
+            { const keep = body; body = body.replace(/SUMMARY:[^\r\n]*/g, (m, i) => (i % 2 ? 'SUMMARY:Busy' : 'SUMMARY:Tentative')).replace(/LOCATION:[^\r\n]*\r\n/g, '');
+              assert.equal((await call('POST', '/me/outlook/sync')).busy_only, true, 'free/busy only: said so');
+              body = keep; assert.equal((await call('POST', '/me/outlook/sync')).busy_only, false); }
+            // Outlook failing for a moment: tried again (a calendar app's headers sent)
+            let fails = 2; let ua = '';
+            srv.removeAllListeners('request'); srv.on('request', (req, res) => { ua = req.headers['user-agent'] || ''; if (fails-- > 0) { res.writeHead(500); res.end(); return; } res.writeHead(status, { 'Content-Type': 'text/calendar' }); res.end(status === 200 ? body : ''); });
+            const retried = await call('POST', '/me/outlook/sync');
+            assert.ok(!retried.error && retried.events === 3 && /Mozilla/.test(ua), `a 500 tried again: ${JSON.stringify(retried)}`);
+            fails = 9; const down = await call('POST', '/me/outlook/sync');
+            assert.ok(/error 500, tried 3 times/.test(down.error) && /browser/.test(down.error) && down.error.length <= 300, `still failing: said what to check: ${down.error}`);
+            fails = 0;
+            // publishing stopped: said so, the events last read kept
+            status = 404; const bad = await call('POST', '/me/outlook/sync');
+            assert.ok(bad.error && /isn't published/.test(bad.error) && bad.last_ok, `a dead link said so: ${bad.error}`);
+            assert.equal((await call('GET', '/dashboard')).outlook_day.length, 3, 'what was read stays');
+            // each account its own: unlinked, gone
+            await call('DELETE', '/me/outlook');
+            assert.deepEqual(await call('GET', '/me/outlook'), { connected: false });
+            assert.equal((await call('GET', '/dashboard')).outlook_day.length, 0, 'unlinked: its events gone');
+          } finally { srv.close(); } }
         const sr = await call('GET', `/search?q=${encodeURIComponent('Volumes')}`); // (none yet)
         assert.deepEqual(sr.notebook, []);
         const sr2 = await call('GET', `/search?q=${encodeURIComponent('minutes')}`);
@@ -1354,6 +1491,15 @@ async function waitForServer() {
     assert.equal(sanitizeHtml('x < y & "z"'), 'x &lt; y &amp; &quot;z&quot;');
     assert.equal(sanitizeHtml('<div><br></div>'), '', 'an empty editor saves as empty');
     assert.equal(sanitizeHtml('<span style="background-color: transparent">plain</span>'), 'plain', 'cleared highlight');
+    // the Notebook's rich mode keeps headings, tables, indents, alignment and the listed fonts, sizes and colours, as
+    // class names only; a meeting's notes keep what they always did
+    assert.equal(sanitizeHtml('<h1 onclick="x()" style="text-align:center">T</h1><table border=1><tr><th>a</th></tr></table><font size=5 color="#c0392b" face=Arial>b</font>', { rich: true }),
+      '<h1 class="al-c">T</h1><table><tr><td>a</td></tr></table><span class="ff-arial fz-xl tc-red">b</span>');
+    assert.equal(sanitizeHtml('<span class="fz-l evil" style="position:fixed;color:#123456">x</span><p class="al-c al-r x">y</p>', { rich: true }), '<span class="fz-l">x</span><div class="al-c">y</div>', 'only the listed classes');
+    assert.equal(sanitizeHtml('<h1>T</h1><table><tr><td>a</td></tr></table><font size=5>b</font>'), '<b>T</b>ab', 'meetings: as before');
+    // the ribbon's fonts, by the name the browser gives first (a pasted style's quoted name too); others dropped
+    assert.equal(sanitizeHtml('<font face="Calibri, Carlito, sans-serif">a</font><span style="font-family: &quot;Times New Roman&quot;, serif">b</span><font face="Wingdings">c</font><font face="Georgia, serif">d</font>', { rich: true }),
+      '<span class="ff-calibri">a</span><span class="ff-times">b</span>c<span class="ff-serif">d</span>', 'fonts kept by name');
     assert.equal(htmlToText('<b>Agenda</b><ul><li>Costs</li><li>Plan &amp; dates</li></ul><ol><li>a</li><li>b</li></ol>'),
       'Agenda\n• Costs\n• Plan & dates\n\n1. a\n2. b');
     const mp = await call('POST', '/projects', { name: 'Meeting test', ...CHARTER });
@@ -4357,6 +4503,11 @@ async function waitForServer() {
         assert.ok(!(await sam('GET', `/search?q=${encodeURIComponent('Boss private')}`)).data.notebook.some((n) => n.id === an.id), 'nor found by their search');
         assert.ok((await sam('GET', `/search?q=${encodeURIComponent('Sam private')}`)).data.notebook.some((n) => n.id === sn.id), 'their own: found');
         assert.equal((await sam('PATCH', `/notebook/${an.id}`, { title: 'hijack' })).status, 404, 'nor changed');
+        { const ab = (await admin('GET', '/notebook')).data.books; const sb = (await sam('GET', '/notebook')).data.books;
+          assert.ok(!sb.some((b) => ab.some((x) => x.id === b.id)), 'each has their own notebooks');
+          assert.equal((await sam('PATCH', `/notebook/books/${ab[0].id}`, { name: 'mine now' })).status, 404, 'someone else\'s notebook: not theirs to change');
+          assert.equal((await sam('POST', '/notebook', { title: 'x', section_id: ab[0].sections[0].id })).status, 404, 'nor to put a page in');
+          assert.equal((await sam('PATCH', `/notebook/${sn.id}`, { section_id: ab[0].sections[0].id })).status, 404, 'nor to move one to'); }
         assert.equal((await sam('POST', `/notebook/${an.id}/links`, { kind: 'note', ref_id: sn.id })).status, 404, 'nor linked from');
         await sam('DELETE', `/notebook/${sn.id}`); await admin('DELETE', `/notebook/${an.id}`);
       }
@@ -4726,7 +4877,90 @@ async function waitForServer() {
         assert.equal((await sam('PUT', '/me/see-all', { on: true })).status, 403, 'only an admin sees all');
         await admin('PUT', '/me/see-all', { on: true });
         assert.deepEqual([(await ids(admin)).includes(samOwn.id), (await admin('GET', '/auth/me')).data.account.see_all], [true, true], 'All work: everything');
+        // ... but not the Notebook: Sam's page stays Sam's (not shown to the admin, not filed into the admin's sections)
+        { await admin('PUT', '/me/see-all', { on: false });
+          let L = (await sam('GET', '/notebook')).data; const sb = L.books[0];
+          const work = (await sam('POST', '/notebook/sections', { book_id: sb.id, name: 'Work' })).data;
+          const pg = (await sam('POST', '/notebook', { template: 'blank', title: 'Sam private page', section_id: work.id })).data;
+          await admin('PUT', '/me/see-all', { on: true });
+          const A = (await admin('GET', '/notebook')).data;
+          assert.ok(!A.notes.some((n) => n.id === pg.id), 'All work doesn\'t show another\'s notebook');
+          assert.equal((await admin('GET', `/notebook/${pg.id}`)).status, 404);
+          const mine = (await admin('POST', '/notebook', { template: 'blank', title: 'Admin page while seeing all' })).data;
+          assert.ok((await admin('GET', '/notebook')).data.notes.some((n) => n.id === mine.id), 'the admin\'s own page, made while seeing all, is theirs');
+          L = (await sam('GET', '/notebook')).data;
+          assert.equal(L.notes.find((n) => n.id === pg.id).section_id, work.id, 'Sam\'s page still in the section it was made in');
+          assert.ok(!L.notes.some((n) => n.id === mine.id), 'and the admin\'s isn\'t Sam\'s');
+          await admin('DELETE', `/notebook/${mine.id}`); await sam('DELETE', `/notebook/${pg.id}`); }
         await admin('PUT', '/me/see-all', { on: false });
+        // 📓 a section shared: with a person (edit, then read only), with a team (a department), and taken back
+        { const samId = (await sam('GET', '/auth/me')).data.account.id;
+          const sb = (await admin('GET', '/notebook')).data.books[0];
+          const sec = (await admin('POST', '/notebook/sections', { book_id: sb.id, name: 'Shared 1:1s' })).data;
+          const pg = (await admin('POST', '/notebook', { template: 'blank', title: 'Our 1:1', section_id: sec.id })).data;
+          assert.equal((await sam('GET', `/notebook/${pg.id}`)).status, 404, 'not shared: not Sam\'s');
+          const tg = (await admin('GET', '/notebook/share-targets')).data;
+          assert.ok(tg.accounts.some((a) => a.id === samId) && !tg.accounts.some((a) => a.username === 'admin'), 'people to share with (not yourself)');
+          assert.equal((await sam('POST', '/notebook/shares', { kind: 'section', id: sec.id, account_id: samId })).status, 404, 'only the owner shares');
+          const sh = await admin('POST', '/notebook/shares', { kind: 'section', id: sec.id, account_id: samId });
+          assert.deepEqual([sh.status, sh.data.shares.length, sh.data.shares[0].role], [201, 1, 'edit'], 'shared, can edit');
+          let L = (await sam('GET', '/notebook')).data;
+          const inB = L.books.find((b) => b.shared_with_me);
+          assert.deepEqual([inB?.sections.map((x) => x.id), inB?.sections[0].role, L.notes.some((n) => n.id === pg.id)], [[sec.id], 'edit', true], 'Sam sees it, under Shared with you');
+          assert.ok((await sam('GET', '/messages')).data.messages.some((m) => /Pat Boss shared the section/.test(m.title)), 'and is told');
+          const got = (await sam('GET', `/notebook/${pg.id}`)).data;
+          assert.deepEqual([got.can_edit, got.shared_from, got.shared_role], [true, 'Pat Boss', 'edit']);
+          const ed = await sam('PATCH', `/notebook/${pg.id}`, { title: 'Our 1:1 (Sam)', base: got.updated_at });
+          assert.equal(ed.status, 200, 'Sam changes it');
+          const stale = await admin('PATCH', `/notebook/${pg.id}`, { title: 'Overwrite', base: pg.updated_at });
+          assert.deepEqual([stale.status, /Sam Smoke changed this page/.test(stale.data.error)], [409, true], 'an older copy saved over it: refused');
+          const fresh = (await admin('GET', `/notebook/${pg.id}`)).data;
+          assert.deepEqual([fresh.title, fresh.edited_by_name], ['Our 1:1 (Sam)', 'Sam Smoke'], 'last changed by');
+          assert.equal((await admin('PATCH', `/notebook/${pg.id}`, { title: 'Our 1:1', base: fresh.updated_at })).status, 200, 'with the latest: saved');
+          const samPg = (await sam('POST', '/notebook', { template: 'blank', title: 'Sam adds a page', section_id: sec.id })).data;
+          assert.ok((await admin('GET', '/notebook')).data.notes.some((n) => n.id === samPg.id), 'a page Sam adds is in the shared section');
+          const del = await sam('DELETE', `/notebook/${pg.id}`);
+          assert.deepEqual([del.status, (await sam('GET', `/notebook/${pg.id}`)).data.can_delete], [403, false], 'can edit, but only the owner deletes the owner\'s pages');
+          assert.equal((await admin('GET', `/notebook/${pg.id}`)).status, 200, 'still there');
+          const other = (await sam('GET', '/notebook')).data.books.find((b) => !b.shared_with_me).sections[0];
+          assert.equal((await sam('PATCH', `/notebook/${pg.id}`, { section_id: other.id })).status, 403, 'nor move them out');
+          assert.equal((await sam('PATCH', `/notebook/${pg.id}`, { sort: 99 })).status, 403, 'nor reorder them');
+          assert.deepEqual((await sam('GET', '/notebook')).data.notes.filter((n) => [pg.id, samPg.id].includes(n.id)).map((n) => [n.id, n.can_move]).sort((x, y) => x[0] - y[0]), [[pg.id, false], [samPg.id, true]], 'the list says which Sam may drag');
+          assert.equal((await admin('PATCH', `/notebook/${pg.id}`, { sort: 5 })).status, 200, 'the owner does');
+          assert.equal((await sam('PATCH', `/notebook/${samPg.id}`, { sort: 7 })).status, 200, 'and Sam moves a page Sam made');
+          assert.deepEqual([(await sam('GET', `/notebook/${samPg.id}`)).data.can_delete, (await admin('GET', `/notebook/${samPg.id}`)).data.can_delete], [true, true], 'a page Sam made: Sam or the owner can delete it');
+          assert.equal((await sam('PATCH', `/notebook/sections/${sec.id}`, { name: 'Mine now' })).status, 404, 'only the owner renames it');
+          await admin('PATCH', `/notebook/shares/${sh.data.shares[0].id}`, { role: 'read' });
+          assert.equal((await sam('PATCH', `/notebook/${pg.id}`, { title: 'x' })).status, 403, 'read only: no changes');
+          assert.equal((await sam('POST', '/notebook', { template: 'blank', title: 'y', section_id: sec.id })).status, 403, 'nor new pages');
+          assert.equal((await sam('PATCH', `/notebook/${samPg.id}`, { title: 'Still mine' })).status, 200, 'their own page there stays theirs to change');
+          await admin('PUT', '/me/see-all', { on: true });
+          const own = (await sam('POST', '/notebook', { template: 'blank', title: 'Sam alone' })).data;
+          assert.equal((await admin('GET', `/notebook/${own.id}`)).status, 404, 'sharing one section opens nothing else, All work or not');
+          await admin('PUT', '/me/see-all', { on: false });
+          await admin('DELETE', `/notebook/shares/${sh.data.shares[0].id}`);
+          L = (await sam('GET', '/notebook')).data;
+          assert.deepEqual([L.books.some((b) => b.shared_with_me), L.notes.some((n) => n.id === pg.id)], [false, false], 'taken back: gone');
+          const mineBack = L.notes.find((n) => n.id === samPg.id);
+          assert.ok(mineBack && L.books.some((b) => b.sections.some((x) => x.id === mineBack.section_id)), 'Sam\'s own page is filed back in Sam\'s notebook');
+          // a team: everyone in the department, as it changes
+          const lists = (await admin('GET', '/name-lists')).data; const people = lists.find((l) => l.name === 'People');
+          await admin('POST', `/name-lists/${people.id}/items`, { name: 'Sam Smoke', department: 'Smoke Team' });
+          const item = (await admin('GET', '/name-lists')).data.find((l) => l.id === people.id).items.find((i) => i.name === 'Sam Smoke');
+          const td = await admin('POST', '/notebook/shares', { kind: 'book', id: sb.id, department: 'smoke team', role: 'read' });
+          assert.equal(td.status, 201, 'a whole notebook shared with a team');
+          L = (await sam('GET', '/notebook')).data;
+          assert.ok(L.notes.some((n) => n.id === pg.id) && L.books.find((b) => b.shared_with_me)?.role === 'read', 'Sam is in the team: reads it');
+          await admin('PATCH', `/name-list-items/${item.id}`, { department: 'Elsewhere' });
+          assert.ok(!(await sam('GET', '/notebook')).data.notes.some((n) => n.id === pg.id), 'moved to another department: not any more');
+          await admin('DELETE', `/notebook/shares/${td.data.shares[0].id}`); await admin('DELETE', `/name-list-items/${item.id}`);
+          for (const id of [pg.id, own.id]) await (id === own.id ? sam : admin)('DELETE', `/notebook/${id}`);
+          await sam('DELETE', `/notebook/${samPg.id}`);
+          await admin('POST', '/notebook/shares', { kind: 'section', id: sec.id, account_id: samId });
+          const p2 = (await sam('POST', '/notebook', { template: 'blank', title: 'Sam again', section_id: sec.id })).data;
+          assert.equal((await admin('DELETE', `/notebook/${p2.id}`)).status, 204);
+          assert.equal((await sam('GET', `/notebook/${p2.id}`)).status, 404, 'the owner deletes a page Sam made in it');
+          await admin('DELETE', `/notebook/sections/${sec.id}`); }
         assert.equal((await ids(admin)).includes(samOwn.id), false, 'and off again');
         for (const t of [own, given, parent]) await admin('DELETE', `/tasks/${t.id}`);
         await sam('DELETE', `/tasks/${samOwn.id}`); await admin('DELETE', `/projects/${pr.id}`); await admin('DELETE', `/notes/${qn.id}`); await admin('DELETE', `/reminders/${rm.id}`);

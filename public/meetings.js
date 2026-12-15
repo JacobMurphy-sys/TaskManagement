@@ -12,34 +12,153 @@ const RT_BUTTONS = [
   ['removeFormat', '✕ Format', 'Clear formatting from the selection'],
 ];
 
-// A small rich-text box (bold, italic, underline, highlight, lists). onChange(html) is
-// called a moment after typing stops; the server keeps only those formats.
-function richEditor(root, html, onChange) {
-  root.innerHTML = `<div class="rt-bar" role="toolbar">${RT_BUTTONS.map(([cmd, label, title]) =>
-    `<button type="button" data-rt="${cmd}" title="${title}">${label}</button>`).join('')}</div>
-    <div class="rt-area" contenteditable="true" spellcheck="true"></div>`;
+// the highlight: toggled (highlighted text is cleared, anything else gets the marker colour)
+function rtHighlight(area) {
+  const node = window.getSelection().anchorNode;
+  const el = node && (node.nodeType === 1 ? node : node.parentElement);
+  const lit = el && el.closest('mark, span[style*="background"]') && area.contains(el);
+  document.execCommand('hiliteColor', false, lit ? 'transparent' : '#fff176');
+}
+
+// A small rich-text box (bold, italic, underline, highlight, lists). onChange(html) is called a moment after typing
+// stops; the server keeps only those formats. { ribbon } (the Notebook): no bar of its own — the page's one ribbon
+// (rtRibbon) works on whichever box was last typed in.
+function richEditor(root, html, onChange, { ribbon = null } = {}) {
+  root.innerHTML = `${ribbon ? '' : `<div class="rt-bar" role="toolbar">${RT_BUTTONS.map(([cmd, label, title]) =>
+    `<button type="button" data-rt="${cmd}" title="${title}">${label}</button>`).join('')}</div>`}
+    <div class="rt-area ${ribbon ? 'rt-full' : ''}" contenteditable="true" spellcheck="true"></div>`;
   const area = $('.rt-area', root);
   area.innerHTML = html || '';
   let timer = null;
   const changed = () => { clearTimeout(timer); timer = setTimeout(() => onChange(area.innerHTML), 700); };
-  $('.rt-bar', root).addEventListener('mousedown', (e) => e.preventDefault()); // keep the selection
-  $('.rt-bar', root).addEventListener('click', (e) => {
-    const b = e.target.closest('[data-rt]');
-    if (!b) return;
-    area.focus();
-    if (b.dataset.rt === 'highlight') {
-      // Toggle: highlighted text is cleared, anything else gets the marker colour.
-      const node = window.getSelection().anchorNode;
-      const el = node && (node.nodeType === 1 ? node : node.parentElement);
-      const lit = el && el.closest('mark, span[style*="background"]') && area.contains(el);
-      document.execCommand('hiliteColor', false, lit ? 'transparent' : '#fff176');
-    } else document.execCommand(b.dataset.rt);
-    changed();
-  });
+  if (ribbon) { area.rtChanged = changed; rtBox(ribbon, area, changed); }
+  else {
+    $('.rt-bar', root).addEventListener('mousedown', (e) => e.preventDefault()); // keep the selection
+    $('.rt-bar', root).addEventListener('click', (e) => {
+      const b = e.target.closest('[data-rt]'); if (!b) return;
+      area.focus();
+      if (b.dataset.rt === 'highlight') rtHighlight(area); else document.execCommand(b.dataset.rt);
+      changed();
+    });
+  }
   area.addEventListener('input', changed);
   // Pasted text keeps the formats we support; the rest is cleaned up on save.
   area.addEventListener('blur', () => { if (timer) { clearTimeout(timer); timer = null; onChange(area.innerHTML); } });
   return { flush: () => { if (timer) { clearTimeout(timer); timer = null; onChange(area.innerHTML); } } };
+}
+
+// ---- the Notebook's ribbon: one for the page, above it --------------------------------------------------------------
+// Fonts, sizes and colours come from short lists, as the server keeps them (richtext.js: class names, never styles).
+const RT_STYLES = [['p', 'Normal text'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3']];
+// (the server keeps these by name, src/richtext.js; their classes are in styles.css)
+const RT_FONTS = [['inherit', 'Default font'], ["Arial, Helvetica, sans-serif", 'Arial'], ["Calibri, Carlito, sans-serif", 'Calibri'], ["'Segoe UI', system-ui, sans-serif", 'Segoe UI'], ["Verdana, sans-serif", 'Verdana'], ["Tahoma, Verdana, sans-serif", 'Tahoma'], ["'Trebuchet MS', sans-serif", 'Trebuchet MS'], ["Georgia, 'Times New Roman', serif", 'Georgia'], ["'Times New Roman', Times, serif", 'Times New Roman'], ["Cambria, Caladea, Georgia, serif", 'Cambria'], ["Garamond, 'EB Garamond', Georgia, serif", 'Garamond'], ["Consolas, 'Courier New', monospace", 'Consolas'], ["'Courier New', Courier, monospace", 'Courier New']];
+const RT_SIZES = [['2', 'Small'], ['3', 'Normal size'], ['4', 'Large'], ['5', 'Huge']];
+const RT_COLOURS = [['', 'Automatic'], ['#c0392b', 'Red'], ['#d35400', 'Orange'], ['#1e8449', 'Green'], ['#2471a3', 'Blue'], ['#7d3c98', 'Purple'], ['#717d7e', 'Grey']];
+const rtSel = (id, title, opts, dflt = opts[0][0]) => `<select data-rtsel="${id}" title="${title}">${opts.map(([v, l]) => `<option value="${v}" ${v === dflt ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+const rtBtn = (cmd, label, title) => `<button type="button" data-rt="${cmd}" title="${title}">${label}</button>`;
+const RT_RIBBON = `
+    <span class="rt-grp">${rtSel('style', 'Paragraph style: normal text or a heading', RT_STYLES)}${rtSel('font', 'Font', RT_FONTS)}${rtSel('size', 'Text size', RT_SIZES, '3')}</span>
+    <span class="rt-grp">${rtBtn('bold', '<b>B</b>', 'Bold (Ctrl+B)')}${rtBtn('italic', '<i>I</i>', 'Italic (Ctrl+I)')}${rtBtn('underline', '<u>U</u>', 'Underline (Ctrl+U)')}${rtBtn('strikeThrough', '<s>S</s>', 'Strikethrough')}
+      <span class="rt-colour">${rtBtn('colour', '<span class="rt-a">A</span>', 'Text colour')}<span class="rt-pal" hidden>${RT_COLOURS.map(([v, l]) => `<button type="button" data-rtcol="${v}" title="${l}" style="--c:${v || 'var(--text)'}">${v ? '' : 'A'}</button>`).join('')}</span></span>
+      ${rtBtn('highlight', '<mark>H</mark>', 'Highlight')}</span>
+    <span class="rt-grp">${rtBtn('insertUnorderedList', '• List', 'Bullet points')}${rtBtn('insertOrderedList', '1. List', 'Numbered list')}${rtBtn('outdent', '⇤', 'Decrease indent (Shift+Tab)')}${rtBtn('indent', '⇥', 'Increase indent (Tab)')}</span>
+    <span class="rt-grp">${rtBtn('justifyLeft', '<span class="rt-al l"></span>', 'Align left')}${rtBtn('justifyCenter', '<span class="rt-al c"></span>', 'Centre')}${rtBtn('justifyRight', '<span class="rt-al r"></span>', 'Align right')}</span>
+    <span class="rt-grp"><span class="rt-tablewrap">${rtBtn('table', 'Table', 'Insert a table')}<span class="rt-tpick" hidden><span class="rt-tgrid">${Array.from({ length: 48 }, (x, k) => `<i data-tc="${(k % 8) + 1}" data-tr="${Math.floor(k / 8) + 1}"></i>`).join('')}</span><div class="rt-tsize">Pick its size</div></span></span><span class="rt-tbl" hidden>${rtBtn('rowAdd', '+ Row', 'Add a row below')}${rtBtn('colAdd', '+ Column', 'Add a column to the right')}${rtBtn('rowDel', '− Row', 'Delete this row')}${rtBtn('colDel', '− Column', 'Delete this column')}${rtBtn('tblDel', 'Delete table', 'Delete the whole table')}</span></span>
+    <span class="rt-grp">${rtBtn('undo', '↶', 'Undo (Ctrl+Z)')}${rtBtn('redo', '↷', 'Redo (Ctrl+Y)')}${rtBtn('removeFormat', '✕ Format', 'Clear formatting from the selection')}</span>`;
+// where the caret is, inside a box: its element
+const rtAt = (area) => { const sel = window.getSelection(); const n = sel && sel.rangeCount ? sel.getRangeAt(0).startContainer : null; const el = n && (n.nodeType === 1 ? n : n.parentElement); return el && area && area.contains(el) ? el : null; };
+const rtCell = (area) => rtAt(area)?.closest('td, th');
+const rtCaret = (el) => { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); };
+
+// the ribbon, put in `bar` once for the page: it works on the box last typed in (bar.rtArea), keeping that box's
+// selection while a list or palette on the ribbon is used
+function rtRibbon(bar) {
+  bar.classList.add('rt-bar', 'rt-ribbon'); bar.setAttribute('role', 'toolbar'); bar.innerHTML = RT_RIBBON;
+  document.execCommand('styleWithCSS', false, false); document.execCommand('defaultParagraphSeparator', false, 'div');
+  const area = () => (bar.rtArea && bar.rtArea.isConnected ? bar.rtArea : null) || document.querySelector('.rt-full');
+  const changed = () => area()?.rtChanged?.();
+  // back to the box: where its caret still is (so styles picked one after another, before typing, all apply), else
+  // where it was last, else its end
+  const back = () => { const a = area(); if (!a) return null; const s = window.getSelection(); const inside = s.rangeCount && a.contains(s.anchorNode); a.focus();
+    if (!inside) { if (a.rtSaved) { s.removeAllRanges(); s.addRange(a.rtSaved); } else rtCaret(a); } return a; };
+  bar.addEventListener('mousedown', (e) => { if (!e.target.closest('select')) e.preventDefault(); }); // keep the selection
+  bar.querySelectorAll('[data-rtsel]').forEach((sel) => sel.addEventListener('change', () => { if (!back()) return; const v = sel.value;
+    if (sel.dataset.rtsel === 'style') document.execCommand('formatBlock', false, `<${v}>`);
+    else if (sel.dataset.rtsel === 'font') document.execCommand('fontName', false, v);
+    else document.execCommand('fontSize', false, v);
+    changed(); rtShow(bar, area()); }));
+  const pal = bar.querySelector('.rt-pal'); const tp = bar.querySelector('.rt-tpick');
+  bar.addEventListener('click', (e) => {
+    const col = e.target.closest('[data-rtcol]');
+    if (col) { const a = back(); pal.hidden = true; if (!a) return; document.execCommand('foreColor', false, col.dataset.rtcol || getComputedStyle(a).color); bar.querySelector('.rt-a').style.setProperty('--c', col.dataset.rtcol || ''); changed(); return; }
+    const t = e.target.closest('[data-tc]');
+    if (t) { const a = back(); tp.hidden = true; if (!a) return; rtTable(a, +t.dataset.tc, +t.dataset.tr); changed(); rtShow(bar, a); return; }
+    const b = e.target.closest('[data-rt]'); if (!b) return; const cmd = b.dataset.rt;
+    if (cmd === 'colour') { pal.hidden = !pal.hidden; tp.hidden = true; return; }
+    if (cmd === 'table') { tp.hidden = !tp.hidden; pal.hidden = true; return; }
+    const a = back(); if (!a) return;
+    if (!rtTableCmd(cmd, a)) { if (cmd === 'highlight') rtHighlight(a); else document.execCommand(cmd); }
+    changed(); rtShow(bar, a);
+  });
+  // the table's size: hover the grid
+  tp.addEventListener('mouseover', (e) => { const c = e.target.closest('[data-tc]'); if (!c) return; const C = +c.dataset.tc; const R = +c.dataset.tr;
+    tp.querySelectorAll('[data-tc]').forEach((x) => x.classList.toggle('on', +x.dataset.tc <= C && +x.dataset.tr <= R)); tp.querySelector('.rt-tsize').textContent = `${C} × ${R}`; });
+  // (listeners on the page go once the ribbon has gone)
+  const onDown = (e) => { if (!bar.isConnected) { document.removeEventListener('mousedown', onDown); return; } if (!e.target.closest('.rt-colour')) pal.hidden = true; if (!e.target.closest('.rt-tablewrap')) tp.hidden = true; };
+  document.addEventListener('mousedown', onDown);
+  // the box being typed in: the ribbon's; what it shows follows the caret
+  const onSel = () => { if (!bar.isConnected) { document.removeEventListener('selectionchange', onSel); return; }
+    const s = window.getSelection(); const n = s.rangeCount ? s.anchorNode : null; const el = n && (n.nodeType === 1 ? n : n.parentElement); const a = el?.closest?.('.rt-full');
+    if (a) { bar.rtArea = a; a.rtSaved = s.getRangeAt(0).cloneRange(); bar.classList.remove('idle'); rtShow(bar, a); } };
+  document.addEventListener('selectionchange', onSel);
+  bar.classList.add('idle');
+}
+// what the ribbon shows: the paragraph style, font and size where the caret is, and the table tools inside a table
+function rtShow(bar, area) {
+  const el = rtAt(area); const inTbl = !!(el && el.closest('td, th'));
+  bar.querySelector('.rt-tbl').hidden = !inTbl; bar.querySelector('[data-rt="table"]').hidden = inTbl;
+  if (!el) return;
+  const blk = el.closest('h1, h2, h3, p, div, li, td'); bar.querySelector('[data-rtsel="style"]').value = /^H[1-3]$/.test(blk?.tagName) ? blk.tagName.toLowerCase() : 'p';
+  // the font where the caret is: by its first name, as the browser gives it (a font picked, or a class kept)
+  const first = (document.queryCommandValue('fontName') || '').split(',')[0].trim().replace(/^['"]|['"]$/g, '').toLowerCase();
+  bar.querySelector('[data-rtsel="font"]').value = (RT_FONTS.find(([v]) => v !== 'inherit' && v.split(',')[0].trim().replace(/^'|'$/g, '').toLowerCase() === first) || ['inherit'])[0];
+  const fz = el.closest('font[size]')?.getAttribute('size') || ({ 'fz-s': '2', 'fz-l': '4', 'fz-xl': '5' }[[...(el.closest('[class*="fz-"]')?.classList || [])].find((x) => x.startsWith('fz-'))] || '3');
+  bar.querySelector('[data-rtsel="size"]').value = ['2', '3', '4', '5'].includes(fz) ? fz : Number(fz) > 5 ? '5' : '2';
+}
+// a box on the ribbon's page: Tab goes to the next cell in a table (a new row after the last), else indents;
+// Shift+Tab the cell before, else outdents
+function rtBox(bar, area, changed) {
+  area.addEventListener('focus', () => { bar.rtArea = area; bar.classList.remove('idle'); });
+  area.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return;
+    e.preventDefault(); const c = rtCell(area);
+    if (c) { const cells = () => [...c.closest('table').querySelectorAll('td, th')]; let k = cells().indexOf(c) + (e.shiftKey ? -1 : 1);
+      if (k >= cells().length) { rtTableCmd('rowAdd', area); k = cells().length - c.closest('tr').children.length; } const to = cells()[Math.max(0, k)]; if (to) rtCaret(to); changed(); rtShow(bar, area); return; }
+    document.execCommand(e.shiftKey ? 'outdent' : 'indent'); changed();
+  });
+}
+// a table put in after the line the caret is on (in place of it if that line is empty), a line after it to carry on
+// writing, the caret in its first cell. (Put in by hand: the browser's own insert can leave it half inside a paragraph.)
+function rtTable(area, cols, rows) {
+  const t = document.createElement('table'); t.innerHTML = `<tbody>${`<tr>${'<td><br></td>'.repeat(cols)}</tr>`.repeat(rows)}</tbody>`;
+  let line = rtAt(area); while (line && line.parentElement !== area) line = line.parentElement;
+  const after = document.createElement('div'); after.innerHTML = '<br>';
+  if (!line) { area.append(t, after); }
+  else if (!line.textContent.trim() && !line.querySelector('table, img')) { line.replaceWith(t); t.after(after); }
+  else { line.after(t); t.after(after); }
+  rtCaret(t.querySelector('td'));
+}
+// a table's own commands, where the caret is in one (true: done)
+function rtTableCmd(cmd, area) {
+  if (!['rowAdd', 'colAdd', 'rowDel', 'colDel', 'tblDel'].includes(cmd)) return false;
+  const c = rtCell(area); if (!c) return true; const tr = c.closest('tr'); const tbl = c.closest('table'); const col = [...tr.children].indexOf(c);
+  const blank = () => { const td = document.createElement('td'); td.innerHTML = '<br>'; return td; };
+  if (cmd === 'rowAdd') { const row = document.createElement('tr'); for (let k = 0; k < tr.children.length; k++) row.appendChild(blank()); tr.after(row); rtCaret(row.children[Math.max(0, col)]); }
+  else if (cmd === 'colAdd') { tbl.querySelectorAll('tr').forEach((r) => { const at = r.children[col]; const td = blank(); if (at) at.after(td); else r.appendChild(td); }); rtCaret(tr.children[col + 1]); }
+  else if (cmd === 'rowDel') { const next = tr.nextElementSibling || tr.previousElementSibling; tr.remove(); if (next) rtCaret(next.children[Math.min(col, next.children.length - 1)]); else tbl.remove(); }
+  else if (cmd === 'colDel') { tbl.querySelectorAll('tr').forEach((r) => r.children[col]?.remove()); if (!tbl.querySelector('td, th')) tbl.remove(); else rtCaret(tr.children[Math.max(0, col - 1)] || tbl.querySelector('td, th')); }
+  else if (cmd === 'tblDel') { const p = document.createElement('div'); p.innerHTML = '<br>'; tbl.replaceWith(p); rtCaret(p); }
+  return true;
 }
 
 // ---- Date & time: a date box plus a time box with a 15-minute list (type any time too) ----
@@ -187,17 +306,17 @@ const durationOptions = (current = 60) => options({ ...(DURATIONS[current] ? {} 
 
 // From a project or task, or from the calendar ({ at, duration, pickProject }), where the
 // project can be chosen (or none).
-function newMeetingDialog({ projectId, taskId, at, duration = 60, pickProject = false }) {
+function newMeetingDialog({ projectId, taskId, at, duration = 60, pickProject = false, title = '', location = '' }) {
   const now = at ? new Date(at) : new Date();
   if (!at) now.setMinutes(Math.floor(now.getMinutes() / 15) * 15, 0, 0);
   const projects = state.projects.filter((p) => p.status === 'active' || p.status === 'on_hold');
   openModal(`
     <div class="modal-head"><h2 style="margin:0">New meeting</h2><button class="icon" data-action="close-modal">✕</button></div>
     <form id="meeting-new" class="form-grid">
-      <label class="f full">Title<input type="text" name="title" required placeholder="e.g. Weekly progress review" value="Progress meeting"></label>
+      <label class="f full">Title<input type="text" name="title" required placeholder="e.g. Weekly progress review" value="${esc(title || 'Progress meeting')}"></label>
       ${whenFieldHtml(now.toISOString())}
       <label class="f">Duration<select name="duration_min">${durationOptions(duration)}</select></label>
-      <label class="f">Location<input type="text" name="location" placeholder="Room, Teams… (optional)"></label>
+      <label class="f">Location<input type="text" name="location" placeholder="Room, Teams… (optional)" value="${esc(location || '')}"></label>
       ${pickProject ? `<label class="f">Project<select name="project_id"><option value="">— None (a meeting of its own) —</option>
         ${projects.map((p) => `<option value="${p.id}" ${p.id === projectId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : ''}
       <div class="full row"><div class="spacer"></div><button type="button" data-action="close-modal">Cancel</button>

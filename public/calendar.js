@@ -34,7 +34,9 @@ async function renderCalendar() {
   const anchor = new Date(`${store.get('calDate', dateKey(new Date()))}T12:00`);
   const filter = store.get('calProject', '');
   const [from, to] = calRange(view, anchor);
-  let meetings = await api.get(`/meetings?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`);
+  const q = `from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`;
+  let [meetings, outlook, olState] = await Promise.all([api.get(`/meetings?${q}`), api.get(`/me/outlook/events?${q}`).catch(() => []), api.get('/me/outlook').catch(() => ({}))]);
+  if (filter) outlook = [];
   if (filter === 'none') meetings = meetings.filter((m) => !m.project_id);
   else if (filter) meetings = meetings.filter((m) => String(m.project_id) === filter);
   const title = view === 'month' ? anchor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
@@ -54,15 +56,18 @@ async function renderCalendar() {
         ${projects.map((p) => `<option value="${p.id}" ${String(p.id) === filter ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
       <div class="seg" role="group">${['month', 'week', 'day'].map((v) =>
         `<button data-cal-view="${v}" class="${view === v ? 'on' : ''}">${v[0].toUpperCase()}${v.slice(1)}</button>`).join('')}</div>
+      <button type="button" data-cal-outlook class="${olState.error ? 'ol-bad' : ''}" title="${olState.connected ? (olState.error ? esc(`Outlook not read: ${olState.error}`) : 'Your Outlook calendar is linked: read every 15 minutes') : 'Show your Outlook meetings here, one way'}"><i class="ol-dot ${olState.connected ? 'on' : ''}"></i>Outlook</button>
       <button class="primary" data-cal-new>＋ Meeting</button>
     </div>
-    ${shown.size ? `<div class="cal-legend small">${[...shown].map(([id, name]) =>
-      `<span><i style="background:${calColour({ project_id: id })}"></i>${esc(name)}</span>`).join('')}</div>` : ''}
+    ${shown.size || outlook.length ? `<div class="cal-legend small">${[...shown].map(([id, name]) =>
+      `<span><i style="background:${calColour({ project_id: id })}"></i>${esc(name)}</span>`).join('')}${outlook.length ? `<span><i style="background:${OL_COLOUR}"></i>Outlook (read-only)</span>` : ''}</div>` : ''}
     <div class="card cal-card" id="cal-root"></div>
     <div class="small muted" style="margin-top:6px">Click a meeting to open it · click an empty ${view === 'month' ? 'day' : 'time'} to add one ·
       drag to move${view === 'month' ? '' : ' · drag the bottom edge to change the length'}</div>`;
   const root = $('#cal-root');
-  if (view === 'month') calMonth(root, anchor, from, meetings); else calWeek(root, from, view === 'week' ? 7 : 1, meetings);
+  const allDay = outlook.filter((e) => e.all_day); const timed = [...meetings, ...outlook.filter((e) => !e.all_day)];
+  if (view === 'month') calMonth(root, anchor, from, timed, allDay); else calWeek(root, from, view === 'week' ? 7 : 1, timed, allDay);
+  $('[data-cal-outlook]').addEventListener('click', outlookDialog);
 
   const go = (date, v = view) => { store.set('calDate', dateKey(date)); store.set('calView', v); renderCalendar(); };
   $$('[data-cal-nav]').forEach((b) => b.addEventListener('click', () => {
@@ -111,7 +116,7 @@ const calTip = (m) => [m.title, `${calTime(new Date(m.held_at))}–${calTime(mee
 
 // ---- month -----------------------------------------------------------------------------
 
-function calMonth(root, anchor, start, meetings) {
+function calMonth(root, anchor, start, meetings, allDay = []) {
   const today = new Date();
   const days = Array.from({ length: 42 }, (_, i) => calAddDays(start, i));
   const byDay = new Map();
@@ -123,18 +128,20 @@ function calMonth(root, anchor, start, meetings) {
   const names = Array.from({ length: 7 }, (_, i) => calAddDays(start, i).toLocaleDateString(undefined, { weekday: 'short' }));
   root.innerHTML = `<div class="cal-month">${names.map((n) => `<div class="cal-dow">${esc(n)}</div>`).join('')}
     ${days.map((d) => {
-      const list = byDay.get(dateKey(d)) || [];
+      const list = [...allDay.filter((e) => olOnDay(e, d)), ...(byDay.get(dateKey(d)) || [])];
       const more = list.length > 4 ? list.length - 3 : 0;
       return `<div class="cal-cell ${d.getMonth() !== anchor.getMonth() ? 'other' : ''} ${calSameDay(d, today) ? 'today' : ''}
           ${d.getDay() === 0 || d.getDay() === 6 ? 'weekend' : ''}" data-day="${dateKey(d)}">
         <button class="cal-date" data-cal-goto="${dateKey(d)}" title="Open the day">${d.getDate()}</button>
-        ${(more ? list.slice(0, 3) : list).map((m) => `<div class="cal-ev" draggable="true" data-id="${m.id}" style="--c:${calColour(m)}" title="${esc(calTip(m))}">
-          <b>${calTime(new Date(m.held_at))}</b> ${esc(m.title)}</div>`).join('')}
+        ${(more ? list.slice(0, 3) : list).map((m) => (m.outlook ? `<div class="cal-ev ol" data-ol="${m.id}" style="--c:${OL_COLOUR}" title="${esc(`${m.title}\n${olWhen(m)}${m.location ? `\n${m.location}` : ''}\nFrom Outlook (read-only)`)}">
+          <b>${m.all_day ? 'All day' : calTime(new Date(m.held_at))}</b> ${esc(m.title)}</div>` : `<div class="cal-ev" draggable="true" data-id="${m.id}" style="--c:${calColour(m)}" title="${esc(calTip(m))}">
+          <b>${calTime(new Date(m.held_at))}</b> ${esc(m.title)}</div>`)).join('')}
         ${more ? `<button class="link small cal-more" data-cal-goto="${dateKey(d)}">+${more} more</button>` : ''}
       </div>`;
     }).join('')}</div>`;
   const find = (id) => meetings.find((m) => String(m.id) === String(id));
   root.addEventListener('click', (e) => {
+    const ol = e.target.closest('.cal-ev.ol'); if (ol) return outlookEventDialog([...meetings, ...allDay].find((m) => m.id === ol.dataset.ol));
     const ev = e.target.closest('.cal-ev');
     if (ev) return meetingEditor(ev.dataset.id);
     const cell = e.target.closest('.cal-cell');
@@ -191,7 +198,7 @@ function calLayout(list) {
   return items;
 }
 
-function calWeek(root, start, count, meetings) {
+function calWeek(root, start, count, meetings, allDay = []) {
   const days = Array.from({ length: count }, (_, i) => calAddDays(start, i));
   const today = new Date();
   // Hours shown: 07:00–19:00, widened to fit the meetings in view.
@@ -214,11 +221,11 @@ function calWeek(root, start, count, meetings) {
       const top = px((s.getHours() - first) * 60 + s.getMinutes());
       const end = Math.min(px((last - first) * 60), top + px(m.duration_min || 60));
       const h = Math.max(18, end - top - 2);
-      return `<div class="cal-block ${h < 34 ? 'short' : ''}" data-id="${m.id}" style="--c:${calColour(m)};top:${top}px;height:${h}px;
-          left:calc(${(col / cols) * 100}% + 2px);width:calc(${100 / cols}% - 4px)" title="${esc(calTip(m))}">
+      return `<div class="cal-block ${h < 34 ? 'short' : ''} ${m.outlook ? 'ol' : ''}" data-id="${m.id}" ${m.outlook ? `data-ol="${m.id}"` : ''} style="--c:${m.outlook ? OL_COLOUR : calColour(m)};top:${top}px;height:${h}px;
+          left:calc(${(col / cols) * 100}% + 2px);width:calc(${100 / cols}% - 4px)" title="${esc(m.outlook ? `${m.title}\n${olWhen(m)}${m.location ? `\n${m.location}` : ''}\nFrom Outlook (read-only)` : calTip(m))}">
         <div class="cal-block-time">${calTime(s)}–${calTime(meetingEnd(m))}</div><div class="cal-block-title">${esc(m.title)}</div>
         ${m.project_name ? `<div class="cal-block-sub">${esc(m.project_name)}</div>` : ''}${m.location ? `<div class="cal-block-sub">📍 ${esc(m.location)}</div>` : ''}
-        <div class="cal-resize" title="Drag to change the length"></div></div>`;
+        ${m.outlook ? '' : '<div class="cal-resize" title="Drag to change the length"></div>'}</div>`;
     }).join('');
     const now = calSameDay(d, today) && today.getHours() >= first && today.getHours() < last
       ? `<div class="cal-now" style="top:${px((today.getHours() - first) * 60 + today.getMinutes())}px"></div>` : '';
@@ -228,6 +235,7 @@ function calWeek(root, start, count, meetings) {
     <div class="cal-corner"></div>
     ${days.map((d) => `<button class="cal-head ${calSameDay(d, today) ? 'today' : ''}" data-cal-goto="${dateKey(d)}">
       <span>${esc(d.toLocaleDateString(undefined, { weekday: 'short' }))}</span><b>${d.getDate()}</b></button>`).join('')}
+    ${days.some((d) => allDay.some((e) => olOnDay(e, d))) ? `<div class="cal-adl">all day</div>${days.map((d) => `<div class="cal-ad">${allDay.filter((e) => olOnDay(e, d)).map((e) => `<div class="cal-ev ol" data-ol="${e.id}" style="--c:${OL_COLOUR}" title="${esc(`${e.title}\n${olWhen(e)}\nFrom Outlook (read-only)`)}">${esc(e.title)}</div>`).join('')}</div>`).join('')}` : ''}
     <div class="cal-hours">${hours.map((h) => `<div style="height:${CAL_HOUR_PX}px">${pad(h)}:00</div>`).join('')}</div>
     ${days.map(colHtml).join('')}
   </div>`;
@@ -244,8 +252,11 @@ function calWeek(root, start, count, meetings) {
 
   // Pointer handling: click opens / creates; drag moves; dragging the bottom edge resizes.
   let act = null;
+  grid.addEventListener('click', (e) => { const ol = e.target.closest('.cal-ad .cal-ev.ol'); if (ol) outlookEventDialog(allDay.find((m) => m.id === ol.dataset.ol)); });
   grid.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
+    if (e.target.closest('.cal-ad')) return;
+    const olb = e.target.closest('.cal-block.ol'); if (olb) { e.preventDefault(); act = { kind: 'ol', m: find(olb.dataset.ol) }; return; }
     const block = e.target.closest('.cal-block');
     const col = e.target.closest('.cal-col');
     if (block) {
@@ -259,7 +270,7 @@ function calWeek(root, start, count, meetings) {
   document.addEventListener('mousemove', calMouseMove);
   document.addEventListener('mouseup', calMouseUp);
   function calMouseMove(e) {
-    if (!act || act.kind === 'new') return;
+    if (!act || act.kind === 'new' || act.kind === 'ol') return;
     if (Math.abs(e.clientX - act.x) + Math.abs(e.clientY - act.y) > 4) act.moved = true;
     if (!act.moved) return;
     act.block.classList.add('dragging');
@@ -289,6 +300,7 @@ function calWeek(root, start, count, meetings) {
     if (!act) return;
     const a = act;
     act = null;
+    if (a.kind === 'ol') return outlookEventDialog(a.m);
     if (a.kind === 'new') {
       if (Math.abs(e.clientY - a.y) < 5 && e.target.closest('.cal-col') === a.col) calNew(dayDate(a.col, Math.floor(minutesAt(a.col, a.y - 12) / 30) * 30), false);
       return;
@@ -312,3 +324,63 @@ document.addEventListener('keydown', (e) => {
     $(`[data-cal-nav="${e.key === 'ArrowLeft' ? -1 : 1}"]`)?.click();
   }
 });
+
+// ---- Outlook, one way: a published calendar's events, shown beside SITHUB's meetings, read-only ----------------------
+const OL_COLOUR = '#0f6cbd';
+const olDay = (iso) => new Date(`${iso}T12:00:00`); // an all-day event's date, at midday (clear of time zones)
+// an all-day event touches a day: its start is on or before it, its end (not included) after it
+const olOnDay = (e, d) => e.all_day && e.held_at <= dateKey(d) && e.ends_at > dateKey(d);
+const olWhen = (e) => {
+  if (e.all_day) { const last = new Date(olDay(e.ends_at).getTime() - 86400000); const one = dateKey(last) === e.held_at;
+    const f = (x) => x.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }); return one ? `${f(olDay(e.held_at))}, all day` : `${f(olDay(e.held_at))} – ${f(last)}, all day`; }
+  const s = new Date(e.held_at); return `${s.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}, ${calTime(s)}–${calTime(new Date(e.ends_at))}`;
+};
+// Home's meetings lists: SITHUB's and the Outlook ones in one list, all-day ones first, then by time
+function outlookMerge(meetings, outlook) {
+  const key = (m) => (m.all_day ? `${m.held_at}T00` : new Date(m.held_at).toISOString());
+  return [...(meetings || []), ...(outlook || [])].sort((a, b) => key(a).localeCompare(key(b)));
+}
+// one row of Home's meetings: the time (and the day, for the week), the title, its project or "Outlook"
+function homeMeetRow(m, withDay) {
+  const end = m.outlook ? (m.all_day ? olDay(m.ends_at) : new Date(m.ends_at)) : meetingEnd(m); const past = end < new Date();
+  const day = withDay ? `${esc((m.all_day ? olDay(m.held_at) : new Date(m.held_at)).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }))} · ` : '';
+  const time = m.all_day ? 'all day' : new Date(m.held_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return `<li class="fx-mrow ${past ? 'past' : ''} ${m.outlook ? 'ol' : ''}"><span class="fx-mwhen">${day}${esc(time)}</span>
+    ${m.outlook ? `<span class="fx-mt" data-action="outlook-event" data-ev="${esc(JSON.stringify(m))}" title="From Outlook: open it">${esc(m.title)}</span><span class="ol-tag" title="From your Outlook calendar">Outlook</span>`
+    : `<span class="fx-mt" data-action="open-meeting" data-id="${m.id}" title="Open the meeting">${esc(m.title)}</span>${m.project_name ? `<a class="ck-proj" href="#/project/${m.project_id}">${esc(m.project_name)}</a>` : ''}`}</li>`;
+}
+// an Outlook event: what it is, and making it a SITHUB meeting (to add notes and actions); changed in Outlook only
+function outlookEventDialog(e) {
+  openModal(`<div class="modal-head"><h2 style="margin:0">${esc(e.title)}</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <p style="margin:0 0 4px"><b>${esc(olWhen(e))}</b></p>${e.location ? `<p class="muted" style="margin:0 0 4px">${esc(e.location)}</p>` : ''}
+    <p class="small muted" style="margin:10px 0">From your Outlook calendar${e.private ? ' (marked private there, so only shown as busy)' : ''}. It's read-only here: change or cancel it in Outlook, and SITHUB follows within 15 minutes.</p>
+    ${e.all_day || e.private ? '' : `<p class="small" style="margin:0 0 10px">To keep notes and actions for it in SITHUB, make it a SITHUB meeting: it then shows as that instead of the Outlook copy.</p>`}
+    <div class="row" style="justify-content:flex-end;gap:6px"><button type="button" data-action="close-modal">Close</button>
+      ${e.all_day || e.private ? '' : '<button type="button" class="primary" id="ol-make">Make it a SITHUB meeting</button>'}</div>`);
+  $('#ol-make')?.addEventListener('click', () => newMeetingDialog({ at: e.held_at, duration: e.duration_min || 60, title: e.title, location: e.location, pickProject: true }));
+}
+// linking a published Outlook calendar (its ICS link), reading it now, or unlinking it
+async function outlookDialog() {
+  let st; try { st = await api.get('/me/outlook'); } catch (err) { toast(err.message, 'error'); return; }
+  const when = (iso) => (iso ? `${fmtDateTime(iso)}` : 'not yet');
+  openModal(`<div class="modal-head"><h2 style="margin:0">Your Outlook calendar</h2><button class="icon" data-action="close-modal">✕</button></div>
+    ${st.connected ? `<div class="ol-state ${st.error ? 'bad' : ''}"><b>${st.error ? 'Not read last time' : 'Linked'}</b> · ${esc(st.hint)}
+        <div class="small">${st.error ? esc(st.error) : `${st.events} event${st.events === 1 ? '' : 's'} from a month back to six months ahead`} · last read ${esc(when(st.last_sync))}${st.error && st.last_ok ? ` (last read fine ${esc(when(st.last_ok))})` : ''}</div></div>
+      ${st.busy_only ? `<div class="ol-state bad" style="margin-top:8px"><b>Only busy or free, no titles</b><div class="small">Your calendar is published as <b>Can view when I'm busy</b>, so Outlook sends no titles or places. In Outlook on the web › Settings › Calendar › Shared calendars, publish it again as <b>Can view all details</b> (or titles and locations). If Outlook gives a new link, paste it below; if not, <b>Read it now</b>. If that choice isn't offered, your company only allows free/busy: ask IT.</div></div>` : ''}
+      <div class="row" style="gap:6px;margin:10px 0 14px"><button type="button" id="ol-sync">Read it now</button><button type="button" class="danger" id="ol-off">Unlink</button></div>` : ''}
+    <p class="small" style="margin:0 0 6px">Your Outlook meetings show in SITHUB's calendar and in the meetings on Home, one way: SITHUB reads them every 15 minutes and never changes Outlook. Only you see them.</p>
+    <ol class="small ol-steps"><li>Open <b>Outlook on the web</b> › Settings › Calendar › <b>Shared calendars</b>.</li>
+      <li>Under <b>Publish a calendar</b>, pick your calendar and <b>Can view all details</b> (or titles and locations), then <b>Publish</b>.</li>
+      <li>Copy the <b>ICS</b> link (the HTML one works too) and paste it here.</li></ol>
+    <form id="ol-form" class="row" style="gap:6px"><input type="url" id="ol-url" placeholder="https://outlook.office365.com/owa/calendar/…/calendar.ics" style="flex:1" autocomplete="off" required>
+      <button type="submit" class="primary">${st.connected ? 'Change the link' : 'Link it'}</button></form>
+    <p class="small muted" style="margin:8px 0 0">Anyone with the link can see your calendar, so keep it to yourself: SITHUB keeps it private and never shows it again. Stopping publishing in Outlook ends it.</p>`);
+  const done = (s, msg) => { if (state.view === 'calendar') renderCalendar(); else route();
+    if (s.error) { toast('The calendar couldn\'t be read: see why in the window', 'error'); outlookDialog(); return; } // the window again, saying why
+    toast(msg); closeModal(); };
+  $('#ol-form').onsubmit = async (ev) => { ev.preventDefault(); const b = ev.submitter || $('#ol-form button'); b.disabled = true; b.textContent = 'Reading it…';
+    try { const s = await api.put('/me/outlook', { url: $('#ol-url').value }); done(s, `Outlook linked: ${s.events} event${s.events === 1 ? '' : 's'}`); } catch (err) { toast(err.message, 'error'); b.disabled = false; b.textContent = 'Link it'; } };
+  $('#ol-sync')?.addEventListener('click', async (ev) => { ev.target.disabled = true; ev.target.textContent = 'Reading…'; try { const s = await api.post('/me/outlook/sync'); done(s, `Read: ${s.events} event${s.events === 1 ? '' : 's'}`); } catch (err) { toast(err.message, 'error'); } });
+  $('#ol-off')?.addEventListener('click', async () => { if (!confirm('Unlink your Outlook calendar? Its events leave SITHUB (Outlook is not changed).')) return;
+    try { await api.del('/me/outlook'); done({}, 'Outlook unlinked'); } catch (err) { toast(err.message, 'error'); } });
+}

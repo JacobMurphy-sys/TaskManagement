@@ -626,6 +626,102 @@ router.delete('/org/:person', h((req, res) => {
   res.status(204).end();
 }));
 
+// 📅 Outlook, one way: a published calendar's ICS link per account, read now and every 15 minutes; its events shown
+// in the Calendar and the meetings on Home, read-only (nothing goes back to Outlook)
+const ical = require('./ical');
+const OUTLOOK_BACK = 35; const OUTLOOK_AHEAD = 185; // days
+// the link as pasted: webcal:// is https://, Outlook's HTML page link is its ICS link with another ending
+function outlookUrl(v) {
+  let u = String(v || '').trim().replace(/^webcals?:\/\//i, 'https://');
+  if (!u) throw new HttpError(400, 'Paste the calendar\'s ICS link');
+  let url; try { url = new URL(u); } catch { throw new HttpError(400, 'That isn\'t a web address'); }
+  const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(url.hostname);
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) throw new HttpError(400, 'The link should start with https://');
+  if (/\.html?$/i.test(url.pathname)) url.pathname = url.pathname.replace(/\.html?$/i, '.ics');
+  return url.toString();
+}
+// a link shown without giving it away: the site and the last few characters
+const outlookHint = (u) => { try { const x = new URL(u); return `${x.host} …${x.pathname.slice(-10)}`; } catch { return 'a link'; } };
+// fetching it as a calendar app does (some servers refuse a bare request), trying again after a server error or a
+// dropped connection: 3 tries, a few seconds apart
+const OUTLOOK_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 SITHUB-Calendar/1.0';
+async function outlookFetch(url) {
+  const waits = String(process.env.OUTLOOK_RETRY_MS || '2000,5000').split(',').map(Number);
+  for (let i = 0; ; i++) {
+    let res = null; let err = null;
+    try { res = await fetch(url, { headers: { Accept: 'text/calendar, text/plain, */*', 'User-Agent': OUTLOOK_UA, 'Accept-Language': 'en-GB,en;q=0.9', 'Cache-Control': 'no-cache' }, redirect: 'follow', signal: AbortSignal.timeout(30000) }); } catch (e) { err = e; }
+    const again = (err && err.name !== 'TimeoutError') || (res && res.status >= 500);
+    if (!again || i >= waits.length) { if (err) throw err; return res; }
+    await new Promise((r) => setTimeout(r, waits[i]));
+  }
+}
+// reading a link: the events from a month back to six months ahead, replacing those kept; how it went is kept too
+async function outlookRead(owner) {
+  const link = db.get('SELECT * FROM outlook_links WHERE owner = ?', [owner]); if (!link) return null;
+  const now = new Date(); const from = new Date(now.getTime() - OUTLOOK_BACK * 86400000); const to = new Date(now.getTime() + OUTLOOK_AHEAD * 86400000);
+  try {
+    const res = await outlookFetch(link.url);
+    if (!res.ok) throw new Error(res.status === 404 || res.status === 410 ? 'The calendar isn\'t published at this link any more (it may have been stopped in Outlook)'
+      : res.status >= 500 ? `Outlook had a problem giving the calendar (error ${res.status}, tried 3 times). It's usually brief: try again in a few minutes. If it keeps failing, open the ICS link in a browser; if it fails there too, publish the calendar again in Outlook.`
+        : res.status === 401 || res.status === 403 ? `Outlook refused the link (${res.status}): check it's the ICS link from Publish a calendar, and that publishing is still on`
+          : `Outlook answered ${res.status}`);
+    const body = await res.text(); if (body.length > 20e6) throw new Error('The calendar is too big to read');
+    if (!/BEGIN:VCALENDAR/i.test(body)) throw new Error('That link doesn\'t give a calendar (use the ICS link, not the HTML one)');
+    const evs = ical.events(body, { from, to }).slice(0, 5000);
+    db.tx(() => {
+      db.run('DELETE FROM outlook_events WHERE owner = ?', [owner]);
+      for (const e of evs) db.run('INSERT INTO outlook_events (owner, uid, starts_at, ends_at, all_day, title, location, private) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [owner, String(e.uid || '').slice(0, 300), e.start, e.end, e.allDay ? 1 : 0, String(e.title || '').slice(0, 300), e.location ? String(e.location).slice(0, 300) : null, e.private ? 1 : 0]);
+      db.run('UPDATE outlook_links SET last_sync = ?, last_ok = ?, last_error = NULL, events = ? WHERE owner = ?', [nowIso(), nowIso(), evs.length, owner]);
+    });
+  } catch (err) {
+    const msg = err.name === 'TimeoutError' ? 'Outlook didn\'t answer in time' : /fetch failed|ENOTFOUND|ECONNREFUSED|EAI_AGAIN/i.test(`${err.message} ${err.cause?.code || ''}`) ? 'Couldn\'t reach Outlook from the SITHUB server' : err.message;
+    db.run('UPDATE outlook_links SET last_sync = ?, last_error = ? WHERE owner = ?', [nowIso(), String(msg).slice(0, 300), owner]);
+    log.warn('Outlook calendar not read', { owner, error: String(msg).slice(0, 200) });
+  }
+  return db.get('SELECT * FROM outlook_links WHERE owner = ?', [owner]);
+}
+// published as "Can view when I'm busy": Outlook sends no titles, each event is just Busy, Tentative, Free… (not one with
+// a title of its own among them): said so, with how to publish it with the details
+const OUTLOOK_FREEBUSY = ['busy', 'tentative', 'free', 'away', 'out of office', 'working elsewhere', 'elsewhere', 'oof'];
+const outlookBusyOnly = (owner) => { const rows = db.all('SELECT title FROM outlook_events WHERE owner = ? AND private = 0 LIMIT 500', [owner]);
+  return rows.length > 0 && rows.every((r) => OUTLOOK_FREEBUSY.includes(String(r.title).trim().toLowerCase())); };
+const outlookState = (link) => (link ? { connected: true, hint: outlookHint(link.url), last_sync: link.last_sync, last_ok: link.last_ok, error: link.last_error, events: link.events, busy_only: outlookBusyOnly(link.owner) } : { connected: false });
+// an account's Outlook events touching [from, to): those already in SITHUB as a meeting (same start, same title) left out
+function outlookFor(owner, from, to) {
+  const fromDay = from.slice(0, 10); const toDay = to.slice(0, 10);
+  const rows = db.all(`SELECT id, starts_at, ends_at, all_day, title, location, private FROM outlook_events WHERE owner = ?
+    AND ((all_day = 0 AND ends_at > ? AND starts_at < ?) OR (all_day = 1 AND ends_at > ? AND starts_at <= ?)) ORDER BY starts_at`, [owner, from, to, fromDay, toDay]);
+  if (!rows.length) return [];
+  const ours = new Set(db.all('SELECT held_at, title FROM meetings WHERE held_at >= ? AND held_at < ?', [from, to]).map((m) => `${new Date(m.held_at).toISOString().slice(0, 16)}|${String(m.title).trim().toLowerCase()}`));
+  return rows.filter((e) => e.all_day || !ours.has(`${e.starts_at.slice(0, 16)}|${String(e.title).trim().toLowerCase()}`))
+    .map((e) => ({ id: `o${e.id}`, outlook: true, all_day: !!e.all_day, held_at: e.all_day ? e.starts_at : e.starts_at, ends_at: e.ends_at,
+      duration_min: e.all_day ? 0 : Math.max(5, Math.round((new Date(e.ends_at) - new Date(e.starts_at)) / 60000)), title: e.title, location: e.location || '', private: !!e.private }));
+}
+router.get('/me/outlook', h((req, res) => res.json(outlookState(db.get('SELECT * FROM outlook_links WHERE owner = ?', [nbOwner(req)])))));
+router.put('/me/outlook', h(async (req, res) => {
+  const url = outlookUrl(req.body?.url); const owner = nbOwner(req);
+  db.run(`INSERT INTO outlook_links (owner, url, updated_at) VALUES (?, ?, ?) ON CONFLICT(owner) DO UPDATE SET url = excluded.url, updated_at = excluded.updated_at, last_error = NULL`, [owner, url, nowIso()]);
+  res.json(outlookState(await outlookRead(owner)));
+}));
+router.post('/me/outlook/sync', h(async (req, res) => {
+  const link = await outlookRead(nbOwner(req)); if (!link) throw new HttpError(404, 'No Outlook calendar linked');
+  res.json(outlookState(link));
+}));
+router.delete('/me/outlook', h((req, res) => {
+  const owner = nbOwner(req);
+  db.tx(() => { db.run('DELETE FROM outlook_events WHERE owner = ?', [owner]); db.run('DELETE FROM outlook_links WHERE owner = ?', [owner]); });
+  res.json({ connected: false });
+}));
+router.get('/me/outlook/events', h((req, res) => res.json(outlookFor(nbOwner(req), toIso(req.query.from, 'from'), toIso(req.query.to, 'to')))));
+// every linked calendar read again every 15 minutes, one after another
+let outlookBusy = false;
+async function outlookReadAll() {
+  if (outlookBusy) return; outlookBusy = true;
+  try { for (const { owner } of db.all('SELECT owner FROM outlook_links ORDER BY last_sync')) await outlookRead(owner); } catch (err) { log.warn('Outlook calendars not read', { error: err.message }); } finally { outlookBusy = false; }
+}
+if (process.env.OUTLOOK_SYNC !== '0') { setTimeout(outlookReadAll, 60 * 1000).unref(); setInterval(outlookReadAll, 15 * 60 * 1000).unref(); }
+
 // 👁 an admin's "All work": every task and project, while it's on (written to the activity log, for everyone to see)
 router.put('/me/see-all', h((req, res) => {
   if (!req.account || req.account.role !== 'admin') throw new HttpError(403, 'Only an admin can see all work');
@@ -2027,7 +2123,7 @@ function tasksFromNote(body, projectId, parentId) {
 // category and a pin; linked to other notes, tasks and meetings; and tasks made from it (tasks.notebook_id), which are
 // ordinary tasks in the Tasks list, linked back to the note.
 const NBT = require('./nbtemplates');
-const NB_FIELDS = ['title', 'template', 'category', 'priority', 'pinned', 'fields', 'person', 'project_ref'];
+const NB_FIELDS = ['title', 'template', 'category', 'priority', 'pinned', 'fields', 'person', 'project_ref', 'section_id', 'parent_id', 'sort'];
 // a note's answers: as kept, or (a note from before the forms: its text) in Blank's one box
 const nbAnswers = (n) => { let f = null; try { f = n.fields ? JSON.parse(n.fields) : null; } catch { f = null; } return NBT.clean(n.fields ? n.template : 'blank', f || { notes: n.body || '' }); };
 const nbTemplateKey = (n) => (n.fields ? NBT.templateOf(n.template).key : 'blank');
@@ -2039,6 +2135,7 @@ function nbFields(body, creating, existing = null) {
   if ('category' in f) f.category = String(f.category || '').trim().slice(0, 60) || null;
   if ('priority' in f) { const p = Number(f.priority); if (![1, 2, 3, 4].includes(p)) throw new HttpError(400, 'Priority is 1 to 4'); f.priority = p; }
   if ('pinned' in f) f.pinned = f.pinned ? 1 : 0;
+  if ('sort' in f) { f.sort = Number(f.sort); if (!Number.isFinite(f.sort)) throw new HttpError(400, 'Not a place in the section'); }
   // who and which project it's about (both optional): a contact's name; a project this account can see
   if ('person' in f) f.person = String(f.person || '').split(',')[0].trim().slice(0, 120) || null;
   if ('project_ref' in f) { f.project_ref = f.project_ref ? Number(f.project_ref) : null; if (f.project_ref && !db.get('SELECT 1 FROM projects WHERE id = ?', [f.project_ref])) throw new HttpError(400, 'That project isn\'t there (or you can\'t see it)'); }
@@ -2068,13 +2165,224 @@ router.get('/notebook/export', h(async (req, res) => {
   sendFile(res, word ? NBX.toDocx(notes, { stamp }) : await NBX.toPdf(notes, { stamp }),
     word ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/pdf', `${name}.${word ? 'docx' : 'pdf'}`);
 }));
+// ---- 📓 books and sections (OneNote-style): each person's own
+const NB_COLORS = ['#7b4fd6', '#2f80ed', '#16a085', '#e67e22', '#c0392b', '#d4a017', '#8e44ad', '#2c7a7b', '#d35400', '#5d6d7e'];
+const nbColor = (v, i = 0) => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v).toLowerCase() : NB_COLORS[i % NB_COLORS.length]);
+const nbName = (v, what) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 80); if (!s) throw new HttpError(400, `Give the ${what} a name`); return s; };
+const nbBook = (req, id) => { const b = db.get('SELECT * FROM nb_books WHERE id = ? AND owner = ?', [Number(id), nbOwner(req)]); if (!b) throw notFound('Notebook'); return b; };
+// a section of theirs, to change it (rename, move, delete, share)
+const nbOwnSection = (req, id) => { const s = db.get('SELECT * FROM nb_sections WHERE id = ? AND owner = ?', [Number(id), nbOwner(req)]); if (!s) throw notFound('Section'); return s; };
+// 🤝 what the account may read and change in the Notebook: its own sections, and those shared with it (with accounts off,
+// everything is the one person's)
+const nbAccess = (req) => {
+  const acc = nbOwner(req);
+  if (!acc) { const own = new Set(db.all('SELECT id FROM nb_sections WHERE owner = 0').map((r) => r.id)); return { nb_read: own, nb_edit: own, nb_via: new Map() }; }
+  return VISJ.notebookAccess((sql, ...p) => db.all(sql, p), acc, req.account?.person);
+};
+// a section to put a page in: theirs, or one shared with them to edit
+const nbSection = (req, id) => {
+  const s = db.get('SELECT * FROM nb_sections WHERE id = ?', [Number(id)]); if (!s) throw notFound('Section');
+  if (s.owner === nbOwner(req)) return s;
+  const A = nbAccess(req); if (A.nb_edit.has(s.id)) return s;
+  if (A.nb_read.has(s.id)) throw new HttpError(403, 'That section is shared with you to read only');
+  throw notFound('Section');
+};
+const nbAccountName = (id) => { const a = id ? db.get('SELECT person, username FROM accounts WHERE id = ?', [id]) : null; return a ? a.person || a.username : null; };
+// a page they may change: their own, or in a section they may edit (accounts off: all)
+const nbCanEdit = (req, n) => { const acc = nbOwner(req); if (!acc) return true; const fa = db.get("SELECT min(id) AS id FROM accounts WHERE role = 'admin'")?.id;
+  return (n.created_by ?? fa) === acc || nbAccess(req).nb_edit.has(n.section_id); };
+// deleting a page: the notebook's owner, or whoever made the page (someone it's shared with can't delete the owner's pages)
+const nbCanDelete = (req, n) => { const acc = nbOwner(req); if (!acc) return true; const fa = db.get("SELECT min(id) AS id FROM accounts WHERE role = 'admin'")?.id;
+  return (n.created_by ?? fa) === acc || (!!n.section_id && db.get('SELECT owner FROM nb_sections WHERE id = ?', [n.section_id])?.owner === acc); };
+const nbMustEdit = (req, n) => { if (!nbCanEdit(req, n)) throw new HttpError(403, 'This page is shared with you to read only'); };
+// a page as sent: its note, and what sharing means for it (who shared it, read or edit, who changed it last)
+const nbOut = (req, n) => {
+  const full = nbFull(n); const acc = nbOwner(req);
+  const sec = n.section_id ? db.get('SELECT owner FROM nb_sections WHERE id = ?', [n.section_id]) : null;
+  const via = acc ? nbAccess(req).nb_via.get(n.section_id) : null;
+  const shares = sec && sec.owner === acc && acc ? db.get("SELECT count(*) AS n FROM nb_shares WHERE owner = ? AND ((kind = 'section' AND ref_id = ?) OR (kind = 'book' AND ref_id = (SELECT book_id FROM nb_sections WHERE id = ?)))", [acc, n.section_id, n.section_id]).n : 0;
+  if (via && full.book_name) full.book_name = `${nbAccountName(via.owner) || 'Shared'}: ${full.book_name}`; // whose notebook it's in
+  return { ...full, can_edit: nbCanEdit(req, n), can_delete: nbCanDelete(req, n), shared_from: via ? nbAccountName(via.owner) : null, shared_role: via ? via.role : null, shared_count: shares,
+    edited_by_name: n.edited_by && n.edited_by !== acc ? nbAccountName(n.edited_by) : null, made_by_name: n.created_by && acc && n.created_by !== acc ? nbAccountName(n.created_by) : null };
+};
+const nbNextSort = (sql, args) => (db.get(`SELECT max(sort) AS m FROM ${sql}`, args)?.m ?? 0) + 1;
+// their books, with a first one made when there's none (My notebook, a section for each category their notes have, or
+// Quick notes), and every note not yet in one of their sections filed: in the section named as its category, else the first
+function nbEnsure(req) {
+  const owner = nbOwner(req);
+  let books = db.all('SELECT * FROM nb_books WHERE owner = ? ORDER BY sort, id', [owner]);
+  if (!books.length) {
+    db.tx(() => {
+      const b = insertRow('nb_books', { owner, name: 'My notebook', color: NB_COLORS[0], sort: 1 });
+      const cats = db.all("SELECT DISTINCT category FROM notebook WHERE category IS NOT NULL AND trim(category) <> '' ORDER BY category COLLATE NOCASE").map((r) => r.category.trim());
+      const names = cats.length ? [...new Set(cats)] : ['Quick notes'];
+      if (cats.length && db.get("SELECT 1 FROM notebook WHERE category IS NULL OR trim(category) = '' LIMIT 1")) names.push('Unsorted');
+      names.forEach((name, i) => insertRow('nb_sections', { owner, book_id: b.id, name: name.slice(0, 80), color: NB_COLORS[(i + 1) % NB_COLORS.length], sort: i + 1 }));
+    });
+    books = db.all('SELECT * FROM nb_books WHERE owner = ? ORDER BY sort, id', [owner]);
+  }
+  for (const b of books) if (!db.get('SELECT 1 FROM nb_sections WHERE book_id = ? LIMIT 1', [b.id])) insertRow('nb_sections', { owner, book_id: b.id, name: 'New section', color: NB_COLORS[1], sort: 1 });
+  const secs = db.all('SELECT s.* FROM nb_sections s JOIN nb_books b ON b.id = s.book_id WHERE s.owner = ? ORDER BY b.sort, b.id, s.sort, s.id', [owner]);
+  const mine = new Set([...secs.map((s) => s.id), ...nbAccess(req).nb_read]); // their sections, and those shared with them
+  const loose = db.all('SELECT id, category, section_id FROM notebook ORDER BY updated_at, id').filter((n) => !mine.has(n.section_id));
+  if (loose.length) {
+    const byName = new Map(); for (const s of secs) if (!byName.has(s.name.toLowerCase())) byName.set(s.name.toLowerCase(), s.id);
+    const unsorted = byName.get('unsorted');
+    db.tx(() => {
+      for (const n of loose) {
+        const sec = byName.get(String(n.category || '').trim().toLowerCase()) || (!n.category && unsorted) || secs[0].id;
+        db.run('UPDATE notebook SET section_id = ?, parent_id = NULL, sort = ? WHERE id = ?', [sec, nbNextSort('notebook WHERE section_id = ?', [sec]), n.id]);
+      }
+    });
+  }
+  return { books, sections: secs };
+}
+const nbTree = (req) => {
+  const { books, sections } = nbEnsure(req); const acc = nbOwner(req);
+  const out = new Map(); if (acc) for (const r of db.all('SELECT kind, ref_id, count(*) AS n FROM nb_shares WHERE owner = ? GROUP BY kind, ref_id', [acc])) out.set(`${r.kind}:${r.ref_id}`, r.n);
+  const own = books.map((b) => ({ id: b.id, name: b.name, color: b.color, sort: b.sort, shared: out.get(`book:${b.id}`) || 0,
+    sections: sections.filter((s) => s.book_id === b.id).map((s) => ({ id: s.id, name: s.name, color: s.color, sort: s.sort, shared: out.get(`section:${s.id}`) || 0 })) }));
+  if (!acc) return own;
+  // 🤝 shared with them: a whole notebook as itself; single sections in one "Shared by …" notebook per person
+  const via = nbAccess(req).nb_via; if (!via.size) return own;
+  const rows = db.all(`SELECT s.id, s.name, s.color, s.sort, s.book_id, s.owner, b.name AS book_name, b.color AS book_color, b.sort AS book_sort FROM nb_sections s JOIN nb_books b ON b.id = s.book_id WHERE s.id IN (${[...via.keys()].map(() => '?').join(',')}) ORDER BY b.sort, b.id, s.sort, s.id`, [...via.keys()]);
+  const shared = new Map();
+  for (const r of rows) {
+    const v = via.get(r.id); const whole = v.kind === 'book'; const key = whole ? `b${r.book_id}` : `o${r.owner}`; const from = nbAccountName(r.owner) || 'someone';
+    if (!shared.has(key)) shared.set(key, { id: whole ? r.book_id : -r.owner, name: whole ? r.book_name : `Shared by ${from}`, color: whole ? r.book_color : '#5d6d7e', sort: 1e9, from, shared_with_me: true, single: !whole, sections: [] });
+    shared.get(key).sections.push({ id: r.id, name: r.name, color: r.color, sort: r.sort, role: v.role, from });
+  }
+  for (const b of shared.values()) b.role = b.sections.every((x) => x.role === 'read') ? 'read' : 'edit';
+  return [...own, ...shared.values()];
+};
+// a page's section and parent, as asked: a section of theirs; a parent that's a top page of that same section
+function nbPlace(req, f, existing) {
+  if ('section_id' in f) { if (!f.section_id) delete f.section_id; else f.section_id = nbSection(req, f.section_id).id; }
+  const sec = f.section_id ?? existing?.section_id;
+  if ('parent_id' in f) {
+    f.parent_id = f.parent_id ? Number(f.parent_id) : null;
+    if (f.parent_id) {
+      const p = db.get('SELECT id, section_id, parent_id FROM notebook WHERE id = ?', [f.parent_id]);
+      if (!p || p.id === existing?.id) throw new HttpError(400, 'That page can\'t hold it');
+      if (p.parent_id) throw new HttpError(400, 'A subpage can\'t have subpages of its own');
+      if (existing && db.get('SELECT 1 FROM notebook WHERE parent_id = ? LIMIT 1', [existing.id])) throw new HttpError(400, 'It has subpages of its own: move them first');
+      if (sec && p.section_id !== sec) throw new HttpError(400, 'A subpage is in the same section as its page');
+    }
+  } else if (existing && 'section_id' in f && f.section_id !== existing.section_id && existing.parent_id) f.parent_id = null; // moved out from under its page
+  return f;
+}
+router.post('/notebook/books', h((req, res) => {
+  nbEnsure(req); const owner = nbOwner(req); const n = db.get('SELECT count(*) AS n FROM nb_books WHERE owner = ?', [owner]).n;
+  const b = insertRow('nb_books', { owner, name: nbName(req.body?.name, 'notebook'), color: nbColor(req.body?.color, n), sort: nbNextSort('nb_books WHERE owner = ?', [owner]) });
+  insertRow('nb_sections', { owner, book_id: b.id, name: 'New section', color: NB_COLORS[(n + 1) % NB_COLORS.length], sort: 1 });
+  res.status(201).json({ id: b.id, books: nbTree(req) });
+}));
+router.patch('/notebook/books/:id', h((req, res) => {
+  const b = nbBook(req, req.params.id); const x = req.body || {}; const f = {};
+  if ('name' in x) f.name = nbName(x.name, 'notebook'); if ('color' in x) f.color = nbColor(x.color);
+  if ('sort' in x) { f.sort = Number(x.sort); if (!Number.isFinite(f.sort)) throw new HttpError(400, 'Not a place in the list'); }
+  if (Object.keys(f).length) updateRow('nb_books', b.id, { ...f, updated_at: nowIso() });
+  res.json({ books: nbTree(req) });
+}));
+// a book deleted: its pages too (asked for: ?pages=delete when it has any), never the last one
+router.delete('/notebook/books/:id', h((req, res) => {
+  const b = nbBook(req, req.params.id);
+  if (db.get('SELECT count(*) AS n FROM nb_books WHERE owner = ?', [nbOwner(req)]).n < 2) throw new HttpError(400, 'Your last notebook can\'t be deleted: rename it, or add another first');
+  const ids = db.all('SELECT n.id FROM notebook n JOIN nb_sections s ON s.id = n.section_id WHERE s.book_id = ?', [b.id]).map((r) => r.id);
+  if (ids.length && req.query.pages !== 'delete') throw new HttpError(409, `It holds ${ids.length} page${ids.length === 1 ? '' : 's'}`);
+  db.tx(() => { for (const id of ids) nbDeletePage(id); db.run("DELETE FROM nb_shares WHERE (kind = 'book' AND ref_id = ?) OR (kind = 'section' AND ref_id IN (SELECT id FROM nb_sections WHERE book_id = ?))", [b.id, b.id]); db.run('DELETE FROM nb_books WHERE id = ?', [b.id]); });
+  res.json({ books: nbTree(req) });
+}));
+router.post('/notebook/sections', h((req, res) => {
+  const b = nbBook(req, req.body?.book_id); const n = db.get('SELECT count(*) AS n FROM nb_sections WHERE book_id = ?', [b.id]).n;
+  const s = insertRow('nb_sections', { owner: nbOwner(req), book_id: b.id, name: nbName(req.body?.name, 'section'), color: nbColor(req.body?.color, n + 1), sort: nbNextSort('nb_sections WHERE book_id = ?', [b.id]) });
+  res.status(201).json({ id: s.id, books: nbTree(req) });
+}));
+// renamed, its colour, its place, or moved to another of their books (its pages go with it)
+router.patch('/notebook/sections/:id', h((req, res) => {
+  const s = nbOwnSection(req, req.params.id); const x = req.body || {}; const f = {};
+  if ('name' in x) f.name = nbName(x.name, 'section'); if ('color' in x) f.color = nbColor(x.color);
+  if ('book_id' in x && Number(x.book_id) !== s.book_id) {
+    if (db.get('SELECT count(*) AS n FROM nb_sections WHERE book_id = ?', [s.book_id]).n < 2) throw new HttpError(400, 'A notebook keeps at least one section');
+    f.book_id = nbBook(req, x.book_id).id; f.sort = nbNextSort('nb_sections WHERE book_id = ?', [f.book_id]);
+  }
+  if ('sort' in x) { f.sort = Number(x.sort); if (!Number.isFinite(f.sort)) throw new HttpError(400, 'Not a place in the notebook'); }
+  if (Object.keys(f).length) updateRow('nb_sections', s.id, { ...f, updated_at: nowIso() });
+  res.json({ books: nbTree(req) });
+}));
+// a section deleted: its pages moved to another section (?move_to=id) or deleted with it (?pages=delete); a book keeps one
+router.delete('/notebook/sections/:id', h((req, res) => {
+  const s = nbOwnSection(req, req.params.id);
+  if (db.get('SELECT count(*) AS n FROM nb_sections WHERE book_id = ?', [s.book_id]).n < 2) throw new HttpError(400, 'A notebook keeps at least one section: delete the notebook instead');
+  const ids = db.all('SELECT id FROM notebook WHERE section_id = ? ORDER BY parent_id IS NOT NULL, sort, id', [s.id]).map((r) => r.id);
+  const to = req.query.move_to ? nbOwnSection(req, req.query.move_to) : null;
+  if (to && to.id === s.id) throw new HttpError(400, 'Move its pages to another section');
+  if (ids.length && !to && req.query.pages !== 'delete') throw new HttpError(409, `It holds ${ids.length} page${ids.length === 1 ? '' : 's'}`);
+  db.tx(() => {
+    if (to) { let k = nbNextSort('notebook WHERE section_id = ?', [to.id]); for (const id of ids) db.run('UPDATE notebook SET section_id = ?, sort = ? WHERE id = ?', [to.id, k++, id]); } else for (const id of ids) nbDeletePage(id);
+    db.run("DELETE FROM nb_shares WHERE kind = 'section' AND ref_id = ?", [s.id]); db.run('DELETE FROM nb_sections WHERE id = ?', [s.id]);
+  });
+  res.json({ books: nbTree(req) });
+}));
+// 🤝 sharing a notebook or a section (theirs): with an account or a department, to read or to edit
+const nbShareRef = (req, kind, id) => (kind === 'book' ? nbBook(req, id) : nbOwnSection(req, id));
+const nbShareRows = (owner, kind, id) => db.all('SELECT * FROM nb_shares WHERE owner = ? AND kind = ? AND ref_id = ? ORDER BY department IS NOT NULL, id', [owner, kind, id])
+  .map((x) => ({ id: x.id, account_id: x.account_id, department: x.department, role: x.role, name: x.account_id ? nbAccountName(x.account_id) || 'An account no longer there' : x.department }));
+const nbNeedAccounts = (req) => { if (!nbOwner(req)) throw new HttpError(400, 'Sharing needs accounts (the shared server): here, the Notebook is only yours'); };
+// who it can be shared with: the active accounts (not training ones, not their own) and the departments
+router.get('/notebook/share-targets', h((req, res) => {
+  nbNeedAccounts(req);
+  const accounts = db.all('SELECT id, person, username FROM accounts WHERE active = 1 AND training = 0 AND id <> ? ORDER BY coalesce(person, username) COLLATE NOCASE', [nbOwner(req)]).map((a) => ({ id: a.id, name: a.person || a.username }));
+  const deptOf = departmentOf(); const byDept = new Map();
+  for (const a of db.all('SELECT person FROM accounts WHERE active = 1 AND training = 0 AND person IS NOT NULL')) { const dpt = deptOf(a.person); if (dpt) byDept.set(dpt, (byDept.get(dpt) || 0) + 1); }
+  const depts = [...new Set([...(departmentsList() ? db.all('SELECT name FROM name_list_items WHERE list_id = ? AND active = 1 ORDER BY sort_order, name', [departmentsList().id]).map((r) => r.name) : []), ...byDept.keys()])];
+  res.json({ accounts, departments: depts.map((n) => ({ name: n, accounts: byDept.get(n) || 0 })) });
+}));
+router.get('/notebook/shares', h((req, res) => {
+  nbNeedAccounts(req); const kind = req.query.kind === 'book' ? 'book' : 'section'; const r = nbShareRef(req, kind, req.query.id);
+  res.json({ kind, id: r.id, shares: nbShareRows(nbOwner(req), kind, r.id) });
+}));
+router.post('/notebook/shares', h((req, res) => {
+  nbNeedAccounts(req); const b = req.body || {}; const kind = b.kind === 'book' ? 'book' : 'section'; const r = nbShareRef(req, kind, b.id); const owner = nbOwner(req);
+  const role = b.role === 'read' ? 'read' : 'edit'; let to = null; let dept = null;
+  if (b.account_id) { to = db.get('SELECT id, person, username FROM accounts WHERE id = ? AND active = 1', [Number(b.account_id)]); if (!to) throw new HttpError(400, 'That account isn\'t there'); if (to.id === owner) throw new HttpError(400, 'It\'s yours already'); }
+  else { dept = String(b.department || '').replace(/\s+/g, ' ').trim().slice(0, 80); if (!dept) throw new HttpError(400, 'Pick a person or a team'); }
+  const was = db.get(`SELECT * FROM nb_shares WHERE owner = ? AND kind = ? AND ref_id = ? AND ${to ? 'account_id = ?' : 'department = ? COLLATE NOCASE'}`, [owner, kind, r.id, to ? to.id : dept]);
+  if (was) db.run('UPDATE nb_shares SET role = ? WHERE id = ?', [role, was.id]);
+  else insertRow('nb_shares', { owner, kind, ref_id: r.id, account_id: to ? to.id : null, department: dept, role });
+  // the people it's shared with are told (a team: everyone in it with an account)
+  if (!was) {
+    const me = req.account?.person || req.account?.username || 'Someone'; const what = `${kind === 'book' ? 'notebook' : 'section'} “${r.name}”`;
+    const deptOf = departmentOf(); const people = to ? [to.person || to.username] : db.all('SELECT person FROM accounts WHERE active = 1 AND training = 0 AND id <> ? AND person IS NOT NULL', [owner]).map((a) => a.person).filter((p) => (deptOf(p) || '').toLowerCase() === dept.toLowerCase());
+    for (const p of people.filter(Boolean)) { try { insertRow('messages', { to_person: p, kind: 'message', title: `${me} shared the ${what} with you${dept ? ` (${dept})` : ''}`, body: role === 'read' ? 'You can read it in your Notebook.' : 'You can read and add to it in your Notebook.', from_person: me, link: '#/notebook' }); } catch (err) { log.warn('Notebook share message', err.message); } }
+  }
+  res.status(was ? 200 : 201).json({ kind, id: r.id, shares: nbShareRows(owner, kind, r.id), books: nbTree(req) });
+}));
+router.patch('/notebook/shares/:id', h((req, res) => {
+  nbNeedAccounts(req); const x = db.get('SELECT * FROM nb_shares WHERE id = ? AND owner = ?', [Number(req.params.id), nbOwner(req)]); if (!x) throw notFound('Share');
+  db.run('UPDATE nb_shares SET role = ? WHERE id = ?', [req.body?.role === 'read' ? 'read' : 'edit', x.id]);
+  res.json({ kind: x.kind, id: x.ref_id, shares: nbShareRows(x.owner, x.kind, x.ref_id), books: nbTree(req) });
+}));
+router.delete('/notebook/shares/:id', h((req, res) => {
+  nbNeedAccounts(req); const x = db.get('SELECT * FROM nb_shares WHERE id = ? AND owner = ?', [Number(req.params.id), nbOwner(req)]); if (!x) throw notFound('Share');
+  db.run('DELETE FROM nb_shares WHERE id = ?', [x.id]);
+  res.json({ kind: x.kind, id: x.ref_id, shares: nbShareRows(x.owner, x.kind, x.ref_id), books: nbTree(req) });
+}));
+function nbDeletePage(id) {
+  db.run('UPDATE tasks SET notebook_id = NULL WHERE notebook_id = ?', [id]); db.run("DELETE FROM notebook_links WHERE kind = 'note' AND ref_id = ?", [id]);
+  db.run('UPDATE notebook SET parent_id = NULL WHERE parent_id = ?', [id]); db.run('DELETE FROM notebook WHERE id = ?', [id]);
+}
 router.get('/notebook', h((req, res) => {
-  const notes = db.all(`SELECT n.id, n.title, n.body, n.template, n.category, n.priority, n.pinned, n.person, n.project_ref, n.created_at, n.updated_at,
+  const books = nbTree(req);
+  const notes = db.all(`SELECT n.id, n.title, n.body, n.template, n.category, n.priority, n.pinned, n.person, n.project_ref, n.section_id, n.parent_id, n.sort, n.created_at, n.updated_at, n.created_by, n.edited_by,
       (SELECT name FROM projects p WHERE p.id = n.project_ref) AS project_name, (SELECT project_code FROM projects p WHERE p.id = n.project_ref) AS project_code,
       (SELECT count(*) FROM tasks t WHERE t.notebook_id = n.id) AS tasks_total, (SELECT count(*) FROM tasks t WHERE t.notebook_id = n.id AND t.status <> 'done') AS tasks_open,
       (SELECT count(*) FROM notebook_links l WHERE l.note_id = n.id) AS links
     FROM notebook n ORDER BY n.pinned DESC, n.updated_at DESC, n.id DESC`).map(({ body, ...n }) => ({ ...n, pinned: !!n.pinned, snippet: nbSnippet(body) }));
-  res.json({ notes, categories: [...new Set(notes.map((n) => n.category).filter(Boolean))].sort((a, b) => a.localeCompare(b)) });
+  { const acc = nbOwner(req); const fa = db.get("SELECT min(id) AS id FROM accounts WHERE role = 'admin'")?.id; // a shared page only its notebook's owner (or whoever made it) moves
+    const own = new Set(acc ? db.all('SELECT id FROM nb_sections WHERE owner = ?', [acc]).map((x) => x.id) : []);
+    for (const n of notes) n.can_move = !acc || (n.created_by ?? fa) === acc || own.has(n.section_id); }
+  res.json({ books, notes, categories: [...new Set(notes.map((n) => n.category).filter(Boolean))].sort((a, b) => a.localeCompare(b)) });
 }));
 // 📓 People in the Notebook (Team): a manager's overview of each of their people — what SITHUB knows (department and role
 // from the contacts, their manager and people from the 🌳 tree, their open work this account sees) and what the manager
@@ -2162,21 +2470,62 @@ function nbFull(n) {
   const made = tasks('WHERE t.notebook_id = ? ORDER BY t.status = \'done\', t.due_at IS NULL, t.due_at, t.id', [n.id]);
   const { fields, ...rest } = n;
   const proj = n.project_ref ? db.get('SELECT name, project_code FROM projects WHERE id = ?', [n.project_ref]) : null;
-  return { ...rest, template: nbTemplateKey(n), answers: nbAnswers(n), pinned: !!n.pinned, links, backlinks, tasks: made, project_name: proj?.name || null, project_code: proj?.project_code || null };
+  const sec = n.section_id ? db.get('SELECT s.name, s.color, b.name AS book FROM nb_sections s JOIN nb_books b ON b.id = s.book_id WHERE s.id = ?', [n.section_id]) : null;
+  return { ...rest, template: nbTemplateKey(n), answers: nbAnswers(n), pinned: !!n.pinned, links, backlinks, tasks: made, project_name: proj?.name || null, project_code: proj?.project_code || null,
+    section_name: sec?.name || null, section_color: sec?.color || null, book_name: sec?.book || null };
 }
-router.get('/notebook/:id', h((req, res) => res.json(nbFull(nbGet(req.params.id)))));
-router.post('/notebook', h((req, res) => { const n = insertRow('notebook', nbFields(req.body, true)); res.status(201).json(nbFull(n)); }));
+router.get('/notebook/:id', h((req, res) => res.json(nbOut(req, nbGet(req.params.id)))));
+// a meeting note made from a meeting (from_meeting: its id): what was written in the meeting's notes and its actions
+// (each ticked when its task is done, and opening that task), beside the title, date and attendees given
+function nbFromMeeting(b) {
+  const id = Number(b?.from_meeting); if (!id) return b;
+  const m = db.get('SELECT * FROM meetings WHERE id = ?', [id]); if (!m) return b;
+  const given = typeof b.fields === 'string' ? (() => { try { return JSON.parse(b.fields); } catch { return {}; } })() : { ...(b.fields || {}) };
+  if (!given.attendees && m.attendees) given.attendees = m.attendees;
+  if (!given.notes && m.notes) given.notes = m.notes;
+  const acts = meetingActions(m.id);
+  if (acts.length && !(Array.isArray(given.actions) && given.actions.length)) given.actions = acts.map((a) => ({ text: a.title, done: a.status === 'done', task_id: a.id }));
+  return { ...b, fields: given };
+}
+router.post('/notebook', h((req, res) => {
+  const { sections } = nbEnsure(req); const f = nbPlace(req, nbFields(nbFromMeeting(req.body), true), null);
+  // made elsewhere (a meeting, a task): the section named as its category (Meetings…), else their first
+  if (!f.section_id) f.section_id = f.parent_id ? db.get('SELECT section_id FROM notebook WHERE id = ?', [f.parent_id]).section_id
+    : (f.category && sections.find((s) => s.name.toLowerCase() === f.category.toLowerCase())?.id) || sections[0].id;
+  if (!('sort' in f)) f.sort = f.parent_id ? (db.get('SELECT max(sort) AS m FROM notebook WHERE parent_id = ? OR id = ?', [f.parent_id, f.parent_id])?.m ?? 0) + 0.001 : nbNextSort('notebook WHERE section_id = ?', [f.section_id]);
+  if (nbOwner(req)) f.edited_by = nbOwner(req);
+  res.status(201).json(nbOut(req, insertRow('notebook', f)));
+}));
 router.patch('/notebook/:id', h((req, res) => {
-  const old = nbGet(req.params.id); const f = nbFields(req.body, false, old); if (!Object.keys(f).length) return res.json(nbFull(old));
-  res.json(nbFull(updateRow('notebook', Number(req.params.id), { ...f, updated_at: nowIso() })));
+  const old = nbGet(req.params.id); nbMustEdit(req, old); const f = nbPlace(req, nbFields(req.body, false, old), old); if (!Object.keys(f).length) return res.json(nbOut(req, old));
+  // moving or ordering a page isn't changing it: its "last changed" stays
+  const moveOnly = Object.keys(f).every((k) => ['section_id', 'parent_id', 'sort'].includes(k));
+  // moving or ordering a shared page is the owner's, like deleting it (a page someone added themselves stays theirs to move)
+  const moves = ['section_id', 'parent_id', 'sort'].some((k) => k in f && (f[k] ?? null) !== (old[k] ?? null));
+  if (moves && !nbCanDelete(req, old)) throw new HttpError(403, 'Only the owner of this notebook can move its pages');
+  if (moves && 'section_id' in f && f.section_id !== old.section_id && db.all('SELECT * FROM notebook WHERE parent_id = ?', [old.id]).some((c) => !nbCanDelete(req, c))) throw new HttpError(403, 'Its subpages are the notebook owner\'s: only the owner can move them');
+  // 🤝 a shared page changed by someone else since it was opened: not saved over (base: its last change as the page had it)
+  const acc = nbOwner(req);
+  if (!moveOnly && acc && req.body?.base && old.updated_at !== req.body.base && old.edited_by && old.edited_by !== acc) {
+    throw new HttpError(409, `${nbAccountName(old.edited_by) || 'Someone'} changed this page at ${new Date(old.updated_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}: reload it to see their changes before you carry on`);
+  }
+  if (!moveOnly && acc) f.edited_by = acc;
+  const n = db.tx(() => {
+    const r = updateRow('notebook', Number(req.params.id), moveOnly ? f : { ...f, updated_at: nowIso() });
+    if ('section_id' in f && f.section_id !== old.section_id) db.run('UPDATE notebook SET section_id = ? WHERE parent_id = ?', [f.section_id, old.id]); // its subpages go with it
+    return r;
+  });
+  res.json(nbOut(req, n));
 }));
 router.delete('/notebook/:id', h((req, res) => {
-  const n = nbGet(req.params.id);
-  db.tx(() => { db.run('UPDATE tasks SET notebook_id = NULL WHERE notebook_id = ?', [n.id]); db.run("DELETE FROM notebook_links WHERE kind = 'note' AND ref_id = ?", [n.id]); db.run('DELETE FROM notebook WHERE id = ?', [n.id]); });
+  const n = nbGet(req.params.id); nbMustEdit(req, n);
+  if (!nbCanDelete(req, n)) throw new HttpError(403, 'Only the owner of this notebook can delete its pages');
+  db.tx(() => nbDeletePage(n.id)); // its subpages become pages of the section
   res.status(204).end();
 }));
 // a link to another note, a task or a meeting (one it can see)
 router.post('/notebook/:id/links', h((req, res) => {
+  nbMustEdit(req, nbGet(req.params.id));
   const n = nbGet(req.params.id); const kind = String(req.body?.kind || ''); const ref = Number(req.body?.ref_id);
   if (!['note', 'task', 'meeting'].includes(kind) || !Number.isInteger(ref)) throw new HttpError(400, 'A note, a task or a meeting to link to');
   if (kind === 'note' && ref === n.id) throw new HttpError(400, 'A note can\'t link to itself');
@@ -2184,15 +2533,17 @@ router.post('/notebook/:id/links', h((req, res) => {
   if (!there) throw notFound(kind === 'note' ? 'Note' : kind === 'task' ? 'Task' : 'Meeting');
   db.run('INSERT OR IGNORE INTO notebook_links (note_id, kind, ref_id) VALUES (?, ?, ?)', [n.id, kind, ref]);
   db.run('UPDATE notebook SET updated_at = ? WHERE id = ?', [nowIso(), n.id]);
-  res.status(201).json(nbFull(nbGet(n.id)));
+  res.status(201).json(nbOut(req, nbGet(n.id)));
 }));
 router.delete('/notebook/:id/links/:linkId', h((req, res) => {
+  nbMustEdit(req, nbGet(req.params.id));
   const n = nbGet(req.params.id); db.run('DELETE FROM notebook_links WHERE id = ? AND note_id = ?', [Number(req.params.linkId), n.id]);
-  res.json(nbFull(nbGet(n.id)));
+  res.json(nbOut(req, nbGet(n.id)));
 }));
 // ✅ tasks from a note: one (title, due date, priority, owner, project), or each ☐ line not made into one yet (its
 // [→ task] mark then); ordinary tasks, in the Tasks list, linked back to the note
 router.post('/notebook/:id/tasks', h((req, res) => {
+  nbMustEdit(req, nbGet(req.params.id));
   const n = nbGet(req.params.id); const b = req.body || {};
   // checklist items: every open one with no task yet, or the one given ({ field, index }) — each a task, the item
   // then linked to it (its !priority and @date kept)
@@ -2208,7 +2559,7 @@ router.post('/notebook/:id/tasks', h((req, res) => {
       }
       updateRow('notebook', n.id, { fields: JSON.stringify(answers), body: NBT.toText(tpl, answers), updated_at: nowIso() });
     });
-    return res.status(201).json({ ...nbFull(nbGet(n.id)), made });
+    return res.status(201).json({ ...nbOut(req, nbGet(n.id)), made });
   }
   const title = String(b.title || '').trim(); if (!title) throw new HttpError(400, 'Give the task a title');
   const q = parseQuick(title); const projectId = b.project_id ? Number(b.project_id) : null;
@@ -2217,7 +2568,7 @@ router.post('/notebook/:id/tasks', h((req, res) => {
     due_at: toDueIso(b.due_at || q.due_at), owner: String(b.owner || '').trim() || undefined, project_id: projectId, sort_order: nextSortOrder(projectId),
     description: String(b.description || '').trim() || `From the note “${n.title}” (📓 Notebook).`, notebook_id: n.id });
   db.run('UPDATE notebook SET updated_at = ? WHERE id = ?', [nowIso(), n.id]);
-  res.status(201).json({ ...nbFull(nbGet(n.id)), made: [normTask(t)] });
+  res.status(201).json({ ...nbOut(req, nbGet(n.id)), made: [normTask(t)] });
 }));
 
 // 📝 quick notes still to sort (on neither a task nor a project)
@@ -2358,6 +2709,11 @@ router.get('/dashboard', h((req, res) => {
       return meetingList(`m.held_at >= ? AND m.held_at < ? AND (p.id IS NULL OR p.status <> 'archived')`, [mon.toISOString(), sun.toISOString()], 'm.held_at, m.id'); })(),
     meetings_day: (() => { const d0 = new Date(`${fxDate(req.query.fx_day) || localDay()}T00:00:00`); const d1 = new Date(d0); d1.setDate(d1.getDate() + 1);
       return meetingList(`m.held_at >= ? AND m.held_at < ? AND (p.id IS NULL OR p.status <> 'archived')`, [d0.toISOString(), d1.toISOString()], 'm.held_at, m.id'); })(),
+    // 📅 the account's own Outlook events (if a calendar is linked), the same day and week
+    outlook_week: (() => { const mon = new Date(`${fxDate(req.query.fx_week) ? mondayOf(new Date(`${req.query.fx_week}T12:00:00`)) : mondayOf()}T00:00:00`); const sun = new Date(mon); sun.setDate(sun.getDate() + 7);
+      return outlookFor(nbOwner(req), mon.toISOString(), sun.toISOString()); })(),
+    outlook_day: (() => { const d0 = new Date(`${fxDate(req.query.fx_day) || localDay()}T00:00:00`); const d1 = new Date(d0); d1.setDate(d1.getDate() + 1);
+      return outlookFor(nbOwner(req), d0.toISOString(), d1.toISOString()); })(),
     // 🎯 the focus typed in: the person shown (or the account's own), for the day and week picked
     focus_items: focusItems(focusPerson(req, req.query.focus_person || undefined), { day: req.query.fx_day, week: req.query.fx_week }),
     recent_notes: db.all(`SELECT n.*, p.name AS project_name, t.title AS task_title FROM notes n

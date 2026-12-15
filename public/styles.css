@@ -164,7 +164,8 @@ button.stop-server:hover { color: var(--danger); }
 #topbar #menu-btn.active { border-color: #fff; color: #fff; }
 #topbar #search { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.25); color: #fff; }
 #topbar #search::placeholder { color: rgba(255,255,255,.7); }
-#topbar #search:focus { background: #fff; color: var(--text); outline: 2px solid var(--brand-2); }
+#topbar #search:focus { background: var(--panel); color: var(--text); outline: 2px solid var(--brand-2); }
+#topbar #search:focus::placeholder { color: var(--muted); }
 .brand { color: var(--brand); } :root[data-theme="dark"] .brand { color: var(--accent); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .brand { color: var(--accent); } }
 /* ☰ hides the sidebar for more room (remembered); on a narrow screen it slides it in over the page */
@@ -1826,7 +1827,8 @@ label.f > .f-l .muted, label.f > .f-l .small { font-size: 12px; color: var(--mut
   #topbar .spacer { display: block; flex: 1; }
   .top-brand { border-right: 0; padding: 0 4px; order: 0; }
   #topbar #search { display: none; }
-  body.search-open #topbar #search { display: block; position: absolute; left: 8px; right: 8px; top: 6px; height: 40px; width: auto; min-width: 0; z-index: 2; font-size: 16px; background: #fff; color: var(--text); }
+  body.search-open #topbar #search { display: block; position: absolute; left: 8px; right: 8px; top: 6px; height: 40px; width: auto; min-width: 0; z-index: 2; font-size: 16px; background: var(--panel); color: var(--text); }
+  body.search-open #topbar #search::placeholder { color: var(--muted); }
   /* the pages: a tab bar along the bottom, icon over name, swiped sideways when there are many */
   #topnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 800; width: auto !important; flex-wrap: nowrap; overflow-x: auto; gap: 0;
     background: var(--brand); border-top: 1px solid rgba(255,255,255,.18); padding: 2px 4px; padding-bottom: max(2px, env(safe-area-inset-bottom)); box-shadow: 0 -2px 10px rgba(0,0,0,.18); scrollbar-width: none; }
@@ -3456,3 +3458,211 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .pd-custh { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .pd-kfilter { margin-left: auto; display: inline-flex; gap: 4px; }
 .pd-kfilter .pd-chip { font-weight: 500; }
+
+/* 📓 Notebook, OneNote-style: notebooks down the left, the notebook's sections as tabs, its pages beside the page */
+.nb.nb-one { grid-template-columns: 240px minmax(0, 1fr); }
+.nb-nav { position: sticky; top: 8px; max-height: calc(100vh - 90px); display: flex; flex-direction: column; overflow: auto; }
+.nb-booklabel { text-transform: uppercase; letter-spacing: .04em; font-weight: 700; font-size: 11px; margin: 12px 2px 4px; }
+.nb-books { display: flex; flex-direction: column; gap: 2px; }
+.nb-book { display: flex; align-items: center; gap: 8px; padding: 6px 4px 6px 8px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
+.nb-book:hover { background: var(--panel-2); }
+.nb-book.on { background: color-mix(in srgb, var(--bk) 14%, transparent); border-color: color-mix(in srgb, var(--bk) 40%, transparent); }
+.nb-book-ic { width: 14px; height: 18px; border-radius: 2px 4px 4px 2px; background: var(--bk); box-shadow: inset 3px 0 0 rgba(0, 0, 0, .2); flex: none; }
+.nb-book-n { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.nb-book .nb-more { opacity: 0; padding: 0 4px; flex: none; } .nb-book .nb-count { flex: none; } .nb-book:hover .nb-more, .nb-book.on .nb-more { opacity: .75; }
+.nb-addbook { align-self: flex-start; margin: 8px 0 12px; }
+.nb-work { min-width: 0; display: flex; flex-direction: column; }
+.nb-pagelist { min-height: 80px; padding-bottom: 20px; }
+.nb-page, .nb-page:hover, .nb-page:focus { text-decoration: none; }
+.nb-page { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border-radius: 6px; color: inherit; text-decoration: none; border-left: 3px solid transparent; margin-bottom: 2px; }
+.nb-page:hover { background: var(--panel-2); }
+.nb-page.on { background: color-mix(in srgb, var(--accent) 12%, transparent); border-left-color: var(--accent); }
+.nb-page.sub { margin-left: 18px; }
+.nb-page-top { display: flex; gap: 6px; align-items: center; }
+.nb-page-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.nb-page.sub .nb-page-t { font-weight: 500; }
+.nb-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--sec, var(--muted)); margin-right: 5px; flex: none; }
+.nb-crumb { display: inline-flex; align-items: center; font-weight: 600; }
+.nb-page.dragging, .nb-tsec.dragging, .nb-book.dragging { opacity: .45; }
+.nb-page.drop-before { box-shadow: 0 -3px 0 var(--accent); }
+.nb-page.drop-into { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.nb-book.drop-before { box-shadow: 0 -3px 0 var(--accent); }
+.nb-swatches { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.nb-sw { width: 26px; height: 26px; border-radius: 50%; background: var(--sw); border: 2px solid transparent; cursor: pointer; padding: 0; }
+.nb-sw.on { border-color: var(--text); box-shadow: inset 0 0 0 2px var(--panel); }
+.nb-secdel { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 10px; }
+.nb-navtoggle { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.nb-navtoggle:hover { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); border-color: var(--accent); }
+.nb-nt-ic { font-size: 17px; line-height: 1; margin-top: -2px; }
+.nav-shut .nb-navtoggle { width: 40px; height: 40px; justify-content: center; padding: 0; color: #fff; } /* folded: a big filled button to bring the panel back */
+.nav-shut .nb-navtoggle .nb-nt-ic { font-size: 22px; }
+/* folded: a strip of the notebooks' icons (still click to open one, or drop a page or section on it) */
+@media (min-width: 1151px) {
+  .nb.nb-one.nav-shut { grid-template-columns: 56px minmax(0, 1fr); }
+  .nav-shut .nb-nav { padding: 10px 6px; align-items: center; }
+  .nav-shut .nb-nav > :not(.nb-navtop):not(.nb-books):not(.nb-addbook), .nav-shut .nb-navtop > :not(.nb-navtoggle) { display: none; }
+  .nav-shut .nb-books { margin-top: 10px; align-items: center; }
+  .nav-shut .nb-book { padding: 5px; justify-content: center; }
+  .nav-shut .nb-book-n, .nav-shut .nb-book .nb-count, .nav-shut .nb-book .nb-more, .nav-shut .nb-addbook-l { display: none; }
+  .nav-shut .nb-book-ic { width: 20px; height: 26px; }
+  .nav-shut .nb-addbook { align-self: center; padding: 4px 9px; }
+}
+@media (max-width: 1150px) { .nb-navtoggle { display: none; } }
+@media (max-width: 1150px) { .nb.nb-one { grid-template-columns: minmax(0, 1fr); } .nb-nav { position: static; max-height: none; } .nb-books { flex-direction: row; flex-wrap: wrap; } }
+
+/* Outlook, one way: its events in the calendar (dashed: read-only), its tag on Home, the link's state */
+.cal-block.ol { border-style: dashed; border-left-style: solid; }
+.cal-ev.ol { border: 1px dashed color-mix(in srgb, var(--c) 45%, transparent); border-left: 3px solid var(--c); }
+.cal-block.ol { cursor: pointer; }
+.cal-adl { font-size: 11px; color: var(--muted); text-align: right; padding: 4px 6px 0 0; border-bottom: 1px solid var(--border); }
+.cal-ad { border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 3px 2px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ol-tag { flex: none; font-size: 10.5px; font-weight: 700; color: color-mix(in srgb, #0f6cbd 65%, var(--text)); border: 1px solid color-mix(in srgb, #0f6cbd 45%, transparent); border-radius: 4px; padding: 0 4px; }
+.ol-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--border); margin-right: 6px; vertical-align: middle; }
+.ol-dot.on { background: #0f6cbd; } .ol-bad .ol-dot.on { background: var(--danger); }
+.ol-state { border: 1px solid var(--border); border-left: 4px solid #0f6cbd; border-radius: 8px; padding: 8px 10px; }
+.ol-state.bad { border-left-color: var(--danger); }
+.ol-steps { margin: 6px 0 10px; padding-left: 20px; line-height: 1.6; }
+/* the Notebook: a filter on, said above the page list */
+.nb-filterbar { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; padding: 5px 8px; border-radius: 6px; background: color-mix(in srgb, var(--warn) 14%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); }
+
+/* 🤝 the Notebook shared: badges, shared-with-you notebooks, read-only pages, the share dialog, a save refused */
+.nb-shared { display: inline-block; font-size: 10.5px; font-weight: 700; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 999px; padding: 0 6px; margin-left: 4px; white-space: nowrap; }
+.nb-shared-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); vertical-align: 2px; }
+.nb-book-in .nb-book-n { display: flex; flex-direction: column; line-height: 1.2; }
+.nb-from { font-size: 10.5px; color: var(--muted); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nb-from-tab { font-size: 10px; opacity: .75; font-weight: 400; }
+.nb-ro-note { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+.nb-conflict { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--danger) 10%, transparent); border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); }
+.nbs-list { display: flex; flex-direction: column; gap: 6px; }
+.nbs-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
+.nbs-who { flex: 1; min-width: 0; font-weight: 600; } .nbs-row select { width: auto; }
+.nbs-team { font-size: 10.5px; font-weight: 700; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; margin-right: 6px; }
+#nbs-add select { width: auto; } #nbs-add #nbs-who { flex: 1; }
+/* the Notebook as OneNote: one panel with notebooks › sections › pages nested, the page beside it */
+.nb.nb-treed { grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); }
+.nb-treed .nb-nav { padding: 12px 10px; }
+.nb-navf { gap: 6px; margin: 8px 0 6px; } .nb-navf input { flex: 1; min-width: 0; } .nb-navf select { width: auto; flex: none; }
+.nb-treed .nb-tabs { margin: 2px 0 6px; }
+.nb-tscroll { flex: 1; min-height: 0; overflow: auto; margin: 0 -4px; padding: 0 4px; }
+.nb-navfoot { margin: 8px 0 0; }
+.nb-tree { gap: 0; }
+.nb-chev { border: none; background: none; padding: 0; width: 16px; height: 20px; flex: none; color: var(--muted); font-size: 15px; line-height: 1; cursor: pointer; transition: transform .15s; }
+.nb-chev:hover { color: var(--text); background: none; }
+.nb-chev.open { transform: rotate(90deg); }
+.nb-tree .nb-book { gap: 6px; padding: 5px 4px 5px 2px; }
+.nb-tsecs { margin: 1px 0 4px 14px; }
+.nb-tsec { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 2px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+.nb-tsec:hover { background: var(--panel-2); }
+.nb-tsec.on { background: color-mix(in srgb, var(--sec) 14%, transparent); }
+.nb-tsec-bar { width: 4px; height: 18px; border-radius: 2px; background: var(--sec); flex: none; }
+.nb-tsec-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; }
+.nb-tsec.on .nb-tsec-n { font-weight: 700; }
+.nb-tsec .nb-count, .nb-tree .nb-book .nb-count { flex: none; }
+.nb-tsec .nb-more { opacity: 0; padding: 0 4px; flex: none; } .nb-tsec:hover .nb-more, .nb-tsec.on .nb-more { opacity: .75; }
+.nb-tsec.drop-before { box-shadow: 0 -3px 0 var(--accent); }
+.nb-tsec.drop-on, .nb-book.drop-on { outline: 2px solid var(--accent); outline-offset: -2px; }
+.nb-tree .nb-pagelist { min-height: 0; padding: 1px 0 4px 26px; }
+.nb-tree .nb-page { padding: 4px 8px; margin-bottom: 1px; }
+.nb-tree .nb-page.sub { margin-left: 14px; }
+.nb-tree .nb-page-t { font-weight: 500; font-size: 13px; }
+.nb-tree .nb-page.on .nb-page-t { font-weight: 700; }
+.nb-pin { color: var(--accent); font-size: 9px; flex: none; }
+.nb-tempty { padding: 4px 8px; }
+.nb-tadd { border: none; background: none; color: var(--muted); padding: 4px 8px 4px 24px; font: inherit; font-size: 13px; cursor: pointer; text-align: left; border-radius: 6px; }
+.nb-tadd:hover { color: var(--text); background: var(--panel-2); }
+.nb-found .nb-page { padding: 6px 8px; }
+.nb-treed .nb-list { margin: 0; padding: 0; }
+.nb-treed .nb-filterbar { margin: 0 0 6px; }
+@media (max-width: 1150px) { .nb.nb-treed { grid-template-columns: minmax(0, 1fr); } .nb-treed .nb-tscroll { max-height: 50vh; } }
+/* the Notebook's ribbon: a small word processor above each box */
+.rt-ribbon { display: flex; flex-wrap: wrap; gap: 4px 0; align-items: center; }
+.rt-ribbon .rt-grp { display: inline-flex; align-items: center; gap: 3px; padding: 0 7px; border-left: 1px solid var(--border); }
+.rt-ribbon .rt-grp:first-child { border-left: none; padding-left: 0; }
+.rt-ribbon select { width: auto; padding: 3px 24px 3px 8px; font-size: 12.5px; height: 28px; }
+.rt-ribbon [data-rtsel="style"] { min-width: 118px; }
+.rt-colour { position: relative; display: inline-flex; }
+.rt-a { font-weight: 700; border-bottom: 3px solid var(--c, var(--text)); line-height: 1; padding: 0 1px; }
+.rt-pal { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; display: grid; grid-template-columns: repeat(4, 24px); gap: 4px; padding: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
+.rt-pal[hidden] { display: none; }
+.rt-pal button { width: 24px; height: 24px; padding: 0; border-radius: 5px; background: var(--c); border: 1px solid var(--border); font-weight: 700; color: var(--bg, #fff); }
+.rt-pal button:first-child { background: var(--panel); color: var(--text); }
+.rt-al { display: inline-block; width: 13px; height: 10px; background: linear-gradient(currentColor 0 0) 0 0 / 100% 2px no-repeat, linear-gradient(currentColor 0 0) var(--x2, 0) 4px / 60% 2px no-repeat, linear-gradient(currentColor 0 0) 0 8px / 100% 2px no-repeat; }
+.rt-al.c { --x2: 50%; } .rt-al.r { --x2: 100%; }
+.rt-tbl { display: inline-flex; gap: 3px; } .rt-tbl[hidden] { display: none; }
+/* what the ribbon makes, in the box (and kept by the server as these classes) */
+.rt-full h1 { font-size: 1.55em; margin: .5em 0 .25em; line-height: 1.2; }
+.rt-full h2 { font-size: 1.3em; margin: .5em 0 .25em; line-height: 1.25; }
+.rt-full h3 { font-size: 1.1em; margin: .45em 0 .2em; }
+.rt-full p { margin: 0; }
+.rt-full blockquote { margin: 0 0 0 2em; padding: 0; border: none; }
+.rt-full table { border-collapse: collapse; margin: .4em 0; min-width: 40%; }
+.rt-full td, .rt-full th { border: 1px solid var(--border); padding: 4px 8px; min-width: 60px; vertical-align: top; }
+.rt-full tr:first-child td { background: var(--panel-2); font-weight: 600; }
+.rt-full .al-c { text-align: center; } .rt-full .al-r { text-align: right; }
+.rt-full .ff-arial { font-family: Arial, Helvetica, sans-serif; }
+.rt-full .ff-calibri { font-family: Calibri, Carlito, sans-serif; }
+.rt-full .ff-segoe { font-family: 'Segoe UI', system-ui, sans-serif; }
+.rt-full .ff-verdana { font-family: Verdana, sans-serif; }
+.rt-full .ff-tahoma { font-family: Tahoma, Verdana, sans-serif; }
+.rt-full .ff-trebuchet { font-family: 'Trebuchet MS', sans-serif; }
+.rt-full .ff-serif { font-family: Georgia, 'Times New Roman', serif; }
+.rt-full .ff-times { font-family: 'Times New Roman', Times, serif; }
+.rt-full .ff-cambria { font-family: Cambria, Caladea, Georgia, serif; }
+.rt-full .ff-garamond { font-family: Garamond, 'EB Garamond', Georgia, serif; }
+.rt-full .ff-mono { font-family: Consolas, 'Courier New', monospace; }
+.rt-full .ff-courier { font-family: 'Courier New', Courier, monospace; }
+.rt-full .fz-s { font-size: .82em; } .rt-full .fz-l { font-size: 1.2em; } .rt-full .fz-xl { font-size: 1.5em; }
+.rt-full .tc-red { color: color-mix(in srgb, #c0392b 78%, var(--text)); } .rt-full .tc-orange { color: color-mix(in srgb, #d35400 78%, var(--text)); }
+.rt-full .tc-green { color: color-mix(in srgb, #1e8449 78%, var(--text)); } .rt-full .tc-blue { color: color-mix(in srgb, #2471a3 78%, var(--text)); }
+.rt-full .tc-purple { color: color-mix(in srgb, #7d3c98 78%, var(--text)); } .rt-full .tc-grey { color: color-mix(in srgb, #717d7e 78%, var(--text)); }
+.rt-tpick { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; padding: 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
+.rt-tpick[hidden] { display: none; }
+.rt-tgrid { display: grid; grid-template-columns: repeat(8, 16px); gap: 3px; }
+.rt-tgrid i { width: 16px; height: 16px; border: 1px solid var(--border); border-radius: 2px; cursor: pointer; }
+.rt-tgrid i.on { background: color-mix(in srgb, var(--accent) 35%, transparent); border-color: var(--accent); }
+.rt-tsize { text-align: center; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.rt-tablewrap { position: relative; display: inline-flex; }
+/* the Notebook's page as one sheet: the ribbon pinned at its top, the title written large, then the page's boxes
+   without frames, and its tasks and links at its foot */
+.nb-sheet { padding: 0; overflow: visible; }
+.nb-ribbon { position: sticky; top: -20px; z-index: 15; /* flush under the top bar: the page scrolls in main, padded 20px at its top */ padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--panel-2); border-radius: 12px 12px 0 0; }
+.nb-ribbon.idle > * { opacity: .72; } /* (its buttons faded, never its background: the page scrolls under it) */
+.nb-sheet-in { padding: 12px 28px 22px; }
+.nb-topline { gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
+.nb-quiet { background: transparent; border-color: transparent; color: var(--muted); }
+.nb-quiet:hover { background: var(--panel-2); border-color: var(--border); color: var(--text); }
+.nb-quiet.nb-pinbtn.on { color: var(--accent); background: transparent; border-color: transparent; font-weight: 600; }
+.nb-sheet .nb-title { display: block; width: 100%; font-size: 28px; font-weight: 700; line-height: 1.2; padding: 4px 0; margin: 6px 0 2px; border: none; border-bottom: 1px solid transparent; border-radius: 0; background: transparent; }
+.nb-sheet .nb-title:hover, .nb-sheet .nb-title:focus { background: transparent; border-color: transparent; border-bottom-color: var(--border); box-shadow: none; outline: none; }
+.nb-meta { gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.nb-addon { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); }
+.nb-addon[hidden] { display: none; }
+.nb-addon-l { color: var(--muted); }
+.nb-addon select { width: auto; border: none; background: transparent; padding: 2px 20px 2px 2px; font-size: 12.5px; height: 24px; max-width: 220px; }
+.nb-addon .nb-person { min-width: 150px; } .nb-addon .nb-person .op-box { min-height: 24px; border: none; background: transparent; padding: 0 2px; }
+.nb-addon .icon { padding: 0 4px; font-size: 11px; color: var(--muted); }
+.nb-addmenu { position: relative; display: inline-flex; } .nb-addmenu[hidden] { display: none; }
+.nb-addlist { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; display: flex; flex-direction: column; min-width: 160px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
+.nb-addlist[hidden] { display: none; }
+.nb-addlist button { border: none; background: transparent; text-align: left; padding: 6px 10px; border-radius: 6px; font: inherit; color: var(--text); cursor: pointer; }
+.nb-addlist button:hover { background: var(--panel-2); } .nb-addlist button[hidden] { display: none; }
+.nb-sheet .nb-form { gap: 14px 20px; }
+.nb-sheet .nb-flabel { text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--text); padding-bottom: 2px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.nb-single .nb-flabel { display: none; }
+.nb-sheet .rt { border: none; background: transparent; border-radius: 0; }
+.nb-sheet .rt-area { max-height: none; padding: 6px 2px; border-radius: 4px; }
+.nb-sheet .rt-area:focus { box-shadow: none; }
+.nb-single .rt-area { min-height: 46vh; }
+.nb-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--border); }
+.nb-foot .nb-h { font-size: 14px; }
+@media (max-width: 900px) { .nb-foot { grid-template-columns: 1fr; } .nb-sheet-in { padding: 10px 14px 16px; } }
+/* the notebooks panel runs the page's full height */
+/* (the page scrolls in main, padded 20px above and 60px below the top bar's 53: the panel fills what's left and stays
+   put, never pushed up at the end of a long page) */
+@media (min-width: 1151px) { .nb.nb-treed { min-height: calc(100vh - 133px); } .nb-treed .nb-nav { top: 0; height: calc(100vh - 133px); max-height: none; } }
+/* the Notebook's + buttons: a soft tint of the accent, easy to find without shouting (＋ Task stays the one solid one) */
+button.nb-soft { font-size: 12px; padding: 2px 9px; line-height: 1.5; background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); color: var(--accent); font-weight: 600; }
+button.nb-soft:hover { background: color-mix(in srgb, var(--accent) 22%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); color: var(--accent); }
+.nb-tadd.nb-soft { margin: 4px 0 2px 24px; padding: 1px 8px; border-radius: 6px; font-size: 12px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); }
+button.icon.nb-plus { flex: none; width: 17px; height: 17px; padding: 0; border-radius: 50%; background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); color: var(--accent); font-size: 11px; font-weight: 700; line-height: 15px; text-align: center; }
+button.icon.nb-plus:hover { background: color-mix(in srgb, var(--accent) 26%, var(--panel)); color: var(--accent); }
