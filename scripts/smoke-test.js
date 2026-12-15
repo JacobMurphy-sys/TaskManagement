@@ -368,6 +368,18 @@ async function waitForServer() {
           const { htmlBlocks } = require('../src/nbexport');
           assert.deepEqual(htmlBlocks('<p>Plan <b>B</b></p><ol><li>one</li><li>t&amp;o</li></ol>').map((k) => [k.kind, k.n, k.runs.map((q) => q.text + (q.b ? '*' : '')).join('')]),
             [['p', 0, 'Plan B*'], ['li', 1, 'one'], ['li', 2, 't&o']], 'a box with formatting as paragraphs and list items');
+          // the ribbon's formats: headings, a font, size and colour, an indent, alignment and a table — kept, as text, and exported
+          const rich = '<h2 style="text-align:center">Belts</h2><p>Order <font face="Georgia, serif" size="5" color="#c0392b">now</font></p><blockquote style="margin: 0 0 0 40px"><div>later</div></blockquote>'
+            + '<table><tbody><tr><td>Part</td><td>Qty</td></tr><tr><td>V-belt</td><td style="text-align: right">4</td></tr></tbody></table>';
+          const rx = await call('PATCH', `/notebook/${nb2.id}`, { fields: { notes: rich } });
+          assert.equal(rx.answers.notes, '<h2 class="al-c">Belts</h2><div>Order <span class="ff-serif fz-xl tc-red">now</span></div><blockquote><div>later</div></blockquote><table><tbody><tr><td>Part</td><td>Qty</td></tr><tr><td>V-belt</td><td class="al-r">4</td></tr></tbody></table>', 'kept as safe class names');
+          assert.match(rx.body, /Belts\nOrder now\nlater\n+Part \| Qty\nV-belt \| 4/, 'as text: headings and indents as lines, a table\'s cells side by side');
+          ({ r, b } = await get(`ids=${nb2.id}&format=pdf`)); assert.ok(r.ok && b.slice(0, 5).toString() === '%PDF-', 'a PDF with them');
+          ({ r, b } = await get(`ids=${nb2.id}&format=docx`)); const dx = String(readZip(b)['word/document.xml']);
+          assert.ok(/<w:tbl>.*V-belt.*<\/w:tbl>/s.test(dx) && /<w:jc w:val="center"\/>.*Belts/s.test(dx) && /Georgia.*C0392B.*now/s.test(dx) && /<w:ind w:left="540"/.test(dx), 'and in Word: the table, the centred heading, the font and colour, the indent');
+          const tb = htmlBlocks(rx.answers.notes);
+          assert.deepEqual(tb.map((k) => [k.kind, k.head || 0, k.indent || 0]), [['p', 2, 0], ['p', 0, 0], ['p', 0, 1], ['table', 0, 0]], 'as blocks');
+          assert.deepEqual(tb[3].rows.map((row) => row.map((c) => c.runs.map((q) => q.text).join(''))), [['Part', 'Qty'], ['V-belt', '4']]);
         }
         // links: another note, a task, a meeting; the other note shows it as linked from
         const mt = await call('POST', '/meetings', { title: 'Sync', held_at: '2031-05-01T09:00:00.000Z' });
@@ -1526,6 +1538,12 @@ async function waitForServer() {
     assert.equal(sanitizeHtml('x < y & "z"'), 'x &lt; y &amp; &quot;z&quot;');
     assert.equal(sanitizeHtml('<div><br></div>'), '', 'an empty editor saves as empty');
     assert.equal(sanitizeHtml('<span style="background-color: transparent">plain</span>'), 'plain', 'cleared highlight');
+    // the Notebook's rich mode keeps headings, tables, indents, alignment and the listed fonts, sizes and colours, as
+    // class names only; a meeting's notes keep what they always did
+    assert.equal(sanitizeHtml('<h1 onclick="x()" style="text-align:center">T</h1><table border=1><tr><th>a</th></tr></table><font size=5 color="#c0392b" face=Arial>b</font>', { rich: true }),
+      '<h1 class="al-c">T</h1><table><tr><td>a</td></tr></table><span class="fz-xl tc-red">b</span>');
+    assert.equal(sanitizeHtml('<span class="fz-l evil" style="position:fixed;color:#123456">x</span><p class="al-c al-r x">y</p>', { rich: true }), '<span class="fz-l">x</span><div class="al-c">y</div>', 'only the listed classes');
+    assert.equal(sanitizeHtml('<h1>T</h1><table><tr><td>a</td></tr></table><font size=5>b</font>'), '<b>T</b>ab', 'meetings: as before');
     assert.equal(htmlToText('<b>Agenda</b><ul><li>Costs</li><li>Plan &amp; dates</li></ul><ol><li>a</li><li>b</li></ol>'),
       'Agenda\n• Costs\n• Plan & dates\n\n1. a\n2. b');
     const mp = await call('POST', '/projects', { name: 'Meeting test', ...CHARTER });

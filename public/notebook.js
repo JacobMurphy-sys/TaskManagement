@@ -425,7 +425,7 @@ function nbWire(n) {
   // the form: saved as you type; rows added, removed, ticked
   const form = $('#nb-form');
   for (const fd of tpl.fields) {
-    if (fd.kind === 'rich') richEditor($(`#nb-form [data-rich="${fd.key}"]`), n.answers[fd.key] || '', () => soon());
+    if (fd.kind === 'rich') richEditor($(`#nb-form [data-rich="${fd.key}"]`), n.answers[fd.key] || '', () => soon(), { full: true });
     if (fd.kind === 'people') { const el = $(`#nb-form [data-people="${fd.key}"]`); el.dataset.value = n.answers[fd.key] || '';
       ownerPicker(el, { value: el.dataset.value, groups: NB_PEOPLE || [], placeholder: fd.placeholder || 'Add someone…', bookTitle: fd.single ? 'Choose who' : `Choose: ${fd.label.toLowerCase()}`, wholeDepartments: !fd.single, single: !!fd.single,
         onChange: (v) => { el.dataset.value = v || ''; soon(); } }); }

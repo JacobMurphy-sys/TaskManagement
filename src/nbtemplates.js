@@ -43,7 +43,7 @@ const escHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 function richOf(v) {
   if (Array.isArray(v)) { const li = v.map((x) => String(x ?? '').trim()).filter(Boolean); return li.length ? `<ul>${li.map((x) => `<li>${escHtml(x)}</li>`).join('')}</ul>` : ''; }
   const s = String(v ?? ''); if (!s.trim()) return '';
-  return sanitizeHtml(/<[a-z][^>]*>/i.test(s) ? s : escHtml(s).replace(/\r?\n/g, '<br>')).slice(0, 200000);
+  return sanitizeHtml(/<[a-z][^>]*>/i.test(s) ? s : escHtml(s).replace(/\r?\n/g, '<br>'), { rich: true }).slice(0, 200000);
 }
 const byKey = new Map(TEMPLATES.map((t) => [t.key, t]));
 const templateOf = (key) => byKey.get(key) || byKey.get('blank');

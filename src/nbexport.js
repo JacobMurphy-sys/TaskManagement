@@ -18,33 +18,48 @@ const dayTime = (d) => { if (!d) return ''; const t = new Date(String(d).length 
 // the PDF's fonts know Latin-1 and a few more: anything else (emoji, symbols) is left out — keeping the spaces, unlike capex's clean()
 const pdfText = (s) => String(s ?? '').replace(/[▶►]/g, '>').replace(/[^\x20-\x7E -ÿ–—‘’“”•…€\n]/gu, '');
 
-// ---- a box with formatting (safe HTML, richtext.js) as blocks: paragraphs and list items, each a list of runs ----
+// ---- a box with formatting (safe HTML, richtext.js) as blocks: paragraphs, headings, list items and tables, each a
+// list of runs. A block knows its heading level (h1–h3), its indent (blockquotes) and its alignment; a run its font,
+// size and colour (the class names richtext.js keeps). A table is a block of rows of cells, each cell a list of runs.
+const RT_COL = { 'tc-red': '#c0392b', 'tc-orange': '#d35400', 'tc-green': '#1e8449', 'tc-blue': '#2471a3', 'tc-purple': '#7d3c98', 'tc-grey': '#717d7e' };
 function htmlBlocks(html) {
-  const blocks = []; let cur = null; const f = { b: 0, i: 0, u: 0, s: 0, mark: 0 }; const lists = [];
+  const blocks = []; let cur = null; const f = { b: 0, i: 0, u: 0, s: 0, mark: 0 }; const lists = []; const looks = []; // spans' classes, innermost last
+  let quote = 0; let head = 0; let align = ''; let table = null; let cell = null;
   const start = (kind) => {
     const l = lists[lists.length - 1];
-    cur = { kind, runs: [], level: Math.max(0, lists.length - 1), ordered: !!l?.ordered, n: kind === 'li' && l ? ++l.n : 0 };
+    cur = { kind, runs: [], level: Math.max(0, lists.length - 1), ordered: !!l?.ordered, n: kind === 'li' && l ? ++l.n : 0, head, indent: quote, align };
     blocks.push(cur);
   };
   const decode = (t) => t.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(Number(n))).replace(/&amp;/g, '&');
+  const look = () => { const c = looks.flat(); const of = (p) => c.filter((x) => x.startsWith(p)).pop() || '';
+    return { font: of('ff-').slice(3), size: of('fz-').slice(3), color: RT_COL[of('tc-')] || null }; };
+  const push = (r) => { if (cell) { cell.runs.push(r); return; } if (!cur) start('p'); cur.runs.push(r); };
   for (const part of String(html || '').split(/(<[^>]*>)/)) {
     if (!part) continue;
-    if (part[0] !== '<') { const t = decode(part); if (!t) continue; if (!cur) start('p'); cur.runs.push({ text: t, b: f.b > 0, i: f.i > 0, u: f.u > 0, s: f.s > 0, mark: f.mark > 0 }); continue; }
-    const m = part.match(/^<\s*(\/)?\s*([a-z0-9]+)/i); if (!m) continue;
-    const d = m[1] ? -1 : 1; const tag = m[2].toLowerCase();
+    if (part[0] !== '<') { const t = decode(part); if (!t) continue; push({ text: t, b: f.b > 0 || (head > 0 && !cell), i: f.i > 0, u: f.u > 0, s: f.s > 0, mark: f.mark > 0, ...look() }); continue; }
+    const m = part.match(/^<\s*(\/)?\s*([a-z0-9]+)([^>]*)/i); if (!m) continue;
+    const d = m[1] ? -1 : 1; const tag = m[2].toLowerCase(); const cls = (m[3].match(/class="([^"]*)"/) || [])[1] || '';
+    const al = /\bal-c\b/.test(cls) ? 'center' : /\bal-r\b/.test(cls) ? 'right' : '';
     if (tag === 'b' || tag === 'strong') f.b += d;
     else if (tag === 'i' || tag === 'em') f.i += d;
     else if (tag === 'u') f.u += d;
     else if (tag === 's' || tag === 'strike' || tag === 'del') f.s += d;
     else if (tag === 'mark') f.mark += d;
-    else if (tag === 'br') { if (!cur) start('p'); cur.runs.push({ text: '\n' }); }
+    else if (tag === 'span') { if (d > 0) looks.push(cls.split(/\s+/).filter(Boolean)); else looks.pop(); }
+    else if (tag === 'br') push({ text: '\n' });
+    else if (tag === 'table') { if (d > 0) { table = { kind: 'table', rows: [], runs: [{ text: 'table' }], indent: quote }; blocks.push(table); } else table = null; cur = null; }
+    else if (tag === 'tr' && table) { if (d > 0) table.rows.push([]); }
+    else if (tag === 'td' && table) { if (d > 0) { cell = { runs: [], align: al }; table.rows[table.rows.length - 1]?.push(cell); } else { while (cell?.runs.length && cell.runs[cell.runs.length - 1].text === '\n') cell.runs.pop(); cell = null; } }
+    else if (cell && ['p', 'div', 'h1', 'h2', 'h3', 'li'].includes(tag)) { if (d < 0 && cell.runs.length && cell.runs[cell.runs.length - 1].text !== '\n') cell.runs.push({ text: '\n' }); }
     else if (tag === 'ul' || tag === 'ol') { if (d > 0) lists.push({ ordered: tag === 'ol', n: 0 }); else lists.pop(); cur = null; }
-    else if (tag === 'li') { if (d > 0) start('li'); else cur = null; }
-    else if (tag === 'p' || tag === 'div') cur = null;
+    else if (tag === 'li') { if (d > 0) { align = al; start('li'); } else { cur = null; align = ''; } }
+    else if (tag === 'blockquote') { quote = Math.max(0, quote + d); cur = null; }
+    else if (/^h[1-3]$/.test(tag)) { head = d > 0 ? Number(tag[1]) : 0; align = d > 0 ? al : ''; cur = null; }
+    else if (tag === 'p' || tag === 'div') { align = d > 0 ? al : ''; cur = null; }
   }
   for (const bk of blocks) { while (bk.runs.length && bk.runs[bk.runs.length - 1].text === '\n') bk.runs.pop(); } // (a box's last line break)
-  return blocks.filter((bk) => bk.runs.some((r) => String(r.text).trim()));
+  return blocks.filter((bk) => (bk.kind === 'table' ? bk.rows.some((r) => r.length) : bk.runs.some((r) => String(r.text).trim())));
 }
 
 // ---- a note as parts to print: [{ label, kind, ... }] — empty ones left out --------------------------------------
@@ -103,15 +118,34 @@ async function toPdf(notes, { stamp = '' } = {}) {
     doc.fillColor(BRAND).font('Helvetica-Bold').fontSize(10.5).text(pdfText(t), L, y, { lineBreak: false });
     doc.moveTo(L, y + 14).lineTo(R(), y + 14).lineWidth(1).strokeColor(BRAND2).stroke(); doc.x = L; doc.y = y + 20;
   };
-  // runs of formatted text, flowing (bold, italic, underline, struck through; highlighted shown in amber)
-  const runs = (rs, x, width) => {
+  // runs of formatted text, flowing (bold, italic, underline, struck through; highlighted shown in amber; a font, size
+  // and colour from the box's ribbon; a heading bigger and bold)
+  const FAM = { '': ['Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Helvetica-BoldOblique'], serif: ['Times-Roman', 'Times-Bold', 'Times-Italic', 'Times-BoldItalic'], mono: ['Courier', 'Courier-Bold', 'Courier-Oblique', 'Courier-BoldOblique'] };
+  const SIZE = { s: 8, '': 9.5, l: 12, xl: 15 }; const HEAD = { 1: 15, 2: 12.5, 3: 10.5 };
+  const fontOf = (r) => (FAM[r.font] || FAM[''])[(r.b ? 1 : 0) + (r.i ? 2 : 0)];
+  const sizeOf = (r, h) => (r.size ? SIZE[r.size] : h ? HEAD[h] : SIZE['']) || SIZE[''];
+  const runs = (rs, x, width, { head = 0, align } = {}) => {
     const list = rs.filter((r) => r.text);
     list.forEach((r, i) => {
-      const font = r.b && r.i ? 'Helvetica-BoldOblique' : r.b ? 'Helvetica-Bold' : r.i ? 'Helvetica-Oblique' : 'Helvetica';
-      doc.font(font).fontSize(9.5).fillColor(r.mark ? '#8a5a00' : INK);
-      const opts = { continued: i < list.length - 1, underline: !!r.u, strike: !!r.s, lineGap: 1.5 };
+      doc.font(fontOf(r)).fontSize(sizeOf(r, head)).fillColor(r.mark ? '#8a5a00' : r.color || (head ? BRAND : INK));
+      const opts = { continued: i < list.length - 1, underline: !!r.u, strike: !!r.s, lineGap: 1.5, align: align || 'left' };
       if (i === 0) doc.text(pdfText(r.text), x, doc.y, { ...opts, width }); else doc.text(pdfText(r.text), opts);
     });
+  };
+  // a table: equal columns, each row as tall as its tallest cell, ruled
+  const table = (rows, x, width) => {
+    const cols = Math.max(...rows.map((r) => r.length)); if (!cols) return; const cw = width / cols; const pad = 4;
+    const cellH = (c) => { if (!c || !c.runs.length) return 10; doc.font('Helvetica').fontSize(9.5); return doc.heightOfString(pdfText(c.runs.map((r) => r.text).join('')), { width: cw - 2 * pad, lineGap: 1.5 }); };
+    rows.forEach((row, ri) => {
+      const h = Math.max(...row.map(cellH), 10) + 2 * pad; room(h); const y = doc.y;
+      if (ri === 0) doc.rect(x, y, width, h).fill('#f5f4fc');
+      for (let k = 0; k < cols; k++) {
+        const c = row[k]; doc.rect(x + k * cw, y, cw, h).lineWidth(0.6).strokeColor(LINE).stroke();
+        if (c && c.runs.length) { doc.y = y + pad; runs(ri === 0 ? c.runs.map((r) => ({ ...r, b: true })) : c.runs, x + k * cw + pad, cw - 2 * pad, { align: c.align }); }
+      }
+      doc.x = x; doc.y = y + h;
+    });
+    doc.y += 4;
   };
   const box = (x, y, ticked) => {
     doc.roundedRect(x, y, 8, 8, 1.5).lineWidth(0.9).strokeColor(ticked ? BRAND : MUTED).stroke();
@@ -139,12 +173,13 @@ async function toPdf(notes, { stamp = '' } = {}) {
       if (p.kind === 'line') { doc.fillColor(INK).font('Helvetica').fontSize(9.5).text(pdfText(p.text), L, doc.y, { width: W2 }); }
       else if (p.kind === 'rich') {
         for (const bk of p.blocks) {
-          room(14);
-          if (bk.kind === 'li') {
-            const ind = L + 4 + bk.level * 14; const y = doc.y;
+          room(bk.head ? 30 : 14); const x0 = L + (bk.indent || 0) * 18;
+          if (bk.kind === 'table') table(bk.rows, x0, R() - x0);
+          else if (bk.kind === 'li') {
+            const ind = x0 + 4 + bk.level * 14; const y = doc.y;
             doc.fillColor(BRAND).font('Helvetica-Bold').fontSize(9.5).text(bk.ordered ? `${bk.n}.` : '•', ind, y, { width: 14, lineBreak: false });
-            doc.y = y; runs(bk.runs, ind + 14, R() - ind - 14);
-          } else runs(bk.runs, L, W2);
+            doc.y = y; runs(bk.runs, ind + 14, R() - ind - 14, { align: bk.align });
+          } else { if (bk.head) doc.y += 4; runs(bk.runs, x0, R() - x0, { head: bk.head, align: bk.align }); }
           doc.y += 3;
         }
       } else if (p.kind === 'checklist') {
@@ -224,10 +259,17 @@ function docxNote(n) {
     out.push(para(run(p.label), { style: 'NbHeading', keepNext: true }));
     if (p.kind === 'line') out.push(para(run(p.text)));
     else if (p.kind === 'rich') {
+      const W_FONT = { serif: 'Georgia', mono: 'Consolas' }; const W_SIZE = { s: 16, l: 24, xl: 30 }; const W_HEAD = { 1: 30, 2: 25, 3: 21 };
+      const wrun = (r, head) => run(r.text, { ...r, font: W_FONT[r.font], size: W_SIZE[r.size] || W_HEAD[head], color: r.color || (head ? BRAND : null) });
+      const jc = (a) => (a === 'center' ? 'center' : a === 'right' ? 'right' : undefined);
       for (const bk of p.blocks) {
-        const body = bk.runs.map((r) => run(r.text, r)).join('');
-        if (bk.kind === 'li') out.push(para(`${run(bk.ordered ? `${bk.n}.` : '•', { b: true, color: BRAND })}${TAB}${body}`, { ind: [360 + bk.level * 360, 300] }));
-        else out.push(para(body));
+        const ind = (bk.indent || 0) * 540;
+        if (bk.kind === 'table') {
+          const cols = Math.max(...bk.rows.map((r) => r.length)); const cw = Math.floor((10466 - ind) / cols); const bd = [6, LINE];
+          out.push(`<w:tbl><w:tblPr><w:tblW w:w="${cw * cols}" w:type="dxa"/>${ind ? `<w:tblInd w:w="${ind}" w:type="dxa"/>` : ''}<w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${Array.from({ length: cols }, () => `<w:gridCol w:w="${cw}"/>`).join('')}</w:tblGrid>${bk.rows.map((row, ri) => `<w:tr>${Array.from({ length: cols }, (x, k) => row[k]).map((c) => `<w:tc><w:tcPr><w:tcW w:w="${cw}" w:type="dxa"/>${cellBorders({ top: bd, left: bd, bottom: bd, right: bd })}${ri === 0 ? '<w:shd w:val="clear" w:color="auto" w:fill="F5F4FC"/>' : ''}</w:tcPr>${para((c?.runs || []).map((r) => wrun(ri === 0 ? { ...r, b: true } : r)).join(''), { after: 20, align: jc(c?.align) })}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`);
+          out.push(para('', { after: 60 }));
+        } else if (bk.kind === 'li') out.push(para(`${run(bk.ordered ? `${bk.n}.` : '•', { b: true, color: BRAND })}${TAB}${bk.runs.map((r) => wrun(r)).join('')}`, { ind: [ind + 360 + bk.level * 360, 300], align: jc(bk.align) }));
+        else out.push(para(bk.runs.map((r) => wrun(r, bk.head)).join(''), { ind: ind ? [ind, 0] : undefined, align: jc(bk.align), before: bk.head ? 120 : 0, keepNext: !!bk.head }));
       }
     } else if (p.kind === 'checklist') {
       for (const it of p.items) out.push(para(`${box(it.done)}${TAB}${run(it.text, { s: it.done, color: it.done ? MUTED : null })}${it.task ? run(`   ${it.task}`, { color: MUTED, size: 17 }) : ''}`, { ind: [360, 360] }));
