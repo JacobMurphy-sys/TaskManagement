@@ -61,7 +61,7 @@ async function renderNotebook(id, sub) {
     const go = ordered.find((n) => n.id === lastPage[sec.id]) || ordered.find(match);
     if (go) { location.replace(`#/notebook/${go.id}`); return; }
   }
-  const pageRow = (n, where = false) => `<a class="nb-page ${n.parent_id && !where ? 'sub' : ''} ${note && note.id === n.id ? 'on' : ''}" href="#/notebook/${n.id}" draggable="${where ? 'false' : 'true'}" data-page="${n.id}">
+  const pageRow = (n, where = false) => `<a class="nb-page ${n.parent_id && !where ? 'sub' : ''} ${note && note.id === n.id ? 'on' : ''}" href="#/notebook/${n.id}" draggable="${where || n.can_move === false ? 'false' : 'true'}" data-page="${n.id}">
       <span class="nb-page-top"><span class="nb-page-t">${esc(n.title)}</span>${n.pinned ? '<span class="nb-tag">Pinned</span>' : ''}${n.priority !== 2 ? prioPill(n.priority) : ''}</span>
       <span class="nb-page-d small muted">${where ? `<span class="nb-dot" style="--sec:${esc(secOf.get(n.section_id)?.color || '#999')}"></span>${esc(nbWhere(n))} · ` : ''}${esc(nbShortDate(n.updated_at))}</span></a>`;
   const pages = tab === 'pages'
@@ -327,7 +327,7 @@ function nbEditor(n, categories) {
       <input type="text" id="nb-title" class="nb-title" value="${esc(n.title)}" aria-label="Title">
       <span class="spacer"></span><span class="saved-flag" id="nb-saved">✓ Saved</span>
       <button type="button" class="small" id="nb-sub" title="A new page under this one">＋ Subpage</button>
-      <button type="button" class="small" id="nb-move" title="Move it to another section or notebook, or under another page (or drag it in the list)">Move</button>
+      ${n.can_delete === false ? '' : '<button type="button" class="small" id="nb-move" title="Move it to another section or notebook, or under another page (or drag it in the list)">Move</button>'}
       <button type="button" class="small" id="nb-copy" title="Copy it as text (for an email)">Copy</button>
       ${n.can_delete === false ? '' : '<button type="button" class="small" id="nb-del" title="Delete this page (the tasks made from it stay; its subpages become pages)">Delete</button>'}</div>
     <div class="row small" style="gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 10px">
@@ -396,7 +396,7 @@ function nbWire(n) {
   $('#nb-title').oninput = (e) => { const t = $(`.nb-page[data-page="${n.id}"] .nb-page-t`); if (t) t.textContent = e.target.value.trim() || 'Untitled'; };
   $('#nb-prio-f').onchange = (e) => save({ priority: Number(e.target.value) }, true);
   $('#nb-sub').onclick = () => nbNewDialog({ section_id: n.section_id, parent_id: n.parent_id || n.id });
-  $('#nb-move').onclick = () => nbMoveDialog(n);
+  if ($('#nb-move')) $('#nb-move').onclick = () => nbMoveDialog(n);
   $('#nb-pin').onclick = () => save({ pinned: !n.pinned }, true);
   $('#nb-proj-f').onchange = (e) => save({ project_ref: e.target.value ? Number(e.target.value) : null }, true);
   ownerPicker($('#nb-person-f'), { value: n.person || '', groups: NB_PEOPLE || [], placeholder: 'Who it\'s about…', bookTitle: 'Who is this note about?', single: true, onChange: (v) => save({ person: v || null }, true) });
