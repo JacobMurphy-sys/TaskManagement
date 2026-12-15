@@ -59,6 +59,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'notebook-tree', date: '2026-12-15', area: 'knowledge', title: 'The Notebook nests its notebooks, sections and pages in one panel',
+    text: 'As in OneNote, notebooks open to their sections and sections to their pages in a single panel down the left, so the page you are writing gets the rest of the screen.',
+    points: ['Fold any notebook or section open or closed; it stays as you left it', 'Add a section or a page right where it goes in the tree', 'Drag pages, sections and notebooks within the tree', 'Team and Projects views at the top of the same panel'] },
   { id: 'notebook-sharing', date: '2026-12-14', area: 'knowledge', title: 'Share a notebook or a section',
     text: 'A notebook or one of its sections can be shared with a colleague or a whole team, who see it in their own Notebook under Shared with you.',
     points: ['Each share is Can edit or Read only; only the owner renames, moves, deletes or changes who it is shared with', 'Only the owner moves or deletes pages; others can move or delete only the pages they added', 'A team is a department in the contacts, so people joining or leaving it get or lose access by themselves', 'The people it is shared with get a message', 'Pages show who changed them last, and a save that would overwrite someone else\'s newer change is stopped with a Reload button', 'Everything else in a notebook stays private, admins included'] },
