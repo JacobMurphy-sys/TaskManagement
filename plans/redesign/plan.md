@@ -343,3 +343,8 @@ The trial draws Now as the mockup, from the same figures (proddash.js works them
 - Pages in the new layout use the full width of the window (the brief's width cap left an empty band on wide screens), as asked.
 
 - **Plan order** (requested): out of the header and into Production's ⋯ menu as "Plan order: BAU / Recovery" (Recovery is the Mitigation order). FIFO or Score only appear, ticked as "in use now", while one of them is set; the choice sets Production's own order as before.
+
+- **Jobs moved into Schedule** (requested, trial only): Now is the dashboard only (no Overview / Jobs switch). Schedule › Plan has Timeline | Queue (Dispatch: Load | Queue).
+  - The Queue is the old Jobs view: the plan order numbered, filters, pinning, each job's details, the backlog and the cut-offs ahead, without the figure tiles and capacity table Now already shows. Its heading says Recovery for Mitigation.
+  - A line with no machines (Matching in the demo) opens Schedule on its Queue.
+  - Now's "Open the queue" goes there.

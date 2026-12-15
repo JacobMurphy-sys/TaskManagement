@@ -27,8 +27,8 @@ function nlPlWhere() {
   }
   if (ins) return { tab: 'insights', sub: ins, stream: ins === 'dplus' ? ($('[data-dpl-source].on', m)?.dataset.dplSource || 'perso') : null };
   const v = $('[data-pl-view].on', m)?.dataset.plView || 'dash';
-  const tab = { dash: 'now', list: 'now', gantt: 'schedule', load: 'schedule', history: 'history', delays: 'delays' }[v] || 'now';
-  return { tab, sub: tab === 'schedule' ? 'plan' : tab === 'history' ? 'finished' : tab === 'now' ? v : null, view: v, stream: half, half };
+  const tab = { dash: 'now', list: 'schedule', gantt: 'schedule', load: 'schedule', history: 'history', delays: 'delays' }[v] || 'now';
+  return { tab, sub: tab === 'schedule' ? 'plan' : tab === 'history' ? 'finished' : null, view: v, stream: half, half };
 }
 // go somewhere: the same settings the old buttons set, then the page drawn again by its own code
 function nlPlGo({ tab, sub, view, stream }) {
@@ -36,10 +36,13 @@ function nlPlGo({ tab, sub, view, stream }) {
   stream ||= w.stream && w.stream !== 'both' ? w.stream : store.get('nlProdStream', 'perso');
   if (['perso', 'otto', 'disp'].includes(stream)) store.set('nlProdStream', stream);
   const timing = (pv) => { store.set('planHalf', 'insights'); store.set('planInsight', 'timing'); store.set('prodView', pv); if (stream === 'perso' || stream === 'otto') store.set('prodSource', stream); };
-  if (tab === 'now') { store.set('planHalf', stream); store.set(NL_PL_VIEWKEY(stream), sub === 'list' ? 'list' : 'dash'); }
+  if (tab === 'now') { store.set('planHalf', stream); store.set(NL_PL_VIEWKEY(stream), 'dash'); }
   else if (tab === 'schedule') {
     store.set('nlProdWant', 'schedule'); // (Production shows the dashboard instead when the line has no machines to plan: said once drawn)
-    const v = stream === 'disp' ? 'load' : sub === 'actual' ? (view || store.get('nlProdSchedView', 'gantt')) : 'gantt'; if (sub === 'actual' && view) store.set('nlProdSchedView', view);
+    const planView = view === 'list' ? 'list' : view === 'load' && stream === 'disp' ? 'load' : view === 'gantt' ? 'gantt' : null;
+    if (sub !== 'actual' && planView) store.set('nlProdPlanView', planView === 'list' ? 'list' : 'chart');
+    const planPick = planView || (store.get('nlProdPlanView', 'chart') === 'list' ? 'list' : stream === 'disp' ? 'load' : 'gantt');
+    const v = sub === 'actual' && stream !== 'disp' ? (view || store.get('nlProdSchedView', 'gantt')) : planPick; if (sub === 'actual' && view) store.set('nlProdSchedView', view);
     if (sub === 'actual' && stream !== 'disp') timing(v); else { store.set('planHalf', stream); store.set(NL_PL_VIEWKEY(stream), v); }
   } else if (tab === 'history') {
     if (sub === 'runs' && stream !== 'disp') timing('runs'); else { store.set('planHalf', stream); store.set(NL_PL_VIEWKEY(stream), 'history'); }
@@ -56,7 +59,7 @@ function nlProdDecorate() {
   const m = main(); const w = nlPlWhere(); const k = nlParts();
   if (store.get('nlProdWant', null) && $('[data-pl-view]', m)) {
     const wanted = store.get('nlProdWant'); store.set('nlProdWant', null);
-    if (wanted === 'schedule' && w.tab === 'now') { const why = $('[data-pl-view="gantt"]', m)?.title || $('[data-pl-view="load"]', m)?.title; toast(`${({ perso: 'Perso', otto: 'Matching', disp: 'Dispatch' })[w.stream] || 'This line'} has no schedule yet${why ? `: ${why.charAt(0).toLowerCase()}${why.slice(1)}` : ''}`); }
+    if (wanted === 'schedule' && w.tab === 'now' && $('[data-pl-view="list"]', m)) { store.set(NL_PL_VIEWKEY(w.stream), 'list'); store.set('nlProdPlanView', 'list'); renderPlanning(); return; }
   }
   // the old header and tab rows: kept (their handlers, their state), hidden
   const oldHead = $(':scope > .kanban-tools', m); const oldViews = $(':scope > .row.pl-views', m) || $('.row.pl-views', m);
@@ -67,6 +70,11 @@ function nlProdDecorate() {
 
   // ⋯: the old header's menu, the Insights row's actions (Read now, Anomalies to Excel, Load reports…), the
   // volume extensions, and the page's export buttons, each pressing the original
+  if (w.tab === 'schedule' && !w.timing) $$('.pl-tiles-row', m).forEach(nlPlHid); // the figures are on Now
+  if (w.view === 'list') {
+    $$('.card', m).filter((c) => /^Capacity\b/.test($('h3', c)?.textContent.trim() || '')).forEach(nlPlHid);
+    $$('h3.pl-h', m).forEach((h) => { const t = h.firstChild; if (t?.nodeType === 3 && /Mitigation:/.test(t.textContent)) t.textContent = t.textContent.replace('Mitigation:', 'Recovery:'); });
+  }
   const more = [];
   const add = (el, label) => { if (!el || el.disabled) return; const l = label || nlPlLabel(el); if (l && !more.some((x) => x.label === l)) more.push({ label: l, run: () => nlPlPress(el) }); };
   $$('details.dd .dd-panel > button, details.dd .dd-panel > label, details.dd .dd-panel > a', oldHead || document.createElement('div')).forEach((el) => { if (!el.closest('.admin-only') || !document.body.classList.contains('not-admin')) add(el); });
@@ -105,17 +113,19 @@ function nlProdDecorate() {
   const tabs = [['now', 'Now'], ['schedule', 'Schedule'], ['history', 'History'], ['insights', 'Insights'], ...(w.stream === 'disp' || w.tab === 'delays' ? [['delays', 'Delays']] : [])];
   // the toolbar: the view's switch on the left, the period on the right
   let left = ''; let right = '';
-  if (w.tab === 'now') left = k.seg({ items: [['dash', 'Overview'], ['list', 'Jobs']], value: w.view === 'list' ? 'list' : 'dash', onChange: (v) => nlPlGo({ tab: 'now', sub: v }), label: 'Show' });
   if (w.tab === 'schedule') {
     const noGantt = $('[data-pl-view="gantt"]', m)?.disabled || w.stream === 'disp';
     const planOrActual = w.stream === 'disp' ? '' : k.seg({ items: [['plan', 'Plan'], ['actual', 'Actual']], value: w.sub, onChange: (v) => nlPlGo({ tab: 'schedule', sub: v, view: v === 'plan' ? 'gantt' : w.view }), label: 'Plan or what ran' });
     if (w.timing) left = `${planOrActual}${k.seg({ items: [['gantt', 'Timeline'], ['load', 'Load']], value: w.view === 'load' ? 'load' : 'gantt', onChange: (v) => $(`[data-prod-view="${v}"]`, m)?.click(), label: 'Timeline or load' })}`;
-    else if (noGantt || w.view === 'load') left = planOrActual; // no machines (or Dispatch): the load only
     else {
-      // the plan: the timeline with the load under it; the range, and what the colours and marks say
+      // the plan: the timeline (with the load under it; Dispatch: the load) or the queue, in plan order
+      const loadBtn = $('[data-pl-view="load"]', m);
+      const chart = noGantt ? (loadBtn && !loadBtn.disabled ? 'load' : null) : 'gantt';
+      const showing = w.view === 'list' ? 'list' : chart || 'list';
+      const pick = k.seg({ items: [...(chart ? [[chart, chart === 'load' ? 'Load' : 'Timeline']] : []), ['list', 'Queue']], value: showing, onChange: (v) => nlPlGo({ tab: 'schedule', sub: 'plan', view: v }), label: 'Timeline or queue' });
       const span = Number(store.get('planSpan', 3)) || 3;
-      left = `${planOrActual}${k.seg({ items: [[1, '1 day'], [3, '3 days'], [4, '4 days'], [7, '1 week']], value: span, onChange: (v) => { store.set('planSpan', Number(v)); renderPlanning(); }, label: 'Range' })}
-        <span class="nl-legend" aria-label="Key"><span><i class="nl-key ok"></i>✓ on time</span><span><i class="nl-key tight"></i>◆ within 2 h of cut-off</span><span><i class="nl-key late"></i>▲ late</span><span><i class="nl-key high"></i>high priority</span></span>`;
+      left = `${planOrActual}${pick}${showing === 'gantt' ? `${k.seg({ items: [[1, '1 day'], [3, '3 days'], [4, '4 days'], [7, '1 week']], value: span, onChange: (v) => { store.set('planSpan', Number(v)); renderPlanning(); }, label: 'Range' })}
+        <span class="nl-legend" aria-label="Key"><span><i class="nl-key ok"></i>✓ on time</span><span><i class="nl-key tight"></i>◆ within 2 h of cut-off</span><span><i class="nl-key late"></i>▲ late</span><span><i class="nl-key high"></i>high priority</span></span>` : ''}`;
     }
   }
   if (w.tab === 'history' && w.stream !== 'disp') left = k.seg({ items: [['finished', 'Finished jobs'], ['runs', 'Runs, planned vs actual']], value: w.sub, onChange: (v) => nlPlGo({ tab: 'history', sub: v }), label: 'Report' });

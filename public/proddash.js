@@ -227,7 +227,7 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
         <section class="nl-card"><div class="nl-card-h"><h2>Pending by customer</h2><div class="nl-card-r"><span class="small muted" data-pd-custsub>${custHead()}</span>
           <span class="pd-kfilter" role="group" aria-label="Daily or renewal">${KINDS.map((k) => `<button type="button" class="pd-chip ${custKind === k ? 'on' : ''}" data-pd-kind="${k}">${k || 'All'}</button>`).join('')}</span></div></div>
           <div data-pd-custbody>${custChart(custKind).html}</div></section>
-        <section class="nl-card"><div class="nl-card-h"><h2>Coming up</h2><div class="nl-card-r"><a href="#" data-pd-jobs>All jobs</a></div></div>${comingUp}</section>
+        <section class="nl-card"><div class="nl-card-h"><h2>Coming up</h2><div class="nl-card-r"><a href="#" data-pd-jobs>Open the queue</a></div></div>${comingUp}</section>
       </div></div>`;
   };
   const nlNow = typeof nlOn === 'function' && nlOn();
