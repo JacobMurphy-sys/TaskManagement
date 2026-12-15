@@ -3452,3 +3452,6 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .pd-cjs td .pd-key { margin-right: 6px; }
 .pd-cjs { max-height: 60vh; overflow: auto; }
 .pd-cjs tr[data-pd-open] { cursor: pointer; } .pd-cjs tr[data-pd-open]:hover td { background: var(--panel-2); }
+.pd-custh { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.pd-kfilter { margin-left: auto; display: inline-flex; gap: 4px; }
+.pd-kfilter .pd-chip { font-weight: 500; }
