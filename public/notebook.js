@@ -334,45 +334,54 @@ function nbField(fd, v, n) {
   return `<div class="nb-field nb-wide" data-group="${fd.key}" data-kind="${fd.kind}">${lab}<div class="nb-rows">${rows}</div><button type="button" class="small nb-add" data-add="${fd.key}">${add}</button></div>`;
 }
 function nbEditor(n, categories) {
+  const ro = n.can_edit === false;
   const tpl = nbTpl(n.template); const hasChecks = tpl.fields.some((f) => f.kind === 'checklist');
   const linksOf = (k) => n.links.filter((l) => l.kind === k);
   const linkChip = (l) => { const r = l.ref;
     const open = l.kind === 'note' ? `href="#/notebook/${r.id}"` : l.kind === 'task' ? `href="#" data-action="open-task" data-id="${r.id}"` : `href="#" data-action="open-meeting" data-id="${r.id}"`;
     const sub = l.kind === 'task' ? ` <span class="muted">${esc(r.status === 'done' ? 'done' : r.due_at ? `due ${fmtDate(r.due_at)}` : r.project_name || '')}</span>` : l.kind === 'meeting' ? ` <span class="muted">${esc(fmtDate(r.held_at))}</span>` : '';
     return `<span class="nb-chip ${l.kind === 'task' && r.status === 'done' ? 'done' : ''}"><a ${open}>${esc(r.title)}</a>${sub}<button type="button" class="icon" data-nb-unlink="${l.id}" title="Remove the link">✕</button></span>`; };
-  const ro = n.can_edit === false;
-  return `${ro ? `<div class="nb-ro-note small">Shared with you by <b>${esc(n.shared_from || 'its owner')}</b> to read: you can't change it.</div>` : ''}<div class="card nb-ed ${ro ? 'nb-ro' : ''}" data-id="${n.id}">
-    <div class="row nb-ed-head" style="gap:8px;align-items:center;flex-wrap:wrap">
-      <button type="button" class="small nb-pinbtn ${n.pinned ? 'on' : ''}" id="nb-pin" title="${n.pinned ? 'Pinned to the top of the list — click to unpin' : 'Pin it to the top of the list'}">${n.pinned ? 'Pinned' : 'Pin'}</button>
-      <input type="text" id="nb-title" class="nb-title" value="${esc(n.title)}" aria-label="Title">
-      <span class="spacer"></span><span class="saved-flag" id="nb-saved">✓ Saved</span>
-      <button type="button" class="small" id="nb-sub" title="A new page under this one">＋ Subpage</button>
-      ${n.can_delete === false ? '' : '<button type="button" class="small" id="nb-move" title="Move it to another section or notebook, or under another page (or drag it in the list)">Move</button>'}
-      <button type="button" class="small" id="nb-copy" title="Copy it as text (for an email)">Copy</button>
-      ${n.can_delete === false ? '' : '<button type="button" class="small" id="nb-del" title="Delete this page (the tasks made from it stay; its subpages become pages)">Delete</button>'}</div>
-    <div class="row small" style="gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 10px">
+  // person, project and priority: add-ons, shown once set (or added with ＋ Add)
+  const projOpts = `<option value="">None</option>${(state.projects || []).map((p) => `<option value="${p.id}" ${p.id === n.project_ref ? 'selected' : ''}>${esc(p.project_code ? `${p.project_code} ${p.name}` : p.name)}</option>`).join('')}${n.project_ref && !(state.projects || []).some((p) => p.id === n.project_ref) ? `<option value="${n.project_ref}" selected>${esc(n.project_name || 'A project you can no longer see')}</option>` : ''}`;
+  const has = { person: !!n.person, project: !!n.project_ref, priority: n.priority !== 2 };
+  const addon = (k, label, inner, title) => `<span class="nb-addon" data-addon="${k}" ${has[k] ? '' : 'hidden'} title="${title}"><span class="nb-addon-l">${label}</span>${inner}${ro ? '' : `<button type="button" class="icon" data-addon-off="${k}" title="Take it off">✕</button>`}</span>`;
+  const single = tpl.fields.length === 1; // a Blank page: one box, no label
+  return `${ro ? `<div class="nb-ro-note small">Shared with you by <b>${esc(n.shared_from || 'its owner')}</b> to read: you can't change it.</div>` : ''}<div class="card nb-ed nb-sheet ${ro ? 'nb-ro' : ''}" data-id="${n.id}">
+    ${ro ? '' : '<div class="nb-ribbon" id="nb-ribbon"></div>'}
+    <div class="nb-sheet-in">
+    <div class="row nb-topline small">
       <span class="nb-crumb" style="--sec:${esc(n.section_color || '#999')}" title="Where it's filed"><span class="nb-dot"></span>${esc([n.book_name, n.section_name].filter(Boolean).join(' › '))}</span>
-      <span class="nb-tplname">${esc(tpl.label)}</span>
-      <label class="row" style="gap:4px">Priority <select id="nb-prio-f">${[4, 3, 2, 1].map((p) => `<option value="${p}" ${p === n.priority ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select></label>
-      <div class="row nb-whowhat" style="gap:4px;align-items:center">Person <div id="nb-person-f" class="nb-person" title="Who it's about: files it under them on the Team tab (optional)"></div></div>
-      <label class="row" style="gap:4px" title="The project it's about: files it under it on the Projects tab (optional). The note stays yours only.">Project <select id="nb-proj-f" style="max-width:220px"><option value="">None</option>${(state.projects || []).map((p) => `<option value="${p.id}" ${p.id === n.project_ref ? 'selected' : ''}>${esc(p.project_code ? `${p.project_code} ${p.name}` : p.name)}</option>`).join('')}${n.project_ref && !(state.projects || []).some((p) => p.id === n.project_ref) ? `<option value="${n.project_ref}" selected>${esc(n.project_name || 'A project you can no longer see')}</option>` : ''}</select></label>
-      <span class="muted">Made ${esc(fmtDateTime(n.created_at))}${n.made_by_name ? ` by ${esc(n.made_by_name)}` : ''}${n.edited_by_name ? ` · last changed by <b>${esc(n.edited_by_name)}</b> ${esc(fmtDateTime(n.updated_at))}` : ''}</span>
-      ${n.shared_from && !ro ? `<span class="nb-shared" title="Shared with you by ${esc(n.shared_from)}: you can edit it">Shared by ${esc(n.shared_from)}</span>` : n.shared_count ? '<span class="nb-shared" title="Its section is shared: the people it\'s shared with see this page">Shared</span>' : ''}</div>
-    <div class="nb-form" id="nb-form">${tpl.fields.map((fd) => nbField(fd, n.answers[fd.key], n)).join('')}</div>
+      <span class="muted" title="The template it started from">${esc(tpl.label)}</span>
+      ${n.shared_from && !ro ? `<span class="nb-shared" title="Shared with you by ${esc(n.shared_from)}: you can edit it">Shared by ${esc(n.shared_from)}</span>` : n.shared_count ? '<span class="nb-shared" title="Its section is shared: the people it\'s shared with see this page">Shared</span>' : ''}
+      <span class="spacer"></span><span class="saved-flag" id="nb-saved">✓ Saved</span>
+      <button type="button" class="small nb-quiet nb-pinbtn ${n.pinned ? 'on' : ''}" id="nb-pin" title="${n.pinned ? 'Pinned to the top of the list — click to unpin' : 'Pin it to the top of the list'}">${n.pinned ? 'Pinned' : 'Pin'}</button>
+      <button type="button" class="small nb-quiet" id="nb-sub" title="A new page under this one">＋ Subpage</button>
+      ${n.can_delete === false ? '' : '<button type="button" class="small nb-quiet" id="nb-move" title="Move it to another section or notebook, or under another page (or drag it in the list)">Move</button>'}
+      <button type="button" class="small nb-quiet" id="nb-copy" title="Copy it as text (for an email)">Copy</button>
+      ${n.can_delete === false ? '' : '<button type="button" class="small nb-quiet" id="nb-del" title="Delete this page (the tasks made from it stay; its subpages become pages)">Delete</button>'}</div>
+    <input type="text" id="nb-title" class="nb-title" value="${esc(n.title)}" placeholder="Untitled page" aria-label="Title">
+    <div class="row nb-meta small">
+      <span class="muted">${esc(fmtDateTime(n.created_at))}${n.made_by_name ? ` · made by ${esc(n.made_by_name)}` : ''}${n.edited_by_name ? ` · last changed by <b>${esc(n.edited_by_name)}</b> ${esc(fmtDateTime(n.updated_at))}` : ''}</span>
+      ${addon('person', 'About', '<div id="nb-person-f" class="nb-person"></div>', 'Who it\'s about: files it under them on the Team tab')}
+      ${addon('project', 'Project', `<select id="nb-proj-f">${projOpts}</select>`, 'The project it\'s about: files it under it on the Projects tab. The page stays yours only.')}
+      ${addon('priority', 'Priority', `<select id="nb-prio-f">${[4, 3, 2, 1].map((p) => `<option value="${p}" ${p === n.priority ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select>`, 'Its priority: the list can be filtered by it')}
+      ${ro || (has.person && has.project && has.priority) ? '' : `<span class="nb-addmenu"><button type="button" class="small nb-quiet" id="nb-addon" title="Add who it's about, a project or a priority">＋ Add</button>
+        <span class="nb-addlist" hidden>${[['person', 'Who it\'s about'], ['project', 'A project'], ['priority', 'A priority']].map(([k, l]) => `<button type="button" data-addon-on="${k}" ${has[k] ? 'hidden' : ''}>${l}</button>`).join('')}</span></span>`}
     </div>
-    <div class="nb-panels">
-      <div class="card"><h3 class="nb-h">Tasks from this note <span class="small muted">— ordinary tasks in your Tasks list, linked back here</span></h3>
+    <div class="nb-form ${single ? 'nb-single' : ''}" id="nb-form">${tpl.fields.map((fd) => nbField(fd, n.answers[fd.key], n)).join('')}</div>
+    <div class="nb-foot">
+      <div><h3 class="nb-h">Tasks from this page <span class="small muted">— ordinary tasks in your Tasks list, linked back here</span></h3>
         <ul class="nb-tasks">${n.tasks.map((t) => `<li class="${t.status === 'done' ? 'done' : ''}"><a href="#" data-action="open-task" data-id="${t.id}">${esc(t.title)}</a>${t.status === 'done' ? ' <span class="small muted">(done)</span>' : ''} <span class="small muted">${[t.due_at ? `due ${esc(fmtDate(t.due_at))}` : '', t.owner ? esc(t.owner) : '', t.project_name ? esc(t.project_name) : ''].filter(Boolean).join(' · ')}</span> ${t.priority !== 2 ? prioPill(t.priority) : ''}</li>`).join('') || '<li class="muted small">None yet.</li>'}</ul>
         <form class="row nb-taskform" id="nb-taskform" style="gap:6px;flex-wrap:wrap;align-items:center">
-          <input type="text" name="title" placeholder="A task from this note (e.g. Send the minutes !high @tomorrow)" required>
+          <input type="text" name="title" placeholder="A task from this page (e.g. Send the minutes !high @tomorrow)" required>
           <input type="date" name="due_at" title="Due"><select name="priority" title="Priority">${[4, 3, 2, 1].map((p) => `<option value="${p}" ${p === 2 ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select>
           <button type="submit" class="small primary">＋ Task</button></form>
         ${hasChecks ? '<div class="row" style="gap:8px;margin-top:6px;align-items:center"><button type="button" class="small" id="nb-fromcheck" title="Each open checklist item with no task yet becomes one, linked to it">Make tasks from the open checklist items</button><span class="small muted">Or one at a time with its Make task.</span></div>' : ''}</div>
-      <div class="card"><h3 class="nb-h">Links <span class="small muted">— to other notes, tasks and meetings</span></h3>
+      <div><h3 class="nb-h">Links <span class="small muted">— to other pages, tasks and meetings</span></h3>
         ${Object.keys(NB_KIND).map((k) => (linksOf(k).length ? `<div class="nb-linkrow"><span class="small muted">${NB_KIND[k]}</span>${linksOf(k).map(linkChip).join('')}</div>` : '')).join('') || '<p class="muted small" style="margin:0 0 6px">None yet.</p>'}
         <div class="row" style="gap:6px">${Object.keys(NB_KIND).map((k) => `<button type="button" class="small" data-nb-link="${k}">＋ ${NB_KIND[k].replace(/s$/, '')}</button>`).join('')}</div>
         ${n.backlinks.length ? `<div class="nb-linkrow" style="margin-top:8px"><span class="small muted">Linked from</span>${n.backlinks.map((b) => `<span class="nb-chip"><a href="#/notebook/${b.id}">${esc(b.title)}</a></span>`).join('')}</div>` : ''}</div>
-    </div>`;
+    </div></div></div>`;
 }
 
 // the form's answers, as they stand
@@ -414,7 +423,16 @@ function nbWire(n) {
   $('#nb-title').onchange = (e) => save({ title: e.target.value }, true);
   // the page list follows the title as it's typed (saved when you leave the box)
   $('#nb-title').oninput = (e) => { const t = $(`.nb-page[data-page="${n.id}"] .nb-page-t`); if (t) t.textContent = e.target.value.trim() || 'Untitled'; };
+  $('#nb-title').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); const first = $('#nb-form .rt-area, #nb-form input, #nb-form textarea'); if (first) first.focus(); } };
   $('#nb-prio-f').onchange = (e) => save({ priority: Number(e.target.value) }, true);
+  // the add-ons: ＋ Add shows one (to fill in), ✕ takes it off the page
+  const addList = $('.nb-addlist');
+  if ($('#nb-addon')) $('#nb-addon').onclick = () => { addList.hidden = !addList.hidden; };
+  $$('[data-addon-on]').forEach((b) => { b.onclick = () => { const k = b.dataset.addonOn; addList.hidden = true; b.hidden = true; $(`[data-addon="${k}"]`).hidden = false;
+    if (![...$$('[data-addon-on]')].some((x) => !x.hidden)) $('.nb-addmenu').hidden = true;
+    const box = $(`[data-addon="${k}"]`); (box.querySelector('select, input, .op-box') || box).focus?.(); if (k === 'person') box.querySelector('.op-box, input')?.click(); }; });
+  $$('[data-addon-off]').forEach((b) => { b.onclick = () => { const k = b.dataset.addonOff;
+    save(k === 'person' ? { person: null } : k === 'project' ? { project_ref: null } : { priority: 2 }, true); }; });
   $('#nb-sub').onclick = () => nbNewDialog({ section_id: n.section_id, parent_id: n.parent_id || n.id });
   if ($('#nb-move')) $('#nb-move').onclick = () => nbMoveDialog(n);
   $('#nb-pin').onclick = () => save({ pinned: !n.pinned }, true);
@@ -424,8 +442,9 @@ function nbWire(n) {
   $('#nb-copy').onclick = async () => { await flush(); try { await navigator.clipboard.writeText(`${n.title}\n\n${n.body || ''}`); toast('Copied as text'); } catch { toast('Couldn\'t copy here', 'error'); } };
   // the form: saved as you type; rows added, removed, ticked
   const form = $('#nb-form');
+  const ribbon = $('#nb-ribbon'); if (ribbon) rtRibbon(ribbon);
   for (const fd of tpl.fields) {
-    if (fd.kind === 'rich') richEditor($(`#nb-form [data-rich="${fd.key}"]`), n.answers[fd.key] || '', () => soon(), { full: true });
+    if (fd.kind === 'rich') richEditor($(`#nb-form [data-rich="${fd.key}"]`), n.answers[fd.key] || '', () => soon(), { ribbon });
     if (fd.kind === 'people') { const el = $(`#nb-form [data-people="${fd.key}"]`); el.dataset.value = n.answers[fd.key] || '';
       ownerPicker(el, { value: el.dataset.value, groups: NB_PEOPLE || [], placeholder: fd.placeholder || 'Add someone…', bookTitle: fd.single ? 'Choose who' : `Choose: ${fd.label.toLowerCase()}`, wholeDepartments: !fd.single, single: !!fd.single,
         onChange: (v) => { el.dataset.value = v || ''; soon(); } }); }
