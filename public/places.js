@@ -96,7 +96,7 @@ async function goPlace(i) {
     let el = null;
     try { if (/^[#.[]/.test(pl.find)) el = document.querySelector(pl.find); } catch { /* not a selector */ }
     if (!el) el = [...document.querySelectorAll('#main h2, #main h3, #main h4')].find((h) => h.innerText.trim().startsWith(pl.find));
-    if (el && el.offsetParent === null && el.closest('.card[hidden]')) settingsTabs.reveal?.(el); // on another Settings tab
+    if (el && el.offsetParent === null && el.closest('.card[hidden], [data-nl-pane][hidden]')) settingsTabs.reveal?.(el); // on another Settings tab
     if (el && el.offsetParent !== null) {
       // a small card is lit up whole; in a big one (Production's setup) just the section's heading
       const card = el.closest('.card'); const box = card && card.offsetHeight < 600 ? card : el;

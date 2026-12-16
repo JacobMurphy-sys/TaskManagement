@@ -508,13 +508,27 @@ control's height in the sidebar, the head and the trial's own parts.
 - Focus: a visible outline on every control was already there (2px, accent; white in the sidebar).
 - Not changed: the old pages' own content (as 6.11 says): its small icon buttons in tables and its emoji.
 
-## Settings in the new layout (requested)
+## Settings in the new layout (done, to the reference screens)
 
-- `public/nl-settings.js` runs after Settings (and the personal Settings) draw. Head: Settings, its groups (General,
-  Accounts & server, Lists & team pack, Charter template) as the tabs.
-- Sections packed in two columns at their own height (no section stretched to its neighbour's); Accounts across.
-- Accounts: one compact row per account, its rights and modules as a line of words; **Change** opens that account's
-  ticks (the same boxes, each saving as it's ticked), one account at a time; Done folds it back. The Accounts
-  section went from about 1,720px to 940px high with seven accounts.
-- Pages (the top bar's order and hidden pages, which the sidebar follows) is a section of its own, with the
-  sidebar's line icons and words ("in the sidebar", "Ctrl K still finds it").
+- `public/nl-settings.js` runs after Settings (and the personal Settings) draw: what they drew is kept out of sight
+  and its controls are **moved** into the new cards, so every box saves as before; the accounts panel calls the same
+  account endpoints with the same bodies as `acctSettingsWire`. Head: Settings, tabs **Preferences / Accounts /
+  Server** (Accounts and Server only with those rights), **+ Add account** on Accounts, the team pack in ⋯.
+- **Preferences**, three columns: Appearance (Follow Windows / Light / Dark), Money (currency; **Edit rates** opens the
+  exchange rates), Project charter template (what's uploaded, Upload or Replace; **Cell mapping** opens the mapping
+  across the page below), My work (export, import), Shortcuts | **Lists**: Idea areas, Project categories and Policy
+  deployment as chips with their counts, one table at a time, "Used by" in words | **Sidebar pages**: grouped as the
+  sidebar, tick in or out, ↑ ↓ or drag within a group.
+- The sidebar now follows the saved page order within each group (none saved: its own order, as before). A move
+  saves the order with the sidebar's pages in the places they already had, so the old top bar keeps the others where
+  they were.
+- **Accounts**: a table (person, username, role, can use, last signed in, status); the account picked opens beside it
+  (role User / Admin and Training for the host; person; modules with Basic only / Production / Quality / Manager
+  presets; extra rights; Set a new password, Deactivate, Remove). Below 1,240px the panel goes under the table.
+- **Server**: Shared SITHUB server (log, restart and update) and Server PC password (checked, next reminder, every n
+  weeks, I have checked it); the longer explanations behind ⓘ.
+- Differences from the reference: the shortcuts listed are the real ones (Quick note is **N**, not Alt N; T, [ and F
+  added); the sidebar pages carry My work, which the sidebar has; no line icons on the pages (as the reference).
+- Checks: an interaction test (move, untick, Standard order, add a list item, rates, theme, modules, presets,
+  rights, deactivate, add and remove an account, reminder weeks, reload keeps the tab), axe 0 on the three tabs in
+  dark and light, and the page with the trial off as before.

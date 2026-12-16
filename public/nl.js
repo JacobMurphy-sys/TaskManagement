@@ -59,6 +59,21 @@ const NL_GROUPS = [
   ['My work', ['dashboard', 'mine', 'tasks', 'calendar', 'kanban', 'notebook', 'ideas', 'capex']],
   ['Operations', ['planning', 'cpm', 'forecast', 'maintenance', 'sim', 'kpi']],
 ];
+// a group's pages in the person's own order (Settings › Sidebar pages); none set: the sidebar's own order
+function nlGroupOrder(keys) {
+  if (typeof navSaved !== 'function' || !navSaved()) return [...keys];
+  const order = navArranged(); const at = (k) => { const i = order.indexOf(k); return i < 0 ? 999 : i; };
+  return [...keys].sort((a, b) => at(a) - at(b));
+}
+// an order to save with one sidebar page moved: the sidebar's pages take the places they have in the saved order
+// (the top bar's), in the order the sidebar now shows them; the other pages keep theirs
+function nlGroupMove(k, to, after) {
+  const side = NL_GROUPS.map(([, keys]) => { const ks = nlGroupOrder(keys); if (!ks.includes(k) || !ks.includes(to)) return ks;
+    const out = ks.filter((x) => x !== k); out.splice(out.indexOf(to) + (after ? 1 : 0), 0, k); return out; }).flat();
+  const order = navArranged(); const slots = order.map((x, i) => (side.includes(x) ? i : -1)).filter((i) => i >= 0);
+  const next = [...order]; slots.forEach((at, j) => { next[at] = side[j]; });
+  return next;
+}
 const nlTop = (k) => document.querySelector(`#topnav a[data-nav="${k}"]`);
 const nlTopShown = (k) => { const a = nlTop(k); return !!a && !a.hidden && !a.classList.contains('nav-off'); };
 const nlLabel = (k) => ({ dashboard: 'Home', kanban: 'Projects', planning: 'Production', cpm: 'Capacity', kpi: 'Reporting', mine: 'My work' }[k] || (nlTop(k) ? ($('.lbl', nlTop(k))?.textContent || navLabel(nlTop(k))).trim() : k));
@@ -98,7 +113,7 @@ function nlSideHtml() {
     ${me ? `<div class="nl-scope" role="group" aria-label="Whose work the pages show">
       <button type="button" data-nl-scope="mine" aria-pressed="${scope === 'mine'}" title="Mine: the pages show your own work">${nlIco('user')}<span class="nl-lbl">Mine</span></button><button type="button" data-nl-scope="everyone" aria-pressed="${scope !== 'mine'}" title="Everyone: the pages show everyone's work">${nlIco('team')}<span class="nl-lbl">Everyone</span></button></div>` : ''}
     <nav class="nl-nav" aria-label="Pages">${NL_GROUPS.map(([g, keys]) => {
-      const shown = keys.filter(nlTopShown);
+      const shown = nlGroupOrder(keys).filter(nlTopShown);
       return shown.length ? `<div class="nl-group">${esc(g)}</div>${shown.map((k) => { const a = nlTop(k);
         return `<a href="${esc(a.getAttribute('href'))}"${a.target ? ` target="${esc(a.target)}" rel="noopener"` : ''} data-nl-nav="${k}" title="${esc(nlLabel(k))}">${nlIco(k)}<span class="nl-lbl">${esc(nlLabel(k))}</span><span class="nl-count" hidden></span></a>`; }).join('')}` : '';
     }).join('')}</nav>
