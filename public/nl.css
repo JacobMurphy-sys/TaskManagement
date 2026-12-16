@@ -665,3 +665,51 @@ body.nl .nl-cx-stw { white-space: nowrap; }
 /* ---- the other pages (nl-pages.js): what's left of their row of controls, as the page's toolbar */
 body.nl #main > .nl-pg-tools { margin-top: 0; padding: 0 0 12px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
 body.nl .nl-pg-ctx:empty { display: none; }
+
+/* ---- accessibility pass (brief §7), new layout only ------------------------------------------------------------ */
+/* click targets: at least 36px high in the shell and the trial's own parts (44px for a page's primary action) */
+body.nl .nl-scope button { min-height: 36px; }
+body.nl .nl-rail-btn { width: 36px; height: 36px; right: -18px; }
+body.nl .nl-seg button, body.nl .nl-stream button { min-height: 36px; }
+body.nl #nl-pagehead :is(button, select, summary, a.button, input:not([type=checkbox]):not([type=radio])) { min-height: 36px; }
+body.nl #nl-pagehead :is(input[type=checkbox], input[type=radio]) { width: 20px; height: 20px; }
+body.nl #nl-pagehead label:has(> input[type=checkbox]) { min-height: 36px; display: inline-flex; align-items: center; }
+body.nl #nl-pagehead .nl-kpi-more > summary, body.nl #nl-pagehead .dd > summary { min-width: 40px; display: inline-flex; align-items: center; justify-content: center; }
+body.nl .nl-btn.nl-xs { width: 36px; height: 36px; font-size: 14px; }
+body.nl .nl-btn.nl-sm { min-height: 36px; }
+body.nl .nl-btn.nl-fill { background: var(--btn, var(--brand)); border-color: var(--btn, var(--brand)); color: #fff; }
+body.nl .nl-link { min-height: 36px; display: inline-flex; align-items: center; }
+body.nl :is(.nl-t-fold, .nb-chev) { min-height: 36px; min-width: 32px; }
+body.nl #main .pd-chip { min-height: 36px; padding-inline: 12px; }
+body.nl .nb-tsec, body.nl .nb-page, body.nl .nb-book { min-height: 36px; }
+body.nl .nl-cx-form .cxg-steps [data-cxg-go], body.nl .nl-cx-form .cx-irtabs button, body.nl .nl-cx-form .row > button { min-height: 36px; }
+/* contrast: at least 4.5 to 1 (labels on coloured bars, pills, counts, muted words) */
+body.nl #main .pd-seg, body.nl #main .pd-seg * { color: #0d0b14; }
+body.nl .nl-count, body.nl .nl-bottom .count, body.nl .nl-bottom .ncount { background: var(--nl-amber-line); color: #1a0f00; }
+body.nl .cx-pill { color: var(--text); background: color-mix(in srgb, var(--sc) 22%, transparent); border: 1px solid var(--sc); }
+body.nl .cx-step-waiting .muted, body.nl .nb-tsec-n .muted { color: var(--text); opacity: .8; }
+:root:not([data-theme="light"]) body.nl #main .cal-head.today b { color: #1a0f1a; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) body.nl #main .cal-head.today b { color: #fff; } }
+:root:not([data-theme="light"]) body.nl td.cpm-heat { background-image: linear-gradient(rgba(0, 0, 0, .42), rgba(0, 0, 0, .42)); }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) body.nl td.cpm-heat { background-image: none; } }
+:root[data-theme="light"] body.nl :is(.pill.prio-2) { color: #4351b8; }
+:root[data-theme="light"] body.nl :is(.prio-3) { color: #95500c; }
+:root[data-theme="light"] body.nl :is(.istatus-reviewing, .warn) { color: #8a5300; }
+:root[data-theme="light"] body.nl .na-auto.bad { color: #a32424; }
+:root[data-theme="light"] body.nl .nl-count, :root[data-theme="light"] body.nl .nl-bottom .count, :root[data-theme="light"] body.nl .nl-bottom .ncount { background: #8a5300; color: #fff; }
+:root[data-theme="light"] body.nl .cx-step-waiting .muted, :root[data-theme="light"] body.nl .nb-tsec-n .muted { opacity: 1; color: #4d4a63; }
+/* the remaining targets: the head's primary action, its menus and breadcrumb, card links, each page's own toolbar row */
+body.nl #nl-pagehead .nl-primary { min-height: 44px; }
+body.nl #nl-pagehead details > summary { min-height: 40px; box-sizing: border-box; }
+body.nl .nl-crumb a, body.nl #main .nl-card-r a, body.nl #main .nl-card-foot a { display: inline-flex; align-items: center; min-height: 36px; }
+body.nl #main > .nl-pg-tools :is(button, select, summary, a.button, input:not([type=checkbox]):not([type=radio])) { min-height: 36px; }
+body.nl #main > .nl-pg-tools .seg > button { min-height: 36px; padding-inline: 14px; }
+/* the Next step's word on a CAPEX approval: full text colour (the muted grey was too faint) */
+body.nl .cx-step-waiting .muted { color: var(--text); opacity: 1; }
+/* SIM's big green result: its small word legible on the green tint */
+:root:not([data-theme="light"]) body.nl .sim-green small { color: #6fe3a4; }
+:root[data-theme="light"] body.nl .sim-green small { color: #0a6b33; }
+body.nl #nl-pagehead .nl-head .nl-btn.nl-primary { min-height: 44px; }
+body.nl #nl-pagehead .dd-panel > :is(a, button, label) { min-height: 36px; display: flex; align-items: center; }
+body.nl .cx-step-waiting, body.nl .cx-step-withdrawn { opacity: 1; }
+body.nl .cx-step-waiting b, body.nl .cx-step-withdrawn b { color: var(--muted); }

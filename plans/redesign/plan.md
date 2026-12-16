@@ -487,3 +487,23 @@ move its own controls into the head afterwards, so every control does exactly wh
 - A page that draws itself again (a filter, a tab) is picked up again as its row reappears.
 - Not done: a project's own page keeps its own head (it already has title, status and actions); controls inside a
   page's cards (Maintenance's Excel, PDF and + New issue on its register) stay where they are.
+
+## Accessibility pass (brief §7) (done)
+
+Checked on 13 pages (Home, Tasks, Production, Notebook, Capacity, Reporting, CAPEX list and request, Projects,
+Ideas, Calendar, SIM, Maintenance), dark and light, with axe (contrast, names, labels, ARIA) and a measure of every
+control's height in the sidebar, the head and the trial's own parts.
+
+- Before: 105 contrast or naming findings, 361 controls under the minimum, 8 emoji in the head.
+- After: none, apart from links inside sentences and table rows (Coming up's dates, a note's project or task),
+  which the target-size rule leaves out.
+- Contrast: labels on the dashboard's bars, CAPEX's status pills, the sidebar counts (light), the calendar's today,
+  Capacity's heat cells (dark), priority and status words (light), SIM's green result, CAPEX's "Next" approver.
+- Names: a page's own drop-downs and boxes with no label are named from their question, title, placeholder or a
+  known name (Month, Reporting week, Category, Year, Status, Area, Day, Machine, Project).
+- Targets: 36px in the sidebar (Mine / Everyone, the edge handle), the head (switches, menus, breadcrumb), the
+  trial's buttons and links, each page's own toolbar row; 44px for a page's primary action. Home's File is a filled
+  button of 36px rather than a primary one.
+- Emoji: none in what the head moved in from a page (its ⋯ menu, buttons); the words say it.
+- Focus: a visible outline on every control was already there (2px, accent; white in the sidebar).
+- Not changed: the old pages' own content (as 6.11 says): its small icon buttons in tables and its emoji.

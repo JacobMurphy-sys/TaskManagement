@@ -337,6 +337,36 @@ async function nlGuideOpen() {
 }
 function nlGuideClose() { $('#nl-guide-card')?.remove(); const b = $('#nl-guide'); if (b) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('open'); } }
 
+// ---- accessibility, on every page the new layout shows (brief §7) -----------------------------------------------
+// A control with no name of its own (a page's filter drop-down, a form's input under its question) is named from
+// what it shows: its question, its title or placeholder, a known name, or its first choice. Emoji in what the head
+// moved in from a page (its ⋯ menu, a button) are left out: the words say it. Only while the trial is on.
+const NL_NAMES = { 'cpm-day-month': 'Month', 'cpm-year': 'Year', 'cpm-m-year': 'Year', 'kpi-week': 'Reporting week', 'cx-cat': 'Category', 'cx-year': 'Year', 'idea-status': 'Status', 'idea-area': 'Area', 'sim-day': 'Day', 'mt-machine': 'Machine', 'cal-project': 'Project' };
+const NL_EMOJI = /\p{Extended_Pictographic}\uFE0F?\s*/gu;
+function nlA11y() {
+  if (!document.body.classList.contains('nl')) return;
+  for (const el of document.querySelectorAll('#main select, #main input:not([type=hidden]):not([type=checkbox]):not([type=radio]), #main textarea, #nl-pagehead select, #nl-pagehead input:not([type=hidden])')) {
+    if (el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || el.labels?.length) continue;
+    const q = el.closest('.cxg-q')?.querySelector('.cxg-qt'); const lbl = q ? [...q.childNodes].filter((n) => !n.classList?.contains('cxg-tag')).map((n) => n.textContent).join('').trim() : '';
+    const name = NL_NAMES[el.id] || lbl || el.title || el.placeholder || (el.tagName === 'SELECT' ? el.options[0]?.text : '') || (el.type === 'date' ? 'Date' : '');
+    if (name) el.setAttribute('aria-label', name.slice(0, 80));
+  }
+  const head = $('#nl-pagehead'); if (!head) return;
+  const w = document.createTreeWalker(head, NodeFilter.SHOW_TEXT); const hits = [];
+  while (w.nextNode()) { NL_EMOJI.lastIndex = 0; if (NL_EMOJI.test(w.currentNode.nodeValue)) hits.push(w.currentNode); }
+  hits.forEach((n) => { n.nodeValue = n.nodeValue.replace(NL_EMOJI, ''); });
+}
+let nlA11yObs = null;
+function nlA11yWatch() {
+  if (nlA11yObs) return;
+  let t = null; const run = () => { clearTimeout(t); t = setTimeout(nlA11y, 60); };
+  nlA11yObs = new MutationObserver(run);
+  for (const el of [$('#main'), document.body]) if (el) nlA11yObs.observe(el === document.body ? el : el, el === document.body ? { childList: true } : { childList: true, subtree: true });
+  const h = () => { const ph = $('#nl-pagehead'); if (ph && !ph.__nlA11y) { ph.__nlA11y = true; nlA11yObs.observe(ph, { childList: true, subtree: true }); } };
+  h(); new MutationObserver(h).observe($('#page') || document.body, { childList: true });
+  run();
+}
+
 // ---- on and off ---------------------------------------------------------------------------------
 function nlApply(on) {
   on = !!on && state.mode !== 'planner';
@@ -344,7 +374,7 @@ function nlApply(on) {
   document.body.classList.toggle('nl-rail', on && nlRailOn());
   const sw = $('#nl-toggle'); if (sw) sw.setAttribute('aria-checked', String(on));
   if (on) {
-    nlBuild();
+    nlBuild(); nlA11yWatch();
     if (!$('#nl-guide')) document.body.insertAdjacentHTML('beforeend', '<button type="button" id="nl-guide" class="nl-guide" aria-label="Guide for this page" aria-expanded="false" title="Guide for this page">?</button>');
   } else {
     nlPutBack(); $('#nl-side')?.remove(); $('#nl-guide')?.remove(); nlGuideClose(); nlPaletteClose();
