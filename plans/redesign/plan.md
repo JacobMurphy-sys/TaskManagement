@@ -569,6 +569,8 @@ control's height in the sidebar, the head and the trial's own parts.
 - A page that draws itself again looks its controls up by id straight after replacing #main's content, so the moved
   ones leave the head at that moment (an innerHTML setter on #main); otherwise the log's search found the old box and
   lost the cursor. A box being typed in keeps its cursor when it moves up.
+- The row is moved up in the observer's own turn (no 30 ms wait), so it is never painted in its old place: before,
+  filtering Ideas or searching the log showed it for two frames, a visible flicker.
 - Checked: each moved control used (views, person, order, search while typing, filters, period), axe on ten pages:
   nothing from the head; the inventory's empty categories and one avatar colour on Contacts are below contrast in
   their own content (left for later).

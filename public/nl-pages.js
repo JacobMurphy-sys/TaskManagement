@@ -51,8 +51,8 @@ function nlPageAfter(view) {
   const m = main();
   // pages that draw themselves again (a filter, a tab) bring their row back: lifted again as it appears
   if (!nlPageObs) {
-    let t = null;
-    nlPageObs = new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => { const f = $(':scope > .kanban-tools, :scope > h1', main()); if (nlOn() && !NL_PAGE_OWN.has(state.view) && f && !f.dataset.nlLifted) nlPageAfter(state.view); }, 30); });
+    // (straight away, in the observer's own turn: before the screen is drawn, so the row never shows in its old place)
+    nlPageObs = new MutationObserver(() => { const f = $(':scope > .kanban-tools, :scope > h1', main()); if (nlOn() && !NL_PAGE_OWN.has(state.view) && f && !f.dataset.nlLifted) nlPageAfter(state.view); });
     nlPageObs.observe(m, { childList: true });
   }
   const tools = $(':scope > .kanban-tools', m); const bareH1 = !tools ? $(':scope > h1', m) : null;
