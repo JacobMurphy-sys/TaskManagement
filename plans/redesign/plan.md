@@ -529,6 +529,12 @@ control's height in the sidebar, the head and the trial's own parts.
   weeks, I have checked it); the longer explanations behind ⓘ.
 - Differences from the reference: the shortcuts listed are the real ones (Quick note is **N**, not Alt N; T, [ and F
   added); the sidebar pages carry My work, which the sidebar has; no line icons on the pages (as the reference).
+- The account menu, slimmed (trial only, nl.css): dark mode, desktop alerts, change password, activity log, backups
+  and Stop server are hidden there and live in Settings: Appearance (with the trial's switch, which stays in the
+  menu too), Your account (change password, sign out), Desktop alerts (what the browser allows, Turn on), and the
+  **System** tab (was Server; shown to everyone for the activity log): server, password reminder, Backups (last
+  one, Back up now on the same endpoint without leaving the page, all backups), Activity log, Stop server (only
+  where the menu had it). Ctrl K still finds the log and backups.
 - Checks: an interaction test (move, untick, Standard order, add a list item, rates, theme, modules, presets,
   rights, deactivate, add and remove an account, reminder weeks, reload keeps the tab), axe 0 on the three tabs in
   dark and light, and the page with the trial off as before.

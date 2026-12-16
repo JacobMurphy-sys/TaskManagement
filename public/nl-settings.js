@@ -6,8 +6,9 @@
 //                categories, policy deployment, one at a time) | Sidebar pages (grouped as the sidebar, with ↑ ↓)
 //   Accounts     the accounts as a table; the one picked opens beside it (role, modules with presets, extra rights,
 //                password, deactivate, remove); "+ Add account" opens the add form there
-//   Server       the shared server (log, restart) and the server PC's password
-// The team pack is in the ⋯ menu. The same endpoints and rules as the old page: nothing new is saved.
+//   System       the shared server (log, restart), the server PC's password, backups, the activity log, Stop server
+// The team pack is in the ⋯ menu. The account menu loses what moved here (dark mode, desktop alerts, change
+// password, activity log, backups, stop server: nl.css); the trial's own switch stays there too. The same endpoints and rules as the old page: nothing new is saved.
 
 const nlSetOn = () => typeof nlOn === 'function' && nlOn();
 const nlSetS = { tab: null, sel: null, add: false, list: 'areas', fx: false, map: false }; // kept while the page is drawn again
@@ -62,15 +63,16 @@ async function nlSettingsAfter() {
   hold.querySelector('#srv-pw')?.remove(); // drawn again in its own card
 
   const has = { accounts: !!hold.querySelector('.acct-card'), server: !!hold.querySelector('[data-srv="log"]') };
-  const tabs = [['prefs', 'Preferences'], ...(has.accounts ? [['accounts', 'Accounts']] : []), ...(has.server ? [['server', 'Server']] : [])];
-  const asked = { accounts: 'accounts', server: 'server', general: 'prefs', lists: 'prefs', charter: 'prefs', prefs: 'prefs' }[location.hash.split('/')[2]];
+  const tabs = [['prefs', 'Preferences'], ...(has.accounts ? [['accounts', 'Accounts']] : []), ['system', 'System']];
+  const asked = { accounts: 'accounts', server: 'system', system: 'system', general: 'prefs', lists: 'prefs', charter: 'prefs', prefs: 'prefs' }[location.hash.split('/')[2]];
   let tab = asked || nlSetS.tab || store.get('nlSetTab', 'prefs');
   if (!tabs.some(([k]) => k === tab)) tab = 'prefs';
   nlSetS.tab = tab;
+  if (location.hash.split('/')[2] !== tab) history.replaceState(null, '', `#/settings/${tab}`); // the old #/settings/server and the rest
 
   wrap.innerHTML = tabs.map(([k]) => `<div class="nl-set-pane nl-set-${k}" data-nl-pane="${k}" ${k === tab ? '' : 'hidden'}></div>`).join('');
   nlSetPrefs($('[data-nl-pane="prefs"]', wrap), hold);
-  if (has.server) nlSetServer($('[data-nl-pane="server"]', wrap));
+  nlSetSystem($('[data-nl-pane="system"]', wrap), has.server);
   nlSetHead(tabs, tab, hold);
   wrap.addEventListener('click', nlSetClick); wrap.addEventListener('change', nlSetChange);
   wrap.addEventListener('keydown', (e) => { const r = e.target.closest?.('tr[data-nls="acct-pick"]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); r.click(); } });
@@ -109,17 +111,21 @@ function nlSetPrefs(pane, hold) {
   const theme = hold.querySelector('#theme-choice');
   if (theme) {
     const c = nlSetCard('nl-set-look', 'Appearance'); c.append(theme); theme.classList.add('nl-hid');
-    c.insertAdjacentHTML('beforeend', nlSetThemeSeg());
+    c.insertAdjacentHTML('beforeend', `${nlSetThemeSeg()}
+      <div class="nl-set-row"><span>New layout (trial) <span class="small muted">also in the account menu</span></span>
+        <button type="button" class="theme-switch nl-set-switch" role="switch" aria-checked="true" data-action="toggle-nl" aria-label="New layout (trial)" title="Switch it off to go back to the usual layout"><span class="track"><span class="knob"></span></span></button></div>`);
     cols[0].append(c);
   }
-  // Your account (without the admin setup)
-  const mine = card('Your account');
-  if (mine) {
-    const c = nlSetCard('nl-set-me', 'Your account'); const p = mine.querySelector('p'); const b = mine.querySelector('[data-action="change-password"]');
-    if (p) c.append(p); if (b) { b.classList.add('nl-btn'); nlSetText(b, 'Change password'); c.append(b); }
-    const note = mine.querySelector('p.small'); if (note) c.append(note);
+  // Your account, and desktop alerts
+  if (ACCT.account) {
+    const a = ACCT.account; const mine = card('Your account'); const note = mine?.querySelector('p.small');
+    const c = nlSetCard('nl-set-me', 'Your account');
+    c.insertAdjacentHTML('beforeend', `<div class="nl-set-row"><span>Signed in as <b>${esc(a.person)}</b> <span class="small muted">${esc(a.username)}${a.owner ? ', host' : a.role === 'admin' ? ', admin' : ''}</span></span></div>
+      <div class="nl-set-btns"><button type="button" class="nl-btn" data-action="change-password">Change password</button><button type="button" class="nl-btn" data-action="sign-out">Sign out</button></div>`);
+    if (note) c.append(note);
     cols[0].append(c);
   }
+  const al = nlSetCard('nl-set-alerts', 'Desktop alerts'); al.id = 'nl-set-alerts'; al.insertAdjacentHTML('beforeend', nlSetAlertsHtml()); cols[0].append(al);
   // Money
   const cur = hold.querySelector('#currency');
   if (cur) {
@@ -170,6 +176,15 @@ function nlSetPrefs(pane, hold) {
   nlSetLists(); nlSetCharter();
 }
 
+// desktop alerts: what this browser allows (it can only be turned off in the browser's own settings)
+function nlSetAlertsHtml() {
+  const p = 'Notification' in window ? Notification.permission : 'none';
+  const say = { granted: ['On in this browser', 'Reminders and messages pop up on the desktop. To turn them off, use the browser\'s site settings.'],
+    default: ['Off', 'Turn them on to have reminders and messages pop up on the desktop, even when SITHUB is in the background.'],
+    denied: ['Blocked in this browser', 'Allow notifications for this site in the browser\'s settings, then reload the page.'],
+    none: ['Not available', 'This browser doesn\'t show desktop notifications.'] }[p] || ['Off', ''];
+  return `<div class="nl-set-row"><span>${p === 'granted' ? '<span class="nl-set-ok">✓ </span>' : ''}${say[0]}</span>${p === 'default' ? '<button type="button" class="nl-btn" data-nls="alerts">Turn on</button>' : ''}</div><p class="small muted">${say[1]}</p>`;
+}
 const nlSetThemeSeg = () => { const v = store.get('theme', 'auto');
   return `<div class="nl-seg nl-set-theme" role="radiogroup" aria-label="Light or dark">${[['auto', 'Follow Windows'], ['light', 'Light'], ['dark', 'Dark']]
     .map(([k, l]) => `<button type="button" role="radio" aria-checked="${k === v}" data-nls="theme" data-v="${k}">${l}</button>`).join('')}</div>
@@ -348,11 +363,32 @@ async function nlSetAcctSave(body, msg, again) {
 }
 
 // ---- Server -----------------------------------------------------------------------------------------
-function nlSetServer(pane) {
-  pane.innerHTML = `<div class="nl-srv"><section class="card nl-scard"><div class="nl-scard-h"><h2>Shared SITHUB server</h2></div>
+function nlSetSystem(pane, server) {
+  const backups = !!$('#top-menu a[data-nav="backups"]') && !$('#top-menu a[data-nav="backups"]').hidden;
+  const stop = !!$('#top-menu .stop-server');
+  pane.innerHTML = `<div class="nl-srv"><div class="nl-set-col">
+    ${server ? `<section class="card nl-scard"><div class="nl-scard-h"><h2>Shared SITHUB server</h2></div>
       <div class="nl-set-btns"><button type="button" class="nl-btn" data-srv="log">Server log</button><button type="button" class="nl-btn" data-srv="restart">Restart and update</button></div>
-      <p class="small muted">A restart installs any update first. Everyone's pages reconnect after a few seconds.</p></section>
-    <section class="card nl-scard"><div id="srv-pw"></div></section></div>`;
+      <p class="small muted">A restart installs any update first. Everyone's pages reconnect after a few seconds.</p></section>` : ''}
+    ${backups ? '<section class="card nl-scard" id="nl-set-bk"><div class="nl-scard-h"><h2>Backups</h2></div><p class="muted small">Looking…</p></section>' : ''}
+    <section class="card nl-scard"><div class="nl-scard-h"><h2>Activity log</h2></div>
+      <div class="nl-set-row"><span class="small muted">Every change made, when and by whom (the latest 500).</span><a class="nl-btn" href="#/log">Open the log</a></div></section>
+    </div><div class="nl-set-col">
+    ${server ? '<section class="card nl-scard"><div id="srv-pw"></div></section>' : ''}
+    ${stop ? `<section class="card nl-scard nl-set-stop"><div class="nl-scard-h"><h2>Stop SITHUB</h2></div>
+      <div class="nl-set-row"><span class="small muted">Shuts SITHUB down on this PC. Reminders won't pop up until it's started again (start-hidden.vbs or start.bat in the app folder).</span>
+      <button type="button" class="nl-btn nl-warn" data-action="stop-server">Stop server</button></div></section>` : ''}
+    </div></div>`;
+  if (backups) nlSetBackups();
+}
+async function nlSetBackups() {
+  const c = $('#nl-set-bk'); if (!c) return;
+  let list = []; let info = {}; try { [list, info] = await Promise.all([api.get('/backups'), api.get('/info')]); } catch { /* shown as none */ }
+  const last = list.map((b) => b.created_at).sort().pop(); const k = info.backup || {};
+  c.innerHTML = `<div class="nl-scard-h"><h2>Backups</h2></div>
+    <dl class="nl-set-dl"><div><dt>Last backup</dt><dd>${last ? esc(nlSetWhen(last)) : 'None yet'}</dd></div>
+      <div><dt>Automatic</dt><dd>${k.interval_hours > 0 ? `Every ${k.interval_hours === 1 ? 'hour' : `${k.interval_hours} hours`}` : 'Off'} <span class="small muted">· ${list.length} kept</span></dd></div></dl>
+    <div class="nl-set-btns"><button type="button" class="nl-btn" data-nls="backup">Back up now</button><a class="nl-btn" href="#/backups">All backups and restore</a></div>`;
 }
 function nlSrvPwHtml(d) {
   const day = (iso) => esc(new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }));
@@ -377,6 +413,8 @@ async function nlSetClick(e) {
   else if (k === 'fx') { nlSetS.fx = !nlSetS.fx; const box = $('.nl-set-fx'); if (box) box.hidden = !nlSetS.fx; el.textContent = nlSetS.fx ? 'Done' : 'Edit rates'; el.setAttribute('aria-expanded', String(nlSetS.fx)); if (nlSetS.fx && box && !$('.fx-row', box)) $('#fx-add')?.click(); }
   else if (k === 'map') { nlSetS.map = !nlSetS.map; nlSetCharter(); if (nlSetS.map) $('.nl-set-wide .card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   else if (k === 'list') { nlSetS.list = v; nlSetLists(); }
+  else if (k === 'alerts') { if ('Notification' in window) { await Notification.requestPermission(); if (typeof updateNotifyButton === 'function') updateNotifyButton(); } const a = $('#nl-set-alerts'); if (a) a.innerHTML = a.querySelector('.nl-scard-h').outerHTML + nlSetAlertsHtml(); }
+  else if (k === 'backup') { el.disabled = true; try { await api.post('/backups'); toast('Backup done'); await nlSetBackups(); } catch (err) { toast(err.message, 'error'); el.disabled = false; } }
   else if (k === 'pg-move') {
     const li = el.closest('li'); const sib = Number(el.dataset.d) < 0 ? li.previousElementSibling : li.nextElementSibling;
     if (sib) nlSetPageMove(li.dataset.k, sib.dataset.k, Number(el.dataset.d) > 0);

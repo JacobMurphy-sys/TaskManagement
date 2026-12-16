@@ -806,8 +806,16 @@ body.nl .nl-set-addform label.f { margin: 0; }
 body.nl .nl-set-addform .mod-ticks { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 18px; }
 body.nl .nl-set-addform .mod-ticks label { display: flex; align-items: center; gap: 8px; min-height: 36px; }
 body.nl .nl-set-addform > button[type=submit] { align-self: flex-start; }
+/* switches and alerts in the cards; the account menu without what moved to Settings (the trial's switch stays) */
+body.nl .nl-set-look .nl-set-row { margin-top: 12px; border-top: 1px solid var(--border); }
+body.nl .nl-set-switch { padding: 0; min-height: 36px; background: none; border: 0; }
+body.nl .nl-set-stop .nl-set-row { align-items: center; }
+body.nl #top-menu #theme-toggle, body.nl #top-menu #notify-btn, body.nl #top-menu > button[data-action="change-password"],
+body.nl #top-menu > a[data-nav="log"], body.nl #top-menu > a[data-nav="backups"], body.nl #top-menu > .stop-server,
+body.nl #top-menu > hr:has(+ .stop-server) { display: none !important; }
 /* server */
 body.nl .nl-srv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+body.nl .nl-srv .nl-set-col:empty { display: none; }
 body.nl .nl-set-dl { margin: 0 0 14px; }
 body.nl .nl-set-dl > div { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 12px; min-height: 48px; }
 body.nl .nl-set-dl dt { color: var(--muted); font-weight: 400; }
