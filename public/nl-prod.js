@@ -7,7 +7,7 @@
 //   tabs:   Now (the dashboard; the Pace card opens what was finished per day) · Schedule (Plan | Actual ×
 //           Timeline | Load | Queue | Runs) · Delays (Dispatch)
 //   Insights (What stands out | Notice given | Merge suggestions) is about the whole floor, so it sits apart: a
-//           button at the right of the header; the line switch hides there, except on Notice given
+//           button at the right of the header; the line switch stays there, the way back to a line
 //           with the work order / card scan field on the right (the floating finder, moved there)
 //   toolbar: the view's switches and one period control
 // The old controls stay on the page, hidden, and the new ones press them (or set the same settings and draw the

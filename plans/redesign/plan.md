@@ -381,8 +381,9 @@ The trial draws Now as the mockup, from the same figures (proddash.js works them
 
 - **Insights apart from the line's tabs** (requested, "separate within Production"). It covers the whole floor, not one
   line, so it is no longer a tab: an **Insights** button at the right of Production's header opens it (pressed while
-  there; pressing it again goes back to Now). The Perso / Matching / Dispatch switch hides on What stands out and Merge
-  suggestions and stays on Notice given, with All. The tabs Now and Schedule stay clickable as the way back.
+  there; pressing it again goes back to Now). On What stands out and Merge suggestions the Perso / Matching / Dispatch
+  switch stays with none picked, as the way straight back to a line's Now (requested); on Notice given it picks the
+  line shown, with All. The tabs Now and Schedule stay clickable as the way back too.
 - **Now in fixed panels** (requested). Six tiles, then the same panels at the same size and place on Perso, Matching
   and Dispatch: Cut-offs still open (left, two rows tall), Running now / Where the work is and Pace (right), then
   Pending by customer and Coming up, then Capacity by product type and Machine load today (moved below, requested). What doesn't fit scrolls inside its
