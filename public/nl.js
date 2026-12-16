@@ -424,7 +424,8 @@ window.addEventListener('keydown', (e) => {
     const a = document.activeElement; if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return;
     e.preventDefault(); e.stopImmediatePropagation(); nlRail(!nlRailOn()); return;
   }
-  if (e.key === 'Escape' && $('#nl-guide-card') && !nlPal) { nlGuideClose(); $('#nl-guide')?.focus(); return; }
+  // (Esc in a window open over the guide, the image viewer, closes that window, not the guide)
+  if (e.key === 'Escape' && $('#nl-guide-card') && !nlPal && !$('dialog[open]')) { nlGuideClose(); $('#nl-guide')?.focus(); return; }
   if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !modal().open && !nlPal) {
     const a = document.activeElement; if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return;
     e.preventDefault(); e.stopImmediatePropagation(); nlPaletteOpen();
@@ -433,7 +434,8 @@ window.addEventListener('keydown', (e) => {
 document.addEventListener('click', (e) => {
   if (!nlOn()) return;
   const t = e.target.closest('[data-nl], [data-nl-head], #nl-guide');
-  if (!t) { if ($('#nl-guide-card') && !e.target.closest('#nl-guide-card')) nlGuideClose(); return; }
+  // a click outside closes the guide, but not one in a window opened over it (an image made bigger, a pop-up)
+  if (!t) { if ($('#nl-guide-card') && !e.target.closest('#nl-guide-card, dialog') && e.target.isConnected) nlGuideClose(); return; }
   if (t.id === 'nl-guide') { nlGuideOpen(); return; }
   if (t.dataset.nl === 'palette') { nlPaletteOpen(); return; }
   if (t.dataset.nl === 'rail') { nlRail(!nlRailOn()); return; }

@@ -573,3 +573,10 @@ control's height in the sidebar, the head and the trial's own parts.
   nothing from the head; the inventory's empty categories and one avatar colour on Contacts are below contrast in
   their own content (left for later).
 
+## The guide stays open around its images (requested)
+
+- The guide card closed on any click outside it and on any Esc, and the image viewer (an image made bigger) is a
+  window of its own over the page: opening, zooming, next, its ✕ and its Esc all closed the guide too. Now a click
+  inside an open window (`dialog`) and Esc while one is open leave the guide alone; with no window open, Esc and a
+  click on the page close it as before.
+
