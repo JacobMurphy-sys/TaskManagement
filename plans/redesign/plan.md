@@ -588,3 +588,9 @@ control's height in the sidebar, the head and the trial's own parts.
   search page has a Maintenance card. Ctrl K lists them under **Maintenance**: tickets (reference, description,
   machine, status) and parts (INV number, name, where kept, how many on the shelf), each opening at the ticket or part.
 
+## Insights: its reports as the tabs (requested)
+
+- With Insights open, the tabs row showed Now and Schedule (a line's views) with nothing picked. Now it shows Insights'
+  own reports, What stands out · Notice given · Merge suggestions, in place of the switch that sat in the toolbar
+  below (one row less); the scan field stays at its right. A line in the switch above goes back to Now and Schedule.
+

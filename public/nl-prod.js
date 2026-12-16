@@ -117,7 +117,10 @@ function nlProdDecorate() {
   };
 
   // Insights is about the whole floor, not one line's view: it sits apart, as a button at the right of the header
-  const tabs = [['now', 'Now'], ['schedule', 'Schedule'], ...(w.stream === 'disp' || w.tab === 'delays' ? [['delays', 'Delays']] : [])];
+  // (on Insights the tabs are its own three reports: Now and Schedule belong to a line, which the switch above goes back to)
+  const insTabs = w.tab === 'insights' && !w.cfg;
+  const tabs = insTabs ? [['learn', 'What stands out'], ['dplus', 'Notice given'], ['optimise', 'Merge suggestions']]
+    : [['now', 'Now'], ['schedule', 'Schedule'], ...(w.stream === 'disp' || w.tab === 'delays' ? [['delays', 'Delays']] : [])];
   // the toolbar: the view's switch on the left, the period on the right
   let left = ''; let right = '';
   if (w.tab === 'schedule') {
@@ -135,7 +138,6 @@ function nlProdDecorate() {
         <span class="nl-legend" aria-label="Key"><span><i class="nl-key ok"></i>✓ on time</span><span><i class="nl-key tight"></i>◆ within 2 h of cut-off</span><span><i class="nl-key late"></i>▲ late</span><span><i class="nl-key high"></i>high priority</span></span>` : ''}`;
     }
   }
-  if (w.tab === 'insights') left = k.seg({ items: [['learn', 'What stands out'], ['dplus', 'Notice given'], ['optimise', 'Merge suggestions']], value: w.sub, onChange: (v) => nlPlGo({ tab: 'insights', sub: v }), label: 'Report' });
   // one period control, driving each report's own setting
   if (w.timing && $('#prod-from', m)) {
     const from = $('#prod-from', m).value; const span = Number($('#prod-span', m)?.value || 1); const t = nlIso(new Date());
@@ -162,7 +164,7 @@ function nlProdDecorate() {
       side: { label: 'Insights', pressed: w.tab === 'insights' && !w.cfg, title: w.tab === 'insights' ? 'Back to the line' : 'What stands out, notice given, merge suggestions', run: () => (w.tab === 'insights' && !w.cfg ? nlPlGo({ tab: 'now', sub: 'dash' }) : nlPlGo({ tab: 'insights', sub: 'learn' })) },
       refresh: refresh ? { run: () => refresh.click(), label: 'Refresh' } : null, primary: gen && !w.cfg ? { label: 'Generate plan', run: () => gen.click() } : null,
       gear: gearOk ? { run: () => (w.cfg ? nlPlGo({ tab: 'now', sub: 'dash' }) : cfgBtn.click()), title: w.cfg ? 'Back from Production settings' : 'Production settings (Config)' } : null, more })}
-    ${k.tabs({ items: tabs, value: w.cfg || w.tab === 'insights' ? '' : w.tab, onChange: (t) => nlPlGo({ tab: t, sub: t === 'schedule' ? 'plan' : t === 'now' ? 'dash' : undefined }), right: '<div class="nl-scan-slot"></div>', label: 'Production views' })}
+    ${k.tabs({ items: tabs, value: insTabs ? w.sub : w.cfg || w.tab === 'insights' ? '' : w.tab, onChange: (t) => (insTabs ? nlPlGo({ tab: 'insights', sub: t }) : nlPlGo({ tab: t, sub: t === 'schedule' ? 'plan' : t === 'now' ? 'dash' : undefined })), right: '<div class="nl-scan-slot"></div>', label: insTabs ? 'Insights reports' : 'Production views' })}
     ${w.cfg ? '<p class="nl-cfg-note">Production settings</p>' : left || right ? k.toolbar({ left, right }) : ''}`;
   k.wire(head);
   if (gearOk && w.cfg) $('.nl-head-r .nl-icon[aria-label^="Back from"]', head)?.setAttribute('aria-pressed', 'true');
