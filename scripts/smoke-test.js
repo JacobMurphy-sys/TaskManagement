@@ -913,6 +913,10 @@ async function waitForServer() {
       m = await call('PATCH', `/prod/maint/${m1.id}`, { stage_override: '', verification: 'No overtipping in 2 weeks', status: 'closed' });
       assert.deepEqual([m.stage, m.status, m.completion_date, m.progress], ['done', 'closed', today, 100], 'closed: completed today, 100%');
       assert.equal((await call('PATCH', `/prod/maint/${m1.id}`, { status: 'open' })).completion_date, null, 'reopened: not completed any more');
+      assert.equal((await call('PATCH', `/prod/maint/${m1.id}`, { progress: 40 })).progress, 40);
+      assert.equal((await call('PATCH', `/prod/maint/${m1.id}`, { status: 'closed', progress: 40 })).progress, 100, 'closing from the form (its % box sent along): 100%');
+      assert.equal((await call('PATCH', `/prod/maint/${m1.id}`, { progress: 90 })).progress, 90, 'once closed, a % typed in is kept');
+      await call('PATCH', `/prod/maint/${m1.id}`, { status: 'open' });
       const m2 = await call('POST', '/prod/maint', { description: 'Laser head alarm', machine: 'MX2', reported_date: '2026-01-05', target_date: '2026-01-20' });
       { // search finds a ticket by its machine or area, and a spare part by its name, number or where it's kept
         const s1 = await call('GET', '/search?q=Feeder'); const s2 = await call('GET', '/search?q=MX2');
@@ -1403,6 +1407,8 @@ async function waitForServer() {
     // Sheets Extended tables: merges, vertical headers, ~ styles, ```sheet blocks
     const { renderMarkdown } = require('../src/markdown');
     const sx = (src) => renderMarkdown(src).html;
+    assert.match(sx('lines between `%% for: X %%` and `%% end %%` show'), /<code>%% for: X %%<\/code> and <code>%% end %%<\/code> show/, 'inline code keeps its %% as written');
+    assert.match(sx('a %% hidden `x` %% b'), /<p>a\s+b<\/p>/, 'a %% comment around inline code is still hidden');
     let t = sx('| A | B | C |\n|---|---|---|\n| x | < | y |\n| z | w | ^ |\n| p | < | < |\n| ^ | < | < |');
     assert.match(t, /<td colspan="2">x<\/td><td rowspan="2">y<\/td>/, 'merge left and up');
     assert.match(t, /<tr><td>z<\/td><td>w<\/td><\/tr>/, 'merged cells are not drawn');
