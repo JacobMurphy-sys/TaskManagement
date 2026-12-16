@@ -713,3 +713,22 @@ body.nl #nl-pagehead .nl-head .nl-btn.nl-primary { min-height: 44px; }
 body.nl #nl-pagehead .dd-panel > :is(a, button, label) { min-height: 36px; display: flex; align-items: center; }
 body.nl .cx-step-waiting, body.nl .cx-step-withdrawn { opacity: 1; }
 body.nl .cx-step-waiting b, body.nl .cx-step-withdrawn b { color: var(--muted); }
+
+/* ---- Settings (nl-settings.js): sections packed in columns, compact accounts, the page list with line icons */
+body.nl #main.nl-set .grid.dash { display: block; columns: 2 460px; column-gap: 18px; }
+body.nl #main.nl-set .grid.dash > .card { break-inside: avoid; display: block; width: 100%; margin: 0 0 18px; border-radius: var(--nl-r-panel); }
+body.nl #main.nl-set .grid.dash > .card[hidden] { display: none; }
+body.nl #main.nl-set .grid.dash > .card.nl-wide { column-span: all; }
+body.nl #main.nl-set .card > h2 { font-size: 18px; margin-top: 0; }
+body.nl tr[data-acct] > td { vertical-align: top; padding-top: 10px; padding-bottom: 10px; }
+body.nl tr[data-acct]:not(.nl-open) .mod-ticks { display: none; }
+body.nl tr[data-acct].nl-open .nl-acct-sum { display: none; }
+body.nl tr[data-acct].nl-open > td { background: var(--accent-soft); }
+body.nl .nl-acct-sum { color: var(--text); line-height: 1.5; margin-top: 4px; max-width: 460px; }
+body.nl .nl-acct-edit { margin-right: 6px; }
+body.nl tr[data-acct] > td:last-child { white-space: nowrap; }
+body.nl .nav-order.nl-pages li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 2px 8px; }
+body.nl .nav-order.nl-pages .nl-ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+body.nl .nav-order.nl-pages li > span:first-of-type { flex: 1; }
+body.nl .nav-order.nl-pages li .icon { min-width: 36px; min-height: 36px; }
+body.nl .nav-order.nl-pages li { min-height: 36px; padding: 0 8px; }

@@ -507,3 +507,14 @@ control's height in the sidebar, the head and the trial's own parts.
 - Emoji: none in what the head moved in from a page (its ⋯ menu, buttons); the words say it.
 - Focus: a visible outline on every control was already there (2px, accent; white in the sidebar).
 - Not changed: the old pages' own content (as 6.11 says): its small icon buttons in tables and its emoji.
+
+## Settings in the new layout (requested)
+
+- `public/nl-settings.js` runs after Settings (and the personal Settings) draw. Head: Settings, its groups (General,
+  Accounts & server, Lists & team pack, Charter template) as the tabs.
+- Sections packed in two columns at their own height (no section stretched to its neighbour's); Accounts across.
+- Accounts: one compact row per account, its rights and modules as a line of words; **Change** opens that account's
+  ticks (the same boxes, each saving as it's ticked), one account at a time; Done folds it back. The Accounts
+  section went from about 1,720px to 940px high with seven accounts.
+- Pages (the top bar's order and hidden pages, which the sidebar follows) is a section of its own, with the
+  sidebar's line icons and words ("in the sidebar", "Ctrl K still finds it").

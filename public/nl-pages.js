@@ -7,7 +7,7 @@
 // and leaves the rest of the row as the page's toolbar. A person drop-down that the sidebar's Mine / Everyone already
 // sets is hidden. The parts moved are the page's own, so each does what it did. Only while the trial is on.
 
-const NL_PAGE_OWN = new Set(['planning', 'tasks', 'team', 'dashboard', 'panels', 'notebook', 'cpm', 'kpi', 'capex', 'project', 'nl-kit']);
+const NL_PAGE_OWN = new Set(['settings', 'planning', 'tasks', 'team', 'dashboard', 'panels', 'notebook', 'cpm', 'kpi', 'capex', 'project', 'nl-kit']);
 const NL_PAGE_PERSON = { kanban: 'boardPerson' }; // pages whose person drop-down Mine / Everyone sets (nl.js)
 let nlPageObs = null;
 
