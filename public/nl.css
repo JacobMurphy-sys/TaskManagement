@@ -598,3 +598,28 @@ body.nl .nl-guide-page .md { line-height: 1.55; }
 body.nl .nl-guide-page .md img { max-width: 100%; }
 body.nl .nl-guide-nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--border); }
 body.nl .nl-guide-nav a { color: var(--accent); font-weight: 600; }
+
+/* ---- Capacity (nl-cpm.js): the scenario and Apply flex in the head, a month stepper, the cut-off banner */
+body.nl .nl-cpm-ctx { display: inline-flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+body.nl .nl-ctx-l { display: inline-flex; align-items: center; gap: 8px; }
+body.nl .nl-cpm-flex { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
+body.nl #nl-pagehead .cpm-gen { color: var(--muted); font-size: 13px; white-space: nowrap; }
+body.nl #nl-pagehead .cpm-gen .pl-warn { color: var(--nl-amber); font-weight: 700; }
+body.nl .nl-warn-btn { border-color: var(--nl-amber-line); color: var(--nl-amber); }
+body.nl .nl-stepper { display: inline-flex; align-items: center; gap: 6px; }
+body.nl .nl-cpm-tb .nl-tb-l, body.nl .nl-cpm-tb .nl-tb-r { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+body.nl .nl-cpm-tb .nl-tb-l label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+body.nl .nl-cpm-sum { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr); gap: 18px; align-items: stretch; margin: 8px 0 18px; }
+body.nl .nl-cpm-sum .kdb-tiles { margin: 0; }
+body.nl .nl-banner { display: flex; gap: 14px; align-items: flex-start; padding: 18px 20px; border-radius: var(--nl-r-panel); border: 1px solid var(--border); background: var(--panel); }
+body.nl .nl-banner > div { display: flex; flex-direction: column; gap: 4px; }
+body.nl .nl-banner b { font-size: 16px; }
+body.nl .nl-banner span { color: var(--muted); }
+body.nl .nl-banner .nl-sym { width: 22px; height: 22px; flex: none; margin-top: 2px; }
+body.nl .nl-banner.ok { border-color: color-mix(in srgb, var(--nl-good) 55%, transparent); background: color-mix(in srgb, var(--nl-good) 9%, var(--panel)); }
+body.nl .nl-banner.ok .nl-sym { color: var(--nl-good); }
+body.nl .nl-banner.warn { border-color: var(--nl-amber-line); background: var(--nl-amber-bg); }
+body.nl .nl-banner.warn .nl-sym, body.nl .nl-banner.warn b { color: var(--nl-amber); }
+@media (max-width: 1000px) { body.nl .nl-cpm-sum { grid-template-columns: minmax(0, 1fr); } }
+body.nl .nl-cpm-tb select { width: auto; min-width: 0; }
+body.nl .nl-cpm-tb .nl-tb-l { flex: 1 1 auto; }

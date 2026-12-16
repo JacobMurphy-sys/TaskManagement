@@ -179,7 +179,7 @@ function nlPageHead() {
   return h;
 }
 // a new page: the head cleared unless it's that page's own (Production: planning; Tasks: tasks and team)
-const NL_HEAD_OF = { planning: 'prod', tasks: 'tasks', team: 'tasks', dashboard: 'home', notebook: 'notebook' };
+const NL_HEAD_OF = { planning: 'prod', tasks: 'tasks', team: 'tasks', dashboard: 'home', notebook: 'notebook', cpm: 'cpm' };
 function nlHeadReset(view) { const h = $('#nl-pagehead'); if (h && h.dataset.owner && h.dataset.owner !== NL_HEAD_OF[view]) nlHeadClear(); }
 function nlHeadClear() {
   const h = $('#nl-pagehead'); if (!h) return;
