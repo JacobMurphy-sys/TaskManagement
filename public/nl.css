@@ -921,3 +921,88 @@ table.nd-t { width: 100%; border-collapse: collapse; font-variant-numeric: tabul
 .nd-weeks li.nd-odd b, .nd-weeks li.nd-odd .nd-wp { color: var(--nl-amber); }
 .nd-weeks li.nd-odd .nd-wbar > span { background: var(--nl-amber-line); }
 .nd-weeks b .nl-sym { width: 13px; height: 13px; vertical-align: -2px; margin-right: 2px; }
+
+/* ======================================================================================================
+   The task window (nl-taskwin.js): its own layout, the new look. Panels as the rest of the shell, chips and
+   buttons at least 36px, line icons for the emoji, a quiet empty state ("+ Start", dashed), no frame
+   drawn round the whole window when it takes the focus on opening. */
+body.nl dialog#modal.task-modal { border-radius: 18px; border: 1px solid var(--border); padding: 20px 22px 16px; }
+body.nl #modal.task-modal .tm { gap: 14px; }
+body.nl #modal.task-modal .tm:focus, body.nl #modal.task-modal .tm:focus-visible { outline: none; box-shadow: none; }
+body.nl #modal.task-modal .nl-tm-ic { display: inline-flex; flex: none; }
+body.nl #modal.task-modal .nl-tm-ic .nl-sym { width: 16px; height: 16px; vertical-align: 0; }
+body.nl #modal.task-modal :is(button, a, .button):focus-visible, body.nl #modal.task-modal :is(input, select, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* the head: where it lives, then the round of icon buttons */
+body.nl #modal.task-modal .tm-head { align-items: center; margin-bottom: 0; }
+body.nl #modal.task-modal .tm-crumb { color: var(--muted); font-size: 13.5px; gap: 8px; }
+body.nl #modal.task-modal .tm-crumb a { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
+body.nl #modal.task-modal .tm-crumb a:hover { color: var(--accent); }
+body.nl #modal.task-modal .tm-crumb .badge { border-radius: var(--nl-r-small); padding: 3px 8px; font-size: 11.5px; }
+body.nl #modal.task-modal .tm-head > .row { gap: 8px; }
+body.nl #modal.task-modal .tm-head .icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0;
+  border: 1px solid var(--border); border-radius: var(--nl-r-ctl); background: var(--panel); color: var(--text); }
+body.nl #modal.task-modal .tm-head .icon:hover { border-color: var(--accent); }
+body.nl #modal.task-modal .saved-flag { color: var(--nl-good); font-weight: 600; }
+body.nl dialog#modal.task-modal .tm-title { font-size: 26px; font-weight: 800; letter-spacing: -.01em; padding: 4px 10px; margin: 0 -10px; width: calc(100% + 20px); border-radius: var(--nl-r-ctl); }
+
+/* the chips under the title */
+body.nl #modal.task-modal .tm-tags { gap: 8px; }
+body.nl #modal.task-modal .tm-tag, body.nl #modal.task-modal .tm-tags .tl-status, body.nl #modal.task-modal .tm-tags .tl-prio {
+  min-height: 36px; gap: 6px; padding: 6px 12px; border-radius: var(--nl-r-ctl); font-size: 13.5px; font-weight: 600; box-sizing: border-box; }
+body.nl #modal.task-modal .tm-tags .tl-status, body.nl #modal.task-modal .tm-tags .tl-prio { display: inline-flex; align-items: center; }
+body.nl #modal.task-modal .tm-tag:hover { box-shadow: none; border-color: var(--accent); }
+body.nl #modal.task-modal .tm-tag.empty { border: 1px dashed color-mix(in srgb, var(--muted) 70%, transparent); background: transparent; color: var(--muted); font-weight: 500; }
+body.nl #modal.task-modal .tm-tag.empty:hover { color: var(--text); border-color: var(--accent); }
+body.nl #modal.task-modal .tm-tag.on { background: var(--panel); color: var(--text); border: 1px solid var(--border); }
+body.nl #modal.task-modal .tm-tag.on:hover { border-color: var(--accent); }
+body.nl #modal.task-modal .tm-datetag { padding: 0; }
+body.nl #modal.task-modal .tm-datetag > button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 8px 6px 12px; }
+body.nl #modal.task-modal .tm-datetag.empty > button:only-of-type { padding-right: 12px; }
+body.nl #modal.task-modal .tm-datetag .tm-x { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; min-height: 34px; padding: 0 6px 0 0; font-size: 12px; }
+body.nl #modal.task-modal .tm-datetag.bad { background: var(--danger-soft); border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); color: var(--danger); }
+body.nl #modal.task-modal .tm-datetag.soon { background: var(--nl-amber-bg); border: 1px solid var(--nl-amber-line); color: var(--nl-amber); }
+body.nl #modal.task-modal .tm-pct { padding: 4px 6px 4px 12px; }
+body.nl #modal.task-modal .tm-pct .icon { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; }
+body.nl #modal.task-modal .tm-resched button { min-height: 36px; border-radius: var(--nl-r-ctl); padding: 6px 12px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+
+/* the panels */
+body.nl #modal.task-modal .tm-grid { gap: 14px; }
+body.nl #modal.task-modal .tm-col { gap: 14px; }
+body.nl #modal.task-modal .tm-panel { gap: 10px; padding: 14px 16px; border-radius: var(--nl-r-panel); background: var(--panel); border: 1px solid var(--border); }
+body.nl #modal.task-modal .tm-ph { min-height: 36px; }
+body.nl #modal.task-modal .tm-ph h3, body.nl #modal.task-modal .tm-att .att-section > h3 { font-size: 15px; font-weight: 700; }
+body.nl #modal.task-modal .tm-count { background: var(--accent-soft); color: var(--accent); }
+body.nl #modal.task-modal .tm-label { font-size: 12px; letter-spacing: .02em; }
+body.nl #modal.task-modal .tm-desc, body.nl #modal.task-modal .tm-notelist .note-body { border-radius: var(--nl-r-ctl); padding: 10px 12px; }
+body.nl #modal.task-modal .tm-progress { height: 6px; }
+body.nl #modal.task-modal .tm-progress span { background: var(--nl-good); }
+body.nl #modal.task-modal :is(input[type=text], input:not([type]), select, textarea) { border-radius: var(--nl-r-ctl); }
+body.nl #modal.task-modal :is(input[type=text], input:not([type]), select) { min-height: 36px; box-sizing: border-box; }
+body.nl #modal.task-modal .tm-quiet-select { font-size: 13.5px; padding: 6px 10px; }
+
+/* buttons inside: the shell's button, 36px */
+body.nl #modal.task-modal .tm-panel button.small:not(.icon), body.nl #modal.task-modal .tm-compose button, body.nl #modal.task-modal .tm-foot button,
+body.nl #modal.task-modal .tm-att .button, body.nl #modal.task-modal .tm-att button:not(.icon) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 6px 14px; border-radius: var(--nl-r-ctl); font-size: 13.5px; font-weight: 600; }
+body.nl #modal.task-modal .tm-panel button.small:not(.icon):not(.primary), body.nl #modal.task-modal .tm-att button:not(.icon):not(.primary) { border: 1px solid var(--border); background: var(--panel); color: var(--text); }
+body.nl #modal.task-modal .tm-panel button.small:not(.icon):hover { border-color: var(--accent); }
+body.nl #modal.task-modal .tm-panel .icon, body.nl #modal.task-modal .tm-sublist .icon { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; border-radius: var(--nl-r-small); }
+body.nl #modal.task-modal .tm-sublist .task-line { align-items: center; min-height: 40px; border-radius: var(--nl-r-small); }
+body.nl #modal.task-modal .tm-sublist .task-line > input[type=checkbox] { width: 18px; height: 18px; margin: 0 4px; accent-color: var(--accent); }
+
+/* the footer: when it was made, then the actions; Delete stays quiet until pointed at */
+body.nl #modal.task-modal .tm-foot { padding-top: 12px; border-top: 1px solid var(--border); gap: 8px; }
+body.nl #modal.task-modal .tm-foot a { display: inline-flex; align-items: center; gap: 4px; }
+body.nl #modal.task-modal .tm-foot button:not(.primary) { border: 1px solid var(--border); background: var(--panel); color: var(--text); }
+body.nl #modal.task-modal .tm-foot button.danger { color: var(--danger); }
+body.nl #modal.task-modal .tm-foot button.danger:hover { border-color: var(--danger); background: var(--danger-soft); }
+body.nl #modal.task-modal .tm-foot button:not(.primary):not(.danger):hover { border-color: var(--accent); }
+body.nl #modal.task-modal .tm-foot .nl-tm-done { min-height: 40px; padding: 8px 20px; background: var(--btn, var(--brand)); border: 1px solid var(--btn, var(--brand)); color: #fff; }
+body.nl #modal.task-modal .tm-compose textarea { min-height: 76px; }
+body.nl #modal.task-modal .tm-access :is(.chip, .pchip, span) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+/* (the light colours above for a light system setting too, not only the light theme picked by hand) */
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) body.nl .pill.prio-2 { color: #4351b8; } :root:not([data-theme="dark"]) body.nl .prio-3 { color: #95500c; } }
+body.nl #modal.task-modal .tm-foot a { text-decoration: underline; text-underline-offset: 3px; }
+body.nl #modal.task-modal .tm-sublist .task-line > input[type=checkbox] { width: 20px; height: 20px; }
+body.nl #modal.task-modal #owner-pick button, body.nl #modal.task-modal #waiting-pick button { min-width: 28px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; }

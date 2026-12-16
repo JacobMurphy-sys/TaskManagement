@@ -624,3 +624,21 @@ out and Insights keeps its reports as the tabs (the owner's earlier decisions, o
   columns), Esc, Open as a page; the "678" case (22 runs in 6 minutes) added to the demo; axe 0 dark and light;
   Explode with the trial off is the window it was.
 
+### Phase 9b: the task window, restyled (done)
+
+The user reviewed mockup 17 (the record panel, brief 6.14) and chose to keep today's task window layout, with the
+new look only. So the window stays centred with its chips under the title, three columns and the footer.
+- `public/nl-taskwin.js` (trial only): an observer on the window dresses whatever it draws, including the parts it
+  draws again after a change: line icons in place of the emoji, and an empty property reads "+ Start", "+ Due",
+  "+ % done", "+ Repeat", "+ Project", "+ Phase" (dashed) rather than "Start none" or "Doesn't repeat". It also
+  names the controls that had no name (close, the subtask boxes, Depends on, Invite).
+- `nl.css` (`body.nl #modal.task-modal`): panels as the shell's (14px radius, 16px padding), chips and buttons
+  36px with 10px corners, a 26px title, icon buttons in the head, Done as the main button, Delete quiet until
+  pointed at, no focus frame round the whole window on opening (each control still shows its own).
+- Not taken from 6.14, by the user's choice: the right-hand panel, the properties list, Mark done in the title
+  row, "Seen by" as one line, the add buttons under the notes and the ⋯ menu. The two icons at the top right
+  are the Notebook link (link the task to a note, or start one about it) and History (every change, with who
+  made it); both stay.
+- Checked: axe 0 dark and light; no emoji left in the window; a subtask, a note and Repeat each redraw it, and it
+  stays dressed; 1440 and 800 (stacks); with the trial off the window is the one it was.
+
