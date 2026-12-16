@@ -18,6 +18,9 @@ window.TIMELINE = {
   },
 
   PERIODS: [
+    { id: 'timing-links-config', date: '2026-12-16', area: 'production', title: 'Timing reports linked in one place',
+      text: 'The timing reports are now linked only in Production › Config, beside the other sources. The second box of file links on Insights › Timing is gone; its link now goes to Config.',
+      points: ['The Matching timing report has its own field in Config', 'Timing, History, Capacity and the learned speeds all read the files set there'] },
     { id: 'foundations', from: '2026-09-29', to: '2026-09-30', area: 'platform', title: 'Foundations',
       text: 'A personal project and task manager, rebuilt on SQLite the same day so it needs no database server, then grown into the CI Manager: ideas, Gantt charts, status reports, budgets and the project charter.' },
     { id: 'together', from: '2026-10-01', to: '2026-10-02', area: 'knowledge', title: 'Working together & knowledge',

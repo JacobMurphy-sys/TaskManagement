@@ -44,11 +44,6 @@ async function renderKpiProduction() {
   const anomalies = p.runs.filter((r) => r.anomaly && r.anomaly.kind !== 'open');
   const shift = (d, by) => { const x = new Date(`${d}T12:00`); x.setDate(x.getDate() + by); return prodYmd(x); };
 
-  const fileHtml = (s) => `<div class="row small admin-only" style="gap:8px;flex-wrap:wrap">
-      <label class="f" style="flex:1;min-width:320px">${s === 'otto' ? 'Matching' : 'Perso'} timing report (where it's saved)
-        <input type="text" data-prod-path="${s}" value="${esc(settings[`kpi_time_${s}`] || '')}" placeholder="e.g. S:\\…\\Daily${s === 'otto' ? 'Matching' : 'Perso'}Timing.xlsx"></label>
-      ${s === 'otto' ? '' : `<label class="f" style="flex:1;min-width:320px" title="The report Power BI's cards-persoed figures come from: Production › Perso › History and the backlog pace add up its Qty Persoed by Production Date">DailyPersoData (the Power BI report)
-        <input type="text" data-pdata-path value="${esc(settings.kpi_perso_data || '')}" placeholder="e.g. S:\\…\\DailyPersoData.xlsx"></label>`}</div>`;
   const tiles = `<div class="kdb-tiles pl-tiles">
       <div class="kdb-tile"><div class="kdb-tile-l">${label} ${unit} made</div><div class="kdb-tile-v">${n(t.cards)}</div><div class="kdb-tile-s">${n(t.jobs)} job${t.jobs === 1 ? '' : 's'} · ${n(t.runs)} run${t.runs === 1 ? '' : 's'}</div></div>
       <div class="kdb-tile"><div class="kdb-tile-l">Machine time busy</div><div class="kdb-tile-v">${PLF.one.format(t.busy_minutes / 60)} h</div><div class="kdb-tile-s">${capacity ? `${Math.round((t.busy_minutes / capacity) * 100)}% of ${p.machines.length} machine${p.machines.length === 1 ? '' : 's'} × ${wStart}–${wEnd}` : 'no working days in view'}</div></div>
@@ -119,9 +114,10 @@ async function renderKpiProduction() {
       <button data-anom-export title="Every run set aside as an anomaly, in one workbook to investigate">⬇ Anomalies to Excel</button>
       <label class="button" title="Load older daily reports to fill in the history (several at once is fine)">📂 Load reports…<input type="file" accept=".xlsx,.xlsm" multiple hidden id="prod-files"></label>`)}
     ${linked ? `<div class="kpi-meta small muted">${esc(label)} timing report: <span title="${esc(p.file || '')}">${esc((p.file || '').split(/[\\/]/).pop())}</span>${p.history.last_read ? ` · read ${esc(fmtDateTime(p.history.last_read.at))}` : ''}
-        · ${n(p.history.runs)} runs kept${p.history.first ? `, ${esc(p.history.first.slice(0, 10))} to ${esc(p.history.last.slice(0, 10))}` : ''} <details class="kpi-info"><summary>⚙</summary><div class="kpi-info-pop card">${fileHtml('perso')}${fileHtml('otto')}</div></details></div>`
+        · ${n(p.history.runs)} runs kept${p.history.first ? `, ${esc(p.history.first.slice(0, 10))} to ${esc(p.history.last.slice(0, 10))}` : ''} <button type="button" class="link small admin-only" data-pl="setup-timing" data-src="${source}" title="Where the timing reports and DailyPersoData are read from: Production › Config › Sources">Where it's read from</button></div>`
     : `<div class="card"><h3 style="margin-top:0">Link the daily ${esc(label.toLowerCase())} timing report</h3>
-        <p class="small">The report with each job's start and end on its machine (${source === 'otto' ? 'Matching\'s daily timing report' : 'e.g. DailyPersoTiming'}). It's read every 10 minutes and each run is kept, so the history builds up day by day even though the report only holds a day. Older reports can be loaded with Load reports….</p>${fileHtml(source)}</div>`}
+        <p class="small">The report with each job's start and end on its machine (${source === 'otto' ? 'Matching\'s daily timing report' : 'e.g. DailyPersoTiming'}). It's read every 10 minutes and each run is kept, so the history builds up day by day even though the report only holds a day. Older reports can be loaded with Load reports….</p>
+        <p class="small">It's linked in Production's Config, with the other sources. <button type="button" class="admin-only" data-pl="setup-timing" data-src="${source}">Link it in Config</button></p></div>`}
     ${p.history.runs ? `
     <div class="row prod-controls" style="gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0">
       <button class="small" data-prod-day="-1" title="Earlier">◀</button><input type="date" id="prod-from" value="${esc(from)}" style="width:auto"><button class="small" data-prod-day="1" title="Later">▶</button>
@@ -148,22 +144,6 @@ async function renderKpiProduction() {
   $('#prod-span')?.addEventListener('change', (e) => set('prodSpan', Number(e.target.value)));
   $('#prod-sens')?.addEventListener('change', (e) => set('prodSens', e.target.value));
   $('#prod-with')?.addEventListener('change', (e) => set('prodWithAnom', e.target.checked));
-  $('[data-pdata-path]')?.addEventListener('change', async (e) => {
-    const v = e.target.value.trim().replace(/^"|"$/g, '');
-    try {
-      await api.patch('/settings', { kpi_perso_data: v });
-      const r = v ? await api.post('/prod/read', { source: 'pdata' }) : null;
-      toast(!r ? 'Saved' : r.status === 'read' ? `Read ${r.rows.toLocaleString('en-GB')} rows of DailyPersoData` : r.status === 'missing' ? 'Saved — but the file can\'t be found there' : r.error || 'Saved', r && r.status !== 'read' ? 'error' : '');
-    } catch (err) { toast(err.message, 'error'); }
-  });
-  $$('[data-prod-path]').forEach((el) => el.addEventListener('change', async () => {
-    try {
-      await api.patch('/settings', { [`kpi_time_${el.dataset.prodPath}`]: el.value.trim().replace(/^"|"$/g, '') });
-      const r = el.value.trim() ? await api.post('/prod/read', { source: el.dataset.prodPath }) : null;
-      toast(!r ? 'Saved' : r.status === 'read' ? `Read ${r.rows} runs (${r.added} new)` : r.status === 'missing' ? 'Saved — but the file can\'t be found there' : r.error || 'Saved', r && (r.status === 'missing' || r.status === 'error') ? 'error' : '');
-    } catch (err) { toast(err.message, 'error'); }
-    renderKpiProduction();
-  }));
   $('#prod-files').addEventListener('change', async (e) => {
     const files = [...e.target.files]; e.target.value = '';
     let added = 0; let rows = 0; const bad = [];
@@ -178,6 +158,9 @@ async function renderKpiProduction() {
   });
   main().onclick = async (e) => {
     if (plInsightsClick(e)) return;
+    // "Where it's read from": the timing report's field in Production › Config › Sources
+    const cfg = e.target.closest('[data-pl="setup-timing"]');
+    if (cfg) { store.set('planHalf', 'config'); renderPlanning().then(() => { const inp = $('#pl-setup')?.querySelector(`[name="kpi_time_${cfg.dataset.src === 'otto' ? 'otto' : 'perso'}"]`); inp?.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => inp?.focus(), 300); }); return; }
     const s = e.target.closest('[data-prod-source]'); if (s) { prodState.sel = null; set('prodSource', s.dataset.prodSource); return; }
     const v = e.target.closest('[data-prod-view]'); if (v) { set('prodView', v.dataset.prodView); return; }
     const d = e.target.closest('[data-prod-day]'); if (d) { set('prodFrom', shift(from, Number(d.dataset.prodDay) * span)); return; }

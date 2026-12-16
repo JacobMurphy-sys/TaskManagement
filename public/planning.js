@@ -681,6 +681,7 @@ async function renderPlanning() {
         <label class="f full">DailyPersoData (the report Power BI uses) — Production Date, job, Qty Persoed<input type="text" name="kpi_perso_data" value="${esc(settings.kpi_perso_data || '')}" placeholder="e.g. S:\\…\\DailyPersoData.xlsx">
           <span class="small ${p.pdata?.status === 'missing' || p.pdata?.status === 'error' ? 'pl-late' : 'muted'}">${p.pdata?.rows ? `✔ ${n(p.pdata.rows)} rows, ${esc(p.pdata.first)} to ${esc(p.pdata.last)} — History and the backlog pace add up its Qty Persoed by Production Date, as Power BI does` : p.pdata?.status === 'missing' ? '⚠ Can\'t find the file there' : p.pdata?.status === 'error' ? `⚠ ${esc(p.pdata.error)}` : 'Link it so History and the backlog pace show the same cards persoed as Power BI. Read every 10 minutes; nothing in it is changed.'}</span></label>
         <label class="f full">Perso timing report (DailyPersoTiming) — each run's start and end, for the Gantt, speeds and anomalies<input type="text" name="kpi_time_perso" value="${esc(settings.kpi_time_perso || '')}" placeholder="e.g. S:\\…\\DailyPersoTiming.xlsx"></label>
+        <label class="f full">Matching timing report — each Matching run's start and end, for Insights › Timing and Capacity's Matching speeds<input type="text" name="kpi_time_otto" value="${esc(settings.kpi_time_otto || '')}" placeholder="e.g. S:\\…\\DailyMatchingTiming.xlsx"></label>
         <label class="f full">Card database (Access) — the Cards table gives each card article's type, material and print sides<input type="text" name="plan_db" value="${esc(settings.plan_db || '')}" placeholder="e.g. S:\\…\\Cards.accdb">
           <span class="small ${cdb.status === 'error' || cdb.status === 'missing' ? 'pl-late' : 'muted'}">${cdb.status === 'ok' ? `✔ ${n(cdb.count)} cards in the ${esc(cdb.table)} table · saved ${esc(fmtDateTime(cdb.modified))} — read again whenever it's saved` : cdb.status === 'missing' ? '⚠ Can\'t find this file' : cdb.status === 'error' ? `⚠ ${esc(cdb.error)}` : cdb.status === 'loading' ? '⏳ Being read in the background (a big database: a minute or so); the page carries on meanwhile' : 'Read only — nothing in the database is changed. It can stay open in Access.'}</span></label>
         <label class="f">Table<input type="text" name="plan_db_table" value="${esc(settings.plan_db_table || 'Cards')}"></label>
@@ -877,7 +878,7 @@ ${half === 'otto' ? ottoSetup() : `
   const plFlush = async () => { return saveBar.save({ quiet: true, queuedOnly: true }); };
   $$('#pl-setup input[name]').filter((el) => !el.closest('[data-plo-machine], [data-pl-machine]') && !el.matches('.pl-speed, .pl-oee, .plo-speed, [data-pl-day], [data-pl-learned], [data-pdata-set]')).forEach((el) => el.addEventListener('change', () => { // (the settings; machines, speeds and the rest have their own below)
     // the production reports: read when saved
-    const report = { kpi_perso_data: 'pdata', kpi_time_perso: 'perso' }[el.name];
+    const report = { kpi_perso_data: 'pdata', kpi_time_perso: 'perso', kpi_time_otto: 'otto' }[el.name];
     if (report) {
       queue(`set:${el.name}`, async () => {
         await api.patch('/settings', { [el.name]: el.value.trim().replace(/^"|"$/g, '') });
