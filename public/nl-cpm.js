@@ -2,13 +2,14 @@
 // ✨ The new layout (trial), phase 7: Capacity in the page pattern. Capacity planning's own code still draws every
 // tab exactly as before (cpm.js); this file only moves its controls into the page's head, after each drawing:
 //   header:  Capacity · Perso | Matching · the scenario · Apply flex · generated (⚠ out of date) · Refresh · ⚙ · ⋯
-//   tabs:    By month · By day · Site · Headcount · Flex (Config is behind ⚙)
-//   toolbar: the tab's own switches (By day: ‹ month › · Cards or Items | Capacity needed · Split by priority)
-// By day's "Everything is done before its cut-off" becomes a banner beside its tiles (amber when work is pushed
+//   tabs:    CPM Monthly · CPM Daily · Site Capacity · Headcount · Flex (Config is behind ⚙)
+//   toolbar: the tab's own switches (CPM Daily: ‹ month › · Cards or Items | Capacity needed · Split by priority)
+// CPM Daily's "Everything is done before its cut-off" becomes a banner beside its tiles (amber when work is pushed
 // past a cut-off). The controls moved are the page's own, so each does exactly what it did. Only while the trial is on.
 
 const nlCpmOn = () => typeof nlOn === 'function' && nlOn();
-const NL_CPM_TABS = [['overview', 'By month'], ['day', 'By day'], ['site', 'Site'], ['headcount', 'Headcount'], ['flex', 'Flex']];
+// the tabs keep Capacity's own names (CPM Monthly, CPM Daily, Site Capacity, Headcount, Flex); Config is behind ⚙
+const NL_CPM_TABS = CPM_TABS.filter(([k]) => k !== 'config');
 
 if (typeof renderCpm === 'function') {
   const cpmDraw = renderCpm;
@@ -73,7 +74,7 @@ function nlCpmAfter() {
     tb.hidden = !left.children.length && !right.children.length;
     row.classList.add('nl-hid');
   }
-  // By day: the cut-off sentence as a banner beside the tiles
+  // CPM Daily: the cut-off sentence as a banner beside the tiles
   if (tab === 'day') {
     const ok = $('.cpm-late-ok', body); const late = $('.cpm-late-note', body); const tiles = $('.kdb-tiles', body);
     if (tiles && (ok || late) && !$('.nl-cpm-sum', body)) {

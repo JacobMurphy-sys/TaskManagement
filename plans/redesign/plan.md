@@ -453,9 +453,9 @@ Each page's own code still draws it; `nl-cpm.js`, `nl-kpi.js` and `nl-capex.js` 
 move its own controls into the head afterwards, so every control does exactly what it did.
 
 - **Capacity:** head with Perso | Matching, the scenario, Apply flex, "Generated …" (with ⚠ Out of date, and
-  Refresh outlined in amber, when stale), Refresh, ⚙ (Config) and ⋯ (Excel, fold or open every section). Tabs By
-  month, By day, Site, Headcount, Flex. The tab's own switches in the toolbar; By day has ‹ month ›, Cards (Items) |
-  Capacity needed, Split by priority, View. By day's "Everything is done before its cut-off" is a banner beside the
+  Refresh outlined in amber, when stale), Refresh, ⚙ (Config) and ⋯ (Excel, fold or open every section). Tabs CPM
+  Monthly, CPM Daily, Site Capacity, Headcount, Flex (Capacity's own names, kept: requested). The tab's own switches in the toolbar; CPM Daily has ‹ month ›, Cards (Items) |
+  Capacity needed, Split by priority, View. CPM Daily's "Everything is done before its cut-off" is a banner beside the
   tiles (green with ✓; amber with ▲ "Work is pushed past its cut-off" when it isn't, the details below the chart).
   Site, Headcount and Flex keep their own controls inside their cards, as the brief says.
 - **Reporting:** head with ‹ week ›, built or loaded when, Rebuild (or "Build from sources instead" for a week loaded
