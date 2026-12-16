@@ -131,7 +131,10 @@ function nlBuild() {
   }
   // the moved controls back home first, so a redraw doesn't lose them
   nlPutBack();
+  const top = $('.nl-nav', side)?.scrollTop || 0;
   side.innerHTML = nlSideHtml();
+  const nav = $('.nl-nav', side);
+  if (nav) { nav.scrollTop = top; nav.addEventListener('scroll', () => nlNavEdges(nav), { passive: true }); }
   for (const sel of NL_MOVE) {
     const el = $(sel); const slot = $(`[data-slot="${sel}"]`, side); if (!el || !slot) continue;
     const holder = sel === '#menu-btn' ? el.closest('.top-menu') : el;
@@ -160,9 +163,29 @@ function nlSync() {
   nlLabels();
   const cur0 = $('#topnav a.active')?.dataset.nav || state.view; const cur = cur0 === 'team' ? 'tasks' : cur0; // Team is reached from Tasks
   $$('[data-nl-nav]', side).forEach((a) => { const on = a.dataset.nlNav === cur; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  nlNavReveal();
   const over = (typeof lastAlerts !== 'undefined' && lastAlerts?.due_tasks || []).filter((t) => !t.project_id && dayDiff(t.due_at) < 0).length; // Tasks holds the standalone tasks
   const c = $('[data-nl-nav="tasks"] .nl-count', side); if (c) { c.hidden = !over; c.textContent = over; c.title = `${over} standalone task${over === 1 ? '' : 's'} overdue`; }
 }
+
+// ---- the page list scrolls on its own when there are more pages than room (the top and the bottom stay put):
+// the page you're on is kept in view, and a fade at an edge says there's more that way
+function nlNavReveal() {
+  const nav = $('#nl-side .nl-nav'); if (!nav) return;
+  const on = $('a.on', nav);
+  if (on) {
+    const n = nav.getBoundingClientRect(); const r = on.getBoundingClientRect(); const pad = 28; // clear of the fade
+    if (r.top < n.top + pad) nav.scrollTop -= n.top + pad - r.top;
+    else if (r.bottom > n.bottom - pad) nav.scrollTop += r.bottom - (n.bottom - pad);
+  }
+  nlNavEdges(nav);
+}
+function nlNavEdges(nav) {
+  const more = nav.scrollHeight > nav.clientHeight + 1;
+  nav.classList.toggle('nl-more-up', more && nav.scrollTop > 1);
+  nav.classList.toggle('nl-more-down', more && nav.scrollTop + nav.clientHeight < nav.scrollHeight - 1);
+}
+window.addEventListener('resize', () => { const nav = $('#nl-side .nl-nav'); if (nav) nlNavEdges(nav); });
 
 // ---- Mine / Everyone, taken out: someone who had Mine on gets the pages' person filters cleared once, since the
 // new layout's Home has no drop-down of its own to clear them with

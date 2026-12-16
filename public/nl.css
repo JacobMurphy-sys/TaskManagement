@@ -42,6 +42,9 @@ body.nl #nl-side :is(.nl-nav a, .nl-row, #bell, #mail-btn, #notices-btn, #menu-b
 body.nl .nl-nav { overflow-x: hidden; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .28) transparent; }
 body.nl .nl-nav::-webkit-scrollbar { width: 6px; height: 0; }
 body.nl .nl-nav::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .28); border-radius: 3px; }
+body.nl .nl-nav.nl-more-down { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
+body.nl .nl-nav.nl-more-up { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px); mask-image: linear-gradient(to bottom, transparent, #000 28px); }
+body.nl .nl-nav.nl-more-up.nl-more-down { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 body.nl .nl-nav::-webkit-scrollbar-track { background: transparent; } /* a short window scrolls the list; nothing in it is squashed */
 body.nl .nl-group { font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--nl-side-mute); padding: 8px 11px 2px; white-space: nowrap; overflow: hidden; }
 body.nl .nl-nav a, body.nl .nl-bottom .nl-row, body.nl .nl-bottom #bell, body.nl .nl-bottom #mail-btn, body.nl .nl-bottom #notices-btn, body.nl .nl-bottom #menu-btn {
@@ -144,7 +147,7 @@ body.nl .nl-gc-foot { border-top: 1px solid var(--border); margin-top: 12px; pad
   body.nl #page { height: auto; flex: 1; min-height: 0; }
   body.nl #nl-side { width: auto; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--nl-side-line); }
   body.nl .nl-search { width: auto; flex: 1; min-width: 180px; }
-  body.nl .nl-nav { order: 3; flex: 1 0 100%; flex-direction: row; flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
+  body.nl .nl-nav { order: 3; flex: 1 0 100%; flex-direction: row; flex-wrap: wrap; overflow: hidden auto; max-height: 112px; margin: 0; padding: 0; } /* three rows; more scroll */
   body.nl .nl-group { display: none; }
   body.nl .nl-nav a { width: auto; padding: 6px 10px; }
   body.nl .nl-bottom { order: 4; flex: 1 0 100%; flex-direction: row; flex-wrap: wrap; border-top: 0; padding-top: 0; }

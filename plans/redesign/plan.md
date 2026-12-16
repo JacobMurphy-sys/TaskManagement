@@ -547,3 +547,14 @@ control's height in the sidebar, the head and the trial's own parts.
 - Projects and CAPEX show their own person drop-down again, as in the usual layout; Tasks opens on All until a chip
   is picked. Someone who had Mine on has the four person filters cleared once, and the saved choice removed.
 
+## The sidebar ready for more modules (requested)
+
+- The page list already scrolled on its own between the top (brand, search) and the bottom (notifications, messages,
+  quick note, the account), which stay put. Added: the page you're on is scrolled into view on every page change; a
+  fade at the top or bottom edge shows there are more pages that way; the list keeps its scroll when the sidebar is
+  drawn again (a page ticked in Settings).
+- Below 900px, where the sidebar stacks above the page, the pages stop at three rows and scroll, instead of growing
+  a row for every few modules.
+- Tried with twelve extra modules at 1440x760 (open and collapsed) and 800px; at 1280x720 today's pages already
+  scroll, with Reporting kept in view. A window where everything fits shows no fade.
+
