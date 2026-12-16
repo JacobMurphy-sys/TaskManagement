@@ -17,11 +17,17 @@ const NL_ROW_UP = 560;
 // A page that draws itself again (the log as you search, a filter) looks its controls up by id straight after
 // replacing #main's content: the moved ones from before must be gone by then, or it finds those instead of its
 // new ones. So they leave the head the moment #main's content is replaced; the new row then comes up as before.
+// The main action and the tabs stay in the head until it's drawn again, so they give up their ids at that moment
+// (Forecast's Upload wired the old file box, and a second upload did nothing).
 (() => {
   const el = document.getElementById('main'); const d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
   if (!el || !d) return;
   Object.defineProperty(el, 'innerHTML', { configurable: true, get() { return d.get.call(this); },
-    set(v) { document.querySelectorAll('#nl-pagehead .nl-pg-up').forEach((x) => x.remove()); d.set.call(this, v); } });
+    set(v) {
+      document.querySelectorAll('#nl-pagehead .nl-pg-up').forEach((x) => x.remove());
+      document.querySelectorAll('#nl-pagehead[data-owner="page"] [id]').forEach((x) => x.removeAttribute('id'));
+      d.set.call(this, v);
+    } });
 })();
 function nlPageRowUp(tools, head, primary) {
   // (a control the page shows a moment later, e.g. Contacts' departments once loaded, goes along; it's counted as a

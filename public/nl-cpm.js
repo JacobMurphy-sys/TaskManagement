@@ -15,6 +15,10 @@ if (typeof renderCpm === 'function') {
   const cpmDraw = renderCpm;
   // eslint-disable-next-line no-global-assign
   renderCpm = async function nlRenderCpm(tab) {
+    // the controls moved into the head last time keep their ids until the head is drawn again; cpm.js wires its
+    // handlers by id, so it would find those old ones first and leave the new ones dead after one change
+    const h = document.getElementById('nl-pagehead');
+    if (h?.dataset.owner === 'cpm') $$('[id]', h).forEach((el) => el.removeAttribute('id'));
     await cpmDraw(tab);
     if (nlCpmOn()) nlCpmAfter();
   };
