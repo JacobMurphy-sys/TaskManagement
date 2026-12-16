@@ -445,3 +445,31 @@ The trial draws Now as the mockup, from the same figures (proddash.js works them
   Library page itself stays (palette and ⋯), as the vault can hold more than the guide.
 - One line in notebook.js: a page is only asked for when the address has a page number (so Unsorted and the guide
   don't ask for a page that isn't there). Same result for every real address.
+
+## Phase 7: Capacity, Reporting and CAPEX (done)
+
+Each page's own code still draws it; `nl-cpm.js`, `nl-kpi.js` and `nl-capex.js` wrap the page's draw function and
+move its own controls into the head afterwards, so every control does exactly what it did.
+
+- **Capacity:** head with Perso | Matching, the scenario, Apply flex, "Generated …" (with ⚠ Out of date, and
+  Refresh outlined in amber, when stale), Refresh, ⚙ (Config) and ⋯ (Excel, fold or open every section). Tabs By
+  month, By day, Site, Headcount, Flex. The tab's own switches in the toolbar; By day has ‹ month ›, Cards (Items) |
+  Capacity needed, Split by priority, View. By day's "Everything is done before its cut-off" is a banner beside the
+  tiles (green with ✓; amber with ▲ "Work is pushed past its cut-off" when it isn't, the details below the chart).
+  Site, Headcount and Flex keep their own controls inside their cards, as the brief says.
+- **Reporting:** head with ‹ week ›, built or loaded when, Rebuild (or "Build from sources instead" for a week loaded
+  from Excel), Prepare this week, ⚙ (Config), ⋯ (today's menu, with Refresh first). Tabs Weekly report, Data,
+  Operations, OTD, Quality, EHS; Data has Database | Legacy data. The weekly report shows four steps, each worked out
+  from what Reporting knows: read (built/loaded when), check (the page's own notices, or cells with errors), write
+  (commentary stored for the week), save (saved when). The commentary and the A3 are side by side as soon as the
+  week opens (today's ✎ Edit A3 switched on): no separate edit mode; clicking a figure or arrow on the A3 still
+  sets it by hand.
+- **CAPEX:** the list under the standard head (which investments, + New investment, ⋯); the person drop-down is the
+  sidebar's Mine / Everyone (the search box stays, decision 7). An investment opens as a page at #/capex/<id>
+  (#/capex/new): breadcrumb, title and status (with whose approval it is), One-pager and Download IR pack, a strip
+  of cost, payback, NPV, ROI (the model's, when it has worked them out) and who asked, then today's form: approval,
+  the 12 steps with each one's state in a word, the step's questions with "Required" and "Important" (optional ones
+  unmarked), Back and Next naming the steps. Save, a decision or Cancel goes back to the list.
+- Not done / no home: Reporting's suggested lines aren't cut to "a few, then a link" (they're as today); CAPEX's
+  approval actions stay in the approval panel (with its comment box) rather than beside the title; the Step by step
+  | Details switch stays above the steps (moving it into the steps' panel would lose it on Details).

@@ -645,3 +645,19 @@ body.nl .nl-step-dot { width: 9px; height: 9px; border-radius: 50%; border: 2px 
 body.nl .nl-kpi-editbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 6px 0 10px; }
 body.nl .nl-kpi-editbar > span { flex: 1 1 320px; }
 body.nl .nl-kpi-more .dd-panel [data-kpi-refresh] { display: block; width: 100%; text-align: left; }
+
+/* ---- CAPEX (nl-capex.js): the list's head, an investment's page */
+body.nl .nl-cx-ctx .seg { flex-wrap: wrap; }
+body.nl .nl-crumb { margin-bottom: 6px; color: var(--muted); }
+body.nl .nl-crumb a { color: var(--accent); }
+body.nl .nl-cx-st { border: 1px solid var(--sc); color: var(--text); background: color-mix(in srgb, var(--sc) 18%, transparent); font-weight: 600; }
+body.nl .nl-cx-page { display: flex; flex-direction: column; gap: 18px; }
+body.nl .nl-cx-sum { margin: 0; }
+body.nl .nl-cx-who { font-size: 1.3rem; }
+body.nl .nl-cx-form { background: var(--panel); border: 1px solid var(--border); border-radius: var(--nl-r-panel); padding: 16px 18px; }
+body.nl .nl-cx-form .cxg-tag.cxg-p1, body.nl .nl-cx-form .cxg-tag.cxg-p2 { font-size: 12px; padding: 1px 8px; border-radius: 999px; }
+body.nl .nl-cx-stw { margin-left: auto; font-size: 12px; color: var(--muted); padding-left: 8px; }
+body.nl .nl-cx-stw.warn { color: var(--nl-amber); font-weight: 600; }
+body.nl .nl-cx-form .cxg-steps [data-cxg-go] { display: flex; align-items: center; }
+body.nl .nl-cx-pack .dd-panel { min-width: 240px; }
+body.nl .nl-cx-stw { white-space: nowrap; }
