@@ -623,3 +623,25 @@ body.nl .nl-banner.warn .nl-sym, body.nl .nl-banner.warn b { color: var(--nl-amb
 @media (max-width: 1000px) { body.nl .nl-cpm-sum { grid-template-columns: minmax(0, 1fr); } }
 body.nl .nl-cpm-tb select { width: auto; min-width: 0; }
 body.nl .nl-cpm-tb .nl-tb-l { flex: 1 1 auto; }
+
+/* ---- Reporting (nl-kpi.js): the old heading and tabs (in the head now), the four steps, the ⋯ menu moved */
+body.nl #main.nl-kpi .kanban-tools > h1, body.nl #main.nl-kpi .kanban-tools > .kpi-tabs { display: none; }
+body.nl .nl-kpi-ctx { display: inline-flex; align-items: center; }
+body.nl .nl-kpi-ctx select { width: auto; }
+body.nl .nl-kpi-more > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 40px; border: 1px solid var(--border); border-radius: var(--nl-r-ctl, 10px); cursor: pointer; }
+body.nl .nl-kpi-more > summary::-webkit-details-marker { display: none; }
+body.nl .nl-steps { list-style: none; margin: 12px 0 4px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+body.nl .nl-step { display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: left; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); font: inherit; cursor: pointer; min-height: 0; }
+body.nl .nl-step:hover { border-color: var(--accent); }
+body.nl .nl-step-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; background: var(--border); }
+body.nl .nl-step-b { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+body.nl .nl-step-b .small { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); overflow-wrap: anywhere; }
+body.nl .nl-step.done .nl-step-n { background: color-mix(in srgb, var(--nl-good) 30%, transparent); }
+body.nl .nl-step.done .nl-sym { color: var(--nl-good); }
+body.nl .nl-step.check { border-color: var(--nl-amber-line); background: var(--nl-amber-bg); }
+body.nl .nl-step.check .nl-step-b .small { color: var(--nl-amber); font-weight: 600; }
+body.nl .nl-step-dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--muted); display: inline-block; }
+@media (max-width: 900px) { body.nl .nl-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+body.nl .nl-kpi-editbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 6px 0 10px; }
+body.nl .nl-kpi-editbar > span { flex: 1 1 320px; }
+body.nl .nl-kpi-more .dd-panel [data-kpi-refresh] { display: block; width: 100%; text-align: left; }
