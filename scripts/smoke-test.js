@@ -867,6 +867,13 @@ async function waitForServer() {
       assert.deepEqual([m.stage, m.status, m.completion_date, m.progress], ['done', 'closed', today, 100], 'closed: completed today, 100%');
       assert.equal((await call('PATCH', `/prod/maint/${m1.id}`, { status: 'open' })).completion_date, null, 'reopened: not completed any more');
       const m2 = await call('POST', '/prod/maint', { description: 'Laser head alarm', machine: 'MX2', reported_date: '2026-01-05', target_date: '2026-01-20' });
+      { // search finds a ticket by its machine or area, and a spare part by its name, number or where it's kept
+        const s1 = await call('GET', '/search?q=Feeder'); const s2 = await call('GET', '/search?q=MX2');
+        assert.ok(s1.maint_tickets.some((x) => x.id === m1.id) && s2.maint_tickets.some((x) => x.id === m2.id) && !s2.maint_tickets.some((x) => x.id === m1.id), 'search: tickets by area and machine');
+        const sp = await call('POST', '/maint/inv', { name: 'Search test sensor', category: 'Sensors', location: 'Cabinet 4, bin 2', quantity: 1 });
+        for (const q of ['cabinet 4', 'test sensor', sp.urn]) assert.ok((await call('GET', `/search?q=${encodeURIComponent(q)}`)).maint_parts.some((x) => x.id === sp.id), `search: a part by "${q}"`);
+        await call('DELETE', `/maint/inv/${sp.id}`);
+      }
       const L = await call('GET', '/prod/maint');
       assert.ok(L.items.length === 2 && L.machines.includes('MX1') && L.stages.verify && L.priorities[4] === 'Critical', 'the register, machines and choices');
       assert.ok(L.items.find((x) => x.id === m2.id).age_days > 30, 'its age in calendar days');

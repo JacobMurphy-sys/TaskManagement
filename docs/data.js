@@ -66,6 +66,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'search-maintenance', date: '2026-12-16', area: 'platform', title: 'Search finds maintenance tickets and spare parts',
+    text: 'The search box now looks in Maintenance too: machine tickets and spare parts come up with everything else, and open at the ticket or the part.',
+    points: ['Tickets by their reference, machine, area, owner, or what was found and done', 'Spare parts by name, label number, where they are kept, category, machine group or supplier', 'Only for accounts with the Maintenance module'] },
   { id: 'coming-up-details', date: '2026-12-15', area: 'production', title: 'What makes up a day in Coming up',
     text: 'On each Production dashboard, clicking a due date in Coming up shows the customers and work orders behind that day\'s figure, as Pending by customer does for a customer.',
     points: ['A due date: every job due that day, the customers with their share, and the statuses', 'Any other row: just that status and daily or renewal', 'A customer or a status narrows the list, and a work order opens its details'] },

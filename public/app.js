@@ -2355,6 +2355,11 @@ async function renderSearch(q) {
       ${card('Notes', r.notes, `<ul class="mini">${r.notes.map((n) => `<li style="display:block">
         <div class="small muted">${esc(fmtDateTime(n.created_at))} · ${n.project_id ? `<a href="#/project/${n.project_id}">${esc(n.project_name)}</a>` : n.task_id ? `<a href="javascript:void 0" data-action="open-task" data-id="${n.task_id}">${esc(n.task_title || 'Task')}</a>` : '<a href="#/dashboard">Quick note on Home, not assigned yet</a>'}</div>
         ${n.title && !n.project_id && !n.task_id ? `<b>${esc(n.title)}</b>` : ''}<div class="pre">${esc(n.body)}</div></li>`).join('')}</ul>`)}
+      ${modOk('maint') ? card('Maintenance <span class="muted small">— machine tickets and spare parts</span>', [...(r.maint_tickets || []), ...(r.maint_parts || [])], `<ul class="mini">${(r.maint_tickets || []).map((t) => `<li style="display:block">
+        <a href="#/maintenance/tickets/${t.id}"><b>${esc(t.ref)}</b> ${esc(t.description.length > 80 ? `${t.description.slice(0, 80)}…` : t.description)}</a> <span class="small muted">${esc({ open: 'Open', in_progress: 'In progress', on_hold: 'On hold', closed: 'Closed' }[t.status] || t.status)}</span>
+        <div class="small muted">${esc([t.machine, t.area, t.owner, fmtDate(t.reported_date)].filter(Boolean).join(' · '))}</div></li>`).join('')}${(r.maint_parts || []).map((x) => `<li style="display:block">
+        <a href="#/maintenance/inventory/${esc(x.urn)}"><b>${esc(x.urn)}</b> ${esc(x.name)}</a> <span class="small muted">${x.quantity} on the shelf${x.min_qty != null && x.quantity <= x.min_qty ? ' · low' : ''}</span>
+        <div class="small muted">${esc([x.location ? `Kept: ${x.location}` : '', x.category, x.machine_group, x.source].filter(Boolean).join(' · '))}</div></li>`).join('')}</ul>`) : ''}
       ${modOk('contacts') ? card('Contacts', r.contacts, `<ul class="mini">${r.contacts.map((c) => `<li style="display:block"><a href="#/contacts"><b>${esc(c.name)}</b></a>
         <span class="small muted">${esc([c.department, c.detail, c.list].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul>`) : ''}
     </div>`;
