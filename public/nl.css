@@ -661,3 +661,7 @@ body.nl .nl-cx-stw.warn { color: var(--nl-amber); font-weight: 600; }
 body.nl .nl-cx-form .cxg-steps [data-cxg-go] { display: flex; align-items: center; }
 body.nl .nl-cx-pack .dd-panel { min-width: 240px; }
 body.nl .nl-cx-stw { white-space: nowrap; }
+
+/* ---- the other pages (nl-pages.js): what's left of their row of controls, as the page's toolbar */
+body.nl #main > .nl-pg-tools { margin-top: 0; padding: 0 0 12px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+body.nl .nl-pg-ctx:empty { display: none; }

@@ -504,6 +504,7 @@ async function route() {
   }
   reschedHydrate(main());
   planFindBar(state.view === 'planning');
+  if (typeof nlPageAfter === 'function') nlPageAfter(state.view); // ✨ the new layout's head for the other pages (nl-pages.js)
 }
 
 // Re-renders the current view (keeping scroll) and the sidebar.

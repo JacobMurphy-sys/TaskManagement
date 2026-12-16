@@ -473,3 +473,16 @@ move its own controls into the head afterwards, so every control does exactly wh
 - Not done / no home: Reporting's suggested lines aren't cut to "a few, then a link" (they're as today); CAPEX's
   approval actions stay in the approval panel (with its comment box) rather than beside the title; the Step by step
   | Details switch stays above the steps (moving it into the steps' panel would lose it on Details).
+
+## Phase 8: the remaining modules (done)
+
+- `public/nl-pages.js`, called at the end of every route (one guarded line in app.js), gives every other page the
+  standard head: its name as in the sidebar, its main action (the primary button, moved), its tabs (Maintenance's
+  Machine tickets | Inventory), ⚙ when it has a Config tab, and ⋯ (its own menu, with its Excel or download links
+  first; the shared Copy link and Print otherwise). The rest of its row of controls stays, as its toolbar, and the
+  content is untouched: Projects, Ideas, Forecast, Maintenance, SIM, Calendar, My work, Library, Contacts, the
+  report, the card database, Settings, the log and backups.
+- Projects' person drop-down is hidden: the sidebar's Mine / Everyone sets it (as since phase 1).
+- A page that draws itself again (a filter, a tab) is picked up again as its row reappears.
+- Not done: a project's own page keeps its own head (it already has title, status and actions); controls inside a
+  page's cards (Maintenance's Excel, PDF and + New issue on its register) stay where they are.
