@@ -303,7 +303,12 @@ function nlPalQuery(q) {
       ...(modOk('contacts') ? r.contacts || [] : []).slice(0, 3).map((c) => ({ label: c.name, sub: 'Contact', ico: 'user', run: () => { location.hash = '#/contacts'; } })),
     ];
     const guides = (r.library || []).slice(0, 6).map((d) => ({ label: d.title, sub: d.folder || 'Library', ico: 'doc', run: () => { location.hash = `#/library/${d.id}`; } }));
-    const all = [['Work orders and cards', [...code, ...wo]], ['Go to', base[1][1]], ['Tasks, projects and records', rec], ['Actions', acts], ['Guides', guides],
+    // Maintenance: machine tickets, and spare parts with where they're kept
+    const mst = { open: 'Open', in_progress: 'In progress', on_hold: 'On hold', closed: 'Closed' };
+    const maint = !modOk('maint') ? [] : [
+      ...(r.maint_tickets || []).slice(0, 4).map((t) => ({ label: `${t.ref} ${t.description}`, sub: ['Machine ticket', t.machine, mst[t.status] || t.status].filter(Boolean).join(' · '), ico: 'maintenance', run: () => { location.hash = `#/maintenance/tickets/${t.id}`; } })),
+      ...(r.maint_parts || []).slice(0, 5).map((x) => ({ label: `${x.urn} ${x.name}`, sub: ['Spare part', x.location ? `kept: ${x.location}` : '', `${x.quantity} on the shelf`].filter(Boolean).join(' · '), ico: 'maintenance', run: () => { location.hash = `#/maintenance/inventory/${x.urn}`; } }))];
+    const all = [['Work orders and cards', [...code, ...wo]], ['Go to', base[1][1]], ['Tasks, projects and records', rec], ['Maintenance', maint], ['Actions', acts], ['Guides', guides],
       ['', [{ label: `All results for “${q}”`, sub: 'the full search page', ico: 'search', run: () => { location.hash = `#/search/${encodeURIComponent(q)}`; } }]]];
     const keep = nlPalItems[nlPalAt]; nlPalDraw(all);
     const again = nlPalItems.indexOf(keep); if (again >= 0) { nlPalAt = again; nlPalMark(); }

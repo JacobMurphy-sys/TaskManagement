@@ -582,3 +582,9 @@ control's height in the sidebar, the head and the trial's own parts.
   inside an open window (`dialog`) and Esc while one is open leave the guide alone; with no window open, Esc and a
   click on the page close it as before.
 
+## Search finds Maintenance (requested; the search itself on dev)
+
+- /api/search returns `maint_tickets` and `maint_parts` (dev, for accounts with the Maintenance module); the usual
+  search page has a Maintenance card. Ctrl K lists them under **Maintenance**: tickets (reference, description,
+  machine, status) and parts (INV number, name, where kept, how many on the shelf), each opening at the ticket or part.
+
