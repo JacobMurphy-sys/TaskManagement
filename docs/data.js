@@ -66,6 +66,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'guide-video-fixes', date: '2026-12-16', area: 'platform', title: 'Two small fixes found while filming the guide',
+    text: 'Recording a short video for each guide page turned up two things that didn\'t behave as they should; both are put right.',
+    points: ['Library: text written as inline code keeps its %% markers on screen, instead of being hidden as a comment', 'Maintenance: closing an issue from its form marks it 100% done, as closing it anywhere else already did'] },
   { id: 'search-maintenance', date: '2026-12-16', area: 'platform', title: 'Search finds maintenance tickets and spare parts',
     text: 'The search box now looks in Maintenance too: machine tickets and spare parts come up with everything else, and open at the ticket or the part.',
     points: ['Tickets by their reference, machine, area, owner, or what was found and done', 'Spare parts by name, label number, where they are kept, category, machine group or supplier', 'Only for accounts with the Maintenance module'] },
