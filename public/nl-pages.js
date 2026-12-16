@@ -7,7 +7,7 @@
 // and leaves the rest of the row as the page's toolbar, or, when only a little is left, moves that up into the head
 // too (nlPageRowUp). The parts moved are the page's own, so each does what it did. Only while the trial is on.
 
-const NL_PAGE_OWN = new Set(['settings', 'planning', 'tasks', 'team', 'dashboard', 'panels', 'notebook', 'cpm', 'kpi', 'capex', 'project', 'nl-kit']);
+const NL_PAGE_OWN = new Set(['settings', 'planning', 'tasks', 'team', 'dashboard', 'panels', 'notebook', 'cpm', 'kpi', 'capex', 'project', 'nl-kit', 'runs']);
 let nlPageObs = null;
 
 // Up to three controls, no wider together than NL_ROW_UP px: they go to the left of the main action, and the row

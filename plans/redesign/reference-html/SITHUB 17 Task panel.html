@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+body{margin:0;background:#0c0a12;color:#f1edf7;font-family:'Baloo 2',system-ui,sans-serif;font-size:15px;line-height:1.35}
+a{color:#ff9ccd}a:hover{color:#ffc4e1}
+button{font:inherit;cursor:pointer}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip}
+.t th,.t td{padding:5px 10px;border-bottom:1px solid #2c2540;text-align:left;vertical-align:middle;font-weight:500}
+.t thead th{font-size:13px;font-weight:600;color:#b8b0cb;background:#16131f}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+</style>
+</head><body>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; background: #0c0a12; display: flex">
+<div aria-hidden="true" style="flex: 1; padding: 26px 0 0 26px; color: #5c5670; font-size: 22px; font-weight: 700">Tasks</div>
+<div role="dialog" aria-label="Task" style="flex: 0 0 940px; box-sizing: border-box; background: #13111c; border-left: 1px solid #4a3f66; padding: 20px 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: center; gap: 12px"><span style="color: #b8b0cb; font-size: 14px">Tasks › no project</span><div style="margin-left: auto; display: flex; gap: 8px"><button style="min-height: 44px; padding: 0 14px; background: #1c1829; color: #f1edf7; border: 1px solid #3a3152; border-radius: 10px">Open as a page</button><button aria-label="More actions: promote to a project, add to today, copy link, delete" style="min-height: 44px; padding: 0 14px; background: #1c1829; color: #f1edf7; border: 1px solid #3a3152; border-radius: 10px; min-width: 44px; padding: 0">⋯</button><button aria-label="Close" style="min-height: 44px; padding: 0 14px; background: #1c1829; color: #f1edf7; border: 1px solid #3a3152; border-radius: 10px; min-width: 44px; padding: 0">✕</button></div></div>
+<div style="display: flex; align-items: center; gap: 14px"><h2 style="margin: 0; font-size: 26px; flex: 1">test task</h2><button style="min-height: 44px; padding: 0 18px; background: #c4267f; color: #ffffff; border: 0; border-radius: 10px; font-weight: 700">✓ Mark done</button></div>
+<div style="flex: 1; min-height: 0; display: flex; gap: 20px; align-items: flex-start">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<section style="background: #1c1829; border: 1px solid #2c2540; border-radius: 14px; padding: 14px 16px">
+<label style="display: block; font-weight: 700; font-size: 16px">Description<textarea rows="2" placeholder="What needs doing, why, links and file paths…" style="display: block; width: 100%; margin-top: 8px; padding-top: 10px; box-sizing: border-box; background: #13111c; color: #f1edf7; border: 1px solid #3a3152; border-radius: 10px; padding: 0 14px; font: inherit; font-weight: 400; font-size: 15px"></textarea></label>
+</section>
+<section style="background: #1c1829; border: 1px solid #2c2540; border-radius: 14px; padding: 14px 16px">
+<h3 style="margin: 0 0 8px; font-size: 16px">Subtasks <span style="color: #b8b0cb; font-weight: 400; font-size: 13px">none yet</span></h3>
+<label style="display: flex"><span style="position: absolute; left: -9999px">New subtask</span><input type="text" placeholder="Add a subtask, then Enter. !high and @fri work too" style="flex: 1; min-width: 0; min-height: 44px; box-sizing: border-box; background: #13111c; color: #f1edf7; border: 1px solid #3a3152; border-radius: 10px; padding: 0 14px; font: inherit"></label>
+</section>
+<section style="background: #1c1829; border: 1px solid #2c2540; border-radius: 14px; padding: 14px 16px">
+<h3 style="margin: 0 0 8px; font-size: 16px">Notes <span style="color: #b8b0cb; font-weight: 400; font-size: 13px">none yet</span></h3>
+<div style="display: flex; gap: 10px; align-items: flex-end"><label style="flex: 1; display: flex"><span style="position: absolute; left: -9999px">New note</span><textarea rows="2" placeholder="Progress, decisions, who said what. A line starting [ ] becomes a subtask" style="flex: 1; min-width: 0; padding-top: 10px; box-sizing: border-box; background: #13111c; color: #f1edf7; border: 1px solid #3a3152; border-radius: 10px; padding: 0 14px; font: inherit"></textarea></label><button style="min-height: 44px; padding: 0 14px; background: #1c1829; color: #f1edf7; border: 1px solid #3a3152; border-radius: 10px">Add note</button></div>
+</section>
+<div style="display: flex; flex-wrap: wrap; gap: 10px"><button style="min-height: 40px; padding: 0 12px; background: transparent; color: #f1edf7; border: 1px dashed #4a3f66; border-radius: 8px">+ Reminder</button><button style="min-height: 40px; padding: 0 12px; background: transparent; color: #f1edf7; border: 1px dashed #4a3f66; border-radius: 8px">+ Meeting</button><button style="min-height: 40px; padding: 0 12px; background: transparent; color: #f1edf7; border: 1px dashed #4a3f66; border-radius: 8px">+ Attach files</button><span style="color: #b8b0cb; font-size: 13px; align-self: center">or drop files, or paste a screenshot, anywhere in this panel</span></div>
+</div>
+<aside aria-label="Task properties" style="flex: 0 0 300px; box-sizing: border-box; background: #1c1829; border: 1px solid #2c2540; border-radius: 14px; padding: 14px 16px">
+<div style="display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px 10px; align-items: center">
+<span style="color: #b8b0cb">Status</span><span><button style="min-height: 36px; padding: 0 12px; background: #1c1829; color: #f1edf7; border: 1px solid #3a3152; border-radius: 8px; font-weight: 600">To do ▾</button></span><span style="color: #b8b0cb">Priority</span><span><button style="min-height: 36px; padding: 0 12px; background: #1c1829; color: #f1edf7; border: 1px solid #3a3152; border-radius: 8px; font-weight: 600">Medium ▾</button></span><span style="color: #b8b0cb">Owner</span><span><button style="min-height: 36px; padding: 0 12px; background: #1c1829; color: #f1edf7; border: 1px solid #3a3152; border-radius: 8px; font-weight: 600">Jacob MURPHY</button></span><span style="color: #b8b0cb">Waiting on</span><span><button style="min-height: 36px; padding: 0 10px; background: transparent; color: #cfc8de; border: 1px dashed #4a3f66; border-radius: 8px">+ Add</button></span><span style="color: #b8b0cb">Start</span><span><button style="min-height: 36px; padding: 0 10px; background: transparent; color: #cfc8de; border: 1px dashed #4a3f66; border-radius: 8px">+ Add</button></span><span style="color: #b8b0cb">Due</span><span><button style="min-height: 36px; padding: 0 10px; background: transparent; color: #cfc8de; border: 1px dashed #4a3f66; border-radius: 8px">+ Add</button></span><span style="color: #b8b0cb">Repeats</span><span><button style="min-height: 36px; padding: 0 10px; background: transparent; color: #cfc8de; border: 1px dashed #4a3f66; border-radius: 8px">+ Add</button></span><span style="color: #b8b0cb">Project</span><span><button style="min-height: 36px; padding: 0 10px; background: transparent; color: #cfc8de; border: 1px dashed #4a3f66; border-radius: 8px">+ Add</button></span><span style="color: #b8b0cb">Progress</span><span><button style="min-height: 36px; padding: 0 12px; background: #1c1829; color: #f1edf7; border: 1px solid #3a3152; border-radius: 8px; font-weight: 600">From subtasks ▾</button></span>
+</div>
+<div style="border-top: 1px solid #2c2540; margin-top: 14px; padding-top: 12px"><div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span><span style="color: #b8b0cb">Seen by</span> only you</span><button style="min-height: 36px; padding: 0 12px; background: #1c1829; color: #f1edf7; border: 1px solid #3a3152; border-radius: 8px">Invite</button></div></div>
+</aside>
+</div>
+<div style="display: flex; justify-content: space-between; align-items: center; color: #b8b0cb; font-size: 13px; border-top: 1px solid #2c2540; padding-top: 12px"><span>Created today 11:33 by Jacob MURPHY</span><a href="#">History (1)</a></div>
+</div>
+</div>
+</body></html>

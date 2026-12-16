@@ -594,3 +594,33 @@ control's height in the sidebar, the head and the trial's own parts.
   own reports, What stands out · Notice given · Merge suggestions, in place of the switch that sat in the toolbar
   below (one row less); the scan field stays at its right. A line in the switch above goes back to Now and Schedule.
 
+## Brief, second version (16 December): panels and What stands out
+
+The second version of the brief (now `brief.md`; mockups 15 to 18 added) adds the drill panel (6.13), the record
+panel (6.14) and What stands out as one screen (6.15). Decisions with the owner: the task window keeps its current
+layout, restyled (not mockup 17's two columns); the findings get labels from the server (type, grouping, rows,
+figures; nothing recalculated); a finding caused by bad-looking data stays, with a warning. Mine / Everyone stays
+out and Insights keeps its reports as the tabs (the owner's earlier decisions, over the brief's).
+
+### Phase 9a: the drill panel (done)
+
+- `public/nl-drill.js`: Production runs (Explode) as a panel from the right over the dimmed page, one scroll area,
+  Esc / ✕ / a click on the page close it. Explode's own state, loading, drilling, comparing and CSV are reused
+  (`plx`, `plxLoad`, `plxClick`, `plxChange`, `plxPush`); only the drawing is new (`plxDraw` and `pllExplode`
+  are wrapped while the trial is on), so the figures and the CSV are as before.
+- Header: title, the drill path as chips (✕ steps back out to how it was before looking inside: the grouping, sort
+  and dates then, from Explode's step-back history), Open as a page (`#/runs/<query>`), ⋯ (CSV, copy link), ✕.
+- Filters: the shared period control (Explode's quick ranges as presets), Group by Customer · Machine · Shift and
+  More for the other groupings, Runs from, Compare with the period before (± line under the tiles, ± columns).
+- Table: the grouped item, Cards, Share (bar and %), Runs, Hours, Cards/h, Avg run, Pace, Remakes, ›; Measure
+  (Cards, Runs, Hours, Remakes) sets the share and the default sort; Columns adds Avg cards and Days with runs;
+  sortable sticky headings with a mark; a filter box (keeps its cursor); the first 15 rows, then "Show all".
+- Outliers (thresholds chosen here, from the explode rows): a row is bad data when its hours are under
+  max(0.5, 0.05 × runs) or its average run is under a minute, or it runs at 8× the whole's cards an hour (3 runs
+  or more): amber row, the reason in words ("22 runs in 0.1 hours: check the source"). A figure far from the whole
+  (10 runs or more): pace at half or under, or double or over; remakes 5% or more and 3× the whole: amber ▲.
+  In Over time, a week at 3× the middle week or more is marked and the bars are sized on the others.
+- Checked: grouping, More, Measure, sort, filter, drill in and out, compare, Matching, CSV (same file name and
+  columns), Esc, Open as a page; the "678" case (22 runs in 6 minutes) added to the demo; axe 0 dark and light;
+  Explode with the trial off is the window it was.
+

@@ -1,7 +1,27 @@
 # SITHUB interface redesign: trial brief for Claude Code
 
-Date: 15 December 2026
-Status: agreed direction, ready to trial. Nothing here has been built yet.
+Date: 16 December 2026 (second version; the first was dated 15 December)
+Status: agreed direction. The trial is partly built from the first version. Section 0 lists what is new.
+
+## 0. What changed since the 15 December version
+
+If you have already built from the first version, these are the only differences. Everything else is unchanged.
+
+**New sections**
+
+- 6.12 Settings, redesigned as three tabs.
+- 6.13 Drill panel, the pattern for every analysis popout.
+- 6.14 Record panel, the pattern for every single item popout (tasks first).
+- 6.15 Production › Insights › What stands out, rebuilt as one screen.
+
+**Amendments**
+
+- Sidebar (4.1): Calendar and People are added under MY WORK. The collapsed icon rail you have already built is fine; keep it, with the expanded state matching the mockups.
+- Tasks (6.7): the details panel is now specified by the record panel in 6.14.
+- Insights (6.5): "What stands out" is now specified by 6.15.
+- Team pack: removed from the trial interface (6.12).
+- Phases (9): three phases added at the end.
+- Seven new mockups, numbered 12 to 18. Mockups 01 to 11 are re-exported with the two extra sidebar entries and are otherwise unchanged.
 
 ## 1. What this is
 
@@ -13,10 +33,10 @@ The folder that came with this brief contains:
 
 | Folder | Contents | How to use it |
 |---|---|---|
-| `mockups/` | 11 PNG mockups at 1440px wide (880px for the search palette) | The visual target. Match layout and hierarchy, not pixels. |
-| `reference-html/` | The same 11 screens as static HTML with inline styles | Read these for exact spacing, sizes and colours. They are static pictures, not components to copy in. |
+| `mockups/` | 18 PNG mockups at 1440px wide (880px for the search palette) | The visual target. Match layout and hierarchy, not pixels. |
+| `reference-html/` | The same 18 screens as static HTML with inline styles | Read these for exact spacing, sizes and colours. They are static pictures, not components to copy in. |
 
-The mockups use real figures taken from screenshots of the dev site on 15 December 2026, so you can recognise which existing data feeds each element.
+The mockups use real figures taken from screenshots of the dev site on 15 and 16 December 2026, so you can recognise which existing data feeds each element.
 
 ## 2. Ground rules
 
@@ -42,6 +62,10 @@ These were discussed and settled. Do not reopen them.
 - One "Mine / Everyone" switch in the sidebar replaces the per page person dropdowns.
 - Export moves into one "⋯" menu per page.
 - Inline explainer lines and "more…" links are removed in favour of the guide.
+- Settings has three tabs: Preferences, Accounts, Server. Lists, money and the charter template live in Preferences.
+- The team pack is removed from the new interface.
+- Popout windows become panels that slide in from the right, in two kinds: a drill panel for analysis and a record panel for one item.
+- Production › Insights › What stands out becomes one screen where the findings list is the index to the figures.
 
 ## 4. The shell (every page)
 
@@ -54,7 +78,7 @@ Fixed on the left, about 228px wide, plum background. From top to bottom:
 1. "SITHUB" wordmark with the existing DEV badge.
 2. "Search or jump to…" button showing "Ctrl K". Opens the palette (4.3).
 3. "Mine | Everyone" switch (4.2).
-4. Group **MY WORK**: Home, Tasks, Projects, Notebook, Ideas, CAPEX.
+4. Group **MY WORK**: Home, Tasks, Calendar, Projects, Notebook, People, Ideas, CAPEX.
 5. Group **OPERATIONS**: Production, Capacity, Forecast, Maintenance, SIM, Reporting.
 6. Pinned at the bottom: Notifications (with count), Quick note (shows its shortcut), user name and Settings.
 
@@ -128,7 +152,7 @@ Rules:
 
 | Today | Trial |
 |---|---|
-| Top bar with 13 items | Sidebar with two groups, 12 items |
+| Top bar | Sidebar with two groups, 14 items |
 | Library (nav item) | Guide button on every page, plus read only "SITHUB guide" notebook |
 | Global search, floating work order finder, per page search boxes | Ctrl K palette, plus the scan field on Production |
 | Home Classic and Home Panels | One Home layout |
@@ -148,6 +172,12 @@ Rules:
 | Per page "Everyone" dropdowns | Sidebar Mine / Everyone |
 | Excel and Export buttons | "⋯" menu |
 | Inline help lines and "more…" | Guide button |
+| Settings › General, Accounts & server, Lists & team pack, Charter template | Settings › Preferences, Accounts, Server |
+| Team pack export and import | Removed from the new interface |
+| "Production runs" popout and similar analysis popouts | Drill panel (6.13) |
+| Task popout and similar single item popouts | Record panel (6.14) |
+| What stands out: about twelve stacked sections | One screen: findings list plus a "Look closer" panel (6.15) |
+| By shift, By job size, By machine, By weekday, By customer tables | One Breakdown table with a group switch |
 
 ## 6. Page specifications
 
@@ -208,7 +238,7 @@ Mockups: `mockups/SITHUB 04 Production History.png`, `mockups/SITHUB 05 Producti
 
 **Insights**
 
-- Three reports as one segmented control in the toolbar: "What stands out" (today's Learned), "Notice given" (today's D+ due out), "Merge suggestions" (today's Optimisation).
+- Three reports as one segmented control in the toolbar: "What stands out" (today's Learned, specified in 6.15), "Notice given" (today's D+ due out), "Merge suggestions" (today's Optimisation).
 - The stream switch in the header replaces the second Perso / Matching / Dispatch / All toggle. Offer "All" only on reports that support it today.
 - One period control on the right replaces each report's own picker.
 - Each report keeps its current content, restyled to the card and table rules.
@@ -232,7 +262,7 @@ Mockup: `mockups/SITHUB 08 Tasks.png`
 - Filter row: Overdue, Blocked, On hold, High priority as toggle buttons with counts, then "Project" and "Group" dropdowns, then the totals.
 - **List layout:** grouped by status, each group a compact table: task (with subtask progress and a priority label where it matters), project or list, waiting on, due, owner. An overdue task gets an amber row. Long groups show a few rows then "Show N more". Groups can collapse.
 - **Board layout:** today's board, with the status tiles removed because the columns already show the counts.
-- **Details panel:** selecting a task opens it beside the list with status, priority, list, waiting on, due, owner, subtasks, notes and the main actions. "Open full page" goes to the existing task view.
+- **Details panel:** selecting a task opens the record panel described in 6.14.
 - Keep the existing quick entry shortcuts (!high, @today, *weekly and so on) and drag to change status.
 
 ### 6.8 Capacity › By day
@@ -273,6 +303,120 @@ Mockup: `mockups/SITHUB 10 CAPEX request.png`
 ### 6.11 Modules not redesigned
 
 Projects, Ideas, Forecast, Maintenance, SIM, Production › Dispatch, and the remaining Capacity and Reporting views were not reviewed in detail. For the trial, give them the shell and the page pattern only: standard header, settings behind the gear, export in "⋯", person dropdown removed in favour of the sidebar switch. Leave their content as it is.
+
+### 6.12 Settings
+
+Mockups: `mockups/SITHUB 12 Settings preferences.png`, `mockups/SITHUB 13 Settings accounts.png`, `mockups/SITHUB 14 Settings server.png`
+
+Settings uses the standard page pattern with three view tabs.
+
+**Preferences**
+
+Three columns of cards:
+
+- Left: **Appearance** (Follow Windows, Light, Dark as three visible choices), **Money** (currency symbol, and an "Edit rates" button opening the existing exchange rates editor), **Project charter template** (current state and "Upload .xlsx"), **My work** ("Export my work", "Import work…", with one line saying what is left out), **Shortcuts** (a read only list of the keyboard shortcuts).
+- Middle: **Lists**. One editor serves three lists, chosen with pills: Idea areas, Project categories, Policy deployment. Columns: name, active, used by, remove. An add field sits under the table. "People and departments" is a link to the People page.
+- Right: **Sidebar pages**. This replaces "Top bar" ordering. Pages are grouped under MY WORK and OPERATIONS, each with a drag handle, a shown checkbox, the open count, and up and down buttons for keyboard use. "Standard order" and "Hide rarely used" are kept.
+
+Some of these cards are personal (appearance, sidebar, my work) and some change the site for everyone (lists, money, charter template). Proposed rule, to confirm with the owner: people without the "Change the setup" right see the site wide cards as read only. Do not loosen any permission that exists today.
+
+**Accounts**
+
+- A plain table: person, username, role, can use (a summary such as "All 9 modules" or "Everything"), last signed in, status. No checkboxes in the table.
+- Selecting a row opens that account beside the table: role, training account, module presets as pills ("Basic only", "Production", "Quality", "Manager, everything"), the nine module checkboxes, the eight extra rights, then "Set a new password", "Deactivate" and "Remove account".
+- "+ Add account" in the header opens the same panel empty, with person, username and first password fields at the top. There is one form, not a separate add form.
+- The host account row is read only, as today.
+
+**Server**
+
+- "Shared SITHUB server": "Server log" and "Restart and update", with one line on what a restart does.
+- "Server PC password": last checked date as a status, next reminder date and who receives it, the interval in weeks (0 turns reminders off), and "I have checked it".
+
+**Team pack**
+
+Remove the team pack card from the new interface. Because the site must behave as today with the trial toggle off, leave the underlying export and import code in place and reachable from the old interface. Do not delete it as part of this work.
+
+**Not seen**
+
+The General tab was only partly visible in the screenshots. Anything on it that is not listed above must be kept and placed in Preferences in the same card style, and reported.
+
+### 6.13 Drill panel (analysis popouts)
+
+Mockups: `mockups/SITHUB 15 Drill panel by customer.png`, `mockups/SITHUB 16 Drill panel by machine.png`
+
+This replaces the centred "Production runs" popout and is the pattern for every popout that analyses a set of rows.
+
+- **Container.** A panel that slides in from the right and covers most of the width, with the page dimmed behind it. One scroll area for the whole panel. Today's popout has separate scrollbars for the table, the chart and the window; remove those. Esc and "✕" close it.
+- **Header.** The title, then the drill path as chips. It starts at "All runs". Opening a row adds a chip (for example a customer code), and removing a chip steps back out. On the right: "Open as a page" (a full page at a shareable address), the "⋯" menu (CSV export, copy link) and close.
+- **Filter row.** The shared period control, "Group by" as a visible segmented control (Customer, Machine, Shift, then "More" for the remaining groupings), "Runs from" and "Compare with the period before".
+- **KPI strip.** The six existing tiles, unchanged in content.
+- **Table.** Nine columns by default: the grouped item, Cards, Share of cards (bar and percent), Runs, Hours, Cards/h, Avg run, Pace, Remakes, then a "›" button that opens the row. Sticky header, sortable columns with a visible sort mark, and a Total row.
+  - "Measure" (Cards, Runs, Hours, Remakes) replaces "% bar shows". It changes the share bar, its column and the default sort together.
+  - "% cards" is dropped because it duplicates the share. "% runs" and "% hours" appear as the share when their measure is chosen.
+  - "Avg cards" and any other secondary column move behind "Columns".
+  - A "Filter …" box above the table narrows rows as you type.
+- **Outliers.** A value far from the overall figure gets an amber warning mark, and a row that looks like bad data gets an amber row with a short reason in words. Example: machine "678" shows 22 runs in 0.1 hours at 1,219% pace. Do not use red bars on every row, and do not show an anomaly as a green bar. Choose the thresholds from what the code already knows about anomalies, and report what you chose.
+- **Over time.** Beside the table, always visible: one line per week with cards an hour as the bar and number, then pace. It follows the current filters and drill path.
+- **Footer.** One line of definition. The longer explanation belongs in the guide.
+- **Short tables.** With three or eight rows the panel simply ends sooner. Do not stretch rows or leave a tall empty table.
+
+### 6.14 Record panel (single item popouts)
+
+Mockup: `mockups/SITHUB 17 Task panel.png`
+
+This replaces the task popout and is the pattern for viewing or editing one item. Apply it to tasks first. Projects and ideas should follow the same pattern later. CAPEX requests keep the full page in 6.10.
+
+- **Container.** A right hand panel about 940px wide over the dimmed page. Header: where the item lives ("Tasks › no project"), "Open as a page", "⋯", close.
+- **Title row.** The editable title and one primary action, "Mark done".
+- **Left, the work:** Description, Subtasks, Notes. Each section takes only the height its content needs. The existing shortcuts stay (!high and @fri in subtasks, a line starting [ ] in a note becomes a subtask).
+- **Right, properties:** one list of label and value: Status, Priority, Owner, Waiting on, Start, Due, Repeats, Project, Progress. A property with no value shows "+ Add" instead of a chip reading "none".
+- **"Seen by"** is one line ("only you", or the names) with an "Invite" button. It expands to today's "Who sees it" detail when used.
+- **Reminders, meetings and attachments** are three add buttons under the notes. Each becomes a section only once it has content. Dropping files or pasting a screenshot works anywhere in the panel.
+- **Footer:** created line and "History".
+- **"⋯" menu:** "Promote to a project", "Delete", "Copy link", and the two icon actions that sit at the top right of today's popout. Identify what those two icons do and keep both.
+
+### 6.15 Production › Insights › What stands out
+
+Mockup: `mockups/SITHUB 18 Insights what stands out.png`
+
+Today this report is about twelve sections stacked on one long page. The new page has four areas and should fit one screen on a 1920 by 1080 display.
+
+**Top strip**
+
+- One "Plan accuracy" tile holds the three timing methods side by side (as set up now, learned speeds plus OEE, card by card), with the closest one marked and the button that applies it. This replaces three tiles and the amber banner.
+- Then "Runs vs plan", "Set-up a run" and "Remakes".
+- The run, card and day totals move to the header's freshness text. "N anomalies left out" sits next to the period control.
+
+**Left: "What stands out"**
+
+- Every finding as one short line with a type tag: Plan, Time, Customer, Cards, Machine, Quality. Pills above filter by type and show counts.
+- The supporting numbers that today sit in brackets inside the sentence are left out of the line. They show in the table when the finding is selected.
+- Findings that need attention are amber with a warning mark.
+- A finding caused by an anomalous row (the machine "678" case) must say so, or be suppressed. Ask the owner which.
+
+**Right: "Look closer"**
+
+One panel with three modes, plus "Open in full", which opens the drill panel from 6.13 in the same state.
+
+| Mode | Replaces today's sections |
+|---|---|
+| Breakdown, with a group switch: Customer, Machine, Shift, Weekday, Job size, Week | By shift, By job size, By machine, By weekday, By customer |
+| Exceptions, with a switch between four lists | Cards that run unlike their kind, the jobs that ran long table, Remakes by customer, Late by customer and shipper |
+| Tune the plan, with a count of waiting changes | Speeds by kind of card (with "Apply" per row and "Apply the N confident speeds"), Estimated OEE by customer (with "Apply") |
+
+Selecting a finding switches the panel to the mode and grouping that explains it, and marks the rows involved. Example: "The morning shift runs 55% slower than the afternoon shift" shows Breakdown by Shift with Morning and Afternoon marked. You need a small mapping from each finding type to a mode, a grouping and the rows to mark.
+
+Breakdown and the drill panel should be the same component at two sizes.
+
+**Below: "Week by week"**
+
+Always visible. Bars are cards an hour, with pace under each week. When a finding refers to specific weeks, mark them.
+
+**Moved**
+
+"Explode" and "Excel" go to the "⋯" menu. The small notes under each old table (shift start times, usual set up per machine) go to the guide.
+
+Only Breakdown by Shift is drawn. Build Exceptions and Tune the plan in the same table style.
 
 ## 7. Accessibility and readability
 
@@ -328,6 +472,9 @@ Stop after each phase for review.
 6. **Notebook, quick notes, guide notebook.**
 7. **Capacity, Reporting, CAPEX.**
 8. **Remaining modules:** shell and pattern only.
+9. **Panels.** The drill panel and record panel as shared components, then the "Production runs" popout and the task popout moved onto them.
+10. **What stands out**, which reuses the drill panel's table.
+11. **Settings.**
 
 ## 10. Placeholders and assumptions in the mockups
 
@@ -342,6 +489,10 @@ Do not treat these as specifications.
 - Notebook assumes quick notes can sit in the Unsorted section (see 6.6).
 - The scan field assumes the scanner types into the focused field (see 6.3).
 - Some sidebar counts and Home "Operations" lines assume the data is already available on the client.
+- Settings: the Shortcuts card is new, "Edit rates" stands in for an editor that was not visible, and the read only rule for site wide cards is a proposal.
+- Drill panel: the outlier thresholds and wording are invented, and "More" stands in for the groupings not shown.
+- Record panel: the purpose of the two icons at the top right of today's task popout is unknown.
+- What stands out: the type tags, their counts, the shortened sentences and the "15" on Tune the plan are illustrative. Derive them from the real findings.
 
 ## 11. What to report back after each phase
 
