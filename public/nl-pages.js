@@ -4,11 +4,47 @@
 // Settings, the log, backups). Each page still draws its own row of controls; this moves its parts into the head:
 //   the page's name (as in the sidebar) · its main action (the primary button) · its tabs · ⚙ when it has a Config tab
 //   · ⋯ (its own menu, and its exports: an Excel or a download link)
-// and leaves the rest of the row as the page's toolbar. A person drop-down that the sidebar's Mine / Everyone already
-// sets is hidden. The parts moved are the page's own, so each does what it did. Only while the trial is on.
+// and leaves the rest of the row as the page's toolbar, or, when only a little is left, moves that up into the head
+// too (nlPageRowUp). The parts moved are the page's own, so each does what it did. Only while the trial is on.
 
 const NL_PAGE_OWN = new Set(['settings', 'planning', 'tasks', 'team', 'dashboard', 'panels', 'notebook', 'cpm', 'kpi', 'capex', 'project', 'nl-kit']);
 let nlPageObs = null;
+
+// Up to three controls, no wider together than NL_ROW_UP px: they go to the left of the main action, and the row
+// goes. Words left in the row: a short line beside the title, a long one behind an ⓘ. Wider rows (SIM's day, the
+// calendar's) stay as the page's toolbar. The controls are moved, not copied, so each does what it did.
+const NL_ROW_UP = 560;
+// A page that draws itself again (the log as you search, a filter) looks its controls up by id straight after
+// replacing #main's content: the moved ones from before must be gone by then, or it finds those instead of its
+// new ones. So they leave the head the moment #main's content is replaced; the new row then comes up as before.
+(() => {
+  const el = document.getElementById('main'); const d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+  if (!el || !d) return;
+  Object.defineProperty(el, 'innerHTML', { configurable: true, get() { return d.get.call(this); },
+    set(v) { document.querySelectorAll('#nl-pagehead .nl-pg-up').forEach((x) => x.remove()); d.set.call(this, v); } });
+})();
+function nlPageRowUp(tools, head, primary) {
+  // (a control the page shows a moment later, e.g. Contacts' departments once loaded, goes along; it's counted as a
+  // select would be: about 200px)
+  const left = [...tools.children].filter((el) => !el.classList.contains('nl-hid') && !el.classList.contains('spacer'));
+  const words = left.filter((el) => el.matches('span, p, small') && !el.querySelector('input, select, button, a'));
+  const ctl = left.filter((el) => !words.includes(el));
+  const w = ctl.reduce((n, el) => n + (el.offsetParent !== null ? el.getBoundingClientRect().width : 200), 0);
+  if (ctl.length > 3 || w > NL_ROW_UP) return;
+  const ctx = $('.nl-pg-ctx', head); const hr = $('.nl-head-r', head);
+  for (const el of words) {
+    if (el.textContent.trim().length <= 90) { el.classList.add('nl-pg-note'); el.title = el.textContent.trim(); ctx.append(el); continue; }
+    ctx.insertAdjacentHTML('beforeend', '<details class="hint nl-pg-hint"><summary aria-label="About this page" title="About this page">ⓘ</summary><div class="hint-pop"></div></details>');
+    $('.hint-pop', ctx.lastElementChild).append(el);
+  }
+  if (ctl.length) {
+    // a box being typed in (the log's search draws itself again as you type) keeps the cursor where it was
+    const a = document.activeElement; const typing = a && ctl.some((el) => el.contains(a)) ? { el: a, s: a.selectionStart, e: a.selectionEnd } : null;
+    const box = document.createElement('div'); box.className = 'nl-pg-up'; box.append(...ctl); hr.insertBefore(box, primary && primary.parentElement === hr ? primary : hr.firstChild);
+    if (typing) { typing.el.focus({ preventScroll: true }); try { typing.el.setSelectionRange(typing.s, typing.e); } catch { /* not a text box */ } }
+  }
+  tools.classList.add('nl-hid');
+}
 
 function nlPageAfter(view) {
   if (!(typeof nlOn === 'function' && nlOn()) || NL_PAGE_OWN.has(view)) return;
@@ -46,11 +82,12 @@ function nlPageAfter(view) {
     if (panel && exports.length) { exports.reverse().forEach((a) => panel.prepend(a)); panel.insertBefore(document.createElement('hr'), panel.children[exports.length] || null); }
     hr.append(dd);
   } else exports.forEach((a) => a.classList.add('nl-hid'));
-  // what's left of the row is the page's toolbar
+  // what's left of the row is the page's toolbar; a row with only a little in it goes up into the head instead
   h1?.classList.add('nl-hid'); tabsEl?.classList.add('nl-hid');
   if (tools) {
     tools.dataset.nlLifted = '1'; tools.classList.add('nl-pg-tools');
     if (![...tools.children].some((el) => !el.classList.contains('nl-hid') && !el.classList.contains('spacer'))) tools.classList.add('nl-hid');
+    else nlPageRowUp(tools, head, primary);
   } else bareH1.dataset.nlLifted = '1';
   head.hidden = false;
 }

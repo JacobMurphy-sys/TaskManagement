@@ -558,3 +558,18 @@ control's height in the sidebar, the head and the trial's own parts.
 - Tried with twelve extra modules at 1440x760 (open and collapsed) and 800px; at 1280x720 today's pages already
   scroll, with Reporting kept in view. A window where everything fits shows no fade.
 
+## Small rows up into the head (requested)
+
+- `nlPageRowUp` (nl-pages.js): after the head is built, what's left of a page's row goes up into the head, left of
+  the main action, when it is at most three controls and about 560px together; the row then goes. Words left in the
+  row: a line up to 90 characters beside the title (shortened with … to keep the head on one row, whole on hover),
+  a longer one behind an ⓘ. Wider rows stay as the page's toolbar.
+- Up now: Ideas, Projects (board and timeline), Contacts, Library, My work, Activity log, Tickets, Status report,
+  Forecast, Card database, Backups, the inventory. Staying: SIM (day navigator), Calendar.
+- A page that draws itself again looks its controls up by id straight after replacing #main's content, so the moved
+  ones leave the head at that moment (an innerHTML setter on #main); otherwise the log's search found the old box and
+  lost the cursor. A box being typed in keeps its cursor when it moves up.
+- Checked: each moved control used (views, person, order, search while typing, filters, period), axe on ten pages:
+  nothing from the head; the inventory's empty categories and one avatar colour on Contacts are below contrast in
+  their own content (left for later).
+

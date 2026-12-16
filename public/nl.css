@@ -655,6 +655,21 @@ body.nl .nl-cx-pack .dd-panel { min-width: 240px; }
 body.nl .nl-cx-stw { white-space: nowrap; }
 
 /* ---- the other pages (nl-pages.js): what's left of their row of controls, as the page's toolbar */
+body.nl #nl-pagehead .nl-pg-up { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+body.nl #nl-pagehead .nl-pg-up :is(button, select, summary, a.button, input:not([type=checkbox]):not([type=radio])) { min-height: 36px; }
+body.nl #nl-pagehead .nl-pg-up .seg > button { min-height: 36px; padding-inline: 14px; }
+body.nl #nl-pagehead .nl-pg-up input:not([type=checkbox]):not([type=radio]) { width: 220px; }
+body.nl #nl-pagehead .nl-pg-up select { width: auto; max-width: 240px; }
+body.nl #nl-pagehead .nl-pg-up label.person-pick { margin: 0; }
+body.nl #nl-pagehead .nl-pg-note { color: var(--muted); font-size: 13px; margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@media (min-width: 901px) { /* one row: the title's line shortens (… and the whole of it on hover) before the controls wrap */
+  body.nl #nl-pagehead .nl-head:has(.nl-pg-up) { flex-wrap: nowrap; }
+  body.nl #nl-pagehead .nl-head:has(.nl-pg-up) .nl-head-l { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; }
+  body.nl #nl-pagehead .nl-head:has(.nl-pg-up) .nl-head-l h1 { flex: none; }
+  body.nl #nl-pagehead .nl-head:has(.nl-pg-up) .nl-pg-ctx { display: flex; align-items: center; min-width: 0; }
+  body.nl #nl-pagehead .nl-head:has(.nl-pg-up) .nl-head-r { flex: none; flex-wrap: nowrap; }
+}
+body.nl #nl-pagehead .nl-pg-hint { margin-left: 4px; }
 body.nl #main > .nl-pg-tools { margin-top: 0; padding: 0 0 12px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
 body.nl .nl-pg-ctx:empty { display: none; }
 
