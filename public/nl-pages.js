@@ -8,7 +8,6 @@
 // sets is hidden. The parts moved are the page's own, so each does what it did. Only while the trial is on.
 
 const NL_PAGE_OWN = new Set(['settings', 'planning', 'tasks', 'team', 'dashboard', 'panels', 'notebook', 'cpm', 'kpi', 'capex', 'project', 'nl-kit']);
-const NL_PAGE_PERSON = { kanban: 'boardPerson' }; // pages whose person drop-down Mine / Everyone sets (nl.js)
 let nlPageObs = null;
 
 function nlPageAfter(view) {
@@ -47,9 +46,6 @@ function nlPageAfter(view) {
     if (panel && exports.length) { exports.reverse().forEach((a) => panel.prepend(a)); panel.insertBefore(document.createElement('hr'), panel.children[exports.length] || null); }
     hr.append(dd);
   } else exports.forEach((a) => a.classList.add('nl-hid'));
-  // the person drop-down the sidebar's Mine / Everyone sets
-  const pk = NL_PAGE_PERSON[view];
-  if (pk && tools) $$('label.person-pick', tools).forEach((l) => { const s = $('select', l); if (s && /everyone/i.test(s.options[0]?.text || '')) l.classList.add('nl-hid'); });
   // what's left of the row is the page's toolbar
   h1?.classList.add('nl-hid'); tabsEl?.classList.add('nl-hid');
   if (tools) {

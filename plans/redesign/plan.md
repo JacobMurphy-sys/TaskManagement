@@ -538,3 +538,12 @@ control's height in the sidebar, the head and the trial's own parts.
 - Checks: an interaction test (move, untick, Standard order, add a list item, rates, theme, modules, presets,
   rights, deactivate, add and remove an account, reminder weeks, reload keeps the tab), axe 0 on the three tabs in
   dark and light, and the page with the trial off as before.
+
+## Mine / Everyone taken out (requested)
+
+- The sidebar's Mine / Everyone switch is gone: it only set the person filters of Home, Projects and CAPEX (Tasks has
+  its own My tasks / All chips and the Team view), and a switch in the sidebar quietly narrowing other pages was
+  easy to forget.
+- Projects and CAPEX show their own person drop-down again, as in the usual layout; Tasks opens on All until a chip
+  is picked. Someone who had Mine on has the four person filters cleared once, and the saved choice removed.
+

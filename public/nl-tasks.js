@@ -13,7 +13,7 @@ const nlMe = () => (typeof ACCT !== 'undefined' && ACCT.account?.person) || '';
 const nlMine = (t) => !!nlMe() && splitOwners(t.owner).some((o) => sameName(o, nlMe()));
 // Tasks holds the standalone tasks only (project tasks live in their project, on Home and under Team); a list keeps
 // whatever was put on it. The old "All open" and "Standalone" views are both "All" now.
-const nlTView = () => { const v = store.get('nlTaskView', nlPrefs().scope === 'mine' && nlMe() ? 'mine' : 'all'); return v === 'standalone' ? 'all' : v; };
+const nlTView = () => { const v = store.get('nlTaskView', 'all'); return v === 'standalone' ? 'all' : v; };
 const nlSolo = (t) => !t.project_id;
 const nlTSaved = () => store.get('nlTaskSaved', []) || [];
 

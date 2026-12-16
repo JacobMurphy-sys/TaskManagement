@@ -1,6 +1,6 @@
 'use strict';
 // ✨ The new layout (trial), phase 7: CAPEX. The list keeps its content under the standard head (CAPEX · which
-// investments · + New investment · ⋯); the person drop-down is the sidebar's Mine / Everyone. Opening an investment
+// investments · + New investment · ⋯); the person drop-down stays in the toolbar. Opening an investment
 // goes to a page of its own (#/capex/<id>, #/capex/new) instead of the window: a breadcrumb, the title and its status,
 // One-pager and IR pack, a strip of its figures (cost, payback, NPV, ROI, who asked), then today's form exactly as it
 // is (approval, the steps on the left and the step's questions on the right), with "Required" and "Important" in
@@ -39,7 +39,6 @@ function nlCxListHead() {
   if (seg) { seg.classList.add('nl-cx-seg'); $('.nl-cx-ctx', head).append(seg); }
   if (dd) { dd.classList.add('nl-kpi-more'); $('.nl-head-r', head).append(dd); }
   tools.classList.add('nl-hid');
-  $('#cx-who', m)?.closest('label')?.classList.add('nl-hid'); // the person: Mine / Everyone in the sidebar
   head.hidden = false;
 }
 

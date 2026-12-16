@@ -104,14 +104,10 @@ const NL_MOVE = ['#notices', '#bell', '#mail', '#menu-btn'];
 const nlHomes = new Map();
 
 function nlSideHtml() {
-  const scope = nlPrefs().scope || 'everyone';
-  const me = ACCT.account?.person;
   const rail = nlRailOn();
   return `<div class="nl-top"><a class="nl-brand" href="#/dashboard" title="Home"><img src="favicon.svg" alt="" class="nl-logo"><span class="brand-name">${brandName()}</span></a></div>
     <button type="button" class="nl-rail-btn" data-nl="rail" aria-keyshortcuts="[" aria-pressed="${rail}" aria-label="${rail ? 'Keep the sidebar open' : 'Collapse the sidebar'} ( [ )" title="${rail ? 'Keep the sidebar open' : 'Collapse the sidebar to its icons'} ( [ )">${nlRailBtn(rail)}</button>
     <button type="button" class="nl-search" data-nl="palette" aria-keyshortcuts="Control+K" title="Search or jump to (Ctrl K)">${nlIco('search')}<span>Search or jump to…</span><kbd>Ctrl K</kbd></button>
-    ${me ? `<div class="nl-scope" role="group" aria-label="Whose work the pages show">
-      <button type="button" data-nl-scope="mine" aria-pressed="${scope === 'mine'}" title="Mine: the pages show your own work">${nlIco('user')}<span class="nl-lbl">Mine</span></button><button type="button" data-nl-scope="everyone" aria-pressed="${scope !== 'mine'}" title="Everyone: the pages show everyone's work">${nlIco('team')}<span class="nl-lbl">Everyone</span></button></div>` : ''}
     <nav class="nl-nav" aria-label="Pages">${NL_GROUPS.map(([g, keys]) => {
       const shown = nlGroupOrder(keys).filter(nlTopShown);
       return shown.length ? `<div class="nl-group">${esc(g)}</div>${shown.map((k) => { const a = nlTop(k);
@@ -168,16 +164,12 @@ function nlSync() {
   const c = $('[data-nl-nav="tasks"] .nl-count', side); if (c) { c.hidden = !over; c.textContent = over; c.title = `${over} standalone task${over === 1 ? '' : 's'} overdue`; }
 }
 
-// ---- Mine / Everyone ----------------------------------------------------------------------------
-// One switch for the pages that have a person drop-down today (Home, Projects, Tasks, CAPEX): Mine sets
-// them to you, Everyone clears them. Picking someone else in a page's own drop-down still works.
-const NL_PERSON_KEYS = ['homePerson', 'boardPerson', 'tasksPerson', 'cxWho'];
-async function nlScope(scope) {
-  const me = ACCT.account?.person; if (!me) return;
-  for (const k of NL_PERSON_KEYS) store.set(k, scope === 'mine' ? me : '');
-  await nlSave({ scope });
-  $$('[data-nl-scope]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.nlScope === scope)));
-  route();
+// ---- Mine / Everyone, taken out: someone who had Mine on gets the pages' person filters cleared once, since the
+// new layout's Home has no drop-down of its own to clear them with
+async function nlScopeGone() {
+  if (nlPrefs().scope !== 'mine') return;
+  for (const k of ['homePerson', 'boardPerson', 'tasksPerson', 'cxWho']) store.set(k, '');
+  try { await nlSave({ scope: null }); } catch { /* tried again next time */ }
 }
 
 // ---- the palette (Ctrl K, and / while the trial is on) -------------------------------------------
@@ -417,13 +409,12 @@ window.addEventListener('keydown', (e) => {
 }, true);
 document.addEventListener('click', (e) => {
   if (!nlOn()) return;
-  const t = e.target.closest('[data-nl], [data-nl-scope], [data-nl-head], #nl-guide');
+  const t = e.target.closest('[data-nl], [data-nl-head], #nl-guide');
   if (!t) { if ($('#nl-guide-card') && !e.target.closest('#nl-guide-card')) nlGuideClose(); return; }
   if (t.id === 'nl-guide') { nlGuideOpen(); return; }
   if (t.dataset.nl === 'palette') { nlPaletteOpen(); return; }
   if (t.dataset.nl === 'rail') { nlRail(!nlRailOn()); return; }
   if (t.dataset.nl === 'guide-x') { if (t.tagName !== 'A') e.preventDefault(); nlGuideClose(); return; }
-  if (t.dataset.nlScope) { nlScope(t.dataset.nlScope); return; }
   if (t.dataset.nlHead !== undefined) { e.preventDefault(); const id = t.dataset.nlHead; const h = id && $(`#nl-guide-card .nl-gc-body [id="${CSS.escape(id)}"]`); (h || [...$$('#nl-guide-card .nl-gc-body h2, #nl-guide-card .nl-gc-body h3')].find((x) => x.textContent.trim() === t.textContent.trim()))?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
 });
 // where you are follows the top bar's own highlighting (it's still kept, just hidden)
@@ -434,5 +425,6 @@ setInterval(() => { if (nlOn()) nlSync(); }, 30000);
 // As last used in this browser straight away; then the account's own once it's known (app.js init).
 nlApply(!!store.get('nlLast', {}).trial);
 async function nlStart() {
+  nlScopeGone();
   nlApply(!!nlPrefs().trial);
 }
