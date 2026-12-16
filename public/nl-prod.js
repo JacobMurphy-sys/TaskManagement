@@ -104,8 +104,11 @@ function nlProdDecorate() {
   more.unshift(...orderItems);
 
   // the stream switch: what this view supports (Timing: Perso and Matching; D+ due out: also All)
-  const streams = w.tab === 'insights' ? (w.sub === 'dplus' ? [...nlPlStreams, ['both', 'All']] : null) : w.timing ? nlPlStreams.slice(0, 2) : nlPlStreams;
+  // on Insights the line switch stays, none picked, as the way straight back to a line (Notice given: its own filter, with All)
+  const insWay = w.tab === 'insights' && w.sub !== 'dplus';
+  const streams = w.tab === 'insights' ? (w.sub === 'dplus' ? [...nlPlStreams, ['both', 'All']] : nlPlStreams) : w.timing ? nlPlStreams.slice(0, 2) : nlPlStreams;
   const onStream = (s) => {
+    if (insWay) return nlPlGo({ tab: 'now', sub: 'dash', stream: s });
     if (w.tab === 'insights' && w.sub === 'dplus') { const b = $(`[data-dpl-source="${s}"]`, m); if (s !== 'both') store.set('nlProdStream', s); if (b) b.click(); return; }
     if (w.timing) { store.set('nlProdStream', s); $(`[data-prod-source="${s}"]`, m)?.click(); return; }
     if (w.tab === 'delays' && s !== 'disp') return nlPlGo({ tab: 'now', sub: 'dash', stream: s });
@@ -154,7 +157,7 @@ function nlProdDecorate() {
   const head = nlPageHead();
   const bar = $('#pf-bar'); if (bar && head.contains(bar)) document.body.append(bar); // out of the way while the head is drawn again
   head.dataset.owner = 'prod';
-  head.innerHTML = `${k.header({ title: 'Production', stream: streams ? { items: streams, value: w.stream === 'both' ? 'both' : w.stream, onChange: onStream, label: 'Stream' } : null,
+  head.innerHTML = `${k.header({ title: 'Production', stream: streams ? { items: streams, value: insWay ? '' : w.stream === 'both' ? 'both' : w.stream, onChange: onStream, label: insWay ? 'Back to a line' : 'Stream' } : null,
       fresh: w.cfg ? null : fresh,
       side: { label: 'Insights', pressed: w.tab === 'insights' && !w.cfg, title: w.tab === 'insights' ? 'Back to the line' : 'What stands out, notice given, merge suggestions', run: () => (w.tab === 'insights' && !w.cfg ? nlPlGo({ tab: 'now', sub: 'dash' }) : nlPlGo({ tab: 'insights', sub: 'learn' })) },
       refresh: refresh ? { run: () => refresh.click(), label: 'Refresh' } : null, primary: gen && !w.cfg ? { label: 'Generate plan', run: () => gen.click() } : null,
