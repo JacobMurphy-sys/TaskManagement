@@ -67,10 +67,10 @@ function docMeta(src) {
   return { props, tags: [...tags], aliases };
 }
 
-// %%comments%% and <!-- comments --> taken out, except inside code blocks (Obsidian shows those as they are)
+// %%comments%% and <!-- comments --> taken out, except inside code blocks and `inline code` (Obsidian shows those as they are)
 function withoutComments(src) {
   return String(src).split(/((?:^|\n)(?:```|~~~)[^\n]*\n[\s\S]*?\n(?:```|~~~)[^\n]*(?=\n|$))/)
-    .map((part, i) => (i % 2 ? part : part.replace(/%%[\s\S]*?%%/g, '').replace(/<!--[\s\S]*?-->/g, ''))).join('');
+    .map((part, i) => (i % 2 ? part : part.replace(/`[^`\n]+`|%%[\s\S]*?%%|<!--[\s\S]*?-->/g, (m) => (m[0] === '`' ? m : '')))).join('');
 }
 
 // Plain text of a note, for search results.
