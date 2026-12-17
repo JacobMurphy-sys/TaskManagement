@@ -2201,7 +2201,7 @@ async function waitForServer() {
       {
         const consF = src('Consumption.xlsx', [['Item number'], ['Item name'], ['Item group'], ['Physical date', 'date'], ['Type of transaction'], ['Order number'], ['Quantity', 'number'], ['Customer name'], ['Reason name'], ['Reason code'], ['CPS job']], [
           ['2121723', 'Amex Gold', 'Dual Card', '2026-03-31', 'PICKING', 'PC1', -3, 'American Express', 'Encoding error', 'EncodingErr', 'CAESS26033101'],
-          ['2121723', 'Amex Gold', 'Dual Card', '2026-03-31', 'PICKING', 'PC1', -1, 'American Express', 'Encoding error', 'EncodingErr', 'CAESS26033101'],
+          ['2121723', 'Amex Gold', 'Dual Card', '2026-03-31', 'PICKING', 'PC1', -1, 'American Express', 'Encoding error', 'EncodingErr', 'CAESS26033101PER0001,CAESS26033101PER0002'], // the CPS job as the export has it since: the perso work orders listed
           ['2121724', 'BNP Visa', 'Contact', '2026-03-31', 'PICKING', 'PC2', -2, 'BNP', 'Print error', 'PrintErr', 'CBNPS26033102'],
           ['2121723', 'Amex Gold', 'Dual Card', '2026-03-31', 'PICKING', 'PC3', -100, 'American Express', 'Daily', 'Daily', 'CAESS26033101'],
           ['2121723', 'Amex Gold', 'Dual Card', '2026-03-31', 'PICKING', 'PC4', -50, 'American Express', 'Daily', 'Daily', 'CAESS26033103'],
@@ -2226,7 +2226,11 @@ async function waitForServer() {
         assert.deepEqual([sgs.find((x) => x.id === 'scraps').lines.length, sgs.find((x) => x.id === 'volume-week').label, sgs.find((x) => x.id === 'volume-week').alt.section], [3, 'Week volume', 'Volumes / Quantities'], 'each line on its own; the volume story, else Volumes / Quantities');
         assert.deepEqual([dc.by_item[0].name, dc.by_item[0].label, dc.by_wo[0].name, dc.list.length], ['2121723', 'Amex Gold', 'CAESS26033101', 2]);
         const fw = await call('GET', '/plan/find/wo/CAESS26033101');
-        assert.deepEqual(fw.remakes.map((r) => [r.reason, r.qty, r.item]), [['EncodingErr', 4, '2121723']], 'the work order window shows its remakes');
+        assert.deepEqual(fw.remakes.map((r) => [r.reason, r.qty, r.item, r.pers]), [['EncodingErr', 4, '2121723', ['PER0001', 'PER0002']]], 'the work order window shows its remakes: a CPS job listing its perso orders counts with its work order, and keeps which');
+        const { cpsJob } = require('../src/kpidata');
+        assert.deepEqual(cpsJob('CAESS26010201PER0001,CAESS26010201PER0002, CAESS26010201PER0003'), { wo: 'CAESS26010201', pers: ['PER0001', 'PER0002', 'PER0003'], wos: ['CAESS26010201'] });
+        assert.deepEqual(cpsJob('caess26010201'), { wo: 'CAESS26010201', pers: [], wos: ['CAESS26010201'] }, 'the old way: the work order alone');
+        assert.deepEqual(cpsJob(''), { wo: null, pers: [], wos: [] });
         assert.equal((await call('GET', '/plan/find/item/2121724')).remakes[0].wo, 'CBNPS26033102', '…and the card window');
         assert.ok(Array.isArray(fw.perso_jobs), 'the work order window has a Perso row per PER');
         assert.deepEqual(fw.sources.map((s) => s.key), ['open', 'history', 'perso_runs', 'matching', 'dispatch'], 'the work order window knows where it looked');
