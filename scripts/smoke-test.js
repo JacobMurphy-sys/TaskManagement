@@ -2231,6 +2231,15 @@ async function waitForServer() {
         assert.deepEqual(cpsJob('CAESS26010201PER0001,CAESS26010201PER0002, CAESS26010201PER0003'), { wo: 'CAESS26010201', pers: ['PER0001', 'PER0002', 'PER0003'], wos: ['CAESS26010201'] });
         assert.deepEqual(cpsJob('caess26010201'), { wo: 'CAESS26010201', pers: [], wos: ['CAESS26010201'] }, 'the old way: the work order alone');
         assert.deepEqual(cpsJob(''), { wo: null, pers: [], wos: [] });
+        // 🔒 the lock file busy (a stopped copy still holding it, e.g. one waiting for a debugger): waited for, not a crash
+        {
+          const il = require('../src/instancelock'); const lf = path.join(tmp, 'busytest.db'); const real = fs.writeFileSync; let n = 0;
+          fs.writeFileSync = function (f, ...a) { if (String(f).endsWith('busytest.db.lock') && n++ < 2) { const e = new Error('EBUSY: resource busy or locked'); e.code = 'EBUSY'; throw e; } return real.call(this, f, ...a); };
+          try { assert.equal(il.acquire(lf, { tries: 6 }).ok, true, 'busy twice, then taken'); } finally { fs.writeFileSync = real; }
+          fs.writeFileSync = function (f, ...a) { if (String(f).endsWith('busytest2.db.lock')) { const e = new Error('EBUSY'); e.code = 'EBUSY'; throw e; } return real.call(this, f, ...a); };
+          try { const r = il.acquire(path.join(tmp, 'busytest2.db'), { tries: 2 }); assert.deepEqual([r.ok, r.busy, r.error], [false, true, 'EBUSY'], 'still busy: a clear answer, not a crash'); } finally { fs.writeFileSync = real; }
+          assert.deepEqual(require('../src/leftovers').list(), [], 'leftovers: Windows only');
+        }
         // ♻ who made a remake: its perso orders in DailyPersoData, shared by the cards each machine and operator ran (remake runs left out)
         {
           const tdb = require('../src/db'); const { remakeShares, remakesByWho } = require('../src/kpidata');
