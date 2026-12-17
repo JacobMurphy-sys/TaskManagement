@@ -1407,6 +1407,13 @@ async function waitForServer() {
     // Sheets Extended tables: merges, vertical headers, ~ styles, ```sheet blocks
     const { renderMarkdown } = require('../src/markdown');
     const sx = (src) => renderMarkdown(src).html;
+    { // a video plays its captions when a .vtt of the same name is in the library; none, no track
+      const files = ['G/tour.mp4', 'G/tour.vtt', 'G/plain.mp4'];
+      const resolveFile = (t) => { const f = files.find((x) => x === t || x.endsWith(`/${t.split('/').pop()}`)); return f ? { url: `u/${f}`, name: f.split('/').pop(), path: f } : null; };
+      assert.match(renderMarkdown('![[tour.mp4]]', { resolveFile, path: 'G/a.md' }).html, /<video [^>]*src="u\/G\/tour\.mp4"><track kind="captions" src="u\/G\/tour\.vtt"[^>]*default><\/video>/, 'captions beside a video');
+      assert.ok(!renderMarkdown('![[plain.mp4]]', { resolveFile, path: 'G/a.md' }).html.includes('<track'), 'no captions file, no track');
+      assert.ok(require('../src/markdown').ATTACHMENT_EXT.includes('vtt'), 'a vault\'s .vtt files are imported');
+    }
     assert.match(sx('lines between `%% for: X %%` and `%% end %%` show'), /<code>%% for: X %%<\/code> and <code>%% end %%<\/code> show/, 'inline code keeps its %% as written');
     assert.match(sx('a %% hidden `x` %% b'), /<p>a\s+b<\/p>/, 'a %% comment around inline code is still hidden');
     let t = sx('| A | B | C |\n|---|---|---|\n| x | < | y |\n| z | w | ^ |\n| p | < | < |\n| ^ | < | < |');

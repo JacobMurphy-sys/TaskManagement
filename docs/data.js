@@ -66,6 +66,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'library-captions', date: '2026-12-17', area: 'knowledge', title: 'Captions on Library videos',
+    text: 'A video in the Library now plays with its captions when a captions file of the same name sits beside it in the vault, ready for the guide\'s short videos.',
+    points: ['Captions files (.vtt) come in with Update from vault, like images and videos', 'Shown from the start, and can be switched off in the player', 'Useful where the sound is off, such as on the shop floor'] },
   { id: 'guide-video-fixes', date: '2026-12-16', area: 'platform', title: 'Two small fixes found while filming the guide',
     text: 'Recording a short video for each guide page turned up two things that didn\'t behave as they should; both are put right.',
     points: ['Library: text written as inline code keeps its %% markers on screen, instead of being hidden as a comment', 'Maintenance: closing an issue from its form marks it 100% done, as closing it anywhere else already did'] },
