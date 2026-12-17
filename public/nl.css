@@ -691,6 +691,11 @@ body.nl .nl-btn.nl-sm { min-height: 36px; }
 body.nl .nl-btn.nl-fill { background: var(--btn, var(--brand)); border-color: var(--btn, var(--brand)); color: #fff; }
 body.nl .nl-link { min-height: 36px; display: inline-flex; align-items: center; }
 body.nl :is(.nl-t-fold, .nb-chev) { min-height: 36px; min-width: 32px; }
+/* a page's arrow (dev 308ad56): the 36px target without making the page's row taller, the spacer as wide as the
+   arrow and the subpages under their page's title, so the titles line up */
+body.nl .nb-page-top .nb-chev { margin-block: -8px; }
+body.nl .nb-chev-sp { width: 32px; }
+body.nl .nb-pagelist:has(.nb-page-top .nb-chev) .nb-page.sub { margin-left: 34px; }
 body.nl #main .pd-chip { min-height: 36px; padding-inline: 12px; }
 body.nl .nb-tsec, body.nl .nb-page, body.nl .nb-book { min-height: 36px; }
 body.nl .nl-cx-form .cxg-steps [data-cxg-go], body.nl .nl-cx-form .cx-irtabs button, body.nl .nl-cx-form .row > button { min-height: 36px; }
