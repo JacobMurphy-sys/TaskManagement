@@ -34,7 +34,7 @@ async function nlRenderTasks() {
   const pick0 = isList ? all.filter((t) => L.items.some((x) => x.task_id === t.id && String(x.list_id) === base.slice(5)))
     : all.filter((t) => nlSolo(t) && (base !== 'mine' || nlMine(t)));
   // Hide (the same as on today's Tasks page, kept in this browser): people, departments and, on a list, projects
-  // left out; not on a list's board (today's My lists board, which doesn't hide)
+  // left out; a list's board is today's My lists board, which has its own Hide in its toolbar
   const hide = isList && board ? null : await tasksHideFilter(pick0, { projects: isList });
   const pick = hide ? hide.keep : pick0;
   const ids = new Set(pick.map((t) => t.id));
