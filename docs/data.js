@@ -71,7 +71,7 @@ window.TIMELINE = {
     points: ['Moves sideways and up or down at once', 'Cards still drag into lists as before', 'Works on every task and project board'] },
   { id: 'tasks-hide', date: '2026-12-17', area: 'projects', title: 'Hide projects, departments or people on Tasks',
     text: 'A Hide menu on the Tasks page keeps any number of projects, departments or people out of the view, and a line above the list says what\'s hidden, with a cross to bring each back.',
-    points: ['A task shared with someone still shown stays in view', 'Works on Standalone and All open tasks, list and board', 'Remembered in your browser'] },
+    points: ['A task shared with someone still shown stays in view', 'Works on Standalone, All open tasks and My lists, with the same choices on all three', 'Remembered in your browser'] },
   { id: 'wo-window-sources', date: '2026-12-17', area: 'production', title: 'The work order window says where it looked',
     text: 'A work order that is no longer open now has a line under its name saying where else it was looked for and not found, so a window with only a Matching job, say, is clearly all that is known rather than looking broken.',
     points: ['The open perso export, the plan history, perso runs in the timing reports, the Matching and Dispatch exports', 'A source that is not linked is named too', 'Open work orders only mention a source that is not linked'] },
