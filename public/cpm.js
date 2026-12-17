@@ -1,7 +1,7 @@
 // CPM — capacity planning (Prod Management): the forecasts against the machines' capacity per
 // technology by month or week, the forecasts against what was done (flex), the customers' split and
 // OEE, the capacity settings, and each person's scenarios (src/cpm.js does the sums).
-const CPM_TABS = [['overview', 'CPM Monthly'], ['day', 'CPM Daily'], ['site', 'Site Capacity'], ['headcount', 'Headcount'], ['flex', 'Flex'], ['config', 'Config']];
+const CPM_TABS = [['overview', 'CPM Monthly'], ['weekly', 'CPM Weekly'], ['day', 'CPM Daily'], ['site', 'Site Capacity'], ['headcount', 'Headcount'], ['flex', 'Flex'], ['config', 'Config']];
 // Configuration holds the set-up, each its own sub-tab (their addresses, #/cpm/customers…, still open them)
 const CPM_CONFIG = [['customers', 'Customers'], ['capacity', 'Capacity'], ['scenarios', 'Scenarios'], ['dayset', 'CPM Daily'], ['check', 'Forecast check']];
 const cpmN = (v, d = 0) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? '—' : Number(v).toLocaleString('en-GB', { maximumFractionDigits: d }));
@@ -139,6 +139,7 @@ async function renderCpm(tab) {
     else if (tab === 'site') await cpmSite(body);
     else if (tab === 'headcount') await cpmHeadcount(body);
     else if (tab === 'day') await cpmDay(body);
+    else if (tab === 'weekly') await cpmWeekly(body);
     else if (mCfg) await cpmMatchConfig(body, tab);
     else if (tab === 'dayset') await cpmDay(body, true);
     else if (tab === 'check') await cpmCheck(body);
@@ -1808,4 +1809,89 @@ async function cpmHeadcount(body) {
       renderCpm('headcount');
     } catch (err) { toast(err.message, 'error'); }
   };
+}
+
+// ---- CPM Weekly: this week and next (Week+1 first in mind), from the daily work of the last 8 weeks, the renewal
+// work orders open now and CPM Weekly's own campaigns, beside a figure from an external source (src/cpmweek.js)
+async function cpmWeekly(body) {
+  if (cpmLine() === 'match') { body.innerHTML = '<div class="card"><p class="muted">CPM Weekly looks at perso for now. Pick Perso on the Config tabs to see it.</p></div>'; return; }
+  const d = await api.get('/cpm/weekly');
+  const N = (v) => cpmN(Math.round(v || 0));
+  const fmtDay = (day, o) => new Date(`${day}T12:00`).toLocaleDateString('en-GB', o);
+  const span = (w) => `${fmtDay(w.monday, { day: 'numeric', month: 'short' })} – ${fmtDay(w.sunday, { day: 'numeric', month: 'short' })}`;
+  const wkNo = (w) => w.key.replace(/^\d{4}-W0?/, 'W');
+  const pick = store.get('cpmWeekPick', 'next');
+  const W = d.weeks.find((w) => (pick === 'next') === w.next) || d.weeks[1];
+  const diff = (w) => { if (!w.external) return ''; const dv = w.total - w.external.qty; const p = w.external.qty ? dv / w.external.qty : 0;
+    return `<div class="cpmw-cmp ${Math.abs(p) > 0.1 ? 'pl-warn' : 'muted'}">${dv >= 0 ? '+' : '−'}${N(Math.abs(dv))} (${dv >= 0 ? '+' : '−'}${Math.abs(p * 100).toFixed(1)}%) against ${esc(w.external.source || 'the external figure')}</div>`; };
+  const tile = (w) => `<div class="card cpmw-week ${w.next ? 'cpmw-next' : ''}">
+      <div class="cpmw-head"><b>${w.next ? 'Next week' : 'This week'}</b> <span class="muted">${esc(wkNo(w))} · ${esc(span(w))} · ${w.workdays} working day${w.workdays === 1 ? '' : 's'}</span>${w.next ? '<span class="cpmw-tag">Week+1</span>' : ''}</div>
+      <div class="cpmw-total"><span class="cpmw-total-v">${N(w.total)}</span> <span class="muted">cards expected</span></div>
+      <div class="cpmw-parts">
+        <span><i class="sw cpmw-sw-daily"></i>Daily work <b>${N(w.daily)}</b></span>
+        <span><i class="sw cpmw-sw-rnw"></i>Renewals <b>${N(w.renewals)}</b> <span class="muted small">${w.renewal_jobs} work order${w.renewal_jobs === 1 ? '' : 's'}${w.overdue > 0.5 ? `, ${N(w.overdue)} already past due` : ''}</span></span>
+        <span><i class="sw cpmw-sw-camp"></i>Campaigns <b>${N(w.campaigns)}</b></span></div>
+      <div class="cpmw-bar">${[['daily', w.daily], ['rnw', w.renewals], ['camp', w.campaigns]].map(([k, v]) => (v > 0 ? `<i class="cpmw-sw-${k}" style="flex:${v}" title="${N(v)}"></i>` : '')).join('')}</div>
+      <div class="cpmw-techs small">${d.techs.map((t) => (w.byTech[t] ? `<span><b style="color:${cpmTc(t)}">${esc(t)}</b> ${N(w.byTech[t].total)}</span>` : '')).join('')}</div>
+      ${w.produced ? `<div class="small muted">Persoed so far this week: <b>${N(w.produced.total)}</b> (daily ${N(w.produced.daily)}, renewals ${N(w.produced.renewals)}) over ${w.produced.workdays_done} working day${w.produced.workdays_done === 1 ? '' : 's'}</div>` : ''}
+      <div class="cpmw-ext"><span class="small">External figure</span>
+        <input type="number" min="0" step="1" class="cpmw-ext-qty" data-week="${esc(w.key)}" value="${w.external ? esc(w.external.qty) : ''}" placeholder="Cards" title="The week's volume from another source, to compare against">
+        <input type="text" class="cpmw-ext-src" data-week="${esc(w.key)}" value="${w.external ? esc(w.external.source) : ''}" placeholder="Source, e.g. Sales" maxlength="40">
+        <button type="button" class="small cpmw-ext-save" data-week="${esc(w.key)}">Save</button></div>
+      ${diff(w)}</div>`;
+  const custRows = W.customers.map((r) => `<tr><td><b>${esc(r.trigram)}</b></td><td class="num">${N(r.daily)}</td><td class="num">${N(r.renewals)}${r.overdue > 0.5 ? ` <span class="small pl-warn" title="Past their due date, still open">(${N(r.overdue)} late)</span>` : ''}</td><td class="num">${N(r.campaigns)}</td><td class="num"><b>${N(r.total)}</b></td>
+      ${d.techs.map((t) => `<td class="num muted">${r.byTech[t] ? N(r.byTech[t].daily + r.byTech[t].renewals + r.byTech[t].campaigns) : ''}</td>`).join('')}</tr>`).join('');
+  const techRow = `<tr class="cpmw-sum"><td>All customers</td><td class="num">${N(W.daily)}</td><td class="num">${N(W.renewals)}</td><td class="num">${N(W.campaigns)}</td><td class="num"><b>${N(W.total)}</b></td>${d.techs.map((t) => `<td class="num"><b>${W.byTech[t] ? N(W.byTech[t].total) : ''}</b></td>`).join('')}</tr>`;
+  const h = d.history;
+  // campaigns: CPM Weekly's own list, the same editor as CPM Daily's
+  const campTris = [...new Set(d.weeks.flatMap((w) => w.customers.map((r) => r.trigram)))].filter((t) => t !== '?').sort();
+  const wStart = d.weeks[1].monday; const wEnd = d.weeks[1].sunday;
+  const campRow = (c) => `<tr class="cpm-camp"><td><input type="checkbox" class="cpm-camp-on" ${c.off ? '' : 'checked'} title="On: counted in the week"></td>
+      <td><input type="text" class="cpm-camp-name" value="${esc(c.name || '')}" placeholder="e.g. Spring reissue" style="width:170px"></td>
+      <td><input type="text" class="cpm-camp-cust" list="cpmw-camp-dl" value="${esc(c.customer || '')}" placeholder="Trigram" style="width:80px;text-transform:uppercase"></td>
+      <td><input type="number" class="cpm-camp-qty" min="0" step="1" value="${esc(c.qty ?? '')}" placeholder="Cards" style="width:110px"></td>
+      <td><select class="cpm-camp-kind" title="Daily work or renewals: which part of the week it is counted with"><option value="daily" ${c.kind === 'renewal' ? '' : 'selected'}>Daily</option><option value="renewal" ${c.kind === 'renewal' ? 'selected' : ''}>Renewal</option></select></td>
+      <td><input type="date" class="cpm-camp-from" value="${esc(c.from || wStart)}"></td><td><input type="date" class="cpm-camp-to" value="${esc(c.to || wEnd)}"></td>
+      <td class="small muted cpm-camp-per"></td><td><button class="link small cpm-camp-rm" title="Remove">✕</button></td></tr>`;
+  body.innerHTML = `
+    <div class="cpmw-weeks">${d.weeks.map(tile).join('')}</div>
+    <div class="card"><h3 class="pl-h">By customer <span class="muted small">— the week's expected cards: daily work, renewals due, campaigns</span></h3>
+      <div class="row" style="gap:8px;margin-bottom:6px"><span class="seg" role="group" aria-label="Which week">${d.weeks.map((w) => `<button type="button" data-cpmw-pick="${w.next ? 'next' : 'this'}" class="${w === W ? 'on' : ''}">${w.next ? 'Next week' : 'This week'} (${esc(wkNo(w))})</button>`).join('')}</span></div>
+      ${W.customers.length ? `<div class="kdb-scroll"><table class="log small cpmw-table"><thead><tr><th>Customer</th><th class="num">Daily work</th><th class="num">Renewals</th><th class="num">Campaigns</th><th class="num">Total</th>${d.techs.map((t) => `<th class="num" style="color:${cpmTc(t)}">${esc(t)}</th>`).join('')}</tr></thead>
+        <tbody>${custRows}</tbody><tfoot>${techRow}</tfoot></table></div>` : '<p class="muted small">Nothing expected yet: no daily work in the last weeks, no renewals due and no campaigns.</p>'}</div>
+    <div class="card" id="cpmw-camps"><h3 class="pl-h">Campaigns <span class="muted small">— a customer's flat number of cards over some days, on top of the rest: spread over the working days between the dates, on the customer's technology mix. CPM Weekly's own list: CPM Daily's campaigns are kept apart</span></h3>
+      <datalist id="cpmw-camp-dl">${campTris.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
+      <div class="kdb-scroll"><table class="log small"><thead><tr><th title="Counted">On</th><th>Campaign</th><th>Customer</th><th>Cards in all</th><th>As</th><th>From</th><th>Until</th><th>A working day</th><th></th></tr></thead><tbody id="cpmw-camp-body">${(d.campaigns || []).map(campRow).join('')}</tbody></table></div>
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap;align-items:center"><button class="small" id="cpmw-camp-add">+ Add a campaign</button>
+        <div class="spacer"></div><span class="small pl-warn" id="cpmw-camp-dirty" data-sb-dirty hidden>Not saved yet</span><button class="small" id="cpmw-camp-undo" data-sb-undo disabled>Undo changes</button><button class="small primary" id="cpmw-camp-save" data-sb-save="Campaigns" disabled>Save</button></div></div>
+    <details class="cpm-about small muted"><summary>How CPM Weekly is worked out</summary>
+      <p><b>Daily work</b>: each customer's daily cards persoed over the last ${h.weeks} full weeks (${esc(fmtDay(h.from, { day: 'numeric', month: 'short' }))} – ${esc(fmtDay(h.to, { day: 'numeric', month: 'short', year: 'numeric' }))}, ${h.workdays} working days, from ${esc(h.source)}), a working day on average, × the week's working days (Production's days, less the holidays on Config › Capacity). A produced job counts as a renewal when its work order's priority is Low and is left out here; ${Math.round(h.matched * 100)}% of the ${N(h.cards)} cards persoed could be matched to their work order (the rest count as daily work).</p>
+      <p><b>Renewals</b>: the work orders with priority Low open in the planning export now, by their due date; this week also takes those already past their due date.${d.undated_renewals.jobs ? ` ${d.undated_renewals.jobs} open renewal work order${d.undated_renewals.jobs === 1 ? '' : 's'} (${N(d.undated_renewals.cards)} cards) ha${d.undated_renewals.jobs === 1 ? 's' : 've'} no due date and ${d.undated_renewals.jobs === 1 ? 'is' : 'are'} not counted.` : ''}</p>
+      <p><b>Campaigns</b>: this page's own list, each spread over its working days, the week's part of it. <b>Technologies</b> come from each card's type in the card database${d.cards ? '' : ' (not linked: shown as Not known)'}.</p></details>`;
+  // the week the table shows
+  body.querySelectorAll('[data-cpmw-pick]').forEach((b) => { b.onclick = () => { store.set('cpmWeekPick', b.dataset.cpmwPick); cpmWeekly(body); }; });
+  // the external figures: saved one week at a time, the others kept
+  body.querySelectorAll('.cpmw-ext-save').forEach((b) => { b.onclick = async () => {
+    const wk = b.dataset.week; const qty = Number(body.querySelector(`.cpmw-ext-qty[data-week="${wk}"]`).value) || 0; const source = body.querySelector(`.cpmw-ext-src[data-week="${wk}"]`).value.trim();
+    const all = Object.fromEntries(d.weeks.filter((w) => w.external).map((w) => [w.key, w.external]));
+    if (qty > 0) all[wk] = { qty, source }; else delete all[wk];
+    try { await api.put('/cpm/settings', { cpm_weekly_external: JSON.stringify(all) }); toast(qty > 0 ? 'External figure saved' : 'External figure removed'); cpmWeekly(body); } catch (err) { toast(err.message, 'error'); }
+  }; });
+  // campaigns: edited here, saved together
+  const camp0 = JSON.stringify(d.campaigns || []);
+  const campNow = () => $$('#cpmw-camp-body .cpm-camp').map((tr) => { const v = (c) => tr.querySelector(c).value.trim(); const o = { name: v('.cpm-camp-name'), customer: v('.cpm-camp-cust').toUpperCase(), qty: Number(v('.cpm-camp-qty')) || 0, from: v('.cpm-camp-from'), to: v('.cpm-camp-to') };
+    if (tr.querySelector('.cpm-camp-kind').value === 'renewal') o.kind = 'renewal'; if (!tr.querySelector('.cpm-camp-on').checked) o.off = true; return o; }).filter((c) => c.customer || c.qty || c.name);
+  const wdays = new Set(d.work_days || [1, 2, 3, 4, 5]); const hols = new Set(d.holidays || []);
+  const workdaysBetween = (a, b) => { let n = 0; for (let x = new Date(`${a}T12:00`); x <= new Date(`${b}T12:00`); x.setDate(x.getDate() + 1)) { const k = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; if (wdays.has(x.getDay()) && !hols.has(k)) n++; } return n; };
+  const campDirty = () => { const ch = JSON.stringify(campNow()) !== camp0; $('#cpmw-camp-save').disabled = !ch; $('#cpmw-camp-undo').disabled = !ch; $('#cpmw-camp-dirty').hidden = !ch;
+    for (const tr of $$('#cpmw-camp-body .cpm-camp')) { const q = Number(tr.querySelector('.cpm-camp-qty').value) || 0; const a = tr.querySelector('.cpm-camp-from').value; const b = tr.querySelector('.cpm-camp-to').value; const n = a && b && a <= b ? workdaysBetween(a, b) : 0;
+      tr.querySelector('.cpm-camp-per').textContent = q && n ? `≈ ${cpmK(q / n)} (${n} days)` : ''; } };
+  const wireCamp = () => { $$('#cpmw-camp-body .cpm-camp input, #cpmw-camp-body .cpm-camp select').forEach((i) => { i.oninput = campDirty; i.onchange = campDirty; }); $$('#cpmw-camp-body .cpm-camp-rm').forEach((b) => { b.onclick = () => { b.closest('tr').remove(); campDirty(); }; }); };
+  wireCamp(); campDirty();
+  $('#cpmw-camp-add').onclick = () => { $('#cpmw-camp-body').insertAdjacentHTML('beforeend', campRow({})); wireCamp(); $$('#cpmw-camp-body .cpm-camp-name').pop().focus(); campDirty(); };
+  $('#cpmw-camp-undo').onclick = () => { $('#cpmw-camp-body').innerHTML = (d.campaigns || []).map(campRow).join(''); wireCamp(); campDirty(); };
+  const campBad = () => { const bad = campNow().find((c) => !c.customer || !c.qty || !c.from || !c.to || c.from > c.to); return bad ? `${bad.name || 'A campaign'}: give it a customer, a number of cards and its dates` : null; };
+  $('#cpmw-camp-save').sbCheck = campBad;
+  $('#cpmw-camp-save').onclick = async () => { const bad = campBad(); if (bad) { toast(bad, 'error'); return; }
+    try { await api.put('/cpm/settings', { cpm_weekly_campaigns: JSON.stringify(campNow()) }); toast('Campaigns saved'); cpmWeekly(body); } catch (err) { toast(err.message, 'error'); } };
 }
