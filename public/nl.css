@@ -1015,7 +1015,7 @@ body.nl .nw .nl-card { padding: 16px 18px; border-radius: var(--nl-r-panel); bor
 body.nl .nw-sub { color: var(--muted); font-size: 13px; }
 body.nl .nw-n { display: inline-block; min-width: 1.4em; padding: 0 6px; border-radius: 999px; background: var(--panel-2); color: var(--muted); font-size: 12px; font-weight: 700; text-align: center; }
 body.nl .nw-foot { margin: 0; color: var(--muted); font-size: 12.5px; }
-body.nl .nw-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+body.nl .nw-note { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 8px 0 0; color: var(--muted); font-size: 13px; }
 body.nl .nw-note .nl-sym { color: var(--accent); }
 body.nl .nw-figs { color: var(--text); }
 
@@ -1076,7 +1076,7 @@ body.nl .nw-applyrow .nw-sub .nl-sym { color: var(--nl-amber); margin-right: 4px
 body.nl .nw-look > .nw-sub { margin: 8px 0 0; }
 
 /* Week by week */
-body.nl .nw-bars { display: flex; align-items: stretch; gap: 6px; height: 150px; margin: 0; padding: 0; list-style: none; }
+body.nl .nw-bars { display: flex; align-items: stretch; gap: 6px; height: 124px; margin: 0; padding: 0; list-style: none; }
 body.nl .nw-bars li { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; font-size: 12px; }
 body.nl .nw-bars b { font-size: 12.5px; font-variant-numeric: tabular-nums; }
 body.nl .nw-bar { display: block; width: 100%; max-width: 44px; min-height: 2px; border-radius: 6px 6px 2px 2px; background: color-mix(in srgb, var(--nl-good) 75%, transparent); }

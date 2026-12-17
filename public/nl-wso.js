@@ -126,7 +126,7 @@ function nwBreakdown() {
   const setupCell = (r) => (setups ? `<td class="num">${setups.has(String(r.label)) ? `${pllN(setups.get(String(r.label)))} min` : '—'}</td>` : '');
   return `${nwSeg(NW_BY, nw.by, 'data-nw-by', 'Break down by')}
     ${rows.length ? `<div class="nd-tablewrap nw-tw"><table class="nd-t nw-t"><caption class="nl-sr">By ${esc(label.toLowerCase())}</caption>
-      <thead><tr><th scope="col">${esc(label)}</th><th scope="col" class="num">Runs</th><th scope="col" class="num">Cards</th><th scope="col" class="nd-sharecol">Share of cards</th><th scope="col" class="num">Hours</th><th scope="col" class="num">Cards/h</th><th scope="col" class="num">Pace</th>${setups ? '<th scope="col" class="num" title="Usual time a run takes before cards flow">Set-up</th>' : ''}</tr></thead>
+      <thead><tr><th scope="col">${esc(label)}</th><th scope="col" class="num">Runs</th><th scope="col" class="num">Cards</th><th scope="col" class="nd-sharecol">Share of cards</th><th scope="col" class="num">Hours</th><th scope="col" class="num">Cards/h</th><th scope="col" class="num" title="The time the cards would take at their kind's learned speed ÷ the time they took">Pace</th>${setups ? '<th scope="col" class="num" title="Usual time a run takes before cards flow">Set-up</th>' : ''}</tr></thead>
       <tbody>${rows.map((r) => { const bad = ndBad(r, T); const on = mark.has(String(r.label)); const far = ndFar(r, T, 'pace');
         return `<tr class="${bad ? 'warn' : ''} ${on ? 'nw-mark' : ''}">
           <td class="nd-name">${on ? `<span class="nl-sr">marked: </span>` : ''}<b>${esc(name(r))}</b>${r.name ? ` <span class="nd-nm">${esc(r.name)}</span>` : ''}${bad ? `<div class="nl-why">${nlSym('warn')}${esc(bad)}</div>` : ''}</td>
@@ -135,7 +135,7 @@ function nwBreakdown() {
           <td class="num">${pllN(r.hours, 1)}</td><td class="num">${pllN(r.per_hour)}</td>
           <td class="num ${far ? 'nd-far' : ''}">${far ? `${nlSym('warn')}<span class="nl-sr">far from the whole: </span>` : ''}${r.pace === null || r.pace === undefined ? '—' : `${pllN(r.pace)}%`}</td>${setupCell(r)}</tr>`; }).join('')}</tbody>
       <tfoot><tr><td><b>All runs</b></td><td class="num"><b>${pllN(T.runs)}</b></td><td class="num"><b>${pllN(T.cards)}</b></td><td></td><td class="num"><b>${pllN(T.hours, 1)}</b></td><td class="num"><b>${pllN(T.per_hour)}</b></td><td class="num"><b>${T.pace === null ? '—' : `${pllN(T.pace)}%`}</b></td>${setups ? `<td class="num">${L.setup.all === null ? '' : `<b>${pllN(L.setup.all)} min</b>`}</td>` : ''}</tr></tfoot>
-    </table></div>${({ shift: '<p class="nw-sub">The shifts come from the shift start times in Config. ', size: `<p class="nw-sub">Small runs carry the set-up${L.setup.all ? ` (about ${pllN(L.setup.all)} min)` : ''} on few cards. ` }[nw.by] || '<p class="nw-sub">')}Pace: the time the cards would take at their kind's learned speed ÷ the time they took.</p>` : '<p class="nl-empty">No runs to break down.</p>'}`;
+    </table></div>${({ shift: '<p class="nw-sub">The shifts come from the shift start times in Config.</p>', size: `<p class="nw-sub">Small runs carry the set-up${L.setup.all ? ` (about ${pllN(L.setup.all)} min)` : ''} on few cards.</p>` }[nw.by] || '')}` : '<p class="nl-empty">No runs to break down.</p>'}`;
 }
 
 // a list in the same table style: [[label, class?], …] heads, rows of cells
