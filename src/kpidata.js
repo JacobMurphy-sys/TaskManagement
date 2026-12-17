@@ -321,6 +321,17 @@ function storeSource(name, rows, meta = {}) {
 // that was used. Quantities are taken as cards used (AX books them negative; a file of positives is
 // read as it is, and a reversal nets off). The customer is the work order's trigram (CAESS… → AES).
 const isRemakeCode = (code) => /err$/i.test(String(code ?? '').trim());
+// The consumption export's CPS job: the work order (e.g. CAESS26010201), or since the export changed, its perso work
+// orders listed (CAESS26010201PER0001,CAESS26010201PER0002,…). → { wo: the work order, pers: ['PER0001', …] }: the row
+// still belongs to its work order, as before, and keeps which perso orders it was for. Several work orders listed:
+// the first, the others in wos.
+function cpsJob(v) {
+  const parts = String(v ?? '').split(/[,;\s]+/).map((x) => x.trim().toUpperCase()).filter(Boolean);
+  if (!parts.length) return { wo: null, pers: [], wos: [] };
+  const wos = []; const pers = [];
+  for (const p of parts) { const m = p.match(/^(.+?)(PER\d+)$/); const wo = m ? m[1] : p; if (!wos.includes(wo)) wos.push(wo); if (m && !pers.includes(m[2])) pers.push(m[2]); }
+  return { wo: wos[0], pers, wos };
+}
 const trigramOfWo = (wo) => String(wo ?? '').trim().toUpperCase().match(/^[A-Z]([A-Z]{3})[A-Z]{1,2}\d{6}/)?.[1] || null;
 const timeOf = (v) => { if (typeof v !== 'number') { const m = String(v ?? '').match(/(\d{1,2}):(\d{2})/); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : null; }
   const min = Math.round((v - Math.floor(v)) * 1440); return min ? `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}` : null; };
@@ -337,13 +348,13 @@ function storeConsumption(rows, meta = {}) {
     if (!first || day < first) first = day;
     if (!last || day > last) last = day;
     const q = (Number(r.qty) || 0) * sign;
-    const wo = str(r.wo)?.toUpperCase() || null; const item = str(r.item); const customer = trigramOfWo(wo) || str(r.customer_name);
+    const job = cpsJob(r.wo); const wo = job.wo; const item = str(r.item); const customer = trigramOfWo(wo) || str(r.customer_name);
     if (isRemakeCode(r.reason)) {
       remakeRows++;
       const k = [day, wo, item, str(r.reason), str(r.order)].join('|');
       const x = remakes.get(k);
-      if (x) { x.qty += q; continue; }
-      remakes.set(k, { day, customer, type: str(r.reason), qty: q, extra: { wo, item, item_name: str(r.item_name), item_group: str(r.item_group), reason_name: str(r.reason_name),
+      if (x) { x.qty += q; for (const p of job.pers) if (!x.extra.pers.includes(p)) x.extra.pers.push(p); continue; }
+      remakes.set(k, { day, customer, type: str(r.reason), qty: q, extra: { wo, pers: [...job.pers], ...(job.wos.length > 1 ? { wos: job.wos } : {}), item, item_name: str(r.item_name), item_group: str(r.item_group), reason_name: str(r.reason_name),
         customer_name: str(r.customer_name), forecast_customer: str(r.forecast_customer), order: str(r.order), transaction: str(r.transaction), warehouse: str(r.warehouse),
         priority: str(r.priority), cust_ref: str(r.cust_ref), time: timeOf(r.day) } });
     } else {
@@ -691,4 +702,4 @@ const hoursFromProtime = (days) => {
   return Math.round((all.reduce((a, b) => a + b, 0) * 7.5 + weekdays * 7.5) * 100) / 100;
 };
 
-module.exports = { scrapSource, useScrapPref, isRemakeCode, trigramOfWo, complaintsOf, ADJUSTABLE, derive, figureDetail, SOURCES, FORECASTS, DATABASE_COLUMNS, MANUAL_FIELDS, hoursFromProtime, WEEK_RE, typedWeekCode, monthIndex, otdRows, topScrap, shippedFor, weekEnd, dayOf, weekCode, weeksOf, sheetRows, readSource, storeSource, importSources, rewriteWeeks, weeklyVolumes, sourcesStatus, ensure };
+module.exports = { cpsJob, scrapSource, useScrapPref, isRemakeCode, trigramOfWo, complaintsOf, ADJUSTABLE, derive, figureDetail, SOURCES, FORECASTS, DATABASE_COLUMNS, MANUAL_FIELDS, hoursFromProtime, WEEK_RE, typedWeekCode, monthIndex, otdRows, topScrap, shippedFor, weekEnd, dayOf, weekCode, weeksOf, sheetRows, readSource, storeSource, importSources, rewriteWeeks, weeklyVolumes, sourcesStatus, ensure };

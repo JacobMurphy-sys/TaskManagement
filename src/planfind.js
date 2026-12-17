@@ -170,7 +170,7 @@ function workorder(woIn, { lines = [], otto = [], disp = [], cards = null, linke
 function consumptionRemakes(where, args) {
   try {
     return db.all(`SELECT day, customer, type AS reason, scrap AS qty, extra FROM kpi_rows WHERE source = 'consumption' AND scrap <> 0 AND ${where} ORDER BY day DESC LIMIT 200`, args)
-      .map((r) => { const e = JSON.parse(r.extra || '{}'); return { day: r.day, time: e.time || null, customer: r.customer, reason: r.reason, reason_name: e.reason_name || null, qty: r.qty, wo: e.wo || null, item: e.item || null, item_name: e.item_name || null, order: e.order || null }; });
+      .map((r) => { const e = JSON.parse(r.extra || '{}'); return { day: r.day, time: e.time || null, customer: r.customer, reason: r.reason, reason_name: e.reason_name || null, qty: r.qty, wo: e.wo || null, pers: Array.isArray(e.pers) ? e.pers : [], item: e.item || null, item_name: e.item_name || null, order: e.order || null }; });
   } catch { return []; } // no consumption read yet
 }
 

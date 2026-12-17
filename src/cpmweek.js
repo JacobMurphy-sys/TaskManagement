@@ -58,6 +58,13 @@ function weekly({ today = new Date(), cards = null } = {}) {
   const prioOf = new Map();
   try { for (const j of db.all('SELECT key, prio FROM plan_history_jobs WHERE last_seen >= ?', [addDays(histFrom, -60)])) prioOf.set(String(j.key).toUpperCase(), j.prio); } catch { /* no planning history */ }
   const jobPrio = (job) => { const k = String(job || '').trim().toUpperCase(); return prioOf.has(k) ? { known: true, low: isLow(prioOf.get(k)) } : { known: false, low: false }; };
+  // a card whose technology isn't known (no card type, a machine running several): the customer's split on Config ›
+  // Customers, as CPM Monthly uses it
+  const splits = new Map();
+  try { for (const c of cpm.customers()) { const sp = c.split && typeof c.split === 'object' ? Object.entries(c.split).map(([t, v]) => [cpm.normTech(t) || t, Number(v) || 0]).filter(([, v]) => v > 0) : [];
+    const tot = sp.reduce((a, [, v]) => a + v, 0); if (tot) splits.set(String(c.trigram).toUpperCase(), sp.map(([t, v]) => [t, v / tot])); } } catch { /* no customers set up */ }
+  const techsOf = (r) => (r.tech ? [[r.tech, 1]] : splits.get(r.trigram || '') || [[NO_TECH, 1]]);
+  let histNoType = 0;
   const daily = new Map(); // TRI → tech → cards (daily work over the history)
   const byDow = new Map(); // TRI|tech → [cards on Sundays, Mondays, …] (working days) ; off: cards on days off
   const dowDays = [0, 0, 0, 0, 0, 0, 0]; for (const d of daysOf(histFrom, histTo)) if (isWork(d)) dowDays[new Date(`${d}T12:00`).getDay()]++;
@@ -66,10 +73,12 @@ function weekly({ today = new Date(), cards = null } = {}) {
     const q = Number(r.qty) || 0; if (!(q > 0)) continue;
     const p = jobPrio(r.job); histQty += q; if (p.known) histKnown += q;
     if (p.low) { histRenewal += q; continue; }
-    const tri = r.trigram || '?'; const t = r.tech || NO_TECH;
-    const m = daily.get(tri) || daily.set(tri, new Map()).get(tri); m.set(t, (m.get(t) || 0) + q);
-    const k = `${tri}|${t}`; const x = byDow.get(k) || byDow.set(k, { dow: [0, 0, 0, 0, 0, 0, 0], off: 0 }).get(k);
-    if (isWork(r.day)) x.dow[new Date(`${r.day}T12:00`).getDay()] += q; else x.off += q;
+    const tri = r.trigram || '?'; if (!r.tech) histNoType += q;
+    for (const [t, sh] of techsOf(r)) {
+      const m = daily.get(tri) || daily.set(tri, new Map()).get(tri); m.set(t, (m.get(t) || 0) + q * sh);
+      const k = `${tri}|${t}`; const x = byDow.get(k) || byDow.set(k, { dow: [0, 0, 0, 0, 0, 0, 0], off: 0 }).get(k);
+      if (isWork(r.day)) x.dow[new Date(`${r.day}T12:00`).getDay()] += q * sh; else x.off += q * sh;
+    }
   }
   // each customer's technology mix (its daily work), for a campaign's cards
   const mixOf = (tri) => { const m = daily.get(tri); const tot = m ? [...m.values()].reduce((a, b) => a + b, 0) : 0; return tot ? [...m].map(([t, q]) => [t, q / tot]) : [[NO_TECH, 1]]; };
@@ -151,7 +160,7 @@ function weekly({ today = new Date(), cards = null } = {}) {
     // this week so far: what was persoed from Monday to today
     let produced = null;
     if (!w.next) { produced = { daily: 0, renewals: 0, total: 0, workdays_done: days.filter((d) => d <= todayKey && isWork(d)).length }; for (const r of thisProd) { const q = Number(r.qty) || 0; if (!(q > 0)) continue; produced.total += q; if (jobPrio(r.job).low) produced.renewals += q; else produced.daily += q; } }
-    if (!w.next) for (const r of thisProd) { const q = Number(r.qty) || 0; if (q > 0) atDay(r.day, r.tech || NO_TECH, 'actual', q); }
+    if (!w.next) for (const r of thisProd) { const q = Number(r.qty) || 0; if (q > 0) for (const [t, sh] of techsOf(r)) atDay(r.day, t, 'actual', q * sh); }
     const capacity = {}; for (const t of techs) { const c = capDay(w.key, t); if (c) capacity[t] = c; }
     const e = ext[w.key];
     return {
@@ -165,7 +174,7 @@ function weekly({ today = new Date(), cards = null } = {}) {
   return {
     weeks: out, today: todayKey,
     techs: [...techs].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b)).filter((t) => out.some((w) => w.byTech[t])),
-    history: { from: histFrom, to: histTo, weeks: HISTORY_WEEKS, workdays: histDays, cards: histQty, renewal_cards: histRenewal, matched: histQty ? histKnown / histQty : 0,
+    history: { from: histFrom, to: histTo, weeks: HISTORY_WEEKS, workdays: histDays, cards: histQty, renewal_cards: histRenewal, matched: histQty ? histKnown / histQty : 0, no_type: histQty ? histNoType / histQty : 0, split_customers: splits.size,
       source: require('./persodata').has() ? 'DailyPersoData' : 'the timing reports' },
     capacity_note: capNote,
     undated_renewals: { jobs: undated.length, cards: undated.reduce((a, j) => a + (Number(j.qty) || 0), 0) },
