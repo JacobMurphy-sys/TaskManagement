@@ -31,8 +31,12 @@ async function nlRenderTasks() {
   const base = sv?.view || view;
   // the view's tasks: open ones, a subtask only where its task isn't also listed
   const isList = base.startsWith('list:');
-  const pick = isList ? all.filter((t) => L.items.some((x) => x.task_id === t.id && String(x.list_id) === base.slice(5)))
+  const pick0 = isList ? all.filter((t) => L.items.some((x) => x.task_id === t.id && String(x.list_id) === base.slice(5)))
     : all.filter((t) => nlSolo(t) && (base !== 'mine' || nlMine(t)));
+  // Hide (the same as on today's Tasks page, kept in this browser): people, departments and, on a list, projects
+  // left out; not on a list's board (today's My lists board, which doesn't hide)
+  const hide = isList && board ? null : await tasksHideFilter(pick0, { projects: isList });
+  const pick = hide ? hide.keep : pick0;
   const ids = new Set(pick.map((t) => t.id));
   const roots = pick.filter((t) => !t.parent_id || !ids.has(t.parent_id));
   const ff = sv ? sv.filter || {} : f; const fp = !isList ? '' : sv ? sv.project || '' : proj; const fg0 = sv ? sv.group || 'status' : group; const fg = fg0 === 'project' && !isList ? 'status' : fg0; // project filter and grouping: lists only
@@ -51,7 +55,7 @@ async function nlRenderTasks() {
     nlTWireList(shown, all);
     if (nlTState.sel) nlTDetail(nlTState.sel);
   }
-  nlTasksHead({ view, board, f: ff, proj: fp, group: fg, lists: L.lists, all, roots, shown, subs, saved, sv });
+  nlTasksHead({ view, board, f: ff, proj: fp, group: fg, lists: L.lists, all, roots, shown, subs, saved, sv, hide });
 }
 
 // one card per status (or project or person), a compact table each; long ones show a few, then "Show N more"
@@ -139,7 +143,7 @@ async function nlTasksBoard(base, f) {
   if (base.startsWith('list:')) return nlListsBoard();
   const focus = f.overdue ? 'overdue' : f.blocked ? 'blocked' : f.on_hold ? 'on_hold' : f.high ? 'p3' : '';
   const list0 = await api.get('/tasks?standalone=1'); // done ones too: the Done column
-  const list = base === 'mine' ? list0.filter(nlMine) : list0;
+  const list = (await tasksHideFilter(base === 'mine' ? list0.filter(nlMine) : list0, { projects: false })).keep;
   const lanes = store.get('nlBoardLanes', ''); const subCards = store.get('boardSubCards', false);
   main().innerHTML = `<div class="nl-board-tools">${subCardsToggle()}
       <label class="small muted nl-lanes">Swimlanes <select data-nl-lanes aria-label="Swimlanes">${[['', 'None'], ['owner', 'A lane per person']].map(([v, l]) => `<option value="${v}" ${lanes === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
@@ -169,7 +173,7 @@ async function nlListsBoard() {
 }
 
 // the head: the views as chips, Board | List, + New task; then the filters with their counts, and the totals
-function nlTasksHead({ view, board, f, proj, group, lists, all, roots, shown, subs, saved, sv, team = false, lb = false, teamN = null }) {
+function nlTasksHead({ view, board, f, proj, group, lists, all, roots, shown, subs, saved, sv, team = false, lb = false, teamN = null, hide = null }) {
   const head = nlPageHead(); head.dataset.owner = 'tasks'; const k = nlParts();
   const count = (test) => (roots || []).filter(test).length;
   const chip = (key, label, n) => `<button type="button" class="nl-vchip" data-nl-view="${esc(key)}" aria-pressed="${view === key}">${esc(label)}${n != null ? ` · ${n}` : ''}</button>`;
@@ -185,8 +189,13 @@ function nlTasksHead({ view, board, f, proj, group, lists, all, roots, shown, su
   head.innerHTML = `<header class="nl-head nl-t-head"><div class="nl-head-l"><h1>${team ? 'Tasks' : 'Tasks'}</h1><div class="nl-vchips" role="group" aria-label="Views">${chips}</div></div>
       <div class="nl-head-r">${lb ? '' : k.seg({ items: [['board', 'Board'], ['list', 'List']], value: board ? 'board' : 'list', onChange: (v) => { if (team) { store.set('nlTeamLayout', v); renderTeam().then(nlTeamHead); } else { store.set('nlTaskLayout', v); nlRenderTasks(); } }, label: 'Layout' })}
         ${lb ? '' : '<button type="button" class="nl-btn nl-primary" data-nl-new>+ New task</button>'}${k.more(team && typeof ACCT !== 'undefined' && ACCT.account?.top_manager && typeof acctStopDialog === 'function' ? [{ label: 'Stop access…', run: acctStopDialog }] : [])}</div></header>
-    ${lb ? '' : `<div class="nl-toolbar nl-t-filters"><div class="nl-tb-l">${filters}${team ? nlTeamControls() : ''}</div><div class="nl-tb-r small muted" data-nl-sum>${team ? nlTeamSum(teamN) : `${(shown || []).length} task${(shown || []).length === 1 ? '' : 's'} · ${subs || 0} subtask${subs === 1 ? '' : 's'}${board ? '' : ' · completed hidden'}`}</div></div>`}`;
+    ${lb ? '' : `<div class="nl-toolbar nl-t-filters"><div class="nl-tb-l">${filters}${hide && !team ? hide.menu : ''}${team ? nlTeamControls() : ''}</div><div class="nl-tb-r small muted" data-nl-sum>${team ? nlTeamSum(teamN) : `${(shown || []).length} task${(shown || []).length === 1 ? '' : 's'} · ${subs || 0} subtask${subs === 1 ? '' : 's'}${board ? '' : ' · completed hidden'}`}</div></div>`}
+    ${hide && !team && hide.strip ? `<div class="nl-t-hidden">${hide.strip}</div>` : ''}`;
   k.wire(head); head.hidden = false;
+  // after a tick in Hide the page is drawn again: the menu opens where it was (it sits in the head here, not the page)
+  if (typeof tasksHideOpen !== 'undefined' && tasksHideOpen !== null) {
+    const d = $('details.tasks-hide', head); if (d) { d.open = true; const p = $('.dd-panel', d); if (p) p.scrollTop = tasksHideOpen; tasksHideOpen = null; }
+  }
   head.onclick = (e) => {
     const v = e.target.closest('[data-nl-view]');
     if (v) {

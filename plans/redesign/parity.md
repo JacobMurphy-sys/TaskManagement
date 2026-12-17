@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-17 | Tasks: Hide menu for projects, departments and people, with a Hidden line (7ee38e2) | adapted | The new layout's Tasks page draws its own list and board, so `nl-tasks.js` now runs its tasks through the same Hide filter: the Hide menu sits in the filter row after Group, the "Hidden: ... Show all" line under it in the head, and the menu reopens after each tick. All and My tasks (list and board) hide people, departments and No owner; a list's chip (list layout) also offers its projects; a list's board (today's My lists board) has no Hide, as today. The view chips' counts stay the totals; the filter counts and the totals line follow what's shown. |
 | 2026-12-17 | Smoke test uses its own database (b951726) | not needed | Test-only: nothing a user sees. |
 | 2026-12-17 | Work order window: "Also looked in" line (7e38393) | works as is | The work order window is the same window in both layouts; the line shows under its name. |
 | 2026-12-17 | Long help shortened as the page draws, no jumping (5e8bcc7) | works as is | Core; checked on CAPEX's tabs and six other pages with the new layout on: no frame with the full text. |
