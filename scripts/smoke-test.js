@@ -3125,6 +3125,10 @@ async function waitForServer() {
             if (nw.workdays) assert.equal(Math.round(n1.campaigns - nw.campaigns), 1000, 'a campaign inside the week counts in full, one switched off not at all');
             assert.ok(n1.customers.some((r) => r.trigram === 'WKT'), 'the campaign\'s customer is listed');
             assert.deepEqual(n1.external, { qty: 800, source: 'Sales' }, 'the external figure kept per week');
+            assert.equal(n1.days.length, 7, 'day by day: Monday to Sunday');
+            const dayTot = n1.days.reduce((a, x) => a + Object.values(x.techs).reduce((b, z) => b + z.daily + z.renewals + z.campaigns, 0), 0);
+            assert.ok(Math.abs(dayTot - n1.total) < 1, 'the days add up to the week');
+            assert.ok(n1.days.filter((x) => !x.work).every((x) => !Object.values(x.techs).some((z) => z.daily + z.renewals + z.campaigns > 0)), 'nothing on a day off');
             assert.equal(w1.weeks[0].campaigns, w0.weeks[0].campaigns, 'CPM Daily\'s campaigns are not CPM Weekly\'s, and next week\'s stays out of this week');
             await call('PUT', '/cpm/settings', { cpm_weekly_campaigns: '[]', cpm_weekly_external: '{}' });
           }
