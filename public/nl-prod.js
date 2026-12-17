@@ -191,11 +191,13 @@ function nlPageHead() {
 }
 // a new page: the head cleared unless it's that page's own (Production: planning; Tasks: tasks and team)
 const NL_HEAD_OF = { planning: 'prod', tasks: 'tasks', team: 'tasks', dashboard: 'home', notebook: 'notebook', cpm: 'cpm', kpi: 'kpi', capex: 'capex' };
-function nlHeadReset(view) { const h = $('#nl-pagehead'); if (h && h.dataset.owner && h.dataset.owner !== NL_HEAD_OF[view]) nlHeadClear(); }
+// (a plain page drawn again, Ideas' List to Quick wins say, keeps its head until the new one is lifted: clearing it
+// first left a frame with no head while the page fetched, and the page jumped up and back)
+function nlHeadReset(view) { const h = $('#nl-pagehead'); if (h && h.dataset.owner && h.dataset.owner !== NL_HEAD_OF[view] && !(h.dataset.owner === 'page' && h.dataset.view === view)) nlHeadClear(); }
 function nlHeadClear() {
   const h = $('#nl-pagehead'); if (!h) return;
   const bar = $('#pf-bar', h); if (bar) { $('input', bar)?.setAttribute('placeholder', 'Find a work order or card (AX)…'); document.body.append(bar); bar.hidden = state.view !== 'planning'; }
-  h.innerHTML = ''; h.hidden = true; delete h.dataset.owner;
+  h.innerHTML = ''; h.hidden = true; delete h.dataset.owner; delete h.dataset.view;
 }
 function nlProdClear() {
   const h = $('#nl-pagehead'); if (!h || (h.dataset.owner && h.dataset.owner !== 'prod')) return;

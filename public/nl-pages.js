@@ -62,10 +62,11 @@ function nlPageAfter(view) {
     nlPageObs.observe(m, { childList: true });
   }
   const tools = $(':scope > .kanban-tools', m); const bareH1 = !tools ? $(':scope > h1', m) : null;
-  if (!tools && !bareH1) return;
+  // (the same page with no row this time, one idea open say: the head kept from before goes)
+  if (!tools && !bareH1) { const h0 = $('#nl-pagehead'); if (h0?.dataset.owner === 'page' && typeof nlHeadClear === 'function') nlHeadClear(); return; }
   if ((tools || bareH1).dataset.nlLifted) return; // (this row's parts are in the head already)
   const h1 = tools ? $(':scope > h1', tools) : bareH1;
-  const k = nlParts(); const head = nlPageHead(); head.dataset.owner = 'page';
+  const k = nlParts(); const head = nlPageHead(); head.dataset.owner = 'page'; head.dataset.view = view;
   const title = (typeof nlTop === 'function' && nlTop(view) && nlLabel(view)) || h1?.textContent.trim() || '';
   const kids = tools ? [...tools.children] : [];
   const primary = kids.find((el) => el.matches('.primary, button.primary, label.primary, a.primary'));

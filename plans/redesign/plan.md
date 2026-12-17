@@ -687,3 +687,10 @@ The user asked for the head to stay the same on Tasks and Team, with every butto
   row is hidden. The totals on the right: people and open tasks.
 - Checked: the head's chips, buttons and filters match on both pages; each control in Team; axe 0 on the head.
 
+
+### A plain page drawn again keeps its head (done)
+
+Ideas' List / Quick wins (and any plain page that runs the route again) cleared the head first and drew it again
+once the page had its data: one frame with no head, the page jumping up and back. The head now stays when it is the
+same page's (`nlHeadReset` checks the head's page), and goes if that page then has no row of its own (an idea opened).
+Checked frame by frame: one bad frame each switch before, none after; the other pages' heads unchanged.
