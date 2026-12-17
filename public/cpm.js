@@ -1843,6 +1843,40 @@ async function cpmWeekly(body) {
       ${d.techs.map((t) => `<td class="num muted">${r.byTech[t] ? N(r.byTech[t].daily + r.byTech[t].renewals + r.byTech[t].campaigns) : ''}</td>`).join('')}</tr>`).join('');
   const techRow = `<tr class="cpmw-sum"><td>All customers</td><td class="num">${N(W.daily)}</td><td class="num">${N(W.renewals)}</td><td class="num">${N(W.campaigns)}</td><td class="num"><b>${N(W.total)}</b></td>${d.techs.map((t) => `<td class="num"><b>${W.byTech[t] ? N(W.byTech[t].total) : ''}</b></td>`).join('')}</tr>`;
   const h = d.history;
+  // day by day, one chart per technology: the week's cards stacked (daily work, renewals, campaigns) against what the
+  // machines can do that day (in cards, at the week's OEE), and what was persoed on the days gone by
+  const dowL = (day) => fmtDay(day, { weekday: 'short' }); const dayN = (day) => fmtDay(day, { day: 'numeric' });
+  const dayChart = (t) => {
+    const D = W.days; const cap = W.capacity[t]; const z = (x) => x.techs[t] || { daily: 0, renewals: 0, campaigns: 0, actual: 0 };
+    const tot = (x) => z(x).daily + z(x).renewals + z(x).campaigns;
+    const Wd = 520; const H = 250; const L = 50; const B = 30; const T = 18;
+    const top = Math.max(1, ...D.map((x) => Math.max(tot(x), z(x).actual || 0)), cap ? cap.cards : 0);
+    const { max, ticks } = cpmScale(top * 1.1);
+    const slot = (Wd - L - 6) / D.length; const x = (i) => L + (i + 0.5) * slot; const bw = slot * 0.56; const y = (v) => T + (H - T - B) * (1 - v / max);
+    const seg = (i, from, v, cls, style = '') => (v > 0.5 ? `<rect x="${x(i) - bw / 2}" y="${y(from + v)}" width="${bw}" height="${Math.max(0, y(from) - y(from + v))}" class="${cls}" style="${style}"/>` : '');
+    const work = D.map((dd) => dd.work);
+    return `<svg class="cpm-chart" viewBox="0 0 ${Wd} ${H}" preserveAspectRatio="xMinYMin meet">
+      ${D.map((dd, i) => (dd.work ? '' : `<rect x="${L + i * slot}" y="${T}" width="${slot}" height="${H - T - B}" class="cpmw-off"/>`)).join('')}
+      ${ticks.map((v) => `<line x1="${L}" x2="${Wd - 4}" y1="${y(v)}" y2="${y(v)}" class="cpm-grid"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" class="cpm-ax">${cpmAxis(v)}</text>`).join('')}
+      ${D.map((dd, i) => { const k = z(dd); const sum = k.daily + k.renewals + k.campaigns; const over = cap && dd.work && sum > cap.cards;
+        return `<g><title>${esc(`${fmtDay(dd.day, { weekday: 'long', day: 'numeric', month: 'short' })}${dd.work ? '' : ' (not a working day)'}: ${N(sum)} cards expected (daily work ${N(k.daily)}, renewals ${N(k.renewals)}, campaigns ${N(k.campaigns)})${cap && dd.work ? ` · the machines can do ${N(cap.cards)} · ${cpmPct(sum / cap.cards)}` : ''}${k.actual ? ` · persoed ${N(k.actual)}` : ''}`)}</title>
+          ${seg(i, 0, k.daily, 'cpmw-b-daily', `fill:${cpmTc(t)}`)}${seg(i, k.daily, k.renewals, 'cpmw-b-rnw', `fill:${cpmTc(t)}`)}${seg(i, k.daily + k.renewals, k.campaigns, 'cpmw-b-camp')}
+          ${sum > 0.5 ? `<text x="${x(i)}" y="${y(Math.max(sum, k.actual || 0)) - 6}" text-anchor="middle" class="cpm-lbl ${over ? 'cpmw-over' : ''}">${cpmK(sum)}</text>` : ''}
+          ${k.actual > 0.5 ? `<path d="M${x(i) - bw / 2 - 3},${y(k.actual)} h${bw + 6}" class="cpmw-act"/>` : ''}</g>`; }).join('')}
+      ${cap ? (() => { const pts = D.map((dd, i) => (dd.work ? [i, cap.cards] : null)); const runs = []; let cur = [];
+        for (const p of pts) { if (p) cur.push(p); else if (cur.length) { runs.push(cur); cur = []; } } if (cur.length) runs.push(cur);
+        return runs.map((r) => `<polyline fill="none" stroke="var(--text)" stroke-width="2.2" points="${r.map(([i, v]) => `${x(i) - (r.length === 1 ? bw / 2 : 0)},${y(v)}${r.length === 1 ? ` ${x(i) + bw / 2},${y(v)}` : ''}`).join(' ')}"/>`).join('')
+          + D.map((dd, i) => (dd.work ? `<circle cx="${x(i)}" cy="${y(cap.cards)}" r="2.6" class="cpm-cap"/>` : '')).join('')
+          + (() => { const i = work.lastIndexOf(true); return i >= 0 ? `<text x="${x(i) + bw / 2 + 4}" y="${y(cap.cards) - 6}" text-anchor="start" class="cpm-lbl cap">${cpmK(cap.cards)}</text>` : ''; })(); })() : ''}
+      ${D.map((dd, i) => `<text x="${x(i)}" y="${H - 14}" text-anchor="middle" class="cpm-ax ${dd.day === d.today ? 'cpmw-today' : ''}">${esc(dowL(dd.day))}</text><text x="${x(i)}" y="${H - 2}" text-anchor="middle" class="cpm-ax">${esc(dayN(dd.day))}</text>`).join('')}
+    </svg>`;
+  };
+  const techCard = (t) => { const b = W.byTech[t]; if (!b) return ''; const cap = W.capacity[t]; const capWk = cap ? cap.cards * W.workdays : null;
+    const peak = cap ? Math.max(0, ...W.days.filter((x) => x.work).map((x) => { const k = x.techs[t]; return k ? (k.daily + k.renewals + k.campaigns) / cap.cards : 0; })) : null;
+    return `<div class="cpm-tech cpmw-tech" data-tech-card="w-${esc(t)}"><h4 class="cpm-tech-h" style="margin:0 0 4px;border-left-color:${cpmTc(t)}"><span style="color:${cpmTc(t)}">${esc(t)}</span>
+        <span class="muted small" style="font-weight:400">${N(b.total)} cards${capWk ? ` · the machines can do ${N(capWk)} in the week (${cpmPct(b.total / capWk)}) · busiest day ${cpmPct(peak)}` : ' · no capacity set for it'}</span></h4>${dayChart(t)}</div>`; };
+  const dayLegend = `<div class="cpm-legend"><span><i class="sw" style="background:var(--muted)"></i>Daily work</span><span><i class="sw cpmw-sw-rnwhatch"></i>Renewals (lighter)</span><span><i class="sw cpmw-sw-camp"></i>Campaigns</span>
+      <span><i class="ln"></i>What the machines can do (cards, at the week's OEE)</span>${W.produced ? '<span><i class="cpmw-act-sw"></i>Persoed</span>' : ''}<span><i class="sw cpmw-off-sw"></i>Not a working day</span></div>`;
   // campaigns: CPM Weekly's own list, the same editor as CPM Daily's
   const campTris = [...new Set(d.weeks.flatMap((w) => w.customers.map((r) => r.trigram)))].filter((t) => t !== '?').sort();
   const wStart = d.weeks[1].monday; const wEnd = d.weeks[1].sunday;
@@ -1855,6 +1889,10 @@ async function cpmWeekly(body) {
       <td class="small muted cpm-camp-per"></td><td><button class="link small cpm-camp-rm" title="Remove">✕</button></td></tr>`;
   body.innerHTML = `
     <div class="cpmw-weeks">${d.weeks.map(tile).join('')}</div>
+    <div class="card"><h3 class="pl-h">Day by day <span class="muted small">— each technology's cards expected each day of the week, against what its machines can do</span></h3>
+      <div class="row" style="gap:8px;margin-bottom:6px"><span class="seg" role="group" aria-label="Which week">${d.weeks.map((w) => `<button type="button" data-cpmw-pick="${w.next ? 'next' : 'this'}" class="${w === W ? 'on' : ''}">${w.next ? 'Next week' : 'This week'} (${esc(wkNo(w))})</button>`).join('')}</span></div>
+      <div class="cpmw-techs-grid">${d.techs.filter((t) => W.byTech[t]).map(techCard).join('') || '<p class="muted small">Nothing expected in the week.</p>'}</div>
+      ${dayLegend}${d.capacity_note ? `<p class="small pl-warn">Capacity could not be worked out: ${esc(d.capacity_note)}</p>` : ''}</div>
     <div class="card"><h3 class="pl-h">By customer <span class="muted small">— the week's expected cards: daily work, renewals due, campaigns</span></h3>
       <div class="row" style="gap:8px;margin-bottom:6px"><span class="seg" role="group" aria-label="Which week">${d.weeks.map((w) => `<button type="button" data-cpmw-pick="${w.next ? 'next' : 'this'}" class="${w === W ? 'on' : ''}">${w.next ? 'Next week' : 'This week'} (${esc(wkNo(w))})</button>`).join('')}</span></div>
       ${W.customers.length ? `<div class="kdb-scroll"><table class="log small cpmw-table"><thead><tr><th>Customer</th><th class="num">Daily work</th><th class="num">Renewals</th><th class="num">Campaigns</th><th class="num">Total</th>${d.techs.map((t) => `<th class="num" style="color:${cpmTc(t)}">${esc(t)}</th>`).join('')}</tr></thead>

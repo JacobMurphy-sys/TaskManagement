@@ -12,6 +12,10 @@
 //                  over the working days between two dates, the week's part of it;
 //   total        = the three, by customer and by technology (DOD / Emboss / Laser, from the card's type).
 // Beside it, a figure from an external source typed in per week (cpm_weekly_external), to compare against.
+// Day by day (the charts): daily work as each customer's usual day of the week (its Mondays, its Tuesdays… over the
+// 8 weeks; what was persoed on a day off spread over the working days), renewals on their due date (a day off: the
+// working day before; this week, any due before today: today), campaigns evenly over their working days; against what
+// the machines can do that day (CPM Monthly's capacity for the week ÷ its working days, × the week's OEE: in cards).
 
 const db = require('./db');
 const cpm = require('./cpm');
@@ -55,6 +59,8 @@ function weekly({ today = new Date(), cards = null } = {}) {
   try { for (const j of db.all('SELECT key, prio FROM plan_history_jobs WHERE last_seen >= ?', [addDays(histFrom, -60)])) prioOf.set(String(j.key).toUpperCase(), j.prio); } catch { /* no planning history */ }
   const jobPrio = (job) => { const k = String(job || '').trim().toUpperCase(); return prioOf.has(k) ? { known: true, low: isLow(prioOf.get(k)) } : { known: false, low: false }; };
   const daily = new Map(); // TRI → tech → cards (daily work over the history)
+  const byDow = new Map(); // TRI|tech → [cards on Sundays, Mondays, …] (working days) ; off: cards on days off
+  const dowDays = [0, 0, 0, 0, 0, 0, 0]; for (const d of daysOf(histFrom, histTo)) if (isWork(d)) dowDays[new Date(`${d}T12:00`).getDay()]++;
   let histQty = 0; let histKnown = 0; let histRenewal = 0;
   for (const r of prod) {
     const q = Number(r.qty) || 0; if (!(q > 0)) continue;
@@ -62,6 +68,8 @@ function weekly({ today = new Date(), cards = null } = {}) {
     if (p.low) { histRenewal += q; continue; }
     const tri = r.trigram || '?'; const t = r.tech || NO_TECH;
     const m = daily.get(tri) || daily.set(tri, new Map()).get(tri); m.set(t, (m.get(t) || 0) + q);
+    const k = `${tri}|${t}`; const x = byDow.get(k) || byDow.set(k, { dow: [0, 0, 0, 0, 0, 0, 0], off: 0 }).get(k);
+    if (isWork(r.day)) x.dow[new Date(`${r.day}T12:00`).getDay()] += q; else x.off += q;
   }
   // each customer's technology mix (its daily work), for a campaign's cards
   const mixOf = (tri) => { const m = daily.get(tri); const tot = m ? [...m.values()].reduce((a, b) => a + b, 0) : 0; return tot ? [...m].map(([t, q]) => [t, q / tot]) : [[NO_TECH, 1]]; };
@@ -80,6 +88,22 @@ function weekly({ today = new Date(), cards = null } = {}) {
   };
   const undated = open.filter((j) => !String(j.due || j.deadline || '').slice(0, 10));
 
+  // a customer's daily cards on a working day: its usual for that day of the week (+ its days-off work spread over the
+  // working days); a day of the week with no working day in the history: its average working day
+  const dailyOn = (tri, t, day) => { const x = byDow.get(`${tri}|${t}`); if (!x || !histDays) return 0; const dw = new Date(`${day}T12:00`).getDay();
+    const base = dowDays[dw] ? x.dow[dw] / dowDays[dw] : x.dow.reduce((a, b) => a + b, 0) / histDays; return base + x.off / histDays; };
+  // what the machines can do: CPM Monthly's capacity for the week (cards at full speed), a working day's part, × the
+  // week's OEE (the forecast's cards ÷ the capacity they need), so it compares with cards
+  const capOf = new Map(); let capNote = null;
+  for (const y of new Set(weeks.map((w) => Number(w.monday.slice(0, 4))).concat(weeks.map((w) => Number(w.sunday.slice(0, 4)))))) {
+    let c = null; try { c = cpm.compute({ year: y, period: 'week', useFlex: true, cards }); } catch (err) { capNote = err.message; continue; }
+    for (const P of c.periods || []) { const o = capOf.get(P.key) || capOf.set(P.key, { workdays: 0, techs: {} }).get(P.key); o.workdays += P.workdays || 0;
+      for (const [t, x] of Object.entries(P.techs || {})) { const z = o.techs[t] || (o.techs[t] = { capacity: 0, need: 0, demand: 0 }); z.capacity += x.capacity || 0; z.need += x.need || 0; z.demand += x.demand || 0; } }
+    capOf.oee = Number(c.oee_fallback) || capOf.oee || null;
+  }
+  const capDay = (wk, t) => { const o = capOf.get(wk); const z = o?.techs[t]; if (!z || !o.workdays || !(z.capacity > 0)) return null;
+    const oee = z.need > 0 ? z.demand / z.need : capOf.oee || 1; return { cards: (z.capacity / o.workdays) * oee, oee }; };
+
   const camps = campaigns(); const ext = externals();
   const techs = new Set(cpm.TECHS || ['DOD', 'Emboss', 'Laser']);
   const out = weeks.map((w) => {
@@ -87,8 +111,16 @@ function weekly({ today = new Date(), cards = null } = {}) {
     const cust = new Map(); // TRI → { daily, renewals, campaigns, byTech }
     const row = (tri) => cust.get(tri) || cust.set(tri, { trigram: tri, daily: 0, renewals: 0, overdue: 0, campaigns: 0, byTech: {} }).get(tri);
     const add = (tri, part, t, q) => { if (!(q > 0)) return; const r = row(tri); r[part] += q; techs.add(t); r.byTech[t] = r.byTech[t] || { daily: 0, renewals: 0, campaigns: 0 }; r.byTech[t][part === 'overdue' ? 'renewals' : part] += q; };
-    // daily work: the history's cards a working day × this week's working days
-    for (const [tri, m] of daily) for (const [t, q] of m) add(tri, 'daily', t, histDays ? (q / histDays) * workdays : 0);
+    // day by day: TRI-less, per technology — { day, work, techs: { t: { daily, renewals, campaigns } } }
+    const perDay = days.map((day) => ({ day, work: isWork(day), techs: {} }));
+    const atDay = (day, t, part, q) => { const P = perDay.find((x) => x.day === day); if (!P || !(q > 0)) return; const z = P.techs[t] || (P.techs[t] = { daily: 0, renewals: 0, campaigns: 0, actual: 0 }); z[part] += q; };
+    // daily work: each customer's usual day of the week, on each working day
+    for (const [tri, m] of daily) for (const t of m.keys()) for (const day of days) if (isWork(day)) { const q = dailyOn(tri, t, day); add(tri, 'daily', t, q); atDay(day, t, 'daily', q); }
+    // a renewal's day: its due date, a day off: the working day before (else after) in the week; this week, any due
+    // before today: today (or the next working day)
+    const firstWork = (from) => days.find((x) => x >= from && isWork(x)) || days.find(isWork) || w.monday;
+    const dayFor = (due) => { if (!w.next && due < todayKey) return firstWork(todayKey); const inW = due < w.monday ? w.monday : due;
+      const before = [...days].reverse().find((x) => x <= inW && isWork(x)); return before || firstWork(inW); };
     // renewals due this week (this week: also the ones past their due date, still open)
     let jobs = 0;
     for (const j of open) {
@@ -96,7 +128,7 @@ function weekly({ today = new Date(), cards = null } = {}) {
       const inWeek = due >= w.monday && due <= w.sunday; const late = !w.next && due < w.monday;
       if (!inWeek && !late) continue; jobs++;
       const tri = String(j.customer || '?').toUpperCase();
-      for (const [t, q] of techSplit(j)) { add(tri, 'renewals', t, q); if (late) row(tri).overdue += q; }
+      const on = dayFor(due); for (const [t, q] of techSplit(j)) { add(tri, 'renewals', t, q); atDay(on, t, 'renewals', q); if (late) row(tri).overdue += q; }
     }
     // campaigns: the week's part of each, on the customer's technology mix
     const campList = [];
@@ -109,7 +141,7 @@ function weekly({ today = new Date(), cards = null } = {}) {
       const all = span.filter(isW).length; const here = span.filter((d) => d >= w.monday && d <= w.sunday && isW(d)).length;
       if (!all || !here) continue;
       const part = (qty / all) * here;
-      for (const [t, sh] of mixOf(tri)) add(tri, 'campaigns', t, part * sh);
+      for (const [t, sh] of mixOf(tri)) { add(tri, 'campaigns', t, part * sh); for (const day of span) if (day >= w.monday && day <= w.sunday && isW(day)) atDay(day, t, 'campaigns', (part * sh) / here); }
       campList.push({ name: c.name || 'Campaign', customer: tri, kind: c.kind === 'renewal' ? 'renewal' : 'daily', qty: part, days: here });
     }
     const customers = [...cust.values()].map((r) => ({ ...r, total: r.daily + r.renewals + r.campaigns })).filter((r) => r.total > 0.5).sort((a, b) => b.total - a.total);
@@ -119,11 +151,13 @@ function weekly({ today = new Date(), cards = null } = {}) {
     // this week so far: what was persoed from Monday to today
     let produced = null;
     if (!w.next) { produced = { daily: 0, renewals: 0, total: 0, workdays_done: days.filter((d) => d <= todayKey && isWork(d)).length }; for (const r of thisProd) { const q = Number(r.qty) || 0; if (!(q > 0)) continue; produced.total += q; if (jobPrio(r.job).low) produced.renewals += q; else produced.daily += q; } }
+    if (!w.next) for (const r of thisProd) { const q = Number(r.qty) || 0; if (q > 0) atDay(r.day, r.tech || NO_TECH, 'actual', q); }
+    const capacity = {}; for (const t of techs) { const c = capDay(w.key, t); if (c) capacity[t] = c; }
     const e = ext[w.key];
     return {
       key: w.key, monday: w.monday, sunday: w.sunday, next: w.next, workdays,
       daily: sum('daily'), renewals: sum('renewals'), overdue: sum('overdue'), renewal_jobs: jobs, campaigns: sum('campaigns'), total: sum('total'),
-      byTech, customers, campaign_parts: campList, produced,
+      byTech, customers, campaign_parts: campList, produced, days: perDay, capacity,
       external: e && Number(e.qty) > 0 ? { qty: Number(e.qty), source: String(e.source || '') } : null,
     };
   });
@@ -133,6 +167,7 @@ function weekly({ today = new Date(), cards = null } = {}) {
     techs: [...techs].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b)).filter((t) => out.some((w) => w.byTech[t])),
     history: { from: histFrom, to: histTo, weeks: HISTORY_WEEKS, workdays: histDays, cards: histQty, renewal_cards: histRenewal, matched: histQty ? histKnown / histQty : 0,
       source: require('./persodata').has() ? 'DailyPersoData' : 'the timing reports' },
+    capacity_note: capNote,
     undated_renewals: { jobs: undated.length, cards: undated.reduce((a, j) => a + (Number(j.qty) || 0), 0) },
     campaigns: camps, cards: !!cards,
     work_days: String(setting('plan_days', '1,2,3,4,5')).split(',').map(Number), holidays: String(setting('cpm_holidays', '')).split(/[\s,;]+/).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)),
