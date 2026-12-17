@@ -1575,6 +1575,15 @@ a.ps-tile:hover { border-color: var(--accent); text-decoration: none; }
 .proj-desc { margin-top: 4px; max-height: 4.4em; overflow: hidden; }
 
 .dd-wide .dd-panel { min-width: 300px; } .dd-panel .seg { margin: 2px 10px 6px; }
+/* Tasks: the Hide menu (a long list scrolls) and the line saying what's hidden */
+.tasks-hide { position: relative; }
+.tasks-hide .dd-panel { max-height: min(60vh, 460px); overflow-y: auto; }
+.tasks-hide .dd-panel > label { white-space: nowrap; }
+.tasks-hide-note { padding: 4px 10px 2px; }
+.tasks-hide-n { background: var(--accent); color: #fff; border-radius: 9px; padding: 0 6px; font-size: 11px; }
+.tasks-hidden { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+.tasks-hidden-chip { display: inline-flex; align-items: center; gap: 2px; background: var(--accent-soft); color: var(--accent); border-radius: 12px; padding: 1px 4px 1px 10px; }
+.tasks-hidden-chip .icon { padding: 0 4px; font-size: 11px; color: inherit; }
 details.cpm-about { margin: 2px 0 8px; } details.cpm-about > summary { cursor: pointer; list-style: none; } details.cpm-about > summary::-webkit-details-marker { display: none; }
 details.cpm-about[open] > summary { color: var(--text); }
 
