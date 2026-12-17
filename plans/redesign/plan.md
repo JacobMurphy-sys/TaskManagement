@@ -708,3 +708,11 @@ green line above the tiles. The tiles keep the full width.
 - The head in two lines, not three: where it lives as a small line over the title, the icons beside the title; the
   window a little less padded. The chips a little tighter (the % done slider narrower, less side padding, still 36px
   high), so most tasks have them on one line; the fullest (project, phase, % done, overdue) wraps the last chip.
+
+### Notebook: no flash of the old version (done)
+
+Folding a notebook sometimes showed today's heading and a tree without Unsorted for a moment: the trial fetched the
+quick notes after Notebook drew, and added its parts once they came. Now today's heading, Export, switch and search are
+hidden by the style sheet from the start, the quick notes are fetched while Notebook draws, and the last ones read are
+used at once (the fresh ones update the count after); on Unsorted, where the list is the page, the fresh ones come
+first. Frame counts: 2 bad frames in 6 folds before (290 with a slow fetch), none after (normal or slow).

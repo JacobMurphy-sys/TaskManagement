@@ -12,6 +12,7 @@
 const nlNbOn = () => typeof nlOn === 'function' && nlOn();
 const nlNbState = { guideAll: false };
 let nlNbGuide = null; // the guide's pages (the Library's numbered ones), read once per visit
+let nlNbQn = null; // the quick notes as last read (drawn at once next time; the fresh ones follow)
 const nlGuideNum = (t) => (String(t).match(/^[\d.]+/) || ['999'])[0].split('.').filter(Boolean).map(Number);
 const nlGuideSort = (a, b) => { const x = nlGuideNum(a.title); const y = nlGuideNum(b.title); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] ?? -1) - (y[i] ?? -1); if (d) return d; } return a.title.localeCompare(b.title); };
 async function nlGuidePages() {
@@ -24,16 +25,33 @@ async function nlGuidePages() {
 if (typeof renderNotebook === 'function') {
   const nbDraw = renderNotebook;
   // eslint-disable-next-line no-global-assign
+  // (what the trial adds is fetched while Notebook draws, so it goes in as the page appears: fetched after, there
+  // were moments with today's heading and a tree without Unsorted, whenever the fetch took longer than a frame)
+  // Once the quick notes have been read, the next drawing uses those at once and puts the fresh ones in when they come
+  // (the count, or the list on Unsorted), so the tree never shows without Unsorted while they're fetched.
   renderNotebook = async function nlRenderNotebook(id, sub) {
+    if (!nlNbOn()) return nbDraw(id, sub);
+    const fresh = api.get('/notes/inbox').catch(() => null);
+    // (on Unsorted the list is the page: a note just added or moved must show as it is, so the fresh ones come first;
+    // the page stays as it was until then)
+    if (id === 'unsorted') nlNbQn = (await fresh) || nlNbQn;
+    const pre = Promise.all([nlNbQn ? Promise.resolve(nlNbQn) : fresh, nlGuidePages()]);
     await nbDraw(id, sub);
-    if (nlNbOn() && document.querySelector('#main .nb')) await nlNotebookAfter(id, sub);
+    if (!document.querySelector('#main .nb')) return;
+    const got = await pre; const used = got[0] || [];
+    await nlNotebookAfter(id, sub, [used, got[1]]);
+    const qn = await fresh; if (!qn) return;
+    const same = qn.length === used.length && qn.every((n, i) => n.id === used[i]?.id && n.updated_at === used[i]?.updated_at);
+    nlNbQn = qn; if (same || !nlNbOn()) return;
+    const cnt = $('#main .nl-unsorted .nb-count'); if (cnt) cnt.textContent = qn.length;
+    const work = $('#main .nb-main'); if (id === 'unsorted' && work) { work.innerHTML = nlUnsortedHtml(qn); nlUnsortedWire(work, qn); }
   };
 }
 
-async function nlNotebookAfter(id, sub) {
+async function nlNotebookAfter(id, sub, got = null) {
   const m = main(); const k = nlParts();
   const unsorted = id === 'unsorted'; const guideId = id === 'guide' ? Number(sub) || null : null; const onGuide = id === 'guide';
-  const [qn, guide] = await Promise.all([api.get('/notes/inbox').catch(() => []), nlGuidePages()]);
+  const [qn, guide] = got || await Promise.all([api.get('/notes/inbox').catch(() => []), nlGuidePages()]);
   if (!m.querySelector('.nb')) return;
   m.classList.add('nl-nb');
   // ---- the head
