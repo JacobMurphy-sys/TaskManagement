@@ -1583,6 +1583,43 @@ async function saveProjectNote() {
 const PROJECT_COLUMNS = { active: 'Active', on_hold: 'On hold', completed: 'Completed' };
 
 // Makes the cards in `root` draggable between its columns; onDrop(id, newStatus).
+// ---- Grab and move a wide board: press on its background (not on a card, a button or a box to type in) and drag,
+// sideways for the board and up or down for the page, instead of reaching for the scrollbar at the bottom.
+// Mouse only: a finger already swipes. Every board (.tboard, .kanban) gets it, the Tasks page's My lists first of all.
+const PAN_BOARDS = '.tboard, .kanban';
+const PAN_SKIP = '.kcard, .tcard, button, a, input, select, textarea, label, summary, details, [contenteditable], [draggable="true"]';
+const panScroller = (el) => { for (let n = el.parentElement; n; n = n.parentElement) { const oy = getComputedStyle(n).overflowY; if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight) return n; } return document.scrollingElement; };
+let boardPan = null;
+document.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'mouse' || e.button !== 0) return;
+  const board = e.target.closest?.(PAN_BOARDS); if (!board || e.target.closest(PAN_SKIP)) return;
+  const page = panScroller(board);
+  if (board.scrollWidth <= board.clientWidth && page.scrollHeight <= page.clientHeight) return; // nothing to move
+  boardPan = { board, page, x: e.clientX, y: e.clientY, left: board.scrollLeft, top: page.scrollTop, moved: false, id: e.pointerId };
+  e.preventDefault(); // no text selected while moving
+});
+document.addEventListener('pointermove', (e) => {
+  const p = boardPan; if (!p || e.pointerId !== p.id) return;
+  const dx = e.clientX - p.x; const dy = e.clientY - p.y;
+  if (!p.moved && Math.hypot(dx, dy) < 4) return;
+  if (!p.moved) { p.moved = true; p.board.classList.add('panning'); try { p.board.setPointerCapture(e.pointerId); } catch { /* fine without */ } }
+  p.board.scrollLeft = p.left - dx; p.page.scrollTop = p.top - dy;
+});
+const endPan = (e) => {
+  const p = boardPan; if (!p || (e && e.pointerId !== p.id)) return;
+  boardPan = null; p.board.classList.remove('panning');
+  if (!p.moved) return; // the release isn't a click (a click that comes at all comes straight away)
+  const eat = (c) => { c.stopPropagation(); c.preventDefault(); };
+  document.addEventListener('click', eat, { capture: true, once: true });
+  setTimeout(() => document.removeEventListener('click', eat, { capture: true }), 50);
+};
+document.addEventListener('pointerup', endPan); document.addEventListener('pointercancel', endPan);
+// the grab hand only where there's something to move
+document.addEventListener('mouseover', (e) => {
+  const board = e.target.closest?.(PAN_BOARDS); if (!board) return;
+  board.classList.toggle('pannable', board.scrollWidth > board.clientWidth + 1);
+});
+
 function wireDrag(root, onDrop) {
   $$('.kcard[draggable]', root).forEach((c) => {
     c.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', c.dataset.id); c.classList.add('dragging'); });

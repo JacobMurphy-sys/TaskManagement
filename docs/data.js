@@ -66,6 +66,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'board-grab-move', date: '2026-12-17', area: 'projects', title: 'Grab a wide board and move it',
+    text: 'A board wider than the screen, such as My lists with many lists, can be moved by pressing on its background and dragging, instead of scrolling to the bottom for the scrollbar.',
+    points: ['Moves sideways and up or down at once', 'Cards still drag into lists as before', 'Works on every task and project board'] },
   { id: 'tasks-hide', date: '2026-12-17', area: 'projects', title: 'Hide projects, departments or people on Tasks',
     text: 'A Hide menu on the Tasks page keeps any number of projects, departments or people out of the view, and a line above the list says what\'s hidden, with a cross to bring each back.',
     points: ['A task shared with someone still shown stays in view', 'Works on Standalone and All open tasks, list and board', 'Remembered in your browser'] },
