@@ -618,6 +618,8 @@ body.nl .nl-banner.warn { border-color: var(--nl-amber-line); background: var(--
 body.nl .nl-banner.warn .nl-sym, body.nl .nl-banner.warn b { color: var(--nl-amber); }
 body.nl .nl-cpm-tb select { width: auto; min-width: 0; }
 body.nl .nl-cpm-tb .nl-tb-l { flex: 1 1 auto; }
+/* CPM Weekly: the two week cards side by side, their tops level (the page-wide .card + .card gap would push the second down) */
+body.nl .cpmw-weeks > .card + .card { margin-top: 0; }
 
 /* ---- Reporting (nl-kpi.js): the old heading and tabs (in the head now), the four steps, the ⋯ menu moved */
 body.nl #main.nl-kpi .kanban-tools > h1, body.nl #main.nl-kpi .kanban-tools > .kpi-tabs { display: none; }
