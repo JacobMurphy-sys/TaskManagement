@@ -642,3 +642,35 @@ new look only. So the window stays centred with its chips under the title, three
 - Checked: axe 0 dark and light; no emoji left in the window; a subtask, a note and Repeat each redraw it, and it
   stays dressed; 1440 and 800 (stacks); with the trial off the window is the one it was.
 
+### Phase 10: What stands out as one screen (done)
+
+Brief 6.15, mockup 18. The user's answers: label the findings on the server; a finding caused by bad-looking data
+stays, amber, and says so.
+- Server (`src/planlearn.js` learn()): each finding keeps its `text` (the classic page still shows it) and gains
+  labels, with nothing worked out again: `tag` (Plan, Time, Customer, Cards, Machine, Quality), `short` (the line
+  without the figures in brackets), `figures` (those), `look` (mode breakdown with `by`, exceptions or tune with
+  `list`, and the `rows` to mark), `weeks` (the last-4-weeks finding), `warn`, and `anomaly` ({ row, why }). A row
+  behind a comparison that looks like bad data (the drill panel's test: under max(0.5, 0.05 × runs) hours, runs under
+  a minute, or 8× the whole's cards an hour) makes the line say "which looks like an anomaly"; the last-4-weeks
+  finding says so when a week's pace is 2× the middle week or half of it. Remakes and lateness are `warn` too.
+- `public/nl-wso.js` wraps `planLearnHtml` in the trial:
+  - Strip: Plan accuracy (as set up now, learned + OEE, card by card; the closest ticked; its button: Use card by
+    card, or Use the learned speeds which opens Tune the plan, or "in use" with Go back), Runs vs plan, Set-up a run,
+    Remakes. Runs, cards and days in the header; "N anomalies left out" beside the period.
+  - What stands out: pills by type with counts; each finding one line with its tag, amber with a warning mark when
+    `warn`, the anomaly's row and reason under it. Picking one (again to unpick) switches Look closer.
+  - Look closer: Breakdown (Customer, Machine, Shift, Weekday, Job size, Week; the drill panel's table, smaller,
+    with its row warnings and far-off marks; by machine adds each machine's usual set-up), Exceptions (cards unlike
+    their kind, jobs that ran long, remakes, late), Tune the plan with the count waiting (speeds, OEE, Matching
+    speeds, each with Apply and Apply the N confident). The marked rows and the finding's figures under the table.
+    Open in full: the drill panel on the same grouping.
+  - Week by week: cards an hour, pace under; the finding's weeks marked; a week far off the others marked with a
+    warning and left out of the bar sizes.
+  - Explode, Excel and Export the anomalies go to ⋯ (the head gathers the row's buttons as for the other reports).
+- The notes under the old tables stay on screen as one line under the table they belong to, rather than moving to
+  the guide: the per-machine set-ups are figures, so they became a column. (11.4's guide page and video still wait.)
+- Checked: the 678 case added to the demo (two findings say it, amber; its row amber in the table; its week marked);
+  each finding type switches the panel and marks rows; pills; every Exceptions and Tune list; Apply redraws; Open in
+  full; ⋯; fits 1920×1080 with the demo; 1440 and 800; axe 0 dark and light; the classic page unchanged with the
+  trial off (same sections, same sentences).
+

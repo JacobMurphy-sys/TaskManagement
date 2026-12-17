@@ -82,13 +82,18 @@ function nlProdDecorate() {
   const add = (el, label) => { if (!el || el.disabled) return; const l = label || nlPlLabel(el); if (l && !more.some((x) => x.label === l)) more.push({ label: l, run: () => nlPlPress(el) }); };
   $$('details.dd .dd-panel > button, details.dd .dd-panel > label, details.dd .dd-panel > a', oldHead || document.createElement('div')).forEach((el) => { if (!el.closest('.admin-only') || !document.body.classList.contains('not-admin')) add(el); });
   if (oldViews) $$(':scope > button, :scope > label.button, :scope > a', oldViews).filter((el) => !el.matches('[data-pl-ins-refresh]')).forEach((el) => { add(el); nlPlHid(el); });
+  // (What stands out keeps its own row: its actions go to ⋯ the same way, and the row goes)
+  const wsoRow = $('.pll-view > .row.pl-views', m);
+  if (wsoRow && wsoRow !== oldViews) { $$(':scope > button', wsoRow).forEach((el) => add(el)); nlPlHid(wsoRow); }
   const vx = $('[data-vx="open"]', oldHead || m); if (vx) add(vx, `Volume extensions${$('b', vx) ? ` (${$('b', vx).textContent} to confirm)` : ''}`);
   if (!w.cfg) $$('a[download], button[data-export], button[data-anom-export]', m).filter((el) => !el.closest('.nl-hid, .pl-setup, details.dd')).forEach((el) => { if (/excel|export|csv|download|xlsx/i.test(nlPlLabel(el) + (el.getAttribute('href') || ''))) { add(el, nlPlLabel(el).replace(/^to excel$/i, 'Export this view to Excel')); nlPlHid(el); } });
 
   // freshness: "Data saved …", the file's name as its tooltip
   const srcTxt = $('.pl-src', oldHead || m)?.textContent.trim() || '';
   const mm = srcTxt.match(/^(.*?)\s·\s(saved|read)\s(.*)$/);
-  const fresh = mm ? { text: `Data saved ${mm[3]}`, tip: mm[1] } : srcTxt ? { text: srcTxt, warn: /can't|not linked|isn't/i.test(srcTxt) } : null;
+  // (What stands out: its runs, cards and days, nl-wso.js)
+  const wsoFresh = w.tab === 'insights' && w.sub === 'learn' ? $('.nw-fresh', m)?.textContent.trim() : '';
+  const fresh = wsoFresh ? { text: wsoFresh } : mm ? { text: `Data saved ${mm[3]}`, tip: mm[1] } : srcTxt ? { text: srcTxt, warn: /can't|not linked|isn't/i.test(srcTxt) } : null;
   const refresh = $('[data-pl="refresh"], [data-pl-ins-refresh]', oldHead || m);
   const gen = $('.pl-generate', oldHead || m);
   const cfgBtn = $('[data-pl-half="config"]', oldHead || m);
@@ -154,6 +159,7 @@ function nlProdDecorate() {
     right = k.period({ value: { from: nlAddDays(t, -days + 1), to: t }, label: `Last ${PLL.days.find(([d]) => d === days)?.[1] || `${days} days`}`, arrows: false, custom: false,
       onChange: ({ from }) => { const d = Math.round((nlDay(t) - nlDay(from)) / 86400000) + 1; $(`[data-pll-days="${d}"]`, m)?.click(); },
       presets: PLL.days.map(([d, l]) => ({ label: `Last ${l}`, from: nlAddDays(t, -d + 1), to: t })) });
+    const anom = $('.nw-anom', m)?.textContent.trim(); if (anom) right = `<span class="nl-fresh">${esc(anom)}</span>${right}`;
   }
 
   const head = nlPageHead();

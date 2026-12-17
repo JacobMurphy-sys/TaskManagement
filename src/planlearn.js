@@ -273,53 +273,94 @@ function learn(opts) {
     }).sort((a, b) => b.items - a.items) };
 
   // ---- findings: what stands out, biggest first
+  // each finding also carries labels for the new layout's What stands out (nothing worked out again: the same
+  // figures, put in fields): tag (Plan, Time, Customer, Cards, Machine, Quality), short (the line without the
+  // figures in brackets), figures (those, for beside the table), look (which view explains it: mode breakdown with
+  // by, exceptions or tune with list, and the rows to mark), weeks to mark, warn, and anomaly when a row behind it
+  // looks like bad data (the same test as the drill panel: too few hours for its runs, runs under a minute, or 8×
+  // the whole's cards an hour), which then says so rather than being left out
   const findings = [];
   const pct = (x) => `${Math.round(Math.abs(x))}%`;
+  const looksOff = (row) => {
+    if (!row?.runs) return null; const avg = (row.hours * 60) / row.runs;
+    const bad = row.hours < Math.max(0.5, 0.05 * row.runs) || avg < 1 || (row.runs >= 3 && overall.per_hour && row.per_hour > overall.per_hour * 8);
+    return bad ? `${row.runs} run${row.runs === 1 ? '' : 's'} in ${row.hours} hour${row.hours === 1 ? '' : 's'}` : null;
+  };
   const off = (row, base) => (row.pace && base ? row.pace / base - 1 : 0);
   if (accuracy.now && accuracy.learned && accuracy.learned.within - accuracy.now.within >= 5) {
-    findings.push({ kind: 'deploy', weight: 100, text: `With the learned speeds and OEE, ${accuracy.learned.within}% of runs would have been planned within 25% of what they took, against ${accuracy.now.within}% with the setup as it is (tested on the newest ${accuracy.runs} runs).` });
+    findings.push({ kind: 'deploy', weight: 100, text: `With the learned speeds and OEE, ${accuracy.learned.within}% of runs would have been planned within 25% of what they took, against ${accuracy.now.within}% with the setup as it is (tested on the newest ${accuracy.runs} runs).`,
+      tag: 'Plan', short: `The learned speeds and OEE would plan ${accuracy.learned.within}% of runs within 25%, against ${accuracy.now.within}% now`, figures: [`tested on the newest ${accuracy.runs} runs`], look: { mode: 'tune', list: 'speeds' } });
   } else if (accuracy.now && accuracy.now.bias !== null && Math.abs(accuracy.now.bias) >= 15) {
-    findings.push({ kind: 'deploy', weight: 90, text: `Runs typically take ${pct(accuracy.now.bias)} ${accuracy.now.bias > 0 ? 'longer' : 'less time'} than Planning gives them.` });
+    findings.push({ kind: 'deploy', weight: 90, text: `Runs typically take ${pct(accuracy.now.bias)} ${accuracy.now.bias > 0 ? 'longer' : 'less time'} than Planning gives them.`,
+      tag: 'Plan', short: `Runs typically take ${pct(accuracy.now.bias)} ${accuracy.now.bias > 0 ? 'longer' : 'less time'} than Planning gives them`, figures: [], look: { mode: 'tune', list: 'speeds' } });
   }
   if (accuracy.items && accuracy.learned && accuracy.items.within - Math.max(accuracy.learned.within, accuracy.now?.within ?? 0) >= 5) {
-    findings.push({ kind: 'deploy', weight: 95, text: `Timing each card from its own runs, plus the set-up, would have planned ${accuracy.items.within}% of runs within 25% — the closest of the three ways. Switch it on with "Use it in the plan".` });
+    findings.push({ kind: 'deploy', weight: 95, text: `Timing each card from its own runs, plus the set-up, would have planned ${accuracy.items.within}% of runs within 25% — the closest of the three ways. Switch it on with "Use it in the plan".`,
+      tag: 'Plan', short: 'Timing each card from its own runs is the closest of the three ways to plan', figures: [`${accuracy.items.within}% of runs within 25%`], look: { mode: 'tune', list: 'speeds' } });
   }
   const toApply = speeds.filter((s) => s.suggest && s.confidence !== 'low');
-  if (toApply.length) findings.push({ kind: 'deploy', weight: 80, text: `${toApply.length} kind${toApply.length === 1 ? '' : 's'} of card run${toApply.length === 1 ? 's' : ''} at a different speed from the one planned — biggest: ${toApply.slice(0, 3).map((s) => `${[s.type, s.material, s.sides].filter(Boolean).join(' · ')} ${s.speed}/h (now ${s.current ?? 'none'})`).join('; ')}.` });
+  if (toApply.length) findings.push({ kind: 'deploy', weight: 80, text: `${toApply.length} kind${toApply.length === 1 ? '' : 's'} of card run${toApply.length === 1 ? 's' : ''} at a different speed from the one planned — biggest: ${toApply.slice(0, 3).map((s) => `${[s.type, s.material, s.sides].filter(Boolean).join(' · ')} ${s.speed}/h (now ${s.current ?? 'none'})`).join('; ')}.`,
+    tag: 'Plan', short: `${toApply.length} kind${toApply.length === 1 ? '' : 's'} of card run${toApply.length === 1 ? 's' : ''} at a different speed from the one planned`,
+    figures: toApply.slice(0, 3).map((s) => `${[s.type, s.material, s.sides].filter(Boolean).join(' · ')} ${s.speed}/h (now ${s.current ?? 'none'})`), look: { mode: 'tune', list: 'speeds', rows: toApply.slice(0, 3).map((s) => s.key) } });
   for (const c of oees.filter((o) => o.confidence !== 'low' && o.current && Math.abs(o.suggested - o.current) >= 10).slice(0, 3)) {
-    findings.push({ kind: 'deploy', weight: 60 + Math.abs(c.suggested - c.current), text: `${c.customer}${c.name ? ` (${c.name})` : ''} runs at ${c.oee}% of the planned speed, but is planned at ${c.current}% OEE.` });
+    findings.push({ kind: 'deploy', weight: 60 + Math.abs(c.suggested - c.current), text: `${c.customer}${c.name ? ` (${c.name})` : ''} runs at ${c.oee}% of the planned speed, but is planned at ${c.current}% OEE.`,
+      tag: 'Plan', short: `${c.customer} runs at ${c.oee}% of the planned speed, but is planned at ${c.current}% OEE`, figures: c.name ? [c.name] : [], look: { mode: 'tune', list: 'oee', rows: [c.customer] } });
   }
-  const spread = (list, what) => {
+  const spread = (list, what, by, tag) => {
     const ok = list.filter((x) => x.runs >= 10 && x.pace);
     if (ok.length < 2) return;
     const best = ok.reduce((a, b) => (b.pace > a.pace ? b : a)); const worst = ok.reduce((a, b) => (b.pace < a.pace ? b : a));
     const gap = best.pace / worst.pace - 1;
-    if (gap >= 0.12) findings.push({ kind: 'pattern', weight: 40 + gap * 100, text: `${what(worst).replace(/^./, (c) => c.toUpperCase())} runs ${pct(gap * 100)} slower than ${what(best)} (${worst.pace}% against ${best.pace}% pace).` });
+    if (gap < 0.12) return;
+    const up = (t) => t.replace(/^./, (c) => c.toUpperCase());
+    const bad = [[worst, looksOff(worst)], [best, looksOff(best)]].find(([, why]) => why);
+    const short = !bad ? `${up(what(worst))} runs ${pct(gap * 100)} slower than ${what(best)}`
+      : bad[0] === best ? `${up(what(worst))} runs ${pct(gap * 100)} slower than ${what(best)}, which looks like an anomaly`
+        : `${up(what(worst))}, which looks like an anomaly, runs ${pct(gap * 100)} slower than ${what(best)}`;
+    findings.push({ kind: 'pattern', weight: 40 + gap * 100, text: `${up(what(worst))} runs ${pct(gap * 100)} slower than ${what(best)} (${worst.pace}% against ${best.pace}% pace).`,
+      tag, short, figures: [`${worst.label}: ${worst.pace}% pace`, `${best.label}: ${best.pace}% pace`], look: { mode: 'breakdown', by, rows: [worst.label, best.label] },
+      ...(bad ? { warn: true, anomaly: { row: bad[0].label, why: bad[1] } } : {}) });
   };
-  spread(patterns.shift, (x) => `the ${x.label.toLowerCase()} shift`);
-  spread(patterns.machine, (x) => x.label);
-  spread(patterns.weekday, (x) => x.label);
+  spread(patterns.shift, (x) => `the ${x.label.toLowerCase()} shift`, 'shift', 'Time');
+  spread(patterns.machine, (x) => x.label, 'machine', 'Machine');
+  spread(patterns.weekday, (x) => x.label, 'weekday', 'Time');
   const small = patterns.size[0];
   if (small && small.runs >= 10 && overall.pace && small.pace && small.pace < overall.pace * 0.75) {
-    findings.push({ kind: 'pattern', weight: 45, text: `Small jobs (${small.label.toLowerCase()} cards) run at ${small.pace}% pace against ${overall.pace}% overall: the set-up${setupAll ? ` (about ${Math.round(setupAll)} min a run)` : ''} weighs heavily — grouping them saves time.` });
+    findings.push({ kind: 'pattern', weight: 45, text: `Small jobs (${small.label.toLowerCase()} cards) run at ${small.pace}% pace against ${overall.pace}% overall: the set-up${setupAll ? ` (about ${Math.round(setupAll)} min a run)` : ''} weighs heavily — grouping them saves time.`,
+      tag: 'Cards', short: `Small jobs, ${small.label.toLowerCase()} cards, run at ${small.pace}% pace against ${overall.pace}% overall`, figures: setupAll ? [`set-up about ${Math.round(setupAll)} min a run`] : [], look: { mode: 'breakdown', by: 'size', rows: [small.label] } });
   }
   for (const c of patterns.customer.filter((x) => x.runs >= 10 && x.pace && overall.pace && Math.abs(off(x, overall.pace)) >= 0.2).slice(0, 3)) {
-    findings.push({ kind: 'pattern', weight: 35 + Math.abs(off(c, overall.pace)) * 50, text: `${c.label}${c.name ? ` (${c.name})` : ''} jobs run ${pct(off(c, overall.pace) * 100)} ${off(c, overall.pace) > 0 ? 'faster' : 'slower'} than the usual for their cards.` });
+    const why = looksOff(c);
+    findings.push({ kind: 'pattern', weight: 35 + Math.abs(off(c, overall.pace)) * 50, text: `${c.label}${c.name ? ` (${c.name})` : ''} jobs run ${pct(off(c, overall.pace) * 100)} ${off(c, overall.pace) > 0 ? 'faster' : 'slower'} than the usual for their cards.`,
+      tag: 'Customer', short: `${c.label} jobs run ${pct(off(c, overall.pace) * 100)} ${off(c, overall.pace) > 0 ? 'faster' : 'slower'} than the usual for their cards${why ? ', which looks like an anomaly' : ''}`,
+      figures: [...(c.name ? [c.name] : []), `${c.pace}% pace against ${overall.pace}% overall`], look: { mode: 'breakdown', by: 'customer', rows: [c.label] }, ...(why ? { warn: true, anomaly: { row: c.label, why } } : {}) });
   }
   const wk = patterns.week.filter((w) => w.runs >= 5);
   if (wk.length >= 6) {
     const recent = wk.slice(-4); const before = wk.slice(0, -4);
     const pr = (l) => l.reduce((t, w) => t + w.pace * w.cards, 0) / Math.max(1, l.reduce((t, w) => t + w.cards, 0));
     const ch = pr(recent) / pr(before) - 1;
-    if (Math.abs(ch) >= 0.08) findings.push({ kind: 'trend', weight: 30 + Math.abs(ch) * 100, text: `The last 4 weeks ran ${pct(ch * 100)} ${ch > 0 ? 'faster' : 'slower'} than the weeks before.` });
+    // a week far off the others (pace at 2× the middle week or more, or half or less: bad rows in it) says so
+    const midPace = [...wk.map((w) => w.pace || 0)].sort((a, b) => a - b)[Math.floor(wk.length / 2)];
+    const oddWk = wk.find((w) => midPace > 0 && w.pace && (w.pace >= midPace * 2 || w.pace <= midPace / 2));
+    const dm = (d) => { const x = new Date(`${d}T12:00`); return `${x.getDate()}/${x.getMonth() + 1}`; };
+    if (Math.abs(ch) >= 0.08) findings.push({ kind: 'trend', weight: 30 + Math.abs(ch) * 100, text: `The last 4 weeks ran ${pct(ch * 100)} ${ch > 0 ? 'faster' : 'slower'} than the weeks before.`,
+      tag: 'Time', short: `The last 4 weeks ran ${pct(ch * 100)} ${ch > 0 ? 'faster' : 'slower'} than the weeks before${oddWk ? `, but the week of ${dm(oddWk.label)} looks like an anomaly` : ''}`, figures: [],
+      look: { mode: 'breakdown', by: 'week', rows: recent.map((w) => w.label) }, weeks: recent.map((w) => w.label),
+      ...(oddWk ? { warn: true, anomaly: { row: `Week of ${dm(oddWk.label)}`, why: `pace ${oddWk.pace}% against a usual ${midPace}%` } } : {}) });
   }
-  if (cardsOff.length) findings.push({ kind: 'pattern', weight: 25, text: `${cardsOff.length} card${cardsOff.length === 1 ? '' : 's'} run well off the usual for their kind — e.g. ${cardsOff.slice(0, 2).map((c) => `${c.item}${c.name ? ` ${c.name}` : ''} at ${Math.round(c.ratio * 100)}%`).join(', ')}.` });
+  if (cardsOff.length) findings.push({ kind: 'pattern', weight: 25, text: `${cardsOff.length} card${cardsOff.length === 1 ? '' : 's'} run well off the usual for their kind — e.g. ${cardsOff.slice(0, 2).map((c) => `${c.item}${c.name ? ` ${c.name}` : ''} at ${Math.round(c.ratio * 100)}%`).join(', ')}.`,
+    tag: 'Cards', short: `${cardsOff.length} card${cardsOff.length === 1 ? '' : 's'} run well off the usual for their kind`, figures: cardsOff.slice(0, 2).map((c) => `${c.item}${c.name ? ` ${c.name}` : ''} at ${Math.round(c.ratio * 100)}%`),
+    look: { mode: 'exceptions', list: 'cards', rows: cardsOff.slice(0, 2).map((c) => c.item) } });
   const rm = remakes.find((x) => x.pct >= 3 && x.cards >= 500);
-  if (rm) findings.push({ kind: 'quality', weight: 20 + rm.pct, text: `${rm.customer}${rm.name ? ` (${rm.name})` : ''}: ${rm.pct}% of cards were remakes.` });
+  if (rm) findings.push({ kind: 'quality', weight: 20 + rm.pct, text: `${rm.customer}${rm.name ? ` (${rm.name})` : ''}: ${rm.pct}% of cards were remakes.`,
+    tag: 'Quality', short: `${rm.customer}: ${rm.pct}% of cards were remakes`, figures: rm.name ? [rm.name] : [], look: { mode: 'exceptions', list: 'remakes', rows: [rm.customer] }, warn: true });
   const lt = lateness.customer.find((x) => x.jobs >= 5 && x.late_pct >= 20);
-  if (lt) findings.push({ kind: 'quality', weight: 20 + lt.late_pct / 2, text: `${lt.label}${lt.name ? ` (${lt.name})` : ''}: ${lt.late_pct}% of jobs finished after the cut-off.` });
+  if (lt) findings.push({ kind: 'quality', weight: 20 + lt.late_pct / 2, text: `${lt.label}${lt.name ? ` (${lt.name})` : ''}: ${lt.late_pct}% of jobs finished after the cut-off.`,
+    tag: 'Quality', short: `${lt.label}: ${lt.late_pct}% of jobs finished after the cut-off`, figures: lt.name ? [lt.name] : [], look: { mode: 'exceptions', list: 'late', rows: [lt.label] }, warn: true });
   const ms = matching.customers.filter((c) => c.suggest && c.confidence !== 'low');
-  if (ms.length) findings.push({ kind: 'deploy', weight: 50, text: `Matching: ${ms.length} customer${ms.length === 1 ? '' : 's'} run at a different speed from the one planned — e.g. ${ms.slice(0, 2).map((c) => `${c.customer} ${c.speed}/h`).join(', ')}.` });
+  if (ms.length) findings.push({ kind: 'deploy', weight: 50, text: `Matching: ${ms.length} customer${ms.length === 1 ? '' : 's'} run at a different speed from the one planned — e.g. ${ms.slice(0, 2).map((c) => `${c.customer} ${c.speed}/h`).join(', ')}.`,
+    tag: 'Plan', short: `Matching: ${ms.length} customer${ms.length === 1 ? '' : 's'} run at a different speed from the one planned`, figures: ms.slice(0, 2).map((c) => `${c.customer} ${c.speed}/h`), look: { mode: 'tune', list: 'matching', rows: ms.slice(0, 2).map((c) => c.customer) } });
   findings.sort((a, b) => b.weight - a.weight);
 
   return {
@@ -327,7 +368,7 @@ function learn(opts) {
     runs: { total: P.total, used: runs.length, anomalies: P.anomalies, with_kind: runs.filter((r) => r.kind).length, cards: runs.reduce((t, r) => t + r.qty, 0), remade: remadeAll,
       first: runs[0]?.start_at || null, last: runs[runs.length - 1]?.start_at || null, days: new Set(runs.map((r) => r.start_at.slice(0, 10))).size },
     overall, setup: { all: setupAll, machines: setups }, speeds, oee: oees, accuracy, patterns, cards: cardsOff, overruns, remakes, lateness, matching,
-    findings: findings.map(({ kind, text }) => ({ kind, text })),
+    findings: findings.map(({ weight, ...f }) => f),
   };
 }
 

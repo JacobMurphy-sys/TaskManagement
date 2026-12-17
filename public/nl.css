@@ -1006,3 +1006,96 @@ body.nl #modal.task-modal .tm-access :is(.chip, .pchip, span) { max-width: 100%;
 body.nl #modal.task-modal .tm-foot a { text-decoration: underline; text-underline-offset: 3px; }
 body.nl #modal.task-modal .tm-sublist .task-line > input[type=checkbox] { width: 20px; height: 20px; }
 body.nl #modal.task-modal #owner-pick button, body.nl #modal.task-modal #waiting-pick button { min-width: 28px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; }
+
+/* ======================================================================================================
+   Production › Insights › What stands out as one screen (nl-wso.js, brief 6.15): the strip, the findings on
+   the left, Look closer and Week by week on the right. The tables are the drill panel's (.nd-t), smaller. */
+body.nl .nw { display: flex; flex-direction: column; gap: 14px; }
+body.nl .nw .nl-card { padding: 16px 18px; border-radius: var(--nl-r-panel); border: 1px solid var(--border); background: var(--panel); }
+body.nl .nw-sub { color: var(--muted); font-size: 13px; }
+body.nl .nw-n { display: inline-block; min-width: 1.4em; padding: 0 6px; border-radius: 999px; background: var(--panel-2); color: var(--muted); font-size: 12px; font-weight: 700; text-align: center; }
+body.nl .nw-foot { margin: 0; color: var(--muted); font-size: 12.5px; }
+body.nl .nw-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+body.nl .nw-note .nl-sym { color: var(--accent); }
+body.nl .nw-figs { color: var(--text); }
+
+/* the strip */
+body.nl .nw-strip { display: grid; grid-template-columns: minmax(0, 2.4fr) repeat(3, minmax(0, 1fr)); gap: 14px; }
+body.nl .nw-tl { color: var(--muted); font-size: 13px; }
+body.nl .nw-tl b { color: var(--text); font-size: 15px; }
+body.nl .nw-tv { margin: 4px 0 2px; font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+body.nl .nw-tv.warn { color: var(--nl-amber); }
+body.nl .nw-acc { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; }
+body.nl .nw-acc-h { flex: 1 1 150px; }
+body.nl .nw-ways { display: flex; gap: 18px; }
+body.nl .nw-way { display: flex; flex-direction: column; gap: 2px; }
+body.nl .nw-way b { display: inline-flex; align-items: center; gap: 4px; font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+body.nl .nw-way.best b { color: var(--nl-good); }
+body.nl .nw-way.best .nl-sym { width: 20px; height: 20px; stroke-width: 2.6; }
+body.nl .nw-acc-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+body.nl .nw-inuse { display: inline-flex; align-items: center; gap: 6px; color: var(--nl-good); font-weight: 700; }
+
+/* the two columns */
+body.nl .nw-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: start; }
+body.nl .nw-right { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+body.nl .nw-fh { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 10px; }
+body.nl .nw-fh h3 { margin: 0; font-size: 17px; }
+body.nl .nw-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+body.nl .nw-pill { min-height: 36px; padding: 4px 14px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text); font-weight: 600; }
+body.nl .nw-pill span { color: var(--muted); font-weight: 500; margin-left: 2px; }
+body.nl .nw-pill:hover { border-color: var(--accent); }
+body.nl .nw-pill[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+body.nl .nw-list { list-style: none; margin: 0; padding: 0; }
+body.nl .nw-list li + li { border-top: 1px solid var(--border); }
+body.nl .nw-f { display: grid; grid-template-columns: 104px minmax(0, 1fr) 16px; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 12px; margin: 2px 0;
+  border: 0; border-radius: var(--nl-r-ctl); background: transparent; color: var(--text); text-align: left; font: inherit; font-size: 14.5px; line-height: 1.4; cursor: pointer; }
+body.nl .nw-f:hover { background: var(--panel-2); }
+body.nl .nw-f[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); font-weight: 700; }
+body.nl .nw-tag { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12.5px; font-weight: 700; }
+body.nl .nw-f.warn .nw-tag { color: var(--nl-amber); }
+body.nl .nw-ft { display: flex; flex-direction: column; gap: 2px; }
+body.nl .nw-why { color: var(--nl-amber); font-size: 12.5px; font-weight: 600; }
+body.nl .nw-chev { color: var(--muted); }
+
+/* Look closer */
+body.nl .nw-lh { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+body.nl .nw-sp { flex: 1; }
+body.nl .nw-look > .nl-seg { margin-bottom: 12px; flex-wrap: wrap; }
+body.nl .nw-look .nl-seg button { min-height: 32px; }
+body.nl .nw-lh .nl-seg button { min-height: 36px; padding: 4px 14px; }
+body.nl .nw-tw { max-height: 420px; overflow: auto; }
+body.nl .nw-t td, body.nl .nw-t th { padding-top: 8px; padding-bottom: 8px; }
+body.nl .nw-t tr.nw-mark > td { background: var(--accent-soft); }
+body.nl .nw-t tr.nw-mark > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+body.nl .nw-t .nl-btn { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+body.nl .nw-slow { color: var(--nl-bad); }
+body.nl .nw-fast { color: var(--nl-good); }
+body.nl .nw-ok { display: inline-flex; align-items: center; gap: 4px; color: var(--nl-good); font-size: 13px; white-space: nowrap; }
+body.nl .nw-applyrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
+body.nl .nw-applyrow .nw-sub .nl-sym { color: var(--nl-amber); margin-right: 4px; }
+body.nl .nw-look > .nw-sub { margin: 8px 0 0; }
+
+/* Week by week */
+body.nl .nw-bars { display: flex; align-items: stretch; gap: 6px; height: 150px; margin: 0; padding: 0; list-style: none; }
+body.nl .nw-bars li { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; font-size: 12px; }
+body.nl .nw-bars b { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+body.nl .nw-bar { display: block; width: 100%; max-width: 44px; min-height: 2px; border-radius: 6px 6px 2px 2px; background: color-mix(in srgb, var(--nl-good) 75%, transparent); }
+body.nl .nw-bars li.nw-mark .nw-bar { background: var(--nl-amber-line); }
+body.nl .nw-bars li.nw-mark b, body.nl .nw-bars li.nw-mark .nw-wk { color: var(--nl-amber); font-weight: 700; }
+body.nl .nw-wk { color: var(--muted); white-space: nowrap; }
+body.nl .nw-wp { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1300px) { body.nl .nw-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); } body.nl .nw-acc { grid-column: 1 / -1; } }
+@media (max-width: 1100px) { body.nl .nw-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) { body.nl .nw-strip { grid-template-columns: minmax(0, 1fr); } body.nl .nw-f { grid-template-columns: 86px minmax(0, 1fr) 12px; gap: 8px; } body.nl .nw-bars { gap: 3px; } body.nl .nw-bars b { font-size: 10.5px; } }
+body.nl .nw-bars li.nw-odd .nw-wp { color: var(--nl-amber); font-weight: 700; display: inline-flex; align-items: center; gap: 2px; }
+body.nl .nw-bars .nw-wp .nl-sym { width: 13px; height: 13px; }
+/* (between a laptop and a big screen: the accuracy tile gets the room for its three figures and button on one
+   line under its title, and Look closer the room for all of its columns) */
+@media (max-width: 1680px) and (min-width: 1301px) {
+  body.nl .nw-strip { grid-template-columns: minmax(0, 3fr) repeat(3, minmax(0, 1fr)); }
+  body.nl .nw-acc-h { flex-basis: 100%; }
+  body.nl .nw-grid { grid-template-columns: minmax(0, .9fr) minmax(0, 1.3fr); }
+}
+body.nl .nw-t .nd-bar { width: 56px; }
+body.nl .nw-t td.nd-name { min-width: 7em; }

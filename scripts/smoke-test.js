@@ -4034,6 +4034,11 @@ async function waitForServer() {
       const learnt = await call('GET', '/plan/learn?days=30&to=2026-10-10');
       assert.ok(learnt.runs.used > 0 && learnt.runs.used <= learnt.runs.total, 'the runs kept, anomalies out');
       assert.ok(Array.isArray(learnt.speeds) && Array.isArray(learnt.oee) && Array.isArray(learnt.findings) && learnt.patterns.shift.length && learnt.patterns.size.length);
+      for (const f of learnt.findings) {
+        assert.ok(typeof f.text === 'string' && typeof f.short === 'string' && f.short.length <= f.text.length + 40, 'a finding keeps its sentence and has a short line');
+        assert.ok(['Plan', 'Time', 'Customer', 'Cards', 'Machine', 'Quality'].includes(f.tag) && ['breakdown', 'exceptions', 'tune'].includes(f.look?.mode) && Array.isArray(f.figures), `labels on "${f.text}"`);
+        assert.ok(!f.short.includes('('), 'the figures in brackets are left out of the short line');
+      }
       assert.equal(learnt.patterns.size.reduce((t, x) => t + x.runs, 0), learnt.runs.used, 'every run in one size band');
       // 🔎 explode: any dates, grouped by anything, each row's share; a row's filter narrows it down
       const ex = await call('GET', '/plan/learn/explode?from=2026-09-10&to=2026-10-10&by=machine');
