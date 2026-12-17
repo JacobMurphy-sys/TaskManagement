@@ -168,10 +168,12 @@ function workorder(woIn, { lines = [], otto = [], disp = [], cards = null, linke
 // ♻ Remakes from the goods consumption export (Reporting's source): the cards taken with an …Err reason
 // code, for a work order (its CPS job) or a card (AX). [] until that export has been read.
 function consumptionRemakes(where, args) {
-  const { remakeShares } = require('./kpidata'); const cache = new Map();
+  const { remakeShares, whoIndex } = require('./kpidata'); const cache = new Map();
   try {
-    return db.all(`SELECT day, customer, type AS reason, scrap AS qty, extra FROM kpi_rows WHERE source = 'consumption' AND scrap <> 0 AND ${where} ORDER BY day DESC LIMIT 200`, args)
-      .map((r) => { const e = JSON.parse(r.extra || '{}'); return { day: r.day, time: e.time || null, customer: r.customer, reason: r.reason, reason_name: e.reason_name || null, qty: r.qty, wo: e.wo || null, pers: Array.isArray(e.pers) ? e.pers : [], who: remakeShares(e.wo, e.pers, cache), item: e.item || null, item_name: e.item_name || null, order: e.order || null }; });
+    const rows = db.all(`SELECT day, customer, type AS reason, scrap AS qty, extra FROM kpi_rows WHERE source = 'consumption' AND scrap <> 0 AND ${where} ORDER BY day DESC LIMIT 200`, args)
+      .map((r) => ({ ...r, e: JSON.parse(r.extra || '{}') }));
+    whoIndex(cache, rows.map((r) => r.e.wo)); // DailyPersoData read for just these work orders
+    return rows.map((r) => { const { e } = r; return { day: r.day, time: e.time || null, customer: r.customer, reason: r.reason, reason_name: e.reason_name || null, qty: r.qty, wo: e.wo || null, pers: Array.isArray(e.pers) ? e.pers : [], who: remakeShares(e.wo, e.pers, cache), item: e.item || null, item_name: e.item_name || null, order: e.order || null }; });
   } catch { return []; } // no consumption read yet
 }
 

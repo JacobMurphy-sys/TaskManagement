@@ -2278,6 +2278,15 @@ async function waitForServer() {
         assert.deepEqual(cpsJob('CAESS26010201PER0001,CAESS26010201PER0002, CAESS26010201PER0003'), { wo: 'CAESS26010201', pers: ['PER0001', 'PER0002', 'PER0003'], wos: ['CAESS26010201'] });
         assert.deepEqual(cpsJob('caess26010201'), { wo: 'CAESS26010201', pers: [], wos: ['CAESS26010201'] }, 'the old way: the work order alone');
         assert.deepEqual(cpsJob(''), { wo: null, pers: [], wos: [] });
+        // 🔒 the lock file busy (a stopped copy still holding it, e.g. one waiting for a debugger): waited for, not a crash
+        {
+          const il = require('../src/instancelock'); const lf = path.join(tmp, 'busytest.db'); const real = fs.writeFileSync; let n = 0;
+          fs.writeFileSync = function (f, ...a) { if (String(f).endsWith('busytest.db.lock') && n++ < 2) { const e = new Error('EBUSY: resource busy or locked'); e.code = 'EBUSY'; throw e; } return real.call(this, f, ...a); };
+          try { assert.equal(il.acquire(lf, { tries: 6 }).ok, true, 'busy twice, then taken'); } finally { fs.writeFileSync = real; }
+          fs.writeFileSync = function (f, ...a) { if (String(f).endsWith('busytest2.db.lock')) { const e = new Error('EBUSY'); e.code = 'EBUSY'; throw e; } return real.call(this, f, ...a); };
+          try { const r = il.acquire(path.join(tmp, 'busytest2.db'), { tries: 2 }); assert.deepEqual([r.ok, r.busy, r.error], [false, true, 'EBUSY'], 'still busy: a clear answer, not a crash'); } finally { fs.writeFileSync = real; }
+          assert.deepEqual(require('../src/leftovers').list(), [], 'leftovers: Windows only');
+        }
         // ♻ who made a remake: its perso orders in DailyPersoData, shared by the cards each machine and operator ran (remake runs left out)
         {
           const tdb = require('../src/db'); const { remakeShares, remakesByWho } = require('../src/kpidata');
@@ -2289,6 +2298,29 @@ async function waitForServer() {
           assert.deepEqual(remakeShares('CNONE26033001', ['PER0001']), [], 'not in DailyPersoData: not known');
           assert.deepEqual(remakesByWho([{ wo: 'CTSTS26033001', pers: ['PER0001', 'PER0002'], qty: 8 }]).map((r) => [r.machine, r.operator, r.qty, r.estimated]), [['MX#1', 'Ann', 6, true], ['MX#2', 'Ben', 2, true]], 'a remake\'s cards shared out');
           tdb.run("DELETE FROM perso_output WHERE job LIKE 'CTSTS%'");
+          // 🏷 readable names from the card database's Machines (Perso) and Operators tables, matched on the WS name (station) and operator
+          {
+            const { mapOf } = require('../src/persotables');
+            const mo = mapOf({ table: 'Machines (Perso)', columns: ['ID', 'WS Name', 'Machine name'], rows: [{ ID: 1, 'WS Name': 'ws01', 'Machine name': 'Perso line 1' }, { ID: 2, 'WS Name': 'WS02', 'Machine name': 'Perso line 2' }] }, ['WS01', 'WS02', 'WS09']);
+            assert.deepEqual([mo.key, mo.label, mo.matched, mo.map.get('WS01')], ['WS Name', 'Machine name', 2, 'Perso line 1'], 'the key: the column matching DailyPersoData; the name: the one called like a name');
+            const { buildXlsx } = require('../src/xlsx'); const cdb = path.join(tmp, 'cards-names.xlsx');
+            fs.writeFileSync(cdb, buildXlsx([{ name: 'Cards', columns: [{ header: 'AX Ref' }, { header: 'Type' }], rows: [['2121723', 'DOD']] },
+              { name: 'Machines (Perso)', columns: [{ header: 'WS' }, { header: 'Description' }], rows: [['WS-A1', 'Datacard 1'], ['WS-A2', 'Datacard 2']] },
+              { name: 'Operators', columns: [{ header: 'Operator' }, { header: 'Full name' }], rows: [['OP77', 'Jan de Boer']] }]));
+            const s0 = await call('GET', '/settings'); await call('PATCH', '/settings', { plan_db: cdb });
+            tdb.run('INSERT INTO perso_output (day, job, qty, machine, station, operator, remake, read_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)', ['2026-03-30', 'CNAMS26033001PER0001', 50, 'MX#1', 'WS-A1', 'op77', 'x']);
+            assert.deepEqual(remakeShares('CNAMS26033001', ['PER0001']), [{ machine: 'Datacard 1', operator: 'Jan de Boer', share: 1 }], 'the machine by its WS name, both as people know them');
+            const wc = new Map(); remakeShares('CNAMS26033001', [], wc);
+            assert.deepEqual([require('../src/kpidata').whoNames(wc).machines.key, require('../src/kpidata').whoNames(wc).operators.label], ['WS', 'Full name'], 'which columns gave the names');
+            tdb.run("DELETE FROM perso_output WHERE job LIKE 'CNAMS%'"); await call('PATCH', '/settings', { plan_db: s0.plan_db || '' });
+          }
+          // a year of remakes against a big DailyPersoData: read once, not searched per remake (that froze Production)
+          const ins = tdb.conn.prepare('INSERT INTO perso_output (day, job, qty, machine, operator, remake, read_at) VALUES (?, ?, ?, ?, ?, 0, ?)');
+          tdb.conn.exec('BEGIN'); for (let i = 0; i < 40000; i++) ins.run('2026-03-01', `CPRFS26${String(100000 + Math.floor(i / 3)).padStart(6, '0')}PER000${1 + (i % 3)}`, 10, `M${i % 5}`, `O${i % 9}`, 'x'); tdb.conn.exec('COMMIT');
+          const many = Array.from({ length: 4000 }, (_, i) => ({ wo: `CPRFS26${String(100000 + i * 3).padStart(6, '0')}`, pers: i % 2 ? [] : ['PER0001'], qty: 2 }));
+          const t0 = Date.now(); const got = remakesByWho(many); const ms = Date.now() - t0;
+          assert.ok(ms < 5000 && got.filter((r) => r.machine).length >= 4000, `4,000 remakes against 40,000 DailyPersoData rows in ${ms} ms`);
+          tdb.run("DELETE FROM perso_output WHERE job LIKE 'CPRFS%'");
         }
         assert.equal((await call('GET', '/plan/find/item/2121724')).remakes[0].wo, 'CBNPS26033102', '…and the card window');
         assert.ok(Array.isArray(fw.perso_jobs), 'the work order window has a Perso row per PER');

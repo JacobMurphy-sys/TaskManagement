@@ -72,6 +72,8 @@ echo       Stopped.
 :others
 REM Anything else running SITHUB from here (the planner, a copy on another port) keeps its files busy too
 if not exist "scripts\busy.js" goto :backup
+REM a copy that stopped but stayed behind (waiting for a debugger) holds the database: end it first
+node scripts\busy.js --leftovers
 node scripts\busy.js
 if errorlevel 1 (
   choice /m "      Stop it so the update can go ahead"
