@@ -3801,3 +3801,19 @@ button.nb-soft:hover { background: color-mix(in srgb, var(--accent) 22%, var(--p
 .nb-tadd.nb-soft { margin: 4px 0 2px 24px; padding: 1px 8px; border-radius: 6px; font-size: 12px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); }
 button.icon.nb-plus { flex: none; width: 17px; height: 17px; padding: 0; border-radius: 50%; background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); color: var(--accent); font-size: 11px; font-weight: 700; line-height: 15px; text-align: center; }
 button.icon.nb-plus:hover { background: color-mix(in srgb, var(--accent) 26%, var(--panel)); color: var(--accent); }
+/* CPM Weekly: this week and next side by side, next week (Week+1) marked */
+.cpmw-weeks { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.cpmw-week { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.cpmw-next { border: 2px solid var(--accent); }
+.cpmw-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.cpmw-tag { margin-left: auto; font-size: 11px; font-weight: 700; color: #fff; background: var(--accent); border-radius: 10px; padding: 1px 8px; }
+.cpmw-total-v { font-size: 30px; font-weight: 800; }
+.cpmw-parts { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; }
+.cpmw-parts .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
+.cpmw-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--panel-2); }
+.cpmw-sw-daily { background: #4F7CAC; } .cpmw-sw-rnw { background: #8D6A9F; } .cpmw-sw-camp { background: #FF7A1A; }
+.cpmw-techs { display: flex; gap: 14px; flex-wrap: wrap; }
+.cpmw-ext { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; border-top: 1px solid var(--border); padding-top: 8px; }
+.cpmw-ext input.cpmw-ext-qty { width: 120px; flex: 0 0 120px; } .cpmw-ext input.cpmw-ext-src { width: 170px; flex: 0 1 170px; min-width: 0; }
+.cpmw-cmp { font-size: 12.5px; font-weight: 600; }
+.cpmw-table tfoot td, .cpmw-sum td { border-top: 2px solid var(--border); font-weight: 600; }
