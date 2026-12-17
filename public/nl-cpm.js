@@ -78,15 +78,17 @@ function nlCpmAfter() {
     tb.hidden = !left.children.length && !right.children.length;
     row.classList.add('nl-hid');
   }
-  // CPM Daily: the cut-off sentence as a banner beside the tiles
+  // CPM Daily: whether everything is done before its cut-off, in one place and compact. Late: the page's own box
+  // with the details becomes the warning (amber, its mark); all on time: one short line above the tiles.
   if (tab === 'day') {
     const ok = $('.cpm-late-ok', body); const late = $('.cpm-late-note', body); const tiles = $('.kdb-tiles', body);
-    if (tiles && (ok || late) && !$('.nl-cpm-sum', body)) {
-      const sum = document.createElement('div'); sum.className = 'nl-cpm-sum';
-      const n = late ? $$('.cpm-late-note > :not(h3)', late).length : 0;
-      sum.innerHTML = ok ? `<div class="nl-banner ok" role="status">${nlSym('ok')}<div><b>Everything is done before its cut-off</b><span>the day is worked in the order it comes in</span></div></div>`
-        : `<div class="nl-banner warn" role="status">${nlSym('warn')}<div><b>Work is pushed past its cut-off</b><span>${n ? `${n} part${n === 1 ? '' : 's'} of the day ship a day late: ` : ''}the details are below the chart</span></div></div>`;
-      tiles.before(sum); sum.append(tiles); ok?.classList.add('nl-hid');
+    if (late && !late.classList.contains('nl-cpm-late')) {
+      late.classList.add('nl-cpm-late'); late.setAttribute('role', 'status');
+      const h = $('.cpm-late-h', late); if (h && !$('.nl-sym', h)) h.insertAdjacentHTML('afterbegin', `${nlSym('warn')}<span class="nl-sr">Warning: </span>`);
+    }
+    if (ok && tiles && !$('.nl-cpm-ok', body)) {
+      tiles.insertAdjacentHTML('beforebegin', `<p class="nl-cpm-ok" role="status">${nlSym('ok')}<b>Everything is done before its cut-off</b><span>the day worked in the order it comes in</span></p>`);
+      ok.classList.add('nl-hid');
     }
   }
   head.hidden = false;

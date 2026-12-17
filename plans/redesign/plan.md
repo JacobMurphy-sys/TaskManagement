@@ -694,3 +694,9 @@ Ideas' List / Quick wins (and any plain page that runs the route again) cleared 
 once the page had its data: one frame with no head, the page jumping up and back. The head now stays when it is the
 same page's (`nlHeadReset` checks the head's page), and goes if that page then has no row of its own (an idea opened).
 Checked frame by frame: one bad frame each switch before, none after; the other pages' heads unchanged.
+
+### CPM Daily: one compact cut-off message (done)
+
+The user found the "pushed past its cut-off" banner beside the tiles far too big, and it repeated the page's own
+box with the details. Now: late, the page's box is the warning (amber, its mark, about 60px); all on time, one short
+green line above the tiles. The tiles keep the full width.
