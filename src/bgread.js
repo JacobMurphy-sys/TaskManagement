@@ -29,6 +29,7 @@ const TASKS = {
   kpi: (opts) => require('./kpidata').importSources(opts),
   cards: (opts) => require('./planning').readCardsNow(opts), // a big card database (planning.js)
   cardSchema: (opts) => require('./cardwrite').schemaNow(opts), // its columns and the values used (cardwrite.js)
+  persoTables: (opts) => require('./persotables').readTablesNow(opts), // its Machines (Perso) and Operators tables (persotables.js)
 };
 
 if (!isMainThread && workerData?.bgread) {
