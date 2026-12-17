@@ -66,6 +66,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'consumption-per-orders', date: '2026-12-17', area: 'reporting', title: 'Remakes read with the new perso order list',
+    text: 'The goods consumption export now lists every perso work order a transaction was for, where it used to give only the job. SITHUB reads both ways: the remakes still count with their work order, and the work order window shows which perso orders they were for.',
+    points: ['Remakes, the scrap figure and the work order window work as before with the new export', 'A Perso orders column in a work order\'s remakes'] },
   { id: 'cpm-weekly', date: '2026-12-17', area: 'capacity', title: 'CPM Weekly: this week and next',
     text: 'A new CPM Weekly tab shows the volume this week and next week are expected to bring, built from recent daily production and the renewals actually waiting in the system, with a clear total to compare against other sources.',
     points: ['Daily work from the last 8 weeks\' production, adjusted for holidays', 'Renewals from the open work orders, by due date', 'Its own campaigns, as on CPM Daily', 'An external figure per week, with the difference shown', 'Day by day charts per technology, as on CPM Monthly and Daily: the cards expected each day against what the machines can do, and what was persoed'] },
