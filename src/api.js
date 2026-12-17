@@ -4907,6 +4907,7 @@ function findCtx(withModel = false) {
   const cards = dbc.status === 'ok' ? dbc.cards : null;
   const dsp = planning.readSource({ file: cleanPath(set.plan_disp_src) || null, uploaded: DISP_UPLOAD, parser: planning.parseDisp });
   return { lines: src.status === 'ok' ? src.lines : [], otto: o.status === 'ok' ? o.jobs : [], disp: dsp.status === 'ok' ? dsp.jobs : [], cards,
+    linked: { open: src.status === 'ok', otto: o.status === 'ok', disp: dsp.status === 'ok' },
     ...(withModel ? { model: planLearn.modelFor({ cards, cardsKey: `${dbc.file}|${dbc.modified}|${dbc.count}` }), predict: planLearn.predict } : {}) };
 }
 router.get('/plan/find', h((req, res) => res.json(planFind.suggest(String(req.query.q || '').slice(0, 60), findCtx()))));

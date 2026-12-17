@@ -137,7 +137,7 @@ function fromScan(codeIn, ctx = {}) {
   for (const r of db.all("SELECT DISTINCT upper(wo) AS wo FROM plan_history_jobs WHERE length(wo) >= 4 AND ? LIKE upper(wo) || '%'", [code])) known.add(r.wo);
   return [...known].filter((w) => code.startsWith(w)).sort((a, b) => b.length - a.length)[0] || null;
 }
-function workorder(woIn, { lines = [], otto = [], disp = [], cards = null } = {}) {
+function workorder(woIn, { lines = [], otto = [], disp = [], cards = null, linked = null } = {}) {
   const wo = String(woIn || '').trim().toUpperCase();
   const open = lines.filter((l) => String(l.wo).toUpperCase() === wo).map((l) => {
     const c = cards ? cards.get(planning.axKey(l.article)) || null : null;
@@ -154,7 +154,13 @@ function workorder(woIn, { lines = [], otto = [], disp = [], cards = null } = {}
   const dispatch = disp.filter((j) => String(j.wo).toUpperCase() === wo).map((j) => ({ name: j.name, qty: j.qty, status: j.status, due: j.due, done: !!j.done, prio: j.prio, live: j.live, group: j.group }));
   const remakes = consumptionRemakes("upper(json_extract(extra, '$.wo')) = ?", [wo]);
   const found = open.length || matching.length || dispatch.length || history.length || runs.length || remakes.length;
-  return { wo, found: !!found, customer, customer_name: cust, open, matching, dispatch, history, runs: runs.map(runRow), remakes, perso_jobs: persoJobs({ open, history, perso }),
+  // each place looked in: whether it knows this work order, and whether it's linked at all (linked: from findCtx;
+  // unknown, taken as linked), so the window can say what it checked and didn't find
+  const ln = (k) => !linked || linked[k] !== false;
+  const sources = [['open', 'the open perso export', open.length, ln('open')], ['history', 'the plan history', history.length, true],
+    ['perso_runs', 'perso runs in the timing reports', perso.length, true], ['matching', 'the Matching export', matching.length, ln('otto')],
+    ['dispatch', 'the Dispatch export', dispatch.length, ln('disp')]].map(([key, label, n, isLinked]) => ({ key, label, found: n > 0, linked: isLinked }));
+  return { wo, found: !!found, customer, customer_name: cust, open, matching, dispatch, history, runs: runs.map(runRow), remakes, perso_jobs: persoJobs({ open, history, perso }), sources,
     makeup: makeup(wo, { open, history, perso, cards }),
     perso: totals(perso), otto: totals(matchRuns), items: [...new Set([...open.map((l) => l.article), ...perso.map((r) => r.item)].filter(Boolean))] };
 }
