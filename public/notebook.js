@@ -61,8 +61,10 @@ async function renderNotebook(id, sub) {
     const go = ordered.find((n) => n.id === lastPage[sec.id]) || ordered.find(match);
     if (go) { location.replace(`#/notebook/${go.id}`); return; }
   }
-  const pageRow = (n, where = false) => `<a class="nb-page ${n.parent_id && !where ? 'sub' : ''} ${where ? 'where' : ''} ${note && note.id === n.id ? 'on' : ''}" href="#/notebook/${n.id}" draggable="${where || n.can_move === false ? 'false' : 'true'}" data-page="${n.id}" title="${esc(n.title)} · ${esc(nbShortDate(n.updated_at))}">
-      <span class="nb-page-top"><span class="nb-page-t">${esc(n.title)}</span>${n.pinned ? '<span class="nb-pin" title="Pinned">●</span>' : ''}${n.priority !== 2 ? prioPill(n.priority) : ''}</span>
+  // fold: a page with subpages in the tree ({ kids, open }: its arrow, and how many are hidden while shut); pad: room for
+  // the arrow on a page without one, in a section where some have one (so the titles line up)
+  const pageRow = (n, where = false, fold = null, pad = false) => `<a class="nb-page ${n.parent_id && !where ? 'sub' : ''} ${where ? 'where' : ''} ${note && note.id === n.id ? 'on' : ''}" href="#/notebook/${n.id}" draggable="${where || n.can_move === false ? 'false' : 'true'}" data-page="${n.id}" title="${esc(n.title)} · ${esc(nbShortDate(n.updated_at))}">
+      <span class="nb-page-top">${fold ? chev(`p${n.id}`, fold.open) : pad && !n.parent_id ? '<span class="nb-chev-sp"></span>' : ''}<span class="nb-page-t">${esc(n.title)}</span>${fold && !fold.open ? `<span class="nb-count" title="${fold.kids} subpage${fold.kids === 1 ? '' : 's'} folded away">${fold.kids}</span>` : ''}${n.pinned ? '<span class="nb-pin" title="Pinned">●</span>' : ''}${n.priority !== 2 ? prioPill(n.priority) : ''}</span>
       ${where ? `<span class="nb-page-d small muted"><span class="nb-dot" style="--sec:${esc(secOf.get(n.section_id)?.color || '#999')}"></span>${esc(nbWhere(n))} · ${esc(nbShortDate(n.updated_at))}</span>` : ''}</a>`;
   // ---- the tree, as OneNote: notebooks › sections › pages (› subpages), each folding open. The open notebook and
   // section are always open; any other is opened or closed by its arrow, and stays so (remembered)
@@ -71,14 +73,18 @@ async function renderNotebook(id, sub) {
   const count = (b) => list.notes.filter((n) => b.sections.some((s) => s.id === n.section_id)).length;
   const chev = (k, open) => `<button type="button" class="nb-chev ${open ? 'open' : ''}" data-fold="${k}" aria-expanded="${open}" title="${open ? 'Close' : 'Open'}">›</button>`;
   const secTree = (b, x) => {
-    const open = isOpen(`s${x.id}`, x.id === sec.id); const mine = nbOrdered(list.notes, x.id); const shown = mine.filter(match); const ro = x.role === 'read';
+    const open = isOpen(`s${x.id}`, x.id === sec.id); const mine = nbOrdered(list.notes, x.id); const ro = x.role === 'read';
+    // a page's subpages fold away under it as a section's pages do (open unless folded; the page open now keeps its page open)
+    const kids = new Map(); for (const n of mine) if (n.parent_id) kids.set(n.parent_id, (kids.get(n.parent_id) || 0) + 1);
+    const pageOpen = (pid) => isOpen(`p${pid}`, true) || (note && note.parent_id === pid);
+    const shown = mine.filter(match).filter((n) => !n.parent_id || !kids.has(n.parent_id) || pageOpen(n.parent_id) || (note && note.id === n.id));
     return `<div class="nb-tnode">
       <div class="nb-tsec ${x.id === sec.id ? 'on' : ''}" data-sec="${x.id}" draggable="${b.shared_with_me ? 'false' : 'true'}" style="--sec:${esc(x.color || NB_SWATCH[1])}" title="${esc(x.name)}${b.shared_with_me ? ` — shared by ${esc(x.from)}${ro ? ', to read' : ''}` : x.shared ? ' — shared' : ''}">
         ${chev(`s${x.id}`, open)}<span class="nb-tsec-bar"></span><span class="nb-tsec-n">${esc(x.name)}</span>${x.shared ? '<span class="nb-shared-dot" title="Shared"></span>' : ''}${ro ? '<span class="small muted" title="Shared with you to read">read</span>' : ''}
         <span class="nb-count">${mine.length}</span>
         ${ro ? '' : `<button type="button" class="icon nb-plus" data-newpage="${x.id}" title="A new page in ${esc(x.name)}">＋</button>`}
         ${b.shared_with_me ? '' : `<button type="button" class="icon nb-more" data-sec-edit="${x.id}" title="Rename, colour, move, share or delete this section">⋯</button>`}</div>
-      ${open ? `<div class="nb-pagelist" data-sec-list="${x.id}">${shown.map((n) => pageRow(n)).join('') || `<div class="nb-tempty small muted">${mine.length ? `No page matches the filter. <button type="button" class="link small" data-nb-clearf>Show all ${mine.length}</button>` : ro ? 'No pages.' : `No pages yet. <button type="button" class="nb-soft small" data-newpage="${x.id}">＋ Page</button>`}</div>`}</div>` : ''}</div>`;
+      ${open ? `<div class="nb-pagelist" data-sec-list="${x.id}">${shown.map((n) => pageRow(n, false, kids.has(n.id) ? { kids: kids.get(n.id), open: pageOpen(n.id) } : null, kids.size > 0)).join('') || `<div class="nb-tempty small muted">${mine.length ? `No page matches the filter. <button type="button" class="link small" data-nb-clearf>Show all ${mine.length}</button>` : ro ? 'No pages.' : `No pages yet. <button type="button" class="nb-soft small" data-newpage="${x.id}">＋ Page</button>`}</div>`}</div>` : ''}</div>`;
   };
   const bookTree = (b) => {
     const open = isOpen(`b${b.id}`, b.id === book.id); const inn = !!b.shared_with_me;
@@ -125,7 +131,7 @@ async function renderNotebook(id, sub) {
   $$('.nb-folder').forEach((d) => { d.addEventListener('toggle', () => { if (d.open) nbOpenNow.add(d.dataset.key); else nbOpenNow.delete(d.dataset.key); }); });
   $('#nb-export').onclick = () => nbExportDialog(list.notes, note ? [note.id] : []);
   // a notebook's or a section's arrow: open or close it, nothing else
-  $$('[data-fold]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const k = b.dataset.fold; store.set('nbTree', { ...store.get('nbTree', {}), [k]: !b.classList.contains('open') }); renderNotebook(id, sub); }; });
+  $$('[data-fold]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); e.preventDefault(); /* (a page's arrow sits in its link) */ const k = b.dataset.fold; store.set('nbTree', { ...store.get('nbTree', {}), [k]: !b.classList.contains('open') }); renderNotebook(id, sub); }; });
   // a notebook: open it (its section and page last open), or, the open one, fold it
   $$('[data-book]').forEach((el) => { el.onclick = (e) => { if (e.target.closest('[data-book-edit],[data-fold]')) return; const bid = Number(el.dataset.book);
     if (bid === book.id && !shut) { store.set('nbTree', { ...store.get('nbTree', {}), [`b${bid}`]: !isOpen(`b${bid}`, true) }); renderNotebook(id, sub); return; }
