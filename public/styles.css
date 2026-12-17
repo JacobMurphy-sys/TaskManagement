@@ -1575,6 +1575,15 @@ a.ps-tile:hover { border-color: var(--accent); text-decoration: none; }
 .proj-desc { margin-top: 4px; max-height: 4.4em; overflow: hidden; }
 
 .dd-wide .dd-panel { min-width: 300px; } .dd-panel .seg { margin: 2px 10px 6px; }
+/* Tasks: the Hide menu (a long list scrolls) and the line saying what's hidden */
+.tasks-hide { position: relative; }
+.tasks-hide .dd-panel { max-height: min(60vh, 460px); overflow-y: auto; }
+.tasks-hide .dd-panel > label { white-space: nowrap; }
+.tasks-hide-note { padding: 4px 10px 2px; }
+.tasks-hide-n { background: var(--accent); color: #fff; border-radius: 9px; padding: 0 6px; font-size: 11px; }
+.tasks-hidden { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+.tasks-hidden-chip { display: inline-flex; align-items: center; gap: 2px; background: var(--accent-soft); color: var(--accent); border-radius: 12px; padding: 1px 4px 1px 10px; }
+.tasks-hidden-chip .icon { padding: 0 4px; font-size: 11px; color: inherit; }
 details.cpm-about { margin: 2px 0 8px; } details.cpm-about > summary { cursor: pointer; list-style: none; } details.cpm-about > summary::-webkit-details-marker { display: none; }
 details.cpm-about[open] > summary { color: var(--text); }
 
@@ -2032,6 +2041,9 @@ ul.tl-list { container: tl / inline-size; }
 .tcol-empty { font-size: 12.5px; color: var(--muted); text-align: center; padding: 14px 6px; border: 1px dashed var(--border); border-radius: 8px; }
 .tcol-add { margin-top: 8px; width: 100%; }
 .tcol.drag-over { outline: 2px dashed var(--accent); background: var(--accent-soft); }
+/* a wide board can be grabbed by its background and moved (app.js: Grab and move a wide board) */
+.tboard.pannable, .kanban.pannable, .tboard.pannable .tcol, .tboard.pannable .tcol-cards, .kanban.pannable .column { cursor: grab; }
+.tboard.panning, .kanban.panning, .tboard.panning *, .kanban.panning * { cursor: grabbing !important; user-select: none; }
 /* a card */
 .tcard { position: relative; margin: 0; padding: 9px 10px 8px 12px; border-radius: 9px; border: 1px solid var(--border); border-left: 5px solid var(--p2); background: var(--panel); box-shadow: 0 1px 2px rgba(20, 10, 60, .06); cursor: grab; }
 .tcard:hover { box-shadow: 0 3px 10px rgba(20, 10, 60, .12); }
@@ -3401,6 +3413,11 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .pd-pendt thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
 .pd-pendt tfoot td { position: sticky; bottom: 0; background: var(--panel); border-top: 2px solid var(--accent); }
 .pd-pendt tr.pd-daystart td { border-top: 1px solid color-mix(in srgb, var(--border) 100%, var(--text) 15%); }
+.pd-pendt tr.pd-duerow { cursor: pointer; }
+.pd-pendt tr.pd-duerow:hover td { background: var(--accent-soft); }
+.pd-pendt .pd-duebtn { padding: 0; color: inherit; text-align: left; }
+.pd-pendt .pd-duebtn:hover b { color: var(--accent); text-decoration: underline; }
+.pd-cchips { margin-bottom: 6px; }
 .pd-pendt tr.pd-over td:first-child b { color: var(--danger); }
 .pd-pendt tr.pd-today td { background: color-mix(in srgb, var(--warn) 7%, transparent); }
 .pd-kind { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 0 7px; border-radius: 999px; border: 1px solid var(--border); }

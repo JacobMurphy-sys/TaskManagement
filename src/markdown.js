@@ -21,7 +21,9 @@ const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'avif', 'i
 const AUDIO_EXT = ['mp3', 'wav', 'm4a', 'ogg', 'flac', 'aac'];
 const VIDEO_EXT = ['mp4', 'webm', 'mov', 'ogv', 'mkv'];
 const DOC_EXT = ['pdf', 'txt', 'csv', 'xlsx', 'xlsm', 'xls', 'docx', 'doc', 'pptx', 'ppt', 'vsdx', 'msg', 'zip'];
-const ATTACHMENT_EXT = [...IMAGE_EXT, ...AUDIO_EXT, ...VIDEO_EXT, ...DOC_EXT];
+// captions: a .vtt beside a video with the same name (1.1-home-focus.mp4 + 1.1-home-focus.vtt) is played with it
+const CAPTION_EXT = ['vtt'];
+const ATTACHMENT_EXT = [...IMAGE_EXT, ...AUDIO_EXT, ...VIDEO_EXT, ...DOC_EXT, ...CAPTION_EXT];
 const extOf = (p) => (String(p).match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
 
 const slugify = (text) => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'section';
@@ -67,10 +69,10 @@ function docMeta(src) {
   return { props, tags: [...tags], aliases };
 }
 
-// %%comments%% and <!-- comments --> taken out, except inside code blocks (Obsidian shows those as they are)
+// %%comments%% and <!-- comments --> taken out, except inside code blocks and `inline code` (Obsidian shows those as they are)
 function withoutComments(src) {
   return String(src).split(/((?:^|\n)(?:```|~~~)[^\n]*\n[\s\S]*?\n(?:```|~~~)[^\n]*(?=\n|$))/)
-    .map((part, i) => (i % 2 ? part : part.replace(/%%[\s\S]*?%%/g, '').replace(/<!--[\s\S]*?-->/g, ''))).join('');
+    .map((part, i) => (i % 2 ? part : part.replace(/`[^`\n]+`|%%[\s\S]*?%%|<!--[\s\S]*?-->/g, (m) => (m[0] === '`' ? m : '')))).join('');
 }
 
 // Plain text of a note, for search results.
@@ -297,12 +299,17 @@ function wikilink(inner, st) {
   return `<span class="wikilink unresolved" title="“${esc(target)}” isn't in the library">${esc(label)}</span>`;
 }
 
-function media(file, ext, alt, size) {
+function media(file, ext, alt, size, st = null) {
   if (IMAGE_EXT.includes(ext)) {
     return `<img class="md-img" src="${esc(file.url)}" alt="${esc(alt)}" loading="lazy"${size ? ` width="${size[1]}"` : ''}${size?.[2] ? ` height="${size[2]}"` : ''}>`;
   }
   if (AUDIO_EXT.includes(ext)) return `<audio class="md-audio" controls preload="none" src="${esc(file.url)}"></audio>`;
-  if (VIDEO_EXT.includes(ext)) return `<video class="md-video" controls preload="metadata" src="${esc(file.url)}"></video>`;
+  if (VIDEO_EXT.includes(ext)) {
+    // its captions, when a .vtt of the same name is in the library (next to it, or anywhere by name), on from the start
+    const base = String(file.path || file.name || '').replace(/\.[^./]+$/, '');
+    const cap = base && st?.ctx.resolveFile?.(`${base}.vtt`, st.ctx.path);
+    return `<video class="md-video" controls preload="metadata" src="${esc(file.url)}">${cap ? `<track kind="captions" src="${esc(cap.url)}" srclang="en" label="Captions" default>` : ''}</video>`;
+  }
   if (ext === 'pdf') {
     return `<span class="md-embed md-pdf"><a href="${esc(file.url)}" target="_blank" rel="noopener">📄 ${esc(file.name)}</a>`
       + `<iframe src="${esc(file.url)}" loading="lazy" title="${esc(file.name)}"></iframe></span>`;
@@ -331,7 +338,7 @@ function embed(inner, st) {
     const file = st.ctx.resolveFile?.(target, st.ctx.path);
     if (!file) return `<span class="wikilink unresolved" title="Attachment not found in the library">📎 ${esc(target)}</span>`;
     const size = opt.match(/^(\d+)(?:x(\d+))?$/);
-    return media(file, ext, size ? target : opt || target, size);
+    return media(file, ext, size ? target : opt || target, size, st);
   }
   const doc = st.ctx.resolveDoc?.(target, st.ctx.path);
   if (!doc) return `<span class="wikilink unresolved" title="“${esc(target)}” isn't in the library">⧉ ${esc(opt || target)}</span>`;
@@ -377,7 +384,7 @@ function image(alt, url, st) {
   let target = url;
   try { target = decodeURIComponent(url); } catch { /* keep as is */ }
   const file = st.ctx.resolveFile?.(target, st.ctx.path);
-  return file ? media(file, extOf(target) || 'png', text, size) : `<span class="wikilink unresolved">🖼 ${esc(text || target)}</span>`;
+  return file ? media(file, extOf(target) || 'png', text, size, st) : `<span class="wikilink unresolved">🖼 ${esc(text || target)}</span>`;
 }
 
 function fnRef(id, st) {

@@ -128,7 +128,7 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
   const pendDay = (iso) => (iso ? new Date(`${iso}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : 'No due date');
   const comingUp = pendRows.length ? `<div class="kdb-scroll pd-pend"><table class="log pd-pendt"><thead><tr><th>Due date</th><th class="num">${unit[0].toUpperCase()}${unit.slice(1)}</th><th>Status</th><th>Priority</th></tr></thead><tbody>
       ${pendRows.map((g, i) => { const over = g.due && g.due < today; const first = i === 0 || pendRows[i - 1].due !== g.due;
-        return `<tr class="${first && i ? 'pd-daystart' : ''} ${over ? 'pd-over' : g.due === today ? 'pd-today' : ''}"><td>${first ? `<b>${esc(pendDay(g.due))}</b>${over ? ' <span class="small pl-late">overdue</span>' : g.due === today ? ' <span class="small muted">today</span>' : ''}` : ''}</td>
+        return `<tr class="pd-duerow ${first && i ? 'pd-daystart' : ''} ${over ? 'pd-over' : g.due === today ? 'pd-today' : ''}" data-pd-due="${esc(g.due || '')}" data-pd-dst="${esc(g.status)}" data-pd-dkind="${g.kind}" title="${esc(`The jobs behind these ${pdN(g.qty)} ${unit}`)}"><td>${first ? `<button type="button" class="link pd-duebtn" data-pd-dueall title="${esc(`Everything due ${pendDay(g.due)}: customers and work orders`)}"><b>${esc(pendDay(g.due))}</b></button>${over ? ' <span class="small pl-late">overdue</span>' : g.due === today ? ' <span class="small muted">today</span>' : ''}` : ''}</td>
           <td class="num" title="${g.jobs} job${g.jobs === 1 ? '' : 's'}"><b>${pdN(g.qty)}</b></td><td>${esc(g.status)}</td><td><span class="pd-kind pd-${g.kind.toLowerCase()}" title="${esc(g.prios.size ? `Priority in the export: ${[...g.prios].join(', ')}` : '')}">${g.kind}</span></td></tr>`; }).join('')}
     </tbody><tfoot><tr><td><b>Total</b></td><td class="num"><b>${pdN(sum(jobs))}</b></td><td colspan="2" class="small muted">${jobs.length} job${jobs.length === 1 ? '' : 's'} · daily ${pdN(sum(jobs.filter((j) => pdKind(j.prio) === 'Daily')))} · renewal ${pdN(sum(jobs.filter((j) => pdKind(j.prio) === 'Renewal')))}</td></tr></tfoot></table></div>`
     : `<p class="small muted">Nothing pending.</p>`;
@@ -172,25 +172,43 @@ async function renderProdDash(half, src, { dayLabel, onJob } = {}) {
     </div>
     <p class="small muted">The full list of jobs, with pinning and each job's detail, is in <a href="#" data-pd-jobs>Jobs</a>.</p>`;
   el.querySelectorAll('[data-pd-job]').forEach((r) => { r.onclick = () => onJob?.(r.dataset.pdJob); });
-  const custJobs = (cust, only) => {
-    const mine = jobs.filter((j) => (j.customer || '—') === cust && (!custKind || pdKind(j.prio) === custKind)); let sel = only || '';
+  // the jobs behind a figure, in a pop-up: chips by status (and, for a day, by customer), each job opening its work order
+  const jobsPop = (title, sub, mine, { only = '', byCust = false } = {}) => {
+    let sel = only || ''; let csel = '';
     const draw = () => {
-      const list = mine.filter((j) => !sel || stOf(j) === sel).sort((a, b) => String(a.deadline || a.due || '9').localeCompare(String(b.deadline || b.due || '9')));
+      const inC = mine.filter((j) => !csel || (j.customer || '—') === csel);
+      const list = inC.filter((j) => !sel || stOf(j) === sel).sort((a, b) => String(a.deadline || a.due || '9').localeCompare(String(b.deadline || b.due || '9')));
       const chip = (st, n) => `<button type="button" class="pd-chip ${sel === st ? 'on' : ''}" data-pd-sel="${esc(st)}">${st ? `<i class="pd-key pd-st${slot(st)}"></i>` : ''}${esc(st || 'All')} <b>${pdN(n)}</b></button>`;
-      $('#pd-cj').innerHTML = `<div class="pd-chips">${chip('', sum(mine))}${statuses.filter((st) => mine.some((j) => stOf(j) === st)).map((st) => chip(st, sum(mine.filter((j) => stOf(j) === st)))).join('')}</div>
-        <div class="kdb-scroll pd-cjs"><table class="log pd-list"><thead><tr><th>Job</th><th class="num">${unit[0].toUpperCase()}${unit.slice(1)}</th><th>Status</th><th>Due</th><th>Priority</th>${projected ? '<th>Finishes</th>' : ''}</tr></thead><tbody>
+      const custs = byCust ? [...mine.reduce((m, j) => m.set(j.customer || '—', (m.get(j.customer || '—') || 0) + j.qty), new Map())].sort((a, b) => b[1] - a[1]) : [];
+      const cchip = (c, n) => `<button type="button" class="pd-chip ${csel === c ? 'on' : ''}" data-pd-csel="${esc(c)}">${esc(c || 'All customers')} <b>${pdN(n)}</b></button>`;
+      $('#pd-cj').innerHTML = `${custs.length > 1 ? `<div class="pd-chips pd-cchips">${cchip('', sum(mine))}${custs.map(([c, n]) => cchip(c, n)).join('')}</div>` : ''}
+        <div class="pd-chips">${chip('', sum(inC))}${statuses.filter((st) => inC.some((j) => stOf(j) === st)).map((st) => chip(st, sum(inC.filter((j) => stOf(j) === st)))).join('')}</div>
+        <div class="kdb-scroll pd-cjs"><table class="log pd-list"><thead><tr><th>Job</th>${byCust ? '<th>Customer</th>' : ''}<th class="num">${unit[0].toUpperCase()}${unit.slice(1)}</th><th>Status</th><th>Due</th><th>Priority</th>${projected ? '<th>Finishes</th>' : ''}</tr></thead><tbody>
           ${list.map((j) => { const over = j.deadline ? pdAt(j.deadline) < now : j.due && j.due < today;
-            return `<tr data-pd-open="${esc(j.key)}" title="Open the work order"><td><b>${esc(j.wo)}</b>${j.what ? `<div class="small muted">${esc(j.what)}</div>` : ''}</td><td class="num">${pdN(j.qty)}</td>
+            return `<tr data-pd-open="${esc(j.key)}" title="Open the work order"><td><b>${esc(j.wo)}</b>${j.what ? `<div class="small muted">${esc(j.what)}</div>` : ''}</td>${byCust ? `<td>${esc(j.customer || '—')}</td>` : ''}<td class="num">${pdN(j.qty)}</td>
               <td><i class="pd-key pd-st${slot(stOf(j))}"></i>${esc(j.status || 'No status')}</td><td class="small ${over ? 'pl-late' : ''}">${esc(j.due ? (dayLabel ? dayLabel(j.due) : j.due) : '—')} ${esc(j.deadline ? j.deadline.slice(11, 16) : '')}</td>
               <td><span class="pd-kind pd-${pdKind(j.prio).toLowerCase()}">${pdKind(j.prio)}</span></td>
               ${projected ? `<td class="small ${j.late_minutes > 0 ? 'pl-late' : ''}">${j.finish_at ? `${esc(pdTime(new Date(j.finish_at)))}${j.late_minutes > 0 ? ` · ${pdSpan(j.late_minutes)} late` : ''}` : j.unplanned ? 'not planned' : '—'}</td>` : ''}</tr>`; }).join('')}
-        </tbody><tfoot><tr><td><b>Total</b></td><td class="num"><b>${pdN(sum(list))}</b></td><td colspan="${projected ? 4 : 3}" class="small muted">${list.length} job${list.length === 1 ? '' : 's'}</td></tr></tfoot></table></div>`;
+        </tbody><tfoot><tr><td><b>Total</b></td>${byCust ? '<td></td>' : ''}<td class="num"><b>${pdN(sum(list))}</b></td><td colspan="${projected ? 4 : 3}" class="small muted">${list.length} job${list.length === 1 ? '' : 's'}</td></tr></tfoot></table></div>`;
       $$('#pd-cj [data-pd-sel]').forEach((b) => { b.onclick = () => { sel = b.dataset.pdSel; draw(); }; });
+      $$('#pd-cj [data-pd-csel]').forEach((b) => { b.onclick = () => { csel = b.dataset.pdCsel; draw(); }; });
       $$('#pd-cj [data-pd-open]').forEach((r) => { r.onclick = () => { closeModal(); onJob?.(r.dataset.pdOpen); }; });
     };
-    openModal(`<div class="modal-head"><h2 style="margin:0">${esc(cust)} <span class="muted small" style="font-weight:400">— ${pdN(sum(mine))} ${unit} pending, ${mine.length} job${mine.length === 1 ? '' : 's'}</span></h2><button class="icon" data-action="close-modal">✕</button></div><div id="pd-cj"></div>`, { wide: true });
+    openModal(`<div class="modal-head"><h2 style="margin:0">${title} <span class="muted small" style="font-weight:400">— ${sub}</span></h2><button class="icon" data-action="close-modal">✕</button></div><div id="pd-cj"></div>`, { wide: true });
     draw();
   };
+  const custJobs = (cust, only) => {
+    const mine = jobs.filter((j) => (j.customer || '—') === cust && (!custKind || pdKind(j.prio) === custKind));
+    jobsPop(esc(cust), `${pdN(sum(mine))} ${unit} pending, ${mine.length} job${mine.length === 1 ? '' : 's'}`, mine, { only });
+  };
+  // Coming up: a day (its date), or one of its rows (a status, daily or renewal), with the customers and work orders in it
+  const dueJobs = (due, status, kind) => {
+    const day = jobs.filter((j) => (j.due || '') === due); const mine = kind ? day.filter((j) => pdKind(j.prio) === kind) : day;
+    const custN = new Set(mine.map((j) => j.customer || '—')).size;
+    jobsPop(`${esc(pendDay(due || null))}${due && due < today ? ' <span class="small pl-late">overdue</span>' : due === today ? ' <span class="small muted">today</span>' : ''}`,
+      `${kind ? `${kind.toLowerCase()}, ` : ''}${pdN(sum(mine))} ${unit} due, ${mine.length} job${mine.length === 1 ? '' : 's'} for ${custN} customer${custN === 1 ? '' : 's'}`, mine, { only: status ? (stOf(mine.find((j) => (j.status || '—') === status) || {}) || '') : '', byCust: true });
+  };
+  el.querySelectorAll('[data-pd-due]').forEach((r) => { r.onclick = (e) => { const all = !!e.target.closest('[data-pd-dueall]'); dueJobs(r.dataset.pdDue, all ? '' : r.dataset.pdDst, all ? '' : r.dataset.pdDkind); }; });
   const bindCust = () => el.querySelectorAll('[data-pd-cust]').forEach((r) => { r.onclick = (e) => custJobs(r.dataset.pdCust, e.target.closest('[data-pd-st]')?.dataset.pdSt); });
   bindCust();
   // All / Daily / Renewal: redraws the chart only, and is remembered for this line while the page is open

@@ -4,7 +4,7 @@
 // folder tree, search, the note, and what links to it. Loaded before app.js.
 
 const LIB_ATTACH_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'avif', 'ico', 'mp3', 'wav', 'm4a', 'ogg', 'flac', 'aac',
-  'mp4', 'webm', 'mov', 'ogv', 'mkv', 'pdf', 'txt', 'csv', 'xlsx', 'xlsm', 'xls', 'docx', 'doc', 'pptx', 'ppt', 'vsdx', 'msg', 'zip'];
+  'mp4', 'webm', 'mov', 'ogv', 'mkv', 'pdf', 'txt', 'csv', 'xlsx', 'xlsm', 'xls', 'docx', 'doc', 'pptx', 'ppt', 'vsdx', 'msg', 'zip', 'vtt'];
 const libExt = (p) => (String(p).match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
 const HIDDEN_PROPS = ['tags', 'tag', 'aliases', 'alias', 'cssclasses', 'cssclass', 'position', 'publish', 'modules', 'module', 'rights', 'right'];
 

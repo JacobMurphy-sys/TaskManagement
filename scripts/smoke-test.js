@@ -30,6 +30,8 @@ async function waitForServer() {
 (async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'taskmgr-test-'));
   process.env.LOG_DIR = path.join(tmp, 'logs-test'); // the app's modules loaded here log into the test folder, not your own logs
+  // ...and the app's modules loaded here use the test's database (the server's), never your own data folder
+  Object.assign(process.env, { DATA_DIR: tmp, DB_FILE: path.join(tmp, 'test.db'), BACKUP_DIR: path.join(tmp, 'backups') });
   const server = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'server.js')], {
     env: {
       ...process.env, PORT: String(PORT), BACKUP_INTERVAL_HOURS: '0', VAULT_AUTO: '0', CARDWRITE_TEST_LOG: path.join(tmp, 'cardwrite-server.log'),
@@ -866,7 +868,18 @@ async function waitForServer() {
       m = await call('PATCH', `/prod/maint/${m1.id}`, { stage_override: '', verification: 'No overtipping in 2 weeks', status: 'closed' });
       assert.deepEqual([m.stage, m.status, m.completion_date, m.progress], ['done', 'closed', today, 100], 'closed: completed today, 100%');
       assert.equal((await call('PATCH', `/prod/maint/${m1.id}`, { status: 'open' })).completion_date, null, 'reopened: not completed any more');
+      assert.equal((await call('PATCH', `/prod/maint/${m1.id}`, { progress: 40 })).progress, 40);
+      assert.equal((await call('PATCH', `/prod/maint/${m1.id}`, { status: 'closed', progress: 40 })).progress, 100, 'closing from the form (its % box sent along): 100%');
+      assert.equal((await call('PATCH', `/prod/maint/${m1.id}`, { progress: 90 })).progress, 90, 'once closed, a % typed in is kept');
+      await call('PATCH', `/prod/maint/${m1.id}`, { status: 'open' });
       const m2 = await call('POST', '/prod/maint', { description: 'Laser head alarm', machine: 'MX2', reported_date: '2026-01-05', target_date: '2026-01-20' });
+      { // search finds a ticket by its machine or area, and a spare part by its name, number or where it's kept
+        const s1 = await call('GET', '/search?q=Feeder'); const s2 = await call('GET', '/search?q=MX2');
+        assert.ok(s1.maint_tickets.some((x) => x.id === m1.id) && s2.maint_tickets.some((x) => x.id === m2.id) && !s2.maint_tickets.some((x) => x.id === m1.id), 'search: tickets by area and machine');
+        const sp = await call('POST', '/maint/inv', { name: 'Search test sensor', category: 'Sensors', location: 'Cabinet 4, bin 2', quantity: 1 });
+        for (const q of ['cabinet 4', 'test sensor', sp.urn]) assert.ok((await call('GET', `/search?q=${encodeURIComponent(q)}`)).maint_parts.some((x) => x.id === sp.id), `search: a part by "${q}"`);
+        await call('DELETE', `/maint/inv/${sp.id}`);
+      }
       const L = await call('GET', '/prod/maint');
       assert.ok(L.items.length === 2 && L.machines.includes('MX1') && L.stages.verify && L.priorities[4] === 'Critical', 'the register, machines and choices');
       assert.ok(L.items.find((x) => x.id === m2.id).age_days > 30, 'its age in calendar days');
@@ -1349,6 +1362,15 @@ async function waitForServer() {
     // Sheets Extended tables: merges, vertical headers, ~ styles, ```sheet blocks
     const { renderMarkdown } = require('../src/markdown');
     const sx = (src) => renderMarkdown(src).html;
+    { // a video plays its captions when a .vtt of the same name is in the library; none, no track
+      const files = ['G/tour.mp4', 'G/tour.vtt', 'G/plain.mp4'];
+      const resolveFile = (t) => { const f = files.find((x) => x === t || x.endsWith(`/${t.split('/').pop()}`)); return f ? { url: `u/${f}`, name: f.split('/').pop(), path: f } : null; };
+      assert.match(renderMarkdown('![[tour.mp4]]', { resolveFile, path: 'G/a.md' }).html, /<video [^>]*src="u\/G\/tour\.mp4"><track kind="captions" src="u\/G\/tour\.vtt"[^>]*default><\/video>/, 'captions beside a video');
+      assert.ok(!renderMarkdown('![[plain.mp4]]', { resolveFile, path: 'G/a.md' }).html.includes('<track'), 'no captions file, no track');
+      assert.ok(require('../src/markdown').ATTACHMENT_EXT.includes('vtt'), 'a vault\'s .vtt files are imported');
+    }
+    assert.match(sx('lines between `%% for: X %%` and `%% end %%` show'), /<code>%% for: X %%<\/code> and <code>%% end %%<\/code> show/, 'inline code keeps its %% as written');
+    assert.match(sx('a %% hidden `x` %% b'), /<p>a\s+b<\/p>/, 'a %% comment around inline code is still hidden');
     let t = sx('| A | B | C |\n|---|---|---|\n| x | < | y |\n| z | w | ^ |\n| p | < | < |\n| ^ | < | < |');
     assert.match(t, /<td colspan="2">x<\/td><td rowspan="2">y<\/td>/, 'merge left and up');
     assert.match(t, /<tr><td>z<\/td><td>w<\/td><\/tr>/, 'merged cells are not drawn');
@@ -2207,6 +2229,8 @@ async function waitForServer() {
         assert.deepEqual(fw.remakes.map((r) => [r.reason, r.qty, r.item]), [['EncodingErr', 4, '2121723']], 'the work order window shows its remakes');
         assert.equal((await call('GET', '/plan/find/item/2121724')).remakes[0].wo, 'CBNPS26033102', '…and the card window');
         assert.ok(Array.isArray(fw.perso_jobs), 'the work order window has a Perso row per PER');
+        assert.deepEqual(fw.sources.map((s) => s.key), ['open', 'history', 'perso_runs', 'matching', 'dispatch'], 'the work order window knows where it looked');
+        assert.ok(fw.sources.every((s) => typeof s.found === 'boolean' && typeof s.linked === 'boolean'), '…found or not, linked or not');
         await call('PATCH', '/settings', { kpi_scrap_from: 'remakes' });
         cc = await call('GET', '/kpi/calc?year=2026');
         assert.deepEqual([cc.scrap_from, cc.weeks.find((w) => w.week === 'W2614_1').scrap], ['remakes', 2], 'machine rejections when chosen');

@@ -119,6 +119,16 @@ function pfRemakesHtml(list, { wo = true, item = true } = {}) {
     </tbody></table></div>`;
 }
 
+// a line under the head: where else it was looked for and isn't (or which source isn't linked), so a short window reads
+// as "checked everywhere, only this", not as something missing
+function pfMissing(d) {
+  // (while it's open, not having run yet, or not being in Matching or Dispatch yet, is the usual: only an unlinked source is said)
+  const S = d.sources || []; const not = d.open?.length ? [] : S.filter((s) => !s.found && s.linked); const off = S.filter((s) => !s.linked);
+  if (!not.length && !off.length) return '';
+  const said = { open: 'not in the open perso export', history: 'no plan history', perso_runs: 'no perso runs in the timing reports', matching: 'not in the Matching export', dispatch: 'not in the Dispatch export' };
+  return `<p class="small muted pf-missing">Also looked in: ${[...not.map((s) => said[s.key] || `not in ${s.label}`), ...off.map((s) => `${s.label} isn't linked`)].map(esc).join(' · ')}</p>`;
+}
+
 function pfWoHtml(d) {
   if (!d.found) return `${pfHead(`${esc(d.wo)}`)}<p>No work order <b>${esc(d.wo)}</b> in the open work orders, the Matching export, the plan history or the production runs.</p>`;
   // where it is in the plan drawn on the page (open work orders only)
@@ -132,6 +142,7 @@ function pfWoHtml(d) {
   const lateText = (m) => (m === null || m === undefined ? '—' : m > 0 ? `<span class="pl-late">${fmtSpan(m)} late</span>` : `<span class="pl-ok">on time${m < 0 ? ` (${fmtSpan(-m)} spare)` : ''}</span>`);
   const P = d.perso; const O = d.otto;
   return `${pfHead(`${esc(d.wo)} ${status}`, [d.customer ? `<b>${esc(d.customer)}</b>${d.customer_name ? ` ${esc(d.customer_name)}` : ''}` : '', d.open[0] ? `due ${esc(fmtDate(`${d.open[0].due}T12:00`))}${d.open[0].cutoff ? ` at ${esc(d.open[0].cutoff)}` : ''}` : '', d.open[0]?.shipper ? `${esc(d.open[0].shipper)}` : '', d.open[0]?.prio ? `${esc(d.open[0].prio)} priority` : ''].filter(Boolean).join(' · '))}
+    ${pfMissing(d)}
     ${jobs.length ? `<h3 class="pl-h">In the plan now</h3><div class="kdb-scroll"><table class="log pll-t"><thead><tr><th>Job</th><th>Place</th><th class="num">Cards</th><th>Deadline</th>${projected ? '<th>Machines</th><th>Starts</th><th>Finishes</th><th>Against the deadline</th>' : ''}</tr></thead><tbody>
       ${jobs.map((j) => `<tr><td><b>${esc(j.per || j.key)}</b>${j.pinned ? ' 📌' : ''}</td><td>${pos(j)}</td><td class="num">${pfN(j.qty)}</td><td class="small">${esc(j.deadline ? fmtDateTime(j.deadline) : '—')}</td>
         ${projected ? `<td class="small">${esc((j.machines || []).join(', ') || j.machine_planned || '—')}</td><td class="small">${esc(pfWhen(j.start_at))}</td><td class="small">${esc(pfWhen(j.finish_at))}</td><td>${j.unplanned ? '<span class="pl-warn">not planned</span>' : lateText(j.late_minutes)}</td>` : ''}</tr>`).join('')}

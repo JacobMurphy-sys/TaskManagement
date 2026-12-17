@@ -55,6 +55,36 @@ The smoke test checks the numbers match and every named pin exists.
   session was started on. Features are finished and tested there, then merged into `main` only when the user
   explicitly asks to merge into live (a pull request from `dev` to `main`, or a merge).
 
+### The `redesign` branch (the new layout) and its own conversation
+
+- **`redesign`** holds the new layout (the per-person "New layout (trial)"): its own files are `public/nl-*.js`,
+  `public/nl.css` and `plans/redesign/`. Those are changed only on `redesign`, never on `dev` or `main`.
+- The two streams are worked in **separate conversations**: the dev conversation does everyday work on `dev`; the
+  redesign conversation does the new layout on `redesign`. Each stays on its own branch.
+- `dev` flows into `redesign` (the redesign conversation merges it in), never the other way, until the user decides
+  the new layout is ready to go live. A core change the new layout needs (app.js, shared helpers) is made on `dev`
+  and merged across; say so when it happens so the other conversation knows.
+
+### Feature parity: every dev change is carried into the new layout, in parallel
+
+The new layout must do everything the current one does (laid out its own way). So **every change a user would
+notice, made on `dev`, is also checked in the new layout, at the same time**:
+
+- When the dev conversation has pushed such a change, it starts a **background subagent** for the parity work (the
+  dev work carries on meanwhile). The subagent works in its own worktree of `redesign` (never the dev checkout):
+  1. merge `origin/dev` into `redesign`;
+  2. run the app with the new layout switched on (the per-person "New layout (trial)" preference) and use the
+     change there: does it show, does it work, does it sit right in the new layout's page pattern;
+  3. if not, adapt the new layout's own files (`public/nl-*.js`, `public/nl.css`) so the feature is there and fits,
+     without changing what the feature does; follow `plans/redesign/plan.md` and `brief.md`;
+  4. add a row to `plans/redesign/parity.md` (the dev commit, what changed, "works as is" or what was adapted);
+  5. `npm test`, commit, and push `redesign` (fetch and merge first if it moved).
+- Changes no one would see (tests, scripts, docs) need no parity step. If the new layout can't carry a change
+  without a design decision, the subagent writes it in `parity.md` as **open** and the dev conversation tells the
+  user, so it's settled in the redesign conversation.
+- The dev conversation reports the parity result in the same reply as the dev change ("in the new layout: works as
+  is" or what was adapted, or what's open).
+
 ### The `server` branch (the office server)
 
 - **`server`** is what the office server runs: **live (`main`) plus what hosting it needs** — `node_modules`

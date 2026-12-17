@@ -4826,6 +4826,7 @@ function findCtx(withModel = false) {
   const cards = dbc.status === 'ok' ? dbc.cards : null;
   const dsp = planning.readSource({ file: cleanPath(set.plan_disp_src) || null, uploaded: DISP_UPLOAD, parser: planning.parseDisp });
   return { lines: src.status === 'ok' ? src.lines : [], otto: o.status === 'ok' ? o.jobs : [], disp: dsp.status === 'ok' ? dsp.jobs : [], cards,
+    linked: { open: src.status === 'ok', otto: o.status === 'ok', disp: dsp.status === 'ok' },
     ...(withModel ? { model: planLearn.modelFor({ cards, cardsKey: `${dbc.file}|${dbc.modified}|${dbc.count}` }), predict: planLearn.predict } : {}) };
 }
 router.get('/plan/find', h((req, res) => res.json(planFind.suggest(String(req.query.q || '').slice(0, 60), findCtx()))));
@@ -6769,7 +6770,7 @@ router.delete('/library', h((req, res) => {
 
 router.get('/search', h((req, res) => {
   const term = String(req.query.q || '').trim();
-  if (!term) return res.json({ projects: [], tasks: [], notes: [], notebook: [], ideas: [], meetings: [], library: [], production: [], contacts: [], reporting: [] });
+  if (!term) return res.json({ projects: [], tasks: [], notes: [], notebook: [], ideas: [], meetings: [], library: [], production: [], contacts: [], reporting: [], maint_tickets: [], maint_parts: [] });
   const q = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const like = (col) => `${col} LIKE ? ESCAPE '\\'`;
   res.json({
@@ -6787,6 +6788,14 @@ router.get('/search', h((req, res) => {
     library: librarySearch(term, 20, libViewer(req)),
     // 🏭 Production: work orders and cards (the open exports, the plan history, the runs, the card database)
     production: !accounts.canUse(req, 'planning') || term.length < 2 ? [] : (() => { try { return planFind.suggest(term.slice(0, 60), findCtx()); } catch { return []; } })(),
+    // Maintenance: machine tickets (by reference, machine, area, people and what was found or done) and spare parts
+    // (by name, number, where they're kept, category, machine group, supplier and their part number), open first
+    maint_tickets: !accounts.canUse(req, 'maint') ? [] : db.all(`SELECT id, ref, description, machine, area, owner, status, reported_date FROM maint_issues
+      WHERE ${['ref', 'description', 'machine', 'area', 'owner', 'reported_by', 'impact', 'immediate_action', 'root_cause', 'corrective', 'prevention', 'next_action', 'progress_notes'].map(like).join(' OR ')}
+      ORDER BY status = 'closed', id DESC LIMIT 20`, Array(13).fill(q)),
+    maint_parts: !accounts.canUse(req, 'maint') ? [] : db.all(`SELECT id, urn, name, category, machine_group, source, location, quantity, min_qty FROM maint_parts
+      WHERE ${['name', 'urn', 'location', 'category', 'machine_group', 'source', 'supplier_ref', 'notes'].map(like).join(' OR ')}
+      ORDER BY name COLLATE NOCASE LIMIT 20`, Array(8).fill(q)),
     // 📇 Contacts: the people and departments in the lists
     contacts: !accounts.canUse(req, 'contacts') ? [] : db.all(`SELECT i.name, i.detail, i.department, l.name AS list FROM name_list_items i JOIN name_lists l ON l.id = i.list_id
       WHERE ${like('i.name')} OR ${like('i.department')} OR ${like('i.detail')} ORDER BY i.name LIMIT 20`, [q, q, q]),

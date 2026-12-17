@@ -55,7 +55,9 @@ function fieldsOf(body, current = null) {
   const status = f.status ?? current?.status ?? 'open';
   if (status === 'closed' && !has(f.completion_date ?? current?.completion_date)) f.completion_date = today();
   if (f.status && f.status !== 'closed' && current?.status === 'closed' && f.completion_date === undefined) f.completion_date = null;
-  if (status === 'closed' && f.progress === undefined && (current?.progress ?? 0) < 100) f.progress = 100;
+  // closing makes it 100% done, also when the form sends its progress box along; once closed, a changed % is kept
+  const closing = f.status === 'closed' && current?.status !== 'closed';
+  if (status === 'closed' && (closing || f.progress === undefined) && (f.progress ?? current?.progress ?? 0) < 100) f.progress = 100;
   return f;
 }
 

@@ -46,6 +46,9 @@ window.TIMELINE = {
   // brought (by id) and smaller changes in a line each. SITHUB shows them under ⋯ › What's new (with the text for
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
+    { version: '1.4', date: '2026-12-17', summary: 'Tasks can hide projects, departments or people from view, wide boards can be grabbed and moved with the mouse, and search now finds maintenance tickets and spare parts.',
+      pins: ['tasks-hide', 'board-grab-move', 'search-maintenance', 'wo-window-sources', 'coming-up-details', 'timing-links-config', 'library-captions', 'no-jumping-help', 'guide-video-fixes'],
+      also: ['Shelf cards are sized for the bins\' label slot, and blank ones can be printed to fill in by hand'] },
     { version: '1.3.1', date: '2026-12-15', summary: 'A tidy-up: Dispatch no longer shows a Gantt view, which it had no machines for.',
       pins: ['dispatch-no-gantt'], also: [] },
     { version: '1.3', date: '2026-12-15', summary: 'The Notebook works like OneNote: notebooks, sections and pages nested in one panel, each page one sheet with a word processing ribbon, and notebooks or sections shared with a colleague or a team. Your Outlook meetings can show in SITHUB too.',
@@ -63,6 +66,33 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'board-grab-move', date: '2026-12-17', area: 'projects', title: 'Grab a wide board and move it',
+    text: 'A board wider than the screen, such as My lists with many lists, can be moved by pressing on its background and dragging, instead of scrolling to the bottom for the scrollbar.',
+    points: ['Moves sideways and up or down at once', 'Cards still drag into lists as before', 'Works on every task and project board'] },
+  { id: 'tasks-hide', date: '2026-12-17', area: 'projects', title: 'Hide projects, departments or people on Tasks',
+    text: 'A Hide menu on the Tasks page keeps any number of projects, departments or people out of the view, and a line above the list says what\'s hidden, with a cross to bring each back.',
+    points: ['A task shared with someone still shown stays in view', 'Works on Standalone, All open tasks and My lists, with the same choices on all three', 'Remembered in your browser'] },
+  { id: 'wo-window-sources', date: '2026-12-17', area: 'production', title: 'The work order window says where it looked',
+    text: 'A work order that is no longer open now has a line under its name saying where else it was looked for and not found, so a window with only a Matching job, say, is clearly all that is known rather than looking broken.',
+    points: ['The open perso export, the plan history, perso runs in the timing reports, the Matching and Dispatch exports', 'A source that is not linked is named too', 'Open work orders only mention a source that is not linked'] },
+  { id: 'no-jumping-help', date: '2026-12-17', area: 'look', title: 'Pages no longer jump as they draw',
+    text: 'Long help lines are shortened to their first sentence (the rest behind more…) as the page is drawn, not a moment later, so switching tabs, filters or views no longer shows the full text first and then jumps.',
+    points: ['Most noticeable on CAPEX\'s tabs, but on any page with a long help line or heading note', 'The same in both layouts'] },
+  { id: 'library-captions', date: '2026-12-17', area: 'knowledge', title: 'Captions on Library videos',
+    text: 'A video in the Library now plays with its captions when a captions file of the same name sits beside it in the vault, ready for the guide\'s short videos.',
+    points: ['Captions files (.vtt) come in with Update from vault, like images and videos', 'Shown from the start, and can be switched off in the player', 'Useful where the sound is off, such as on the shop floor'] },
+  { id: 'timing-links-config', date: '2026-12-16', area: 'production', title: 'Timing reports linked in one place',
+      text: 'The timing reports are now linked only in Production › Config, beside the other sources. The second box of file links on Insights › Timing is gone; its link now goes to Config.',
+      points: ['The Matching timing report has its own field in Config', 'Timing, History, Capacity and the learned speeds all read the files set there'] },
+  { id: 'guide-video-fixes', date: '2026-12-16', area: 'platform', title: 'Two small fixes found while filming the guide',
+    text: 'Recording a short video for each guide page turned up two things that didn\'t behave as they should; both are put right.',
+    points: ['Library: text written as inline code keeps its %% markers on screen, instead of being hidden as a comment', 'Maintenance: closing an issue from its form marks it 100% done, as closing it anywhere else already did'] },
+  { id: 'search-maintenance', date: '2026-12-16', area: 'platform', title: 'Search finds maintenance tickets and spare parts',
+    text: 'The search box now looks in Maintenance too: machine tickets and spare parts come up with everything else, and open at the ticket or the part.',
+    points: ['Tickets by their reference, machine, area, owner, or what was found and done', 'Spare parts by name, label number, where they are kept, category, machine group or supplier', 'Only for accounts with the Maintenance module'] },
+  { id: 'coming-up-details', date: '2026-12-15', area: 'production', title: 'What makes up a day in Coming up',
+    text: 'On each Production dashboard, clicking a due date in Coming up shows the customers and work orders behind that day\'s figure, as Pending by customer does for a customer.',
+    points: ['A due date: every job due that day, the customers with their share, and the statuses', 'Any other row: just that status and daily or renewal', 'A customer or a status narrows the list, and a work order opens its details'] },
   { id: 'dispatch-no-gantt', date: '2026-12-15', area: 'production', title: 'Dispatch without a Gantt view',
     text: 'Dispatch no longer shows a Gantt button that did nothing: its export has no machines to draw one for. Its Dashboard, Jobs, Load, History and Delays are as before.' },
   { id: 'server-service', date: '2026-12-15', area: 'platform', title: 'The shared server runs as a Windows service',
@@ -93,7 +123,7 @@ window.TIMELINE = {
     points: ['A filter on shows above the page list (with Show all), and the page you have open is always listed', 'Fixed: a new page stays in the section it was made in, even when an admin has All work on (which no longer shows anyone else\'s notebook)', 'Several notebooks down the left, each with its colour', 'Sections and their pages and subpages, nested in the panel', 'Drag pages to reorder them, under another page, or onto a section or notebook; sections and notebooks too', 'Search, Team and Projects look across every notebook', 'Yours, unless you share it'] },
   { id: 'maintenance-module', date: '2026-12-10', area: 'production', title: 'Maintenance gets its own module, with a spare parts inventory',
     text: 'Maintenance moves out of Production into its own module with two tabs: the machine tickets, and a new inventory of spare parts that works with a barcode scanner.',
-    points: ['One Save in a part\'s window for the stock change and the details together', 'Parts sorted into categories, with machine group and source company, each with its own INV number', 'Quick adding with buttons for the usual choices and quantities', 'A shelf card to print for each part with its name, number and where it is kept, in large print, and its number as a QR code', 'Scanning a label opens the part to take stock out or put it in, with its history kept', 'Low and empty parts stand out', 'Shelf cards for production with a box for each day of the week, entered in the office by scanning each card when it comes back', 'Shelf cards carry no dates, so only the ones written on or changed need printing again, listed and printed in one go', 'Review week: the week\'s stock changes, as a one-page PDF or in Excel, then new shelf cards for what changed in one click', 'A stock report for any dates and category'] },
+    points: ['One Save in a part\'s window for the stock change and the details together', 'Parts sorted into categories, with machine group and source company, each with its own INV number', 'Quick adding with buttons for the usual choices and quantities', 'A shelf card to print for each part with its name, number and where it is kept, in large print, and its number as a QR code, sized for the bins\' label slot (8.5 × 4 cm), 12 to a sheet', 'Blank shelf cards to fill in by hand, to get going before the parts are in SITHUB', 'Scanning a label opens the part to take stock out or put it in, with its history kept', 'Low and empty parts stand out', 'Shelf cards for production with a box for each day of the week, entered in the office by scanning each card when it comes back', 'Shelf cards carry no dates, so only the ones written on or changed need printing again, listed and printed in one go', 'Review week: the week\'s stock changes, as a one-page PDF or in Excel, then new shelf cards for what changed in one click', 'A stock report for any dates and category'] },
   { id: 'meeting-note-copy', date: '2026-12-10', area: 'knowledge', title: 'Meeting notes in the Notebook bring the meeting with them',
     text: 'A new meeting note made from a meeting now copies in what was written in the meeting\'s notes and its actions, as well as its title, date and attendees.',
     points: ['Actions come in as a checklist, ticked when done, each opening its task', 'The formatting of the meeting\'s notes is kept'] },
@@ -506,6 +536,7 @@ window.TIMELINE = {
 
   // 🎬 The blooper reel: the hidden easter egg (click the logo five times, type "oops", or find the 🐞)
   BLOOPERS: [
+  { date: '2026-12-17', title: 'The test that peeked at the real thing', text: 'The checks behind every change ran against their own practice database, except for one corner that quietly opened your real one. It only showed itself on a brand-new computer, where the real one was still empty.', lesson: 'Practice data stays in the practice room. Run the tests on a clean machine now and then.' },
   { date: '2026-12-15', title: 'Arial, the font that was never allowed', text: 'Twelve fonts arrived in the Notebook, Arial among them. An older test still insisted Arial must be thrown away, and the change went out before anyone read the test result.', lesson: 'Wait for the tests to say yes before sending anything off.' },
   { date: '2026-12-14', title: 'The bug behind the bug', text: 'New notebook pages "weren\'t appearing". A real bug was found and fixed (an admin\'s All work moving other people\'s pages), but it wasn\'t this one: a priority filter had been left on, in a panel that was folded away, so every new Medium page was quietly filtered out of its own section.', lesson: 'A filter nobody can see is a bug of its own. Show it where the list is.' },
   { date: '2026-12-14', title: 'The notebook that tidied everyone else\'s', text: 'The new Notebook files any stray page into a section when it opens. For an admin looking at All work, every colleague\'s page counted as stray, so they were swept into the admin\'s notebook, then swept back into their owners\' first sections next time those opened it. New pages seemed to vanish from where they were made.', lesson: 'Private means private, whatever else an admin can see.' },

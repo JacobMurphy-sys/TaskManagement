@@ -220,7 +220,13 @@ function foldSections(root, key, { open = [] } = {}) {
     d.addEventListener('toggle', () => { const o = store.get(`sec_${key}`, null) || Object.fromEntries(heads.map((x, j) => [x.dataset.sec || x.textContent.replace(/\s+/g, ' ').trim().slice(0, 40), j === i ? d.open : isOpen(x.dataset.sec || x.textContent.replace(/\s+/g, ' ').trim().slice(0, 40))])); o[k] = d.open; store.set(`sec_${key}`, o); });
   });
 }
-new MutationObserver(() => { clearTimeout(collectNotices.t); collectNotices.t = setTimeout(() => { collectNotices(); compactHints(); compactHelp(); }, 60); }).observe(document.getElementById('main'), { childList: true, subtree: true });
+// The long help and headings are shortened at once, in the observer's own turn, before the page is painted: done
+// 60 ms later (with the notices), each redraw showed the full text first and the page jumped when it was shortened.
+// Both mark what they've done, so the changes they make themselves find nothing more to do.
+new MutationObserver(() => {
+  compactHints(); compactHelp();
+  clearTimeout(collectNotices.t); collectNotices.t = setTimeout(collectNotices, 60);
+}).observe(document.getElementById('main'), { childList: true, subtree: true });
 
 // ---- dates -----------------------------------------------------------
 
@@ -1583,6 +1589,43 @@ async function saveProjectNote() {
 const PROJECT_COLUMNS = { active: 'Active', on_hold: 'On hold', completed: 'Completed' };
 
 // Makes the cards in `root` draggable between its columns; onDrop(id, newStatus).
+// ---- Grab and move a wide board: press on its background (not on a card, a button or a box to type in) and drag,
+// sideways for the board and up or down for the page, instead of reaching for the scrollbar at the bottom.
+// Mouse only: a finger already swipes. Every board (.tboard, .kanban) gets it, the Tasks page's My lists first of all.
+const PAN_BOARDS = '.tboard, .kanban';
+const PAN_SKIP = '.kcard, .tcard, button, a, input, select, textarea, label, summary, details, [contenteditable], [draggable="true"]';
+const panScroller = (el) => { for (let n = el.parentElement; n; n = n.parentElement) { const oy = getComputedStyle(n).overflowY; if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight) return n; } return document.scrollingElement; };
+let boardPan = null;
+document.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'mouse' || e.button !== 0) return;
+  const board = e.target.closest?.(PAN_BOARDS); if (!board || e.target.closest(PAN_SKIP)) return;
+  const page = panScroller(board);
+  if (board.scrollWidth <= board.clientWidth && page.scrollHeight <= page.clientHeight) return; // nothing to move
+  boardPan = { board, page, x: e.clientX, y: e.clientY, left: board.scrollLeft, top: page.scrollTop, moved: false, id: e.pointerId };
+  e.preventDefault(); // no text selected while moving
+});
+document.addEventListener('pointermove', (e) => {
+  const p = boardPan; if (!p || e.pointerId !== p.id) return;
+  const dx = e.clientX - p.x; const dy = e.clientY - p.y;
+  if (!p.moved && Math.hypot(dx, dy) < 4) return;
+  if (!p.moved) { p.moved = true; p.board.classList.add('panning'); try { p.board.setPointerCapture(e.pointerId); } catch { /* fine without */ } }
+  p.board.scrollLeft = p.left - dx; p.page.scrollTop = p.top - dy;
+});
+const endPan = (e) => {
+  const p = boardPan; if (!p || (e && e.pointerId !== p.id)) return;
+  boardPan = null; p.board.classList.remove('panning');
+  if (!p.moved) return; // the release isn't a click (a click that comes at all comes straight away)
+  const eat = (c) => { c.stopPropagation(); c.preventDefault(); };
+  document.addEventListener('click', eat, { capture: true, once: true });
+  setTimeout(() => document.removeEventListener('click', eat, { capture: true }), 50);
+};
+document.addEventListener('pointerup', endPan); document.addEventListener('pointercancel', endPan);
+// the grab hand only where there's something to move
+document.addEventListener('mouseover', (e) => {
+  const board = e.target.closest?.(PAN_BOARDS); if (!board) return;
+  board.classList.toggle('pannable', board.scrollWidth > board.clientWidth + 1);
+});
+
 function wireDrag(root, onDrop) {
   $$('.kcard[draggable]', root).forEach((c) => {
     c.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', c.dataset.id); c.classList.add('dragging'); });
@@ -2369,6 +2412,11 @@ async function renderSearch(q) {
       ${card('Notes', r.notes, `<ul class="mini">${r.notes.map((n) => `<li style="display:block">
         <div class="small muted">${esc(fmtDateTime(n.created_at))} · ${n.project_id ? `<a href="#/project/${n.project_id}">${esc(n.project_name)}</a>` : n.task_id ? `<a href="javascript:void 0" data-action="open-task" data-id="${n.task_id}">${esc(n.task_title || 'Task')}</a>` : '<a href="#/dashboard">Quick note on Home, not assigned yet</a>'}</div>
         ${n.title && !n.project_id && !n.task_id ? `<b>${esc(n.title)}</b>` : ''}<div class="pre">${esc(n.body)}</div></li>`).join('')}</ul>`)}
+      ${modOk('maint') ? card('Maintenance <span class="muted small">— machine tickets and spare parts</span>', [...(r.maint_tickets || []), ...(r.maint_parts || [])], `<ul class="mini">${(r.maint_tickets || []).map((t) => `<li style="display:block">
+        <a href="#/maintenance/tickets/${t.id}"><b>${esc(t.ref)}</b> ${esc(t.description.length > 80 ? `${t.description.slice(0, 80)}…` : t.description)}</a> <span class="small muted">${esc({ open: 'Open', in_progress: 'In progress', on_hold: 'On hold', closed: 'Closed' }[t.status] || t.status)}</span>
+        <div class="small muted">${esc([t.machine, t.area, t.owner, fmtDate(t.reported_date)].filter(Boolean).join(' · '))}</div></li>`).join('')}${(r.maint_parts || []).map((x) => `<li style="display:block">
+        <a href="#/maintenance/inventory/${esc(x.urn)}"><b>${esc(x.urn)}</b> ${esc(x.name)}</a> <span class="small muted">${x.quantity} on the shelf${x.min_qty != null && x.quantity <= x.min_qty ? ' · low' : ''}</span>
+        <div class="small muted">${esc([x.location ? `Kept: ${x.location}` : '', x.category, x.machine_group, x.source].filter(Boolean).join(' · '))}</div></li>`).join('')}</ul>`) : ''}
       ${modOk('contacts') ? card('Contacts', r.contacts, `<ul class="mini">${r.contacts.map((c) => `<li style="display:block"><a href="#/contacts"><b>${esc(c.name)}</b></a>
         <span class="small muted">${esc([c.department, c.detail, c.list].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul>`) : ''}
     </div>`;
