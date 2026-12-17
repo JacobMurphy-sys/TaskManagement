@@ -3113,6 +3113,21 @@ async function waitForServer() {
             await call('PUT', '/cpm/settings', { cpm_shift_hours: '8' });
             await call('PUT', '/cpm/settings', { cpm_shifts: s0.cpm_shifts ?? '3', cpm_hours: s0.cpm_hours ?? '6', cpm_holidays: s0.cpm_holidays ?? '' });
           }
+          // 📐 CPM Weekly: this week and next; its own campaigns (the week's part) and an external figure per week
+          {
+            const w0 = await call('GET', '/cpm/weekly');
+            assert.equal(w0.weeks.length, 2, 'this week and next'); assert.ok(!w0.weeks[0].next && w0.weeks[1].next, 'next week second');
+            const nw = w0.weeks[1]; const fri = new Date(`${nw.monday}T12:00`); fri.setDate(fri.getDate() + 4);
+            const friDay = `${fri.getFullYear()}-${String(fri.getMonth() + 1).padStart(2, '0')}-${String(fri.getDate()).padStart(2, '0')}`;
+            await call('PUT', '/cpm/settings', { cpm_weekly_campaigns: JSON.stringify([{ name: 'Test push', customer: 'wkt', qty: 1000, from: nw.monday, to: friDay }, { name: 'Off', customer: 'WKT', qty: 5000, from: nw.monday, to: friDay, off: true }]),
+              cpm_weekly_external: JSON.stringify({ [nw.key]: { qty: 800, source: 'Sales' } }) });
+            const w1 = await call('GET', '/cpm/weekly'); const n1 = w1.weeks[1];
+            if (nw.workdays) assert.equal(Math.round(n1.campaigns - nw.campaigns), 1000, 'a campaign inside the week counts in full, one switched off not at all');
+            assert.ok(n1.customers.some((r) => r.trigram === 'WKT'), 'the campaign\'s customer is listed');
+            assert.deepEqual(n1.external, { qty: 800, source: 'Sales' }, 'the external figure kept per week');
+            assert.equal(w1.weeks[0].campaigns, w0.weeks[0].campaigns, 'CPM Daily\'s campaigns are not CPM Weekly\'s, and next week\'s stays out of this week');
+            await call('PUT', '/cpm/settings', { cpm_weekly_campaigns: '[]', cpm_weekly_external: '{}' });
+          }
           await call('PUT', '/cpm/settings', { cpm_machines: '{}' });
           const pm = await call('POST', '/plan/machines', { name: 'CPM DOD', types: 'DOD' });
           const ov0 = await call('GET', `/cpm/overview?year=${Y}&period=month&flex=0&regen=1`);
