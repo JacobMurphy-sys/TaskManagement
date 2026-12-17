@@ -206,7 +206,13 @@ function foldSections(root, key, { open = [] } = {}) {
     d.addEventListener('toggle', () => { const o = store.get(`sec_${key}`, null) || Object.fromEntries(heads.map((x, j) => [x.dataset.sec || x.textContent.replace(/\s+/g, ' ').trim().slice(0, 40), j === i ? d.open : isOpen(x.dataset.sec || x.textContent.replace(/\s+/g, ' ').trim().slice(0, 40))])); o[k] = d.open; store.set(`sec_${key}`, o); });
   });
 }
-new MutationObserver(() => { clearTimeout(collectNotices.t); collectNotices.t = setTimeout(() => { collectNotices(); compactHints(); compactHelp(); }, 60); }).observe(document.getElementById('main'), { childList: true, subtree: true });
+// The long help and headings are shortened at once, in the observer's own turn, before the page is painted: done
+// 60 ms later (with the notices), each redraw showed the full text first and the page jumped when it was shortened.
+// Both mark what they've done, so the changes they make themselves find nothing more to do.
+new MutationObserver(() => {
+  compactHints(); compactHelp();
+  clearTimeout(collectNotices.t); collectNotices.t = setTimeout(collectNotices, 60);
+}).observe(document.getElementById('main'), { childList: true, subtree: true });
 
 // ---- dates -----------------------------------------------------------
 
