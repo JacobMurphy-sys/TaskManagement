@@ -108,6 +108,7 @@ function sim(dayIn, { settings = {}, today = new Date(), names = new Map() } = {
     .filter((r) => r.day && inMtd(r.day));
   const scrapOf = (d) => scrapRows.filter((r) => r.day === d).reduce((a, r) => a + (r.qty || 0), 0);
   const rateOf = (d) => { const p = persoed.get(d) || 0; return p ? scrapOf(d) / p : null; };
+  const whoCache = new Map(); // (DailyPersoData read once for the top scrap's machines and operators)
   const byWo = new Map();
   for (const r of scrapRows.filter((x) => x.day === day)) {
     const k = r.wo || `${r.customer || '?'}|${r.cause}`; const e = byWo.get(k) || { wo: r.wo, customer: r.customer, qty: 0, causes: new Map(), item: r.item };
@@ -120,7 +121,7 @@ function sim(dayIn, { settings = {}, today = new Date(), names = new Map() } = {
     top: [...byWo.values()].sort((a, b) => b.qty - a.qty).slice(0, 5).map((e) => ({ wo: e.wo, customer: e.customer, name: names.get(String(e.customer || '').toUpperCase()) || null, qty: e.qty, item: e.item,
       cause: [...e.causes.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c).slice(0, 2).join(', '),
       // who made them (goods consumption, through DailyPersoData): the machine and operator with most of its cards
-      who: scrapFrom === 'consumption' && e.wo ? (() => { const m = new Map(); for (const r of kpiData.remakesByWho(scrapRows.filter((x) => x.day === day && x.wo === e.wo))) if (r.machine || r.operator) { const k = `${r.machine || '?'} · ${r.operator || '?'}`; m.set(k, (m.get(k) || 0) + r.qty); }
+      who: scrapFrom === 'consumption' && e.wo ? (() => { const m = new Map(); for (const r of kpiData.remakesByWho(scrapRows.filter((x) => x.day === day && x.wo === e.wo), undefined, whoCache)) if (r.machine || r.operator) { const k = `${r.machine || '?'} · ${r.operator || '?'}`; m.set(k, (m.get(k) || 0) + r.qty); }
         return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, q]) => ({ name: k, qty: q })); })() : [] })),
     mtd: { value: mtdPerso ? mtdScrap / mtdPerso : null, scrap: mtdScrap, persoed: mtdPerso },
     by_day: days.map((d) => ({ day: d, worked: isWorked(d), value: rateOf(d), scrap: scrapOf(d) })),

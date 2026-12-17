@@ -2298,6 +2298,13 @@ async function waitForServer() {
           assert.deepEqual(remakeShares('CNONE26033001', ['PER0001']), [], 'not in DailyPersoData: not known');
           assert.deepEqual(remakesByWho([{ wo: 'CTSTS26033001', pers: ['PER0001', 'PER0002'], qty: 8 }]).map((r) => [r.machine, r.operator, r.qty, r.estimated]), [['MX#1', 'Ann', 6, true], ['MX#2', 'Ben', 2, true]], 'a remake\'s cards shared out');
           tdb.run("DELETE FROM perso_output WHERE job LIKE 'CTSTS%'");
+          // a year of remakes against a big DailyPersoData: read once, not searched per remake (that froze Production)
+          const ins = tdb.conn.prepare('INSERT INTO perso_output (day, job, qty, machine, operator, remake, read_at) VALUES (?, ?, ?, ?, ?, 0, ?)');
+          tdb.conn.exec('BEGIN'); for (let i = 0; i < 40000; i++) ins.run('2026-03-01', `CPRFS26${String(100000 + Math.floor(i / 3)).padStart(6, '0')}PER000${1 + (i % 3)}`, 10, `M${i % 5}`, `O${i % 9}`, 'x'); tdb.conn.exec('COMMIT');
+          const many = Array.from({ length: 4000 }, (_, i) => ({ wo: `CPRFS26${String(100000 + i * 3).padStart(6, '0')}`, pers: i % 2 ? [] : ['PER0001'], qty: 2 }));
+          const t0 = Date.now(); const got = remakesByWho(many); const ms = Date.now() - t0;
+          assert.ok(ms < 5000 && got.filter((r) => r.machine).length >= 4000, `4,000 remakes against 40,000 DailyPersoData rows in ${ms} ms`);
+          tdb.run("DELETE FROM perso_output WHERE job LIKE 'CPRFS%'");
         }
         assert.equal((await call('GET', '/plan/find/item/2121724')).remakes[0].wo, 'CBNPS26033102', '…and the card window');
         assert.ok(Array.isArray(fw.perso_jobs), 'the work order window has a Perso row per PER');
