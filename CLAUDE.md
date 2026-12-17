@@ -55,6 +55,16 @@ The smoke test checks the numbers match and every named pin exists.
   session was started on. Features are finished and tested there, then merged into `main` only when the user
   explicitly asks to merge into live (a pull request from `dev` to `main`, or a merge).
 
+### The `redesign` branch (the new layout) and its own conversation
+
+- **`redesign`** holds the new layout (the per-person "New layout (trial)"): its own files are `public/nl-*.js`,
+  `public/nl.css` and `plans/redesign/`. Those are changed only on `redesign`, never on `dev` or `main`.
+- The two streams are worked in **separate conversations**: the dev conversation does everyday work on `dev`; the
+  redesign conversation does the new layout on `redesign`. Each stays on its own branch.
+- `dev` flows into `redesign` (the redesign conversation merges it in), never the other way, until the user decides
+  the new layout is ready to go live. A core change the new layout needs (app.js, shared helpers) is made on `dev`
+  and merged across; say so when it happens so the other conversation knows.
+
 ### The `server` branch (the office server)
 
 - **`server`** is what the office server runs: **live (`main`) plus what hosting it needs** — `node_modules`
