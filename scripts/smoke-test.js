@@ -2231,6 +2231,18 @@ async function waitForServer() {
         assert.deepEqual(cpsJob('CAESS26010201PER0001,CAESS26010201PER0002, CAESS26010201PER0003'), { wo: 'CAESS26010201', pers: ['PER0001', 'PER0002', 'PER0003'], wos: ['CAESS26010201'] });
         assert.deepEqual(cpsJob('caess26010201'), { wo: 'CAESS26010201', pers: [], wos: ['CAESS26010201'] }, 'the old way: the work order alone');
         assert.deepEqual(cpsJob(''), { wo: null, pers: [], wos: [] });
+        // ♻ who made a remake: its perso orders in DailyPersoData, shared by the cards each machine and operator ran (remake runs left out)
+        {
+          const tdb = require('../src/db'); const { remakeShares, remakesByWho } = require('../src/kpidata');
+          const pin = (job, machine, operator, qty, remake = 0) => tdb.run('INSERT INTO perso_output (day, job, qty, machine, operator, remake, read_at) VALUES (?, ?, ?, ?, ?, ?, ?)', ['2026-03-30', job, qty, machine, operator, remake, '2026-03-30']);
+          pin('CTSTS26033001PER0001', 'MX#1', 'Ann', 300); pin('CTSTS26033001PER0002', 'MX#2', 'Ben', 100); pin('CTSTS26033001PER0002', 'MX#3', 'Cas', 50, 1);
+          assert.deepEqual(remakeShares('CTSTS26033001', ['PER0001', 'PER0002']), [{ machine: 'MX#1', operator: 'Ann', share: 0.75 }, { machine: 'MX#2', operator: 'Ben', share: 0.25 }], 'shared by the cards each ran; the remake run left out');
+          assert.deepEqual(remakeShares('CTSTS26033001', ['PER0002']), [{ machine: 'MX#2', operator: 'Ben', share: 1 }], 'one perso order: exact');
+          assert.equal(remakeShares('CTSTS26033001', []).length, 2, 'no perso orders listed (the old export): its whole work order');
+          assert.deepEqual(remakeShares('CNONE26033001', ['PER0001']), [], 'not in DailyPersoData: not known');
+          assert.deepEqual(remakesByWho([{ wo: 'CTSTS26033001', pers: ['PER0001', 'PER0002'], qty: 8 }]).map((r) => [r.machine, r.operator, r.qty, r.estimated]), [['MX#1', 'Ann', 6, true], ['MX#2', 'Ben', 2, true]], 'a remake\'s cards shared out');
+          tdb.run("DELETE FROM perso_output WHERE job LIKE 'CTSTS%'");
+        }
         assert.equal((await call('GET', '/plan/find/item/2121724')).remakes[0].wo, 'CBNPS26033102', '…and the card window');
         assert.ok(Array.isArray(fw.perso_jobs), 'the work order window has a Perso row per PER');
         assert.deepEqual(fw.sources.map((s) => s.key), ['open', 'history', 'perso_runs', 'matching', 'dispatch'], 'the work order window knows where it looked');

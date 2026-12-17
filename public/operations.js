@@ -277,7 +277,7 @@ function opsHtml(d) {
     otd: [opsLegend([['q-c3', 'OTD SC (Service Center)', true], ['q-c2', 'OTD C (customer)', true]]), opsChart({ aria: 'OTD by month', cats: monCats, values: otdVals, bars: [], lines: [{ key: 'otd_sc', cls: 'q-c3', label: 'OTD SC' }, { key: 'otd_c', cls: 'q-c2', label: 'OTD C' }], fmt: pctFmt, min: otdMin, max: 1, ...otdTarget })],
     scrap: [opsLegend([['q-c1', 'Scrap rate (scrap ÷ cards persoed)', true]]), opsChart({ aria: 'Scrap rate by month', cats: monCats, values: d.trend, bars: [], lines: [{ key: 'scrap_rate', cls: 'q-c1', label: 'Scrap rate' }], fmt: (v) => `${(v * 100).toFixed(2)}%`, ...tgt('wastage') })],
   };
-  const custTabs = [['persoed', 'Persoed'], ['shipped', 'Shipped'], ['scrap', 'Scrap'], ['causes', 'Scrap causes']];
+  const custTabs = [['persoed', 'Persoed'], ['shipped', 'Shipped'], ['scrap', 'Scrap'], ['causes', 'Scrap causes'], ['scrap_machine', 'Scrap by machine'], ...(d.customers.scrap_operator ? [['scrap_operator', 'Scrap by operator']] : [])];
   // the tables
   const pctCell = (b) => (b.cards ? `<span class="ops-pct ${b.pct === null ? '' : b.pct >= woT ? 'good' : b.pct >= 0.9 ? 'warn' : 'bad'}">${OP(b.pct)}</span><div class="small muted">${OK(b.cards)} cards${b.late ? ` · ${OK(b.late)} late` : ''}${b.overdue ? ` · <b class="q-bad">${OK(b.overdue)} overdue</b>` : ''}${b.open ? ` · ${OK(b.open)} open` : ''}</div>` : '<span class="muted">—</span>');
   const delayOf = new Map(d.otd_customers.map((c) => [String(c.customer || '').toLowerCase(), c]));
@@ -399,7 +399,7 @@ function opsHtml(d) {
   const overview = `<div class="qd-top">
       ${panel('qd-charts', `<h3>Charts</h3><div class="seg qd-tabs">${tab('ochart', 'day', 'By day', `Cards persoed and shipped each day of ${d.label}`)}${tab('ochart', 'month', 'By month', 'Cards persoed and shipped, the 12 months up to it')}${tab('ochart', 'otd', 'OTD', 'OTD SC and OTD C, the 12 months up to it')}${tab('ochart', 'scrap', 'Scrap rate', 'Scrap ÷ cards persoed, the 12 months up to it')}</div>`,
         Object.entries(charts).map(([k, [legend, chart]]) => pane('ochart', k, chartBox(legend, chart))).join(''))}
-      ${panel('qd-where', `<h3>Customers</h3><div class="seg qd-tabs">${custTabs.map(([k, l]) => tab('ocust', k, l)).join('')}</div>`, custTabs.map(([k]) => pane('ocust', k, qBarsList(d.customers[k], d.label, OK, { single: ytd }))).join(''), barsKey)}
+      ${panel('qd-where', `<h3>${d.customers.scrap_machine ? 'Customers, machines and operators' : 'Customers'}</h3><div class="seg qd-tabs">${custTabs.map(([k, l]) => tab('ocust', k, l)).join('')}</div>`, custTabs.map(([k]) => pane('ocust', k, qBarsList(d.customers[k], d.label, OK, { single: ytd }))).join(''), barsKey)}
     </div>
     ${panel('qd-cases', `<div class="seg qd-tabs">${tab('otable', 'ontime', 'On time by customer', 'The planner\'s work orders due this month, finished by their deadline: dailies and renewals (Low priority)')}${tab('otable', 'otd', `OTD report <span class="tm-count">${d.otd_customers.length}</span>`, 'The month\'s delays by customer, from the OTD report')}${tab('otable', 'late', `Late work orders <span class="tm-count">${d.late.length}</span>`)}${tab('otable', 'scrap', `Scrap by cause <span class="tm-count">${d.scrap_detail.length}</span>`)}</div>
         <span class="small muted">On time: finished by the deadline, of what's finished · dailies: not Low priority · renewals: Low priority · click a KPI above to see it on its own</span>`,

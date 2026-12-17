@@ -332,6 +332,34 @@ function cpsJob(v) {
   for (const p of parts) { const m = p.match(/^(.+?)(PER\d+)$/); const wo = m ? m[1] : p; if (!wos.includes(wo)) wos.push(wo); if (m && !pers.includes(m[2])) pers.push(m[2]); }
   return { wo: wos[0], pers, wos };
 }
+// ♻ Who made a remake: its perso orders (the CPS job's PER list; none listed: its whole work order) looked up in
+// DailyPersoData (its remake runs left out: they show where a card was made again, not where it went wrong),
+// shared over the machines and operators that ran them by the cards each persoed — exact when one
+// did, an estimate when several did. → [{ machine, operator, share }] (shares add up to 1); [] when DailyPersoData
+// has none of them (not linked, or not read that far back). Remembered per work order and list within a call (cache).
+function remakeShares(wo, pers, cache = new Map()) {
+  const W = String(wo || '').trim().toUpperCase(); if (!W) return [];
+  const P = (Array.isArray(pers) ? pers : []).map((x) => String(x).toUpperCase()); const key = `${W}|${P.join(',')}`;
+  if (cache.has(key)) return cache.get(key);
+  let rows = [];
+  try {
+    rows = P.length
+      ? db.all(`SELECT machine, operator, SUM(qty) AS qty FROM perso_output WHERE remake = 0 AND upper(job) IN (${P.map(() => '?').join(',')}) GROUP BY machine, operator`, P.map((x) => `${W}${x}`))
+      : db.all("SELECT machine, operator, SUM(qty) AS qty FROM perso_output WHERE remake = 0 AND upper(job) LIKE ? ESCAPE '\\' GROUP BY machine, operator", [`${W.replace(/[\\%_]/g, (c) => `\\${c}`)}%`]);
+  } catch { rows = []; } // no DailyPersoData read
+  const tot = rows.reduce((a, r) => a + (Number(r.qty) || 0), 0);
+  const out = tot > 0 ? rows.filter((r) => r.qty > 0).map((r) => ({ machine: r.machine || null, operator: r.operator || null, share: r.qty / tot })).sort((a, b) => b.share - a.share) : [];
+  cache.set(key, out); return out;
+}
+// remake rows ({ wo, pers, qty, … }) as one row per machine and operator, its cards shared out; a remake not found in
+// DailyPersoData stays one row with machine and operator null (shown as not known)
+function remakesByWho(rows, qtyOf = (r) => r.qty, cache = new Map()) {
+  const out = [];
+  for (const r of rows) { const sh = remakeShares(r.wo, r.pers, cache);
+    if (!sh.length) { out.push({ ...r, machine: null, operator: null, qty: qtyOf(r), estimated: false }); continue; }
+    for (const x of sh) out.push({ ...r, machine: x.machine, operator: x.operator, qty: qtyOf(r) * x.share, estimated: sh.length > 1 }); }
+  return out;
+}
 const trigramOfWo = (wo) => String(wo ?? '').trim().toUpperCase().match(/^[A-Z]([A-Z]{3})[A-Z]{1,2}\d{6}/)?.[1] || null;
 const timeOf = (v) => { if (typeof v !== 'number') { const m = String(v ?? '').match(/(\d{1,2}):(\d{2})/); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : null; }
   const min = Math.round((v - Math.floor(v)) * 1440); return min ? `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}` : null; };
@@ -646,6 +674,7 @@ function figureDetail(week, col) {
 // ♻ A week's remakes from the consumption export: by customer (with the share of all their cards used),
 // reason, card, card group, work order and day, and the transactions themselves.
 function consumptionDetail(week, group, days) {
+  const whoCache = new Map(); // (who made a remake, looked up once per work order and list)
   const all = db.all("SELECT day, customer, type, qty, scrap, extra FROM kpi_rows WHERE source = 'consumption' AND week = ?", [week]).map((r) => ({ ...r, ...JSON.parse(r.extra || '{}') }));
   const rows = all.filter((r) => r.remake).map((r) => ({ ...r, qty: r.scrap }));
   const usedBy = new Map(); for (const r of all) usedBy.set(r.customer || '(blank)', (usedBy.get(r.customer || '(blank)') || 0) + r.qty);
@@ -662,8 +691,11 @@ function consumptionDetail(week, group, days) {
     by_reason: group(rows, reasonOf),
     by_item: group(rows, (r) => r.item, 15).map((x) => ({ ...x, label: itemNames.get(x.name) || null })),
     by_group: group(rows, (r) => r.item_group), by_wo: group(rows, (r) => r.wo, 10), by_day: days(rows),
+    // who made them (DailyPersoData): by machine and by operator, a remake shared over those that ran its perso orders
+    ...(() => { const who = remakesByWho(rows, undefined, whoCache); const known = who.filter((r) => r.machine || r.operator);
+      return { by_machine: group(known, (r) => r.machine, 12), by_operator: group(known, (r) => r.operator, 12), who_known: known.reduce((t, r) => t + r.qty, 0), who_estimated: who.some((r) => r.estimated) }; })(),
     list: rows.slice().sort((a, b) => (a.day + (a.time || '')).localeCompare(b.day + (b.time || '')) || b.qty - a.qty).slice(0, 500)
-      .map((r) => ({ day: r.day, time: r.time || null, wo: r.wo, customer: r.customer, item: r.item, item_name: r.item_name, reason: r.type, reason_name: r.reason_name, qty: r.qty, order: r.order, transaction: r.transaction })) };
+      .map((r) => ({ day: r.day, time: r.time || null, wo: r.wo, pers: r.pers || [], who: remakeShares(r.wo, r.pers, whoCache), customer: r.customer, item: r.item, item_name: r.item_name, reason: r.type, reason_name: r.reason_name, qty: r.qty, order: r.order, transaction: r.transaction })) };
 }
 
 // The Salesforce cases opened in a week, in the order opened: [{ customer, summary, severity, ref }],
@@ -702,4 +734,4 @@ const hoursFromProtime = (days) => {
   return Math.round((all.reduce((a, b) => a + b, 0) * 7.5 + weekdays * 7.5) * 100) / 100;
 };
 
-module.exports = { cpsJob, scrapSource, useScrapPref, isRemakeCode, trigramOfWo, complaintsOf, ADJUSTABLE, derive, figureDetail, SOURCES, FORECASTS, DATABASE_COLUMNS, MANUAL_FIELDS, hoursFromProtime, WEEK_RE, typedWeekCode, monthIndex, otdRows, topScrap, shippedFor, weekEnd, dayOf, weekCode, weeksOf, sheetRows, readSource, storeSource, importSources, rewriteWeeks, weeklyVolumes, sourcesStatus, ensure };
+module.exports = { cpsJob, remakeShares, remakesByWho, scrapSource, useScrapPref, isRemakeCode, trigramOfWo, complaintsOf, ADJUSTABLE, derive, figureDetail, SOURCES, FORECASTS, DATABASE_COLUMNS, MANUAL_FIELDS, hoursFromProtime, WEEK_RE, typedWeekCode, monthIndex, otdRows, topScrap, shippedFor, weekEnd, dayOf, weekCode, weeksOf, sheetRows, readSource, storeSource, importSources, rewriteWeeks, weeklyVolumes, sourcesStatus, ensure };
