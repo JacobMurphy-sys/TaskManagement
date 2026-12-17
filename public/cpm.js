@@ -1861,7 +1861,9 @@ async function cpmWeekly(body) {
       ${D.map((dd, i) => { const k = z(dd); const sum = k.daily + k.renewals + k.campaigns; const over = cap && dd.work && sum > cap.cards;
         return `<g><title>${esc(`${fmtDay(dd.day, { weekday: 'long', day: 'numeric', month: 'short' })}${dd.work ? '' : ' (not a working day)'}: ${N(sum)} cards expected (daily work ${N(k.daily)}, renewals ${N(k.renewals)}, campaigns ${N(k.campaigns)})${cap && dd.work ? ` · the machines can do ${N(cap.cards)} · ${cpmPct(sum / cap.cards)}` : ''}${k.actual ? ` · persoed ${N(k.actual)}` : ''}`)}</title>
           ${seg(i, 0, k.daily, 'cpmw-b-daily', `fill:${cpmTc(t)}`)}${seg(i, k.daily, k.renewals, 'cpmw-b-rnw', `fill:${cpmTc(t)}`)}${seg(i, k.daily + k.renewals, k.campaigns, 'cpmw-b-camp')}
-          ${sum > 0.5 ? `<text x="${x(i)}" y="${y(Math.max(sum, k.actual || 0)) - 6}" text-anchor="middle" class="cpm-lbl ${over ? 'cpmw-over' : ''}">${cpmK(sum)}</text>` : ''}
+          ${sum > 0.5 ? (() => { const ly = y(Math.max(sum, k.actual || 0)) - 6; const hit = cap && dd.work && Math.abs(ly - 4 - y(cap.cards)) < 10; // on the capacity line: inside the bar's top (as CPM Monthly), else just above the line
+            if (!hit) return `<text x="${x(i)}" y="${ly}" text-anchor="middle" class="cpm-lbl ${over ? 'cpmw-over' : ''}">${cpmK(sum)}</text>`;
+            return y(0) - y(sum) > 20 ? `<text x="${x(i)}" y="${y(sum) + 13}" text-anchor="middle" class="cpm-lbl need-in">${cpmK(sum)}</text>` : `<text x="${x(i)}" y="${y(cap.cards) - 6}" text-anchor="middle" class="cpm-lbl ${over ? 'cpmw-over' : ''}">${cpmK(sum)}</text>`; })() : ''}
           ${k.actual > 0.5 ? `<path d="M${x(i) - bw / 2 - 3},${y(k.actual)} h${bw + 6}" class="cpmw-act"/>` : ''}</g>`; }).join('')}
       ${cap ? (() => { const pts = D.map((dd, i) => (dd.work ? [i, cap.cards] : null)); const runs = []; let cur = [];
         for (const p of pts) { if (p) cur.push(p); else if (cur.length) { runs.push(cur); cur = []; } } if (cur.length) runs.push(cur);
