@@ -4888,7 +4888,7 @@ const prodDash = require('./proddash');
 router.get('/plan/dashboard', h(async (req, res) => {
   const half = String(req.query.half || 'perso');
   if (half !== 'disp') { try { await refreshSource('perso', ['remakes', 'consumption']); } catch { /* the figures as last read */ } }
-  res.json(prodDash.dashboard(half, { operations: (m) => operationsPage.operations(m, { names: customerNames() }) }));
+  res.json(prodDash.dashboard(half, { operations: (m) => operationsPage.operations(m, { names: customerNames(), who: false }) }));
 }));
 router.get('/plan/history', h((req, res) => {
   res.json(planHistory.summary({ days: Math.min(366, Math.max(7, Number(req.query.days) || 14)), half: String(req.query.half || 'perso') }));

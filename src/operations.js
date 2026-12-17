@@ -53,7 +53,7 @@ function breakdown(rows, keyOf, valOf, inMonth, inYtd, top = 10) {
   return [...all.slice(0, top), { name: `Other (${rest.length})`, month: rest.reduce((t, x) => t + x.month, 0), ytd: rest.reduce((t, x) => t + x.ytd, 0), other: true }];
 }
 
-function operations(month, { names = new Map(), today = new Date() } = {}) {
+function operations(month, { names = new Map(), today = new Date(), who = true } = {}) { // who: false — no scrap by machine / operator (the Production dashboard: only its scrap figure)
   kpiData.ensure();
   const months = monthsOf();
   // a month (YYYY-MM), or a year to date (YYYY-ytd: January up to today, or to December for a past year)
@@ -198,9 +198,9 @@ function operations(month, { names = new Map(), today = new Date() } = {}) {
       causes: breakdown(scrapRows, (r) => r.cause, (r) => r.qty, inMonth, inYtd),
       // who made them: goods consumption's remakes through DailyPersoData (shared by the cards each machine and operator
       // ran of their perso orders); the machine rejections name their machine (no operator)
-      ...(() => { const who = scrapFrom === 'consumption' ? kpiData.remakesByWho(scrapRows) : scrapRows;
+      ...(!who ? {} : (() => { const who = scrapFrom === 'consumption' ? kpiData.remakesByWho(scrapRows) : scrapRows;
         return { scrap_machine: breakdown(who, (r) => r.machine || 'Not known', (r) => r.qty, inMonth, inYtd),
-          ...(scrapFrom === 'consumption' ? { scrap_operator: breakdown(who, (r) => r.operator || 'Not known', (r) => r.qty, inMonth, inYtd) } : {}) }; })(),
+          ...(scrapFrom === 'consumption' ? { scrap_operator: breakdown(who, (r) => r.operator || 'Not known', (r) => r.qty, inMonth, inYtd) } : {}) }; })()),
     },
     // scrap by cause, with its customers and cards, for the month
     scrap_detail: (() => {
