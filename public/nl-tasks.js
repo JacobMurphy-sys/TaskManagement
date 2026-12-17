@@ -169,7 +169,7 @@ async function nlListsBoard() {
 }
 
 // the head: the views as chips, Board | List, + New task; then the filters with their counts, and the totals
-function nlTasksHead({ view, board, f, proj, group, lists, all, roots, shown, subs, saved, sv, team = false, lb = false }) {
+function nlTasksHead({ view, board, f, proj, group, lists, all, roots, shown, subs, saved, sv, team = false, lb = false, teamN = null }) {
   const head = nlPageHead(); head.dataset.owner = 'tasks'; const k = nlParts();
   const count = (test) => (roots || []).filter(test).length;
   const chip = (key, label, n) => `<button type="button" class="nl-vchip" data-nl-view="${esc(key)}" aria-pressed="${view === key}">${esc(label)}${n != null ? ` · ${n}` : ''}</button>`;
@@ -177,35 +177,136 @@ function nlTasksHead({ view, board, f, proj, group, lists, all, roots, shown, su
   const chips = `${nlMe() ? chip('mine', 'My tasks', mineN) : ''}${chip('all', 'All', all.filter((t) => nlSolo(t) && !t.parent_id).length)}
     ${chip('lists', 'My lists', null)}${lists.map((l) => chip(`list:${l.id}`, l.name, null)).join('')}
     ${saved.map((s, i) => `<span class="nl-vchip-w">${chip(`saved:${i}`, s.name, null)}<button type="button" class="nl-vchip-x" data-nl-unsave="${i}" aria-label="Remove the saved view ${esc(s.name)}">✕</button></span>`).join('')}
-    ${team ? '' : '<button type="button" class="nl-vchip nl-vchip-save" data-nl-save>+ Save view</button>'}
+    <button type="button" class="nl-vchip nl-vchip-save" data-nl-save>+ Save view</button>
     ${nlTop('team') && !nlTop('team').hidden ? `<button type="button" class="nl-vchip" data-nl-team aria-pressed="${team}" title="What each person still has open, and their next action">Team</button>` : ''}`;
-  const filters = team ? '' : `<span class="nl-t-flabel">Filter</span>${NL_T_FILTERS.map(([key, label, test]) => `<button type="button" class="nl-fbtn ${key === 'overdue' && count(test) ? 'amber' : ''}" data-nl-filter="${key}" aria-pressed="${!!f[key]}">${key === 'overdue' && count(test) ? '▲ ' : ''}${label} ${count(test)}</button>`).join('')}
+  const filters = `<span class="nl-t-flabel">Filter</span>${NL_T_FILTERS.map(([key, label, test]) => `<button type="button" class="nl-fbtn ${key === 'overdue' && count(test) ? 'amber' : ''}" data-nl-filter="${key}" aria-pressed="${!!f[key]}">${key === 'overdue' && count(test) ? '▲ ' : ''}${label} ${count(test)}</button>`).join('')}
     ${!view.startsWith('list:') && !(sv && String(sv.view).startsWith('list:')) ? '' : `<select class="nl-ctx" data-nl-proj aria-label="Project"><option value="">Project: all</option><option value="0" ${proj === '0' ? 'selected' : ''}>Standalone</option>${[...new Map(all.filter((t) => t.project_id).map((t) => [t.project_id, t.project_name])).entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => `<option value="${id}" ${String(proj) === String(id) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`}
-    ${board ? '' : `<select class="nl-ctx" data-nl-group aria-label="Group by">${[['status', 'Group: status'], ...(view.startsWith('list:') ? [['project', 'Group: project']] : []), ['owner', 'Group: owner']].map(([v, l]) => `<option value="${v}" ${group === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`}`;
+    ${board || team ? '' : `<select class="nl-ctx" data-nl-group aria-label="Group by">${[['status', 'Group: status'], ...(view.startsWith('list:') ? [['project', 'Group: project']] : []), ['owner', 'Group: owner']].map(([v, l]) => `<option value="${v}" ${group === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`}`;
   head.innerHTML = `<header class="nl-head nl-t-head"><div class="nl-head-l"><h1>${team ? 'Tasks' : 'Tasks'}</h1><div class="nl-vchips" role="group" aria-label="Views">${chips}</div></div>
-      <div class="nl-head-r">${team || lb ? '' : k.seg({ items: [['board', 'Board'], ['list', 'List']], value: board ? 'board' : 'list', onChange: (v) => { store.set('nlTaskLayout', v); nlRenderTasks(); }, label: 'Layout' })}
-        ${team || lb ? '' : '<button type="button" class="nl-btn nl-primary" data-nl-new>+ New task</button>'}${k.more([])}</div></header>
-    ${team || lb ? '' : `<div class="nl-toolbar nl-t-filters"><div class="nl-tb-l">${filters}</div><div class="nl-tb-r small muted">${(shown || []).length} task${(shown || []).length === 1 ? '' : 's'} · ${subs || 0} subtask${subs === 1 ? '' : 's'}${board ? '' : ' · completed hidden'}</div></div>`}`;
+      <div class="nl-head-r">${lb ? '' : k.seg({ items: [['board', 'Board'], ['list', 'List']], value: board ? 'board' : 'list', onChange: (v) => { if (team) { store.set('nlTeamLayout', v); renderTeam().then(nlTeamHead); } else { store.set('nlTaskLayout', v); nlRenderTasks(); } }, label: 'Layout' })}
+        ${lb ? '' : '<button type="button" class="nl-btn nl-primary" data-nl-new>+ New task</button>'}${k.more(team && typeof ACCT !== 'undefined' && ACCT.account?.top_manager && typeof acctStopDialog === 'function' ? [{ label: 'Stop access…', run: acctStopDialog }] : [])}</div></header>
+    ${lb ? '' : `<div class="nl-toolbar nl-t-filters"><div class="nl-tb-l">${filters}${team ? nlTeamControls() : ''}</div><div class="nl-tb-r small muted" data-nl-sum>${team ? nlTeamSum(teamN) : `${(shown || []).length} task${(shown || []).length === 1 ? '' : 's'} · ${subs || 0} subtask${subs === 1 ? '' : 's'}${board ? '' : ' · completed hidden'}`}</div></div>`}`;
   k.wire(head); head.hidden = false;
   head.onclick = (e) => {
-    const v = e.target.closest('[data-nl-view]'); if (v) { store.set('nlTaskView', v.dataset.nlView); if (location.hash !== '#/tasks') location.hash = '#/tasks'; else nlRenderTasks(); return; }
+    const v = e.target.closest('[data-nl-view]');
+    if (v) {
+      const s = v.dataset.nlView.startsWith('saved:') ? nlTSaved()[Number(v.dataset.nlView.slice(6))] : null;
+      if (s?.view === 'team') { nlTeamApply(s); if (location.hash !== '#/team') location.hash = '#/team'; else renderTeam().then(nlTeamHead); return; }
+      store.set('nlTaskView', v.dataset.nlView); if (location.hash !== '#/tasks') location.hash = '#/tasks'; else nlRenderTasks(); return;
+    }
     if (e.target.closest('[data-nl-team]')) { location.hash = '#/team'; return; }
-    const fl = e.target.closest('[data-nl-filter]'); if (fl) { const cur = sv ? { ...(sv.filter || {}) } : { ...(store.get('nlTaskFilter', {}) || {}) }; cur[fl.dataset.nlFilter] = !cur[fl.dataset.nlFilter]; if (sv) { store.set('nlTaskView', sv.view); } store.set('nlTaskFilter', cur); nlRenderTasks(); return; }
+    const fl = e.target.closest('[data-nl-filter]');
+    if (fl && team) { const cur = { ...(store.get('nlTaskFilter', {}) || {}) }; cur[fl.dataset.nlFilter] = !cur[fl.dataset.nlFilter]; store.set('nlTaskFilter', cur); renderTeam().then(nlTeamHead); return; }
+    if (fl) { const cur = sv ? { ...(sv.filter || {}) } : { ...(store.get('nlTaskFilter', {}) || {}) }; cur[fl.dataset.nlFilter] = !cur[fl.dataset.nlFilter]; if (sv) { store.set('nlTaskView', sv.view); } store.set('nlTaskFilter', cur); nlRenderTasks(); return; }
+    if (e.target.closest('[data-nl-new]') && team) { $('#nl-team-add')?.focus(); return; }
     if (e.target.closest('[data-nl-new]')) { if (store.get('nlTaskLayout', 'list') === 'board') { store.set('nlTaskLayout', 'list'); nlRenderTasks().then(() => $('#add-task-input')?.focus()); } else $('#add-task-input')?.focus(); return; }
+    if (e.target.closest('[data-nl-save]') && team) { const name = (prompt('Name this view (Team with its filters, order and search are kept in this browser)') || '').trim(); if (!name) return;
+      store.set('nlTaskSaved', [...nlTSaved(), { name, view: 'team', filter: store.get('nlTaskFilter', {}) || {}, team: nlTeamNow() }]); nlTeamHead(); return; }
     if (e.target.closest('[data-nl-save]')) { const name = (prompt('Name this view (its chip, filters, project and grouping are kept in this browser)') || '').trim(); if (!name) return;
       store.set('nlTaskSaved', [...nlTSaved(), { name, view: sv ? sv.view : view, filter: f, project: proj, group }]); store.set('nlTaskView', `saved:${nlTSaved().length - 1}`); nlRenderTasks(); return; }
     const un = e.target.closest('[data-nl-unsave]'); if (un) { const list = nlTSaved(); list.splice(Number(un.dataset.nlUnsave), 1); store.set('nlTaskSaved', list); if (view.startsWith('saved:')) store.set('nlTaskView', 'all'); nlRenderTasks(); }
   };
+  if (team) nlTeamWire(head);
   head.onchange = (e) => {
     if (e.target.matches('[data-nl-proj]')) { if (sv) store.set('nlTaskView', sv.view); store.set('nlTaskProject', e.target.value); nlRenderTasks(); }
     if (e.target.matches('[data-nl-group]')) { if (sv) store.set('nlTaskView', sv.view); store.set('nlTaskGroup', e.target.value); nlRenderTasks(); }
   };
 }
-// Team (People): its own page, under the Tasks head with the Team chip on
+// Team (People): its own page under the same head as Tasks, the Team chip on. Each part of the head works here too:
+//   Board | List: List is the people cards, Board the status board with a lane per person (everyone's open tasks,
+//   project tasks too); + New task: the add box at the top (the task's window opens to pick who it's for);
+//   the filters: the same as on Tasks (shared), counted over the team's tasks, narrowing each person's list;
+//   + Save view: Team with its filters, order and search; ⋯: Stop access for the top manager.
+// Team's own controls (find a person, order, only people with open work, my team) sit in the filter row.
+const nlTeamTest = () => {
+  if (!nlTasksOn()) return null;
+  const f = store.get('nlTaskFilter', {}) || {}; const on = NL_T_FILTERS.filter(([key]) => f[key]);
+  return on.length ? (t) => on.some(([, , test]) => test(t)) : null;
+};
+const nlTeamNow = () => ({ q: store.get('teamQuery', ''), sort: store.get('teamSort', 'overdue'), busy: store.get('teamBusy', true), layout: store.get('nlTeamLayout', 'list') });
+function nlTeamApply(s) {
+  store.set('nlTaskFilter', s.filter || {}); const t = s.team || {};
+  store.set('teamQuery', t.q || ''); store.set('teamSort', t.sort || 'overdue'); store.set('teamBusy', t.busy !== false); store.set('nlTeamLayout', t.layout || 'list');
+}
+const NL_TEAM_SORTS = [['overdue', 'Most overdue'], ['open', 'Most open'], ['name', 'Name']];
+function nlTeamControls() {
+  const manages = (typeof ACCT !== 'undefined' && ACCT.account?.manages) || [];
+  return `<span class="nl-t-sep" aria-hidden="true"></span>
+    <input type="search" class="nl-ctx nl-team-q" id="nl-team-q" placeholder="Find a person…" aria-label="Find a person" value="${esc(store.get('teamQuery', ''))}">
+    <select class="nl-ctx" id="nl-team-sort" aria-label="Order">${NL_TEAM_SORTS.map(([v, l]) => `<option value="${v}" ${store.get('teamSort', 'overdue') === v ? 'selected' : ''}>Order: ${l}</option>`).join('')}</select>
+    <label class="nl-t-check"><input type="checkbox" id="nl-team-busy" ${store.get('teamBusy', true) ? 'checked' : ''}> Only people with open work</label>
+    ${manages.length ? `<label class="nl-t-check" title="Only the people below you in the management tree"><input type="checkbox" id="nl-team-mydept" ${store.get('teamMyDept', false) ? 'checked' : ''}> My team</label>` : ''}`;
+}
+const nlTeamSum = (n) => (n ? `${n.people} ${n.people === 1 ? 'person' : 'people'} · ${n.tasks} open task${n.tasks === 1 ? '' : 's'}` : '');
+// what the page shows: the people on it (cards, or the board's lanes) and their open tasks that pass the filters, once
+function nlTeamCount() {
+  const test = nlTeamTest();
+  if (store.get('nlTeamLayout', 'list') === 'board') {
+    const t = nlTeamBoardTasks || []; return { people: new Set(t.flatMap((x) => splitOwners(x.owner).map((o) => o.toLowerCase()))).size, tasks: t.length };
+  }
+  const names = new Set($$('.person-card', main()).map((c) => String(c.dataset.person).toLowerCase()));
+  const tasks = new Set((nlTeamPeople || []).filter((p) => names.has(p.name.toLowerCase())).flatMap((p) => p.tasks).filter((t) => !test || test(t)).map((t) => t.id));
+  return { people: names.size, tasks: tasks.size };
+}
+function nlTeamWire(head) {
+  let qt = null;
+  const q = $('#nl-team-q', head);
+  if (q) q.oninput = () => { clearTimeout(qt); qt = setTimeout(async () => { store.set('teamQuery', q.value); await renderTeam(); const s = $('[data-nl-sum]', head); if (s) s.textContent = nlTeamSum(nlTeamCount()); }, 250); };
+  const on = (id, fn) => { const el = $(id, head); if (el) el.onchange = (e) => { fn(e.target); renderTeam().then(nlTeamHead); }; };
+  on('#nl-team-sort', (el) => store.set('teamSort', el.value));
+  on('#nl-team-busy', (el) => store.set('teamBusy', el.checked));
+  on('#nl-team-mydept', (el) => store.set('teamMyDept', el.checked));
+}
 async function nlTeamHead() {
   if (!nlTasksOn()) return;
   let all = []; let lists = [];
   try { [all, { lists }] = await Promise.all([api.get('/tasks?open=1'), api.get('/task-lists').catch(() => ({ lists: [] }))]); } catch { /* the chips without counts */ }
   if (state.view !== 'team') return;
-  nlTasksHead({ view: '', board: false, f: {}, proj: '', group: 'status', lists, all, saved: nlTSaved(), team: true });
+  // the filters count the team's tasks (everyone's open tasks the page has, each once)
+  const roots = [...new Map((nlTeamAll || []).map((t) => [t.id, t])).values()];
+  nlTasksHead({ view: '', board: store.get('nlTeamLayout', 'list') === 'board', f: store.get('nlTaskFilter', {}) || {}, proj: '', group: 'status', lists, all, roots, saved: nlTSaved(), team: true, teamN: nlTeamCount() });
+}
+
+let nlTeamAll = null; let nlTeamBoardTasks = null; let nlTeamPeople = null;
+// the people's open tasks, as the page reads them (for the filters' counts and the board)
+async function nlTeamTasks() {
+  const list = await api.get('/people/overview');
+  const q = String(store.get('teamQuery', '')).toLowerCase(); const manages = (typeof ACCT !== 'undefined' && ACCT.account?.manages) || [];
+  const myDept = manages.length && store.get('teamMyDept', false);
+  const people = list.filter((p) => (!q || p.name.toLowerCase().includes(q)) && (!myDept || manages.some((n) => n.toLowerCase() === String(p.name).toLowerCase())));
+  nlTeamPeople = people; nlTeamAll = people.flatMap((p) => p.tasks);
+  return [...new Map(nlTeamAll.map((t) => [t.id, t])).values()];
+}
+// Board: the status board, a lane per person; dragging a card changes its status (as on Tasks)
+async function nlTeamBoard() {
+  const test = nlTeamTest(); const tasks = (await nlTeamTasks()).filter((t) => !test || test(t)); nlTeamBoardTasks = tasks;
+  const subCards = store.get('boardSubCards', false);
+  main().innerHTML = `${nlTeamAddBox()}<div class="nl-board-tools">${subCardsToggle()}</div>
+    <div class="task-board-wrap nl-board nl-team-board">${taskBoardHtml(tasks, { subCards, lanes: 'owner', project: true })}
+      <p class="small muted nl-board-foot">A lane per person, everyone's open tasks · drag a card to another column to change its status · ▸ on a card opens its details and subtasks</p></div>`;
+  wireDrag(main(), async (id, status) => {
+    const t = tasks.find((x) => String(x.id) === id); if (!t || t.status === status) return;
+    await setTaskStatus(t.id, status, 0);
+  });
+  nlTeamAddWire();
+}
+const nlTeamAddBox = () => `<div class="nl-t-add nl-team-add"><input type="text" id="nl-team-add" placeholder="Add a task… (Enter), then pick who it's for   e.g. Call the supplier @fri !high" autocomplete="off" aria-label="Add a task"></div>`;
+function nlTeamAddWire() {
+  $('#nl-team-add')?.addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter') return;
+    const q = parseQuick(e.target.value); if (!q.title) return;
+    try { const t = await api.post('/tasks', q); e.target.value = ''; taskModal(t.id); } catch (err) { toast(err.message, 'error'); }
+  });
+}
+// in the new layout, Team draws as List (the people cards, their own row of controls now in the head) or Board
+if (typeof renderTeam === 'function') {
+  const teamDraw = renderTeam;
+  // eslint-disable-next-line no-global-assign
+  renderTeam = async function nlRenderTeam() {
+    if (!nlTasksOn()) return teamDraw();
+    if (store.get('nlTeamLayout', 'list') === 'board') return nlTeamBoard();
+    await Promise.all([teamDraw(), nlTeamTasks()]);
+    const m = main(); $(':scope > .kanban-tools', m)?.classList.add('nl-hid');
+    if (!$('#nl-team-add', m)) { $(':scope > .kanban-tools', m)?.insertAdjacentHTML('afterend', nlTeamAddBox()); nlTeamAddWire(); }
+  };
 }

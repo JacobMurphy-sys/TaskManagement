@@ -1099,3 +1099,9 @@ body.nl .nw-bars .nw-wp .nl-sym { width: 13px; height: 13px; }
 }
 body.nl .nw-t .nd-bar { width: 56px; }
 body.nl .nw-t td.nd-name { min-width: 7em; }
+
+/* Team under the Tasks head: its own controls in the filter row, the add box above the cards or the board */
+body.nl .nl-t-sep { width: 1px; align-self: stretch; margin: 4px 6px; background: var(--border); }
+body.nl .nl-team-q { width: 200px; }
+body.nl .nl-t-check { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; color: var(--muted); font-size: 13.5px; white-space: nowrap; }
+body.nl .nl-team-add { margin-bottom: 14px; }

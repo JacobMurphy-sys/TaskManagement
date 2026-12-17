@@ -674,3 +674,16 @@ stays, amber, and says so.
   full; ⋯; fits 1920×1080 with the demo; 1440 and 800; axe 0 dark and light; the classic page unchanged with the
   trial off (same sections, same sentences).
 
+### Team under the same head as Tasks (done)
+
+The user asked for the head to stay the same on Tasks and Team, with every button given a use there.
+- Chips, + Save view, Board | List, + New task, ⋯ and the filter row are the same on both (`nlTasksHead`).
+- In Team: List is the people cards; Board is the status board with a lane per person over everyone's open tasks
+  (project tasks too), dragging changes the status; + New task goes to an add box at the top (Enter makes the task
+  and opens its window to pick who it's for); the filters are the Tasks ones (shared), counted over the team's
+  tasks, each person's list narrowed to them and anyone left with none hidden (a hook in `renderTeam`); + Save view
+  keeps Team with its filters, order, search and layout as a chip; ⋯ has Stop access for the top manager.
+- Team's own controls (find a person, order, only people with open work, my team) sit in the filter row; its own
+  row is hidden. The totals on the right: people and open tasks.
+- Checked: the head's chips, buttons and filters match on both pages; each control in Team; axe 0 on the head.
+

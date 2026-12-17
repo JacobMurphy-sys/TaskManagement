@@ -10,7 +10,11 @@ async function renderTeam() {
   const inMine = (p) => manages.some((n) => n.toLowerCase() === String(p.name).toLowerCase());
   const SORTS = { overdue: ['Most overdue', (a, b) => b.counts.overdue - a.counts.overdue || b.counts.open - a.counts.open || a.name.localeCompare(b.name)],
     open: ['Most open', (a, b) => b.counts.open - a.counts.open || a.name.localeCompare(b.name)], name: ['Name', (a, b) => a.name.localeCompare(b.name)] };
-  const shown = list.filter((p) => (!busyOnly || p.counts.open || p.counts.projects || p.next_action) && (!q || p.name.toLowerCase().includes(q.toLowerCase())) && (!myDept || inMine(p))).sort((SORTS[sort] || SORTS.overdue)[1]);
+  // ✨ the new layout's filters (Overdue, Blocked, On hold, High priority; nl-tasks.js): each person's tasks narrowed
+  // to the ones that match, and anyone left with none not shown
+  const nlTest = typeof nlTeamTest === 'function' ? nlTeamTest() : null;
+  const people = nlTest ? list.map((p) => ({ ...p, tasks: p.tasks.filter(nlTest) })).filter((p) => p.tasks.length) : list;
+  const shown = people.filter((p) => (!busyOnly || p.counts.open || p.counts.projects || p.next_action) && (!q || p.name.toLowerCase().includes(q.toLowerCase())) && (!myDept || inMine(p))).sort((SORTS[sort] || SORTS.overdue)[1]);
   const total = (k) => shown.reduce((a, p) => a + p.counts[k], 0);
   const TASKS_SHOWN = 6;
   const card = (p) => {
