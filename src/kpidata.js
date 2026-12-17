@@ -339,7 +339,8 @@ function cpsJob(v) {
 // has none of them (not linked, or not read that far back). Remembered per work order and list within a call (cache).
 // DailyPersoData read once (per request: the cache) into a lookup — by perso order (its job) and by work order (the job
 // before PER) — instead of a search through it per remake: a year of remakes made that minutes (Production froze).
-const WHO_INDEX = '\u0000who';
+const WHO_INDEX = '\u0000who'; const WHO_NAMES = '\u0000names';
+const whoNames = (cache) => cache.get(WHO_NAMES) || null; // which tables and columns gave the names (once looked up)
 // wos: only these work orders (a work order or card window: a few), else all of it
 function whoIndex(cache, wos = null) {
   if (cache.has(WHO_INDEX)) return cache.get(WHO_INDEX);
@@ -348,9 +349,13 @@ function whoIndex(cache, wos = null) {
   const like = (w) => `${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   let rows = [];
   try {
-    rows = only ? (only.length ? db.all(`SELECT upper(job) AS job, machine, operator, SUM(qty) AS qty FROM perso_output WHERE remake = 0 AND qty > 0 AND (${only.map(() => "upper(job) LIKE ? ESCAPE '\\'").join(' OR ')}) GROUP BY upper(job), machine, operator`, only.map(like)) : [])
-      : db.all('SELECT upper(job) AS job, machine, operator, SUM(qty) AS qty FROM perso_output WHERE remake = 0 AND qty > 0 GROUP BY upper(job), machine, operator');
+    // the machine by its WS name (DailyPersoData's Machine WS Name, kept as the station; else its Machine Name)
+    rows = only ? (only.length ? db.all(`SELECT upper(job) AS job, coalesce(station, machine) AS machine, operator, SUM(qty) AS qty FROM perso_output WHERE remake = 0 AND qty > 0 AND (${only.map(() => "upper(job) LIKE ? ESCAPE '\\'").join(' OR ')}) GROUP BY upper(job), coalesce(station, machine), operator`, only.map(like)) : [])
+      : db.all('SELECT upper(job) AS job, coalesce(station, machine) AS machine, operator, SUM(qty) AS qty FROM perso_output WHERE remake = 0 AND qty > 0 GROUP BY upper(job), coalesce(station, machine), operator');
   } catch { rows = []; } // no DailyPersoData read
+  // as people know them: the card database's Machines (Perso) and Operators tables (persotables.js)
+  const names = require('./persotables').lookup(); cache.set(WHO_NAMES, names.info);
+  rows = rows.map((r) => ({ ...r, machine: names.machine(r.machine), operator: names.operator(r.operator) }));
   const put = (m, k, r) => { const l = m.get(k) || m.set(k, []).get(k); const x = l.find((y) => y.machine === r.machine && y.operator === r.operator); if (x) x.qty += r.qty; else l.push({ machine: r.machine || null, operator: r.operator || null, qty: r.qty }); };
   for (const r of rows) { if (!r.job) continue; put(byJob, r.job, r); put(byWo, r.job.replace(/PER\d+$/, ''), r); }
   const ix = { byJob, byWo }; cache.set(WHO_INDEX, ix); return ix;
@@ -709,7 +714,7 @@ function consumptionDetail(week, group, days) {
     by_group: group(rows, (r) => r.item_group), by_wo: group(rows, (r) => r.wo, 10), by_day: days(rows),
     // who made them (DailyPersoData): by machine and by operator, a remake shared over those that ran its perso orders
     ...(() => { const who = remakesByWho(rows, undefined, whoCache); const known = who.filter((r) => r.machine || r.operator);
-      return { by_machine: group(known, (r) => r.machine, 12), by_operator: group(known, (r) => r.operator, 12), who_known: known.reduce((t, r) => t + r.qty, 0), who_estimated: who.some((r) => r.estimated) }; })(),
+      return { who_names: whoNames(whoCache), by_machine: group(known, (r) => r.machine, 12), by_operator: group(known, (r) => r.operator, 12), who_known: known.reduce((t, r) => t + r.qty, 0), who_estimated: who.some((r) => r.estimated) }; })(),
     list: rows.slice().sort((a, b) => (a.day + (a.time || '')).localeCompare(b.day + (b.time || '')) || b.qty - a.qty).slice(0, 500)
       .map((r) => ({ day: r.day, time: r.time || null, wo: r.wo, pers: r.pers || [], who: remakeShares(r.wo, r.pers, whoCache), customer: r.customer, item: r.item, item_name: r.item_name, reason: r.type, reason_name: r.reason_name, qty: r.qty, order: r.order, transaction: r.transaction })) };
 }
@@ -750,4 +755,4 @@ const hoursFromProtime = (days) => {
   return Math.round((all.reduce((a, b) => a + b, 0) * 7.5 + weekdays * 7.5) * 100) / 100;
 };
 
-module.exports = { cpsJob, whoIndex, remakeShares, remakesByWho, scrapSource, useScrapPref, isRemakeCode, trigramOfWo, complaintsOf, ADJUSTABLE, derive, figureDetail, SOURCES, FORECASTS, DATABASE_COLUMNS, MANUAL_FIELDS, hoursFromProtime, WEEK_RE, typedWeekCode, monthIndex, otdRows, topScrap, shippedFor, weekEnd, dayOf, weekCode, weeksOf, sheetRows, readSource, storeSource, importSources, rewriteWeeks, weeklyVolumes, sourcesStatus, ensure };
+module.exports = { cpsJob, whoIndex, whoNames, remakeShares, remakesByWho, scrapSource, useScrapPref, isRemakeCode, trigramOfWo, complaintsOf, ADJUSTABLE, derive, figureDetail, SOURCES, FORECASTS, DATABASE_COLUMNS, MANUAL_FIELDS, hoursFromProtime, WEEK_RE, typedWeekCode, monthIndex, otdRows, topScrap, shippedFor, weekEnd, dayOf, weekCode, weeksOf, sheetRows, readSource, storeSource, importSources, rewriteWeeks, weeklyVolumes, sourcesStatus, ensure };
