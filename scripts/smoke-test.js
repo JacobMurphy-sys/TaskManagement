@@ -30,6 +30,8 @@ async function waitForServer() {
 (async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'taskmgr-test-'));
   process.env.LOG_DIR = path.join(tmp, 'logs-test'); // the app's modules loaded here log into the test folder, not your own logs
+  // ...and the app's modules loaded here use the test's database (the server's), never your own data folder
+  Object.assign(process.env, { DATA_DIR: tmp, DB_FILE: path.join(tmp, 'test.db'), BACKUP_DIR: path.join(tmp, 'backups') });
   const server = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'server.js')], {
     env: {
       ...process.env, PORT: String(PORT), BACKUP_INTERVAL_HOURS: '0', VAULT_AUTO: '0', CARDWRITE_TEST_LOG: path.join(tmp, 'cardwrite-server.log'),
