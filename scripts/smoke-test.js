@@ -2227,6 +2227,8 @@ async function waitForServer() {
         assert.deepEqual(fw.remakes.map((r) => [r.reason, r.qty, r.item]), [['EncodingErr', 4, '2121723']], 'the work order window shows its remakes');
         assert.equal((await call('GET', '/plan/find/item/2121724')).remakes[0].wo, 'CBNPS26033102', '…and the card window');
         assert.ok(Array.isArray(fw.perso_jobs), 'the work order window has a Perso row per PER');
+        assert.deepEqual(fw.sources.map((s) => s.key), ['open', 'history', 'perso_runs', 'matching', 'dispatch'], 'the work order window knows where it looked');
+        assert.ok(fw.sources.every((s) => typeof s.found === 'boolean' && typeof s.linked === 'boolean'), '…found or not, linked or not');
         await call('PATCH', '/settings', { kpi_scrap_from: 'remakes' });
         cc = await call('GET', '/kpi/calc?year=2026');
         assert.deepEqual([cc.scrap_from, cc.weeks.find((w) => w.week === 'W2614_1').scrap], ['remakes', 2], 'machine rejections when chosen');

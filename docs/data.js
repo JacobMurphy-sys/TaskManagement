@@ -66,6 +66,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'wo-window-sources', date: '2026-12-17', area: 'production', title: 'The work order window says where it looked',
+    text: 'A work order that is no longer open now has a line under its name saying where else it was looked for and not found, so a window with only a Matching job, say, is clearly all that is known rather than looking broken.',
+    points: ['The open perso export, the plan history, perso runs in the timing reports, the Matching and Dispatch exports', 'A source that is not linked is named too', 'Open work orders only mention a source that is not linked'] },
   { id: 'no-jumping-help', date: '2026-12-17', area: 'look', title: 'Pages no longer jump as they draw',
     text: 'Long help lines are shortened to their first sentence (the rest behind more…) as the page is drawn, not a moment later, so switching tabs, filters or views no longer shows the full text first and then jumps.',
     points: ['Most noticeable on CAPEX\'s tabs, but on any page with a long help line or heading note', 'The same in both layouts'] },
