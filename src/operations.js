@@ -98,9 +98,9 @@ function operations(month, { names = new Map(), today = new Date() } = {}) {
   const scrapFrom = kpiData.scrapSource();
   const scrapRows = scrapFrom === 'consumption'
     ? db.all("SELECT day, customer, type, scrap, extra FROM kpi_rows WHERE source = 'consumption' AND scrap <> 0 AND day >= ? AND day < ?", range)
-      .map((r) => { const x = parseExtra(r.extra); return { day: r.day, customer: r.customer, qty: r.scrap, cause: [r.type, x.reason_name].filter(Boolean).join(' · ') || 'No reason code', wo: x.wo, item: x.item_name || x.item }; })
+      .map((r) => { const x = parseExtra(r.extra); return { day: r.day, customer: r.customer, qty: r.scrap, cause: [r.type, x.reason_name].filter(Boolean).join(' · ') || 'No reason code', wo: x.wo, pers: x.pers || [], item: x.item_name || x.item }; })
     : db.all("SELECT day, customer, qty, extra FROM kpi_rows WHERE source = 'remakes' AND day >= ? AND day < ?", range)
-      .map((r) => { const x = parseExtra(r.extra); return { day: x.perso_day || r.day, customer: r.customer, qty: r.qty, cause: [x.machine, x.mode].filter(Boolean).join(' · ') || 'Not given', wo: x.wo, item: null }; })
+      .map((r) => { const x = parseExtra(r.extra); return { day: x.perso_day || r.day, customer: r.customer, qty: r.qty, cause: [x.machine, x.mode].filter(Boolean).join(' · ') || 'Not given', wo: x.wo, item: null, machine: x.machine || null }; })
       .filter((r) => r.day);
   for (const d of byDay) d.scrap = totalsOf(scrapRows, null).day.get(d.day) || 0;
   const scrapOf = (mm) => totalsOf(scrapRows, null).month.get(mm) || 0;
@@ -196,6 +196,11 @@ function operations(month, { names = new Map(), today = new Date() } = {}) {
       shipped: breakdown(cardsRows(shipped), (r) => r.customer, (r) => r.qty, inMonth, inYtd),
       scrap: breakdown(scrapRows, (r) => r.customer, (r) => r.qty, inMonth, inYtd),
       causes: breakdown(scrapRows, (r) => r.cause, (r) => r.qty, inMonth, inYtd),
+      // who made them: goods consumption's remakes through DailyPersoData (shared by the cards each machine and operator
+      // ran of their perso orders); the machine rejections name their machine (no operator)
+      ...(() => { const who = scrapFrom === 'consumption' ? kpiData.remakesByWho(scrapRows) : scrapRows;
+        return { scrap_machine: breakdown(who, (r) => r.machine || 'Not known', (r) => r.qty, inMonth, inYtd),
+          ...(scrapFrom === 'consumption' ? { scrap_operator: breakdown(who, (r) => r.operator || 'Not known', (r) => r.qty, inMonth, inYtd) } : {}) }; })(),
     },
     // scrap by cause, with its customers and cards, for the month
     scrap_detail: (() => {

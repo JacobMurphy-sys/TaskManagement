@@ -102,7 +102,7 @@ function sim(dayIn, { settings = {}, today = new Date(), names = new Map() } = {
   const scrapFrom = kpiData.scrapSource();
   const scrapRows = (scrapFrom === 'consumption'
     ? db.all("SELECT day, customer, type, scrap, extra FROM kpi_rows WHERE source = 'consumption' AND scrap <> 0 AND day >= ? AND day <= ?", [from, day])
-      .map((r) => { const x = parseExtra(r.extra); return { day: r.day, customer: r.customer || x.customer_name || null, qty: r.scrap, cause: [r.type, x.reason_name].filter(Boolean).join(' · ') || 'No reason code', wo: x.wo || null, item: x.item_name || x.item || null }; })
+      .map((r) => { const x = parseExtra(r.extra); return { day: r.day, customer: r.customer || x.customer_name || null, qty: r.scrap, cause: [r.type, x.reason_name].filter(Boolean).join(' · ') || 'No reason code', wo: x.wo || null, pers: x.pers || [], item: x.item_name || x.item || null }; })
     : db.all("SELECT day, customer, qty, extra FROM kpi_rows WHERE source = 'remakes' AND day >= ? AND day <= ?", [addDays(from, -14), addDays(day, 14)]) // (counted by the day persoed, a little apart)
       .map((r) => { const x = parseExtra(r.extra); return { day: x.perso_day || r.day, customer: r.customer, qty: r.qty, cause: [x.machine, x.mode].filter(Boolean).join(' · ') || 'Not given', wo: x.wo || null, item: null }; }))
     .filter((r) => r.day && inMtd(r.day));
@@ -118,7 +118,10 @@ function sim(dayIn, { settings = {}, today = new Date(), names = new Map() } = {
     target: target('wastage'), better: 'down', band: bandOf(settings, 'scrap'), from: scrapFrom,
     value: rateOf(day), scrap: scrapOf(day), persoed: persoed.get(day) || 0, read_to: persoTo,
     top: [...byWo.values()].sort((a, b) => b.qty - a.qty).slice(0, 5).map((e) => ({ wo: e.wo, customer: e.customer, name: names.get(String(e.customer || '').toUpperCase()) || null, qty: e.qty, item: e.item,
-      cause: [...e.causes.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c).slice(0, 2).join(', ') })),
+      cause: [...e.causes.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c).slice(0, 2).join(', '),
+      // who made them (goods consumption, through DailyPersoData): the machine and operator with most of its cards
+      who: scrapFrom === 'consumption' && e.wo ? (() => { const m = new Map(); for (const r of kpiData.remakesByWho(scrapRows.filter((x) => x.day === day && x.wo === e.wo))) if (r.machine || r.operator) { const k = `${r.machine || '?'} · ${r.operator || '?'}`; m.set(k, (m.get(k) || 0) + r.qty); }
+        return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, q]) => ({ name: k, qty: q })); })() : [] })),
     mtd: { value: mtdPerso ? mtdScrap / mtdPerso : null, scrap: mtdScrap, persoed: mtdPerso },
     by_day: days.map((d) => ({ day: d, worked: isWorked(d), value: rateOf(d), scrap: scrapOf(d) })),
   };
