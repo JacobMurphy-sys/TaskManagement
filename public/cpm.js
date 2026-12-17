@@ -79,7 +79,7 @@ const cpmPct = (v, d = 0) => (v === null || v === undefined ? '—' : `${(v * 10
 const cpmUtilCls = (u) => (u === null || u === undefined ? '' : u > 1 ? 'bad' : u > 0.85 ? 'warn' : 'ok');
 const CPM_TECH_ICON = { DOD: '', Emboss: '', Laser: '' }; // (names without emoji; kept so the places that use it stay simple)
 // each technology's colour, as the CPM workbook colours its rows (DOD teal, Laser purple, Emboss dark)
-const cpmTc = (t) => ({ Matching: '#2563EB', OTTO: '#2563EB', 'Hand match': '#0EA5E9' }[t] || `var(--tech-${String(t).toLowerCase()}, var(--accent))`); // Matching: CPM_MATCH_COL; its two lines
+const cpmTc = (t) => ({ Matching: '#2563EB', OTTO: '#2563EB', 'Hand match': '#0EA5E9', 'Not known': '#8A8F98' }[t] || `var(--tech-${String(t).toLowerCase()}, var(--accent))`); // Matching: CPM_MATCH_COL; its two lines
 
 // 📐 the report tabs keep what was last generated (on the server) until Refresh (which reads what changed, then works the
 // tab out again: one button, it used to be Refresh and ⟳ Regenerate), as the weekly report does;
@@ -1907,7 +1907,7 @@ async function cpmWeekly(body) {
     <details class="cpm-about small muted"><summary>How CPM Weekly is worked out</summary>
       <p><b>Daily work</b>: each customer's daily cards persoed over the last ${h.weeks} full weeks (${esc(fmtDay(h.from, { day: 'numeric', month: 'short' }))} – ${esc(fmtDay(h.to, { day: 'numeric', month: 'short', year: 'numeric' }))}, ${h.workdays} working days, from ${esc(h.source)}), a working day on average, × the week's working days (Production's days, less the holidays on Config › Capacity). A produced job counts as a renewal when its work order's priority is Low and is left out here; ${Math.round(h.matched * 100)}% of the ${N(h.cards)} cards persoed could be matched to their work order (the rest count as daily work).</p>
       <p><b>Renewals</b>: the work orders with priority Low open in the planning export now, by their due date; this week also takes those already past their due date.${d.undated_renewals.jobs ? ` ${d.undated_renewals.jobs} open renewal work order${d.undated_renewals.jobs === 1 ? '' : 's'} (${N(d.undated_renewals.cards)} cards) ha${d.undated_renewals.jobs === 1 ? 's' : 've'} no due date and ${d.undated_renewals.jobs === 1 ? 'is' : 'are'} not counted.` : ''}</p>
-      <p><b>Campaigns</b>: this page's own list, each spread over its working days, the week's part of it. <b>Technologies</b> come from each card's type in the card database${d.cards ? '' : ' (not linked: shown as Not known)'}.</p></details>`;
+      <p><b>Campaigns</b>: this page's own list, each spread over its working days, the week's part of it. <b>Technologies</b> come from each card's type in the card database${d.cards ? '' : ' (not linked)'}, else the machine it ran on when that runs one technology, else the customer's split on Config › Customers; what has none of these is shown as <b>Not known</b>.${h.no_type > 0.01 ? ` <span class="pl-warn">${Math.round(h.no_type * 100)}% of the cards persoed had no technology from their card or machine${h.split_customers ? '' : ', and no customer has a split on Config › Customers'}.</span>` : ''}</p></details>`;
   // the week the table shows
   body.querySelectorAll('[data-cpmw-pick]').forEach((b) => { b.onclick = () => { store.set('cpmWeekPick', b.dataset.cpmwPick); cpmWeekly(body); }; });
   // the external figures: saved one week at a time, the others kept
