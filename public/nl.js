@@ -147,9 +147,24 @@ function nlBuild() {
 }
 // the bell, messages, notices and ⋯ get an icon and a label in the sidebar (again if their own code redrew them)
 function nlLabels() {
-  const add = (sel, ico, label) => { const el = $(sel); if (el && !$('.nl-lbl', el)) el.insertAdjacentHTML('afterbegin', `${nlIco(ico)}<span class="nl-lbl">${esc(label)}</span>`); };
+  const add = (sel, ico, label, badge = '') => { const el = $(sel); if (el && !$('.nl-lbl', el)) el.insertAdjacentHTML('afterbegin', `${badge || nlIco(ico)}<span class="nl-lbl">${esc(label)}</span>`); };
   add('#bell', 'bell', 'Notifications'); add('#mail-btn', 'mail', 'Messages'); add('#notices-btn', 'warn', 'Notices');
-  add('#menu-btn', 'user', ACCT.account?.person || 'Settings and more');
+  // the account: a badge with the username's initials (jacob.murphy: JM) in the person's own colour, so it isn't
+  // the same picture as My work; with accounts off, the icon
+  // (a username in one part, sam, with a name in two, Sam Patel: the name's, SP)
+  const parts = (s) => String(s || '').split(/[\s._@-]+/).filter(Boolean).length;
+  const u = ACCT.account?.username; const pn = ACCT.account?.person;
+  const ini = nlInitials(u && (parts(u) > 1 || parts(pn) < 2) ? u : pn || u);
+  add('#menu-btn', 'user', ACCT.account?.person || 'Settings and more',
+    ini ? `<span class="nl-ico nl-avatar" aria-hidden="true" style="--av:${esc(typeof personColour === 'function' ? personColour(ACCT.account.person || ACCT.account.username) : 'var(--accent)')}">${esc(ini)}</span>` : '');
+}
+// two letters for a name: the first of each of its first two parts (jacob.murphy, Jacob Murphy: JM), or the first
+// two of a name in one part (sam: SA)
+function nlInitials(name) {
+  const parts = String(name || '').split(/[\s._@-]+/).filter((p) => /\p{L}|\d/u.test(p));
+  if (!parts.length) return '';
+  const first = (p) => [...p].find((ch) => /\p{L}|\d/u.test(ch)) || '';
+  return (parts.length > 1 ? first(parts[0]) + first(parts[1]) : [...parts[0]].filter((ch) => /\p{L}|\d/u.test(ch)).slice(0, 2).join('')).toUpperCase();
 }
 function nlPutBack() {
   nlBuild.mo?.disconnect();

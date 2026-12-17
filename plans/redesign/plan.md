@@ -716,3 +716,9 @@ quick notes after Notebook drew, and added its parts once they came. Now today's
 hidden by the style sheet from the start, the quick notes are fetched while Notebook draws, and the last ones read are
 used at once (the fresh ones update the count after); on Unsorted, where the list is the page, the fresh ones come
 first. Frame counts: 2 bad frames in 6 folds before (290 with a slow fetch), none after (normal or slow).
+
+### The account in the sidebar: initials, not the My work icon (done)
+
+The account item used the same person icon as My work. It is now a round badge with the initials of the username
+(jacob.murphy: JM; a one-part username with a two-part name, sam / Sam Patel: SP) in the person's own colour (the
+app's person colours, set on People or picked from the name). With accounts off, the icon stays.

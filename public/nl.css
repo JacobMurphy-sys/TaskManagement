@@ -1127,3 +1127,6 @@ body.nl #modal.task-modal .tm-pct input[type=range] { width: 84px; }
 /* Notebook: today's own heading, Export, switch and search (all in the head or the palette now) never show, even for
    the moment before the trial's parts go in */
 body.nl #main .nb .nb-navtop h2, body.nl #main .nb #nb-export, body.nl #main .nb .nb-tabs, body.nl #main .nb #nb-q { display: none !important; }
+/* the account's badge in the sidebar: the username's initials in the person's colour */
+body.nl .nl-avatar { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: -2px; border-radius: 50%;
+  background: var(--av, var(--accent)); color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .02em; stroke: none; text-shadow: 0 1px 1px rgba(0, 0, 0, .35); }
