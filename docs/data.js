@@ -66,6 +66,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'no-jumping-help', date: '2026-12-17', area: 'look', title: 'Pages no longer jump as they draw',
+    text: 'Long help lines are shortened to their first sentence (the rest behind more…) as the page is drawn, not a moment later, so switching tabs, filters or views no longer shows the full text first and then jumps.',
+    points: ['Most noticeable on CAPEX\'s tabs, but on any page with a long help line or heading note', 'The same in both layouts'] },
   { id: 'library-captions', date: '2026-12-17', area: 'knowledge', title: 'Captions on Library videos',
     text: 'A video in the Library now plays with its captions when a captions file of the same name sits beside it in the vault, ready for the guide\'s short videos.',
     points: ['Captions files (.vtt) come in with Update from vault, like images and videos', 'Shown from the start, and can be switched off in the player', 'Useful where the sound is off, such as on the shop floor'] },
