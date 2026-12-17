@@ -241,10 +241,71 @@ async function promoteDialog(t) {
 
 // ---- standalone Tasks page ----------------------------------------------------------
 
+// ---- Hide: projects, departments and people kept out of the Tasks page's views (this browser remembers it).
+// A task is left out when its project is hidden, or when every one of its owners is hidden (by name or by their
+// department); a task shared with someone still shown stays. "No owner" hides the tasks nobody owns.
+const tasksHidden = () => { const h = store.get('tasksHide', null) || {};
+  return { projects: Array.isArray(h.projects) ? h.projects : [], depts: Array.isArray(h.depts) ? h.depts : [], people: Array.isArray(h.people) ? h.people : [] }; };
+let tasksHideOpen = null; // the menu stays open (at its scroll) while ticking
+async function tasksHideFilter(tasks, { projects = true } = {}) {
+  const h = tasksHidden();
+  let groups = []; try { groups = await ownerOptions(null); } catch { /* no contacts */ }
+  const lc = (x) => String(x).toLowerCase();
+  const has = (arr, v) => arr.some((x) => lc(x) === lc(v));
+  const dept = (n) => deptOfName(groups, n);
+  const hiddenOwner = (o) => has(h.people, o) || (!!dept(o) && has(h.depts, dept(o)));
+  const hidden = (t) => (projects && t.project_id && h.projects.some((p) => String(p.id) === String(t.project_id)))
+    || (splitOwners(t.owner).length ? splitOwners(t.owner).every(hiddenOwner) : has(h.people, '—'));
+  const uniq = (arr) => arr.filter((n, i, a) => a.findIndex((x) => lc(x) === lc(n)) === i).sort((a, b) => a.localeCompare(b));
+  const people = uniq([...tasks.flatMap((t) => splitOwners(t.owner)), ...h.people.filter((n) => n !== '—')]);
+  const depts = uniq([...people.map(dept).filter(Boolean), ...h.depts]);
+  const projs = projects ? [...new Map([...h.projects.map((p) => [String(p.id), p.name]), ...tasks.filter((t) => t.project_id).map((t) => [String(t.project_id), t.project_name])]).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]))) : [];
+  const box = (kind, val, label, on, name = '') => `<label><input type="checkbox" data-hide-kind="${kind}" data-hide-val="${esc(val)}" data-hide-name="${esc(name)}" ${on ? 'checked' : ''}> ${label}</label>`;
+  const section = (title, rows) => (rows.length ? `<div class="dd-h">${title}</div>${rows.join('')}` : '');
+  const count = (projects ? h.projects.length : 0) + h.depts.length + h.people.length;
+  const items = `<div class="small muted tasks-hide-note">Tick what to keep out of this view.</div>`
+    + section('Projects', projs.map(([id, n]) => box('projects', id, esc(n || 'Project'), h.projects.some((p) => String(p.id) === id), n)))
+    + section('Departments', depts.map((d) => box('depts', d, esc(d), has(h.depts, d))))
+    + section('People', [box('people', '—', '<span class="muted">No owner</span>', has(h.people, '—')), ...people.map((n) => box('people', n, `${personDot(n)} ${esc(n)}${dept(n) ? ` <span class="muted small">${esc(dept(n))}</span>` : ''}`, has(h.people, n)))])
+    + (count ? '<hr><button type="button" data-tasks-unhide="all">Show everything again</button>' : '');
+  const menu = ddMenu(`⊘ Hide${count ? ` <b class="tasks-hide-n">${count}</b>` : ''}`, items, { title: 'Keep projects, departments or people out of this view', cls: 'dd-wide tasks-hide', right: false });
+  const chip = (kind, val, label) => `<span class="tasks-hidden-chip">${label}<button type="button" class="icon" data-tasks-unhide="${kind}" data-val="${esc(val)}" title="Show again">✕</button></span>`;
+  const strip = count ? `<div class="tasks-hidden small"><span class="muted">Hidden:</span>
+    ${(projects ? h.projects : []).map((p) => chip('projects', p.id, esc(p.name || 'a project'))).join('')}
+    ${h.depts.map((d) => chip('depts', d, esc(d))).join('')}
+    ${h.people.map((n) => chip('people', n, n === '—' ? 'No owner' : esc(n))).join('')}
+    <button type="button" class="link" data-tasks-unhide="all">Show all</button></div>` : '';
+  return { keep: tasks.filter((t) => !hidden(t)), menu, strip, left: tasks.filter(hidden).length };
+}
+// after the page is drawn again, the menu opens where it was
+function tasksHideReopen() {
+  if (tasksHideOpen === null) return;
+  const d = $('#main details.tasks-hide'); if (d) { d.open = true; const p = d.querySelector('.dd-panel'); if (p) p.scrollTop = tasksHideOpen; }
+  tasksHideOpen = null;
+}
+document.addEventListener('change', (e) => {
+  const cb = e.target.closest('[data-hide-kind]'); if (!cb) return;
+  const h = tasksHidden(); const { hideKind: kind, hideVal: val, hideName: name } = cb.dataset;
+  const same = (x) => (kind === 'projects' ? String(x.id) === val : String(x).toLowerCase() === val.toLowerCase());
+  h[kind] = h[kind].filter((x) => !same(x));
+  if (cb.checked) h[kind].push(kind === 'projects' ? { id: val, name } : val);
+  store.set('tasksHide', h);
+  tasksHideOpen = cb.closest('.dd-panel')?.scrollTop || 0;
+  route();
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tasks-unhide]'); if (!b) return;
+  const kind = b.dataset.tasksUnhide; const h = tasksHidden();
+  if (kind === 'all') store.set('tasksHide', { projects: [], depts: [], people: [] });
+  else { h[kind] = h[kind].filter((x) => (kind === 'projects' ? String(x.id) !== b.dataset.val : String(x).toLowerCase() !== b.dataset.val.toLowerCase())); store.set('tasksHide', h); }
+  route();
+});
+
 async function renderTasks() {
   if (store.get('tasksScope', 'standalone') === 'all') return renderAllTasks();
   if (store.get('tasksScope', 'standalone') === 'lists') return renderMyLists();
-  const list = await api.get('/tasks?standalone=1');
+  const hide = await tasksHideFilter(await api.get('/tasks?standalone=1'), { projects: false });
+  const list = hide.keep;
   const board = store.get('taskPageView', 'board') === 'board'; // ▦ the board first
   const hideDone = store.get('hideDoneStandalone', false);
   const focus = store.get('taskFocus', '');
@@ -255,9 +316,10 @@ async function renderTasks() {
   const pseudo = { baseline_set_at: null };
   main().innerHTML = `
     <div class="kanban-tools"><h1 style="margin:0">Tasks</h1>
-      ${tasksScopeSeg('standalone')}<span class="muted small">${open} open · ad-hoc work that doesn't need a project</span><div class="spacer"></div>
+      ${tasksScopeSeg('standalone')}${hide.menu}<span class="muted small">${open} open · ad-hoc work that doesn't need a project</span><div class="spacer"></div>
       ${board ? subCardsToggle() : `<label class="small muted row"><input type="checkbox" data-action="toggle-hide-done-standalone" ${hideDone ? 'checked' : ''}> Hide completed</label>`}
       ${taskViewSeg(board)}</div>
+    ${hide.strip}
     ${taskStripHtml(board ? list : flat, focus, { done: board || !hideDone })}
     <div class="${board ? 'task-board-wrap' : 'card task-card'}">
       ${board ? taskBoardHtml(list, { focus, subCards: store.get('boardSubCards', false) }) : `
@@ -265,6 +327,7 @@ async function renderTasks() {
         <div class="add-task"><input type="text" id="add-task-input" placeholder="Add a task… (Enter)   e.g. Renew parking permit @fri !high" autocomplete="off"></div>`}
       <div class="small muted" style="margin-top:6px">${SHORTCUTS_HELP} · ${board ? 'Drag a card to another column to change its status · tick or click ○ ▶ ⛔ ✓ on a subtask · ＋ subtask adds one' : 'Click a status or priority to change it · ▾ folds a task\'s subtasks'} · Open a task to move it into a project, or to 🚀 promote it to a project of its own.</div>
     </div>`;
+  tasksHideReopen();
   for (const id of ['#add-task-input', '#board-add']) {
     $(id)?.addEventListener('keydown', async (e) => {
       if (e.key !== 'Enter') return;
@@ -296,7 +359,8 @@ async function renderAllTasks() {
   const focus = store.get('taskFocus', '') === 'done' ? '' : store.get('taskFocus', '');
   const everyone = [...new Set(all.flatMap((t) => splitOwners(t.owner)))].filter((n, i, a) => a.findIndex((x) => sameName(x, n)) === i).sort((a, b) => a.localeCompare(b));
   const projects = [...new Map(all.filter((t) => t.project_id).map((t) => [t.project_id, t.project_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  const list = all.filter((t) => (!who || (who === '—' ? !t.owner : splitOwners(t.owner).some((o) => sameName(o, who)))) && (!proj || String(t.project_id || 0) === proj));
+  const hide = await tasksHideFilter(all);
+  const list = hide.keep.filter((t) => (!who || (who === '—' ? !t.owner : splitOwners(t.owner).some((o) => sameName(o, who)))) && (!proj || String(t.project_id || 0) === proj));
   // subtasks under their task (a subtask whose task isn't listed stands on its own, with its task's name)
   const roots = buildTree(list);
   // each task sorted by the most pressing of itself and its subtasks
@@ -328,12 +392,15 @@ async function renderAllTasks() {
     <div class="kanban-tools"><h1 style="margin:0">Tasks</h1>${tasksScopeSeg('all')}
       <label class="person-pick" title="One person's open tasks">${who && who !== '—' ? personDot(who) : '👤'}<select id="tasks-person"><option value="">Everyone</option><option value="—" ${who === '—' ? 'selected' : ''}>No owner</option>${everyone.map((n) => `<option ${sameName(n, who) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
       <label class="person-pick" title="One project's open tasks">🗂<select id="tasks-project"><option value="">All projects</option><option value="0" ${proj === '0' ? 'selected' : ''}>Standalone</option>${projects.map(([id, n]) => `<option value="${id}" ${String(id) === proj ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+      ${hide.menu}
       ${board ? `<label class="person-pick" title="Swimlanes: a row of columns per person or per project">☰<select id="board-lanes">${options({ '': 'No swimlanes', owner: 'A lane per person', project: 'A lane per project' }, lanes)}</select></label>${subCardsToggle()}`
         : `<label class="person-pick" title="Order">↕<select id="tasks-sort">${Object.entries(SORTS).map(([k, [l]]) => `<option value="${k}" ${k === sort ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`}
       <div class="spacer"></div>${taskViewSeg(board)}</div>
+    ${hide.strip}
     ${taskStripHtml(list, focus, { done: false })}
     <div class="${board ? 'task-board-wrap' : 'card all-tasks task-card'}">${sorted.length ? body : `<div class="empty">${focus ? 'None of these right now.' : 'Nothing open here.'}</div>`}
       <div class="small muted" style="margin-top:8px">${board ? 'Drag a card to another column to change its status · a task\'s subtasks are on its card (↳ marks a subtask whose task isn\'t shown) · finished tasks leave this view' : 'Subtasks sit under their task (↳ marks one whose task isn\'t in the list) · click a status or priority to change it · ▾ folds a task\'s subtasks'}</div></div>`;
+  tasksHideReopen();
   $('#tasks-person').onchange = (e) => { store.set('tasksPerson', e.target.value); route(); };
   $('#tasks-project').onchange = (e) => { store.set('tasksProject', e.target.value); route(); };
   $('#tasks-sort')?.addEventListener('change', (e) => { store.set('tasksSort', e.target.value); route(); });
