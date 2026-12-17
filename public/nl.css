@@ -1130,3 +1130,8 @@ body.nl #main .nb .nb-navtop h2, body.nl #main .nb #nb-export, body.nl #main .nb
 /* the account's badge in the sidebar: the username's initials in the person's colour */
 body.nl .nl-avatar { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: -2px; border-radius: 50%;
   background: var(--av, var(--accent)); color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .02em; stroke: none; text-shadow: 0 1px 1px rgba(0, 0, 0, .35); }
+/* the Tasks board (and Team's) in the new layout: its columns are narrow, so an opened card's top line wraps: the title
+   keeps the full width and its count, status and priority go on the line under it (they squeezed it to a letter wide) */
+body.nl .nl-board .tcard.open .tc-head { flex-wrap: wrap; row-gap: 4px; }
+body.nl .nl-board .tcard.open .tc-title { flex: 1 1 calc(100% - 30px); }
+body.nl .nl-board .tcard.open .tc-mini { margin-left: auto; }

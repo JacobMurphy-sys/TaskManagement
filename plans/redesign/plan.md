@@ -722,3 +722,14 @@ first. Frame counts: 2 bad frames in 6 folds before (290 with a slow fetch), non
 The account item used the same person icon as My work. It is now a round badge with the initials of the username
 (jacob.murphy: JM; a one-part username with a two-part name, sam / Sam Patel: SP) in the person's own colour (the
 app's person colours, set on People or picked from the name). With accounts off, the icon stays.
+
+### Fixes from the guide recordings (done)
+
+The recordings of the Tasks and Insights guide pages found five problems:
+- The Tasks board in the new layout: an opened card squeezed its title to a letter wide (narrow columns, one-line top
+  row). `nl.css`: an opened card's top line wraps, the title on the full width, its count, status and priority under it.
+- On dev (both layouts): the task window under 760 px tall scrolls as one; redrawing the same task keeps each part's
+  scroll; My lists files only a card dragged from the board (a link dropped on a list gave "404 Not Found"); the open
+  subtasks question explains repeating tasks. Checked here with the new layout on (parity row).
+- "Ticking a repeating task doesn't offer to tick its subtasks" was the recording tool declining the question for us.
+
