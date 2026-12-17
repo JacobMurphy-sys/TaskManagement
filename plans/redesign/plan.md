@@ -700,3 +700,11 @@ Checked frame by frame: one bad frame each switch before, none after; the other 
 The user found the "pushed past its cut-off" banner beside the tiles far too big, and it repeated the page's own
 box with the details. Now: late, the page's box is the warning (amber, its mark, about 60px); all on time, one short
 green line above the tiles. The tiles keep the full width.
+
+### Task window: subtask box on top, a tighter head (done)
+
+- The box to add a subtask sits under the Subtasks heading, the list working down from it; it keeps the cursor after
+  each one is added (the window is drawn again), and new ones go to the end of the list.
+- The head in two lines, not three: where it lives as a small line over the title, the icons beside the title; the
+  window a little less padded. The chips a little tighter (the % done slider narrower, less side padding, still 36px
+  high), so most tasks have them on one line; the fullest (project, phase, % done, overdue) wraps the last chip.

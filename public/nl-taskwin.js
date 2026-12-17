@@ -3,7 +3,8 @@
 // three columns, the footer) and only takes on the new look. Line icons in place of the emoji, a chip with no value
 // reads "+ Start" rather than "Start none", and the styling is in nl.css (body.nl dialog#modal.task-modal). The
 // window draws parts of itself again as things change (a saved field, a subtask added), so an observer dresses
-// whatever arrives, straight away (in the observer's own turn, before the screen is drawn). Only while the trial is on.
+// whatever arrives, straight away (in the observer's own turn, before the screen is drawn). The box to add a subtask
+// sits at the top of Subtasks, the list under it. Only while the trial is on.
 
 const NL_TASK_SYM = {
   plus: 'M12 5v14M5 12h14',
@@ -84,6 +85,14 @@ function nlTaskDress() {
   nlTaskObs.disconnect();
   try {
     nlTaskEmpty(tm); nlTaskIcons(tm);
+    // the head in two lines, not three: where it lives (small) over the title, the icons beside the title
+    const head = tm.querySelector(':scope > .tm-head'); const title = tm.querySelector(':scope > .tm-title'); const crumb = head?.querySelector(':scope > .tm-crumb');
+    if (head && title && crumb && !head.querySelector('.nl-tm-titlecol')) {
+      const col = document.createElement('div'); col.className = 'nl-tm-titlecol'; head.prepend(col); col.append(crumb, title);
+    }
+    // the subtask box at the top of Subtasks, under its heading, with the list working down from it
+    const add = tm.querySelector('#modal-add-sub'); const subHead = add?.closest('.tm-subs')?.querySelector(':scope > .tm-ph');
+    if (add && subHead && subHead.nextElementSibling !== add) { const had = document.activeElement === add; subHead.after(add); if (had) add.focus({ preventScroll: true }); }
     // the main action in the footer; Delete stays quiet until hovered
     tm.querySelector('.tm-foot button.primary[data-action="close-modal"]')?.classList.add('nl-tm-done');
     // names for the controls that have none (read out, and found by the accessibility check)

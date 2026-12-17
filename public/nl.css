@@ -1108,3 +1108,19 @@ body.nl .nl-t-sep { width: 1px; align-self: stretch; margin: 4px 6px; background
 body.nl .nl-team-q { width: 200px; }
 body.nl .nl-t-check { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; color: var(--muted); font-size: 13.5px; white-space: nowrap; }
 body.nl .nl-team-add { margin-bottom: 14px; }
+body.nl #modal.task-modal .tm-subs > #modal-add-sub { flex: none; }
+/* the task window's head in two lines: where it lives over the title, the icons on the title's line */
+body.nl dialog#modal.task-modal { padding-top: 16px; }
+body.nl #modal.task-modal .tm { gap: 12px; }
+body.nl #modal.task-modal .tm-head { align-items: flex-start; gap: 12px; }
+body.nl #modal.task-modal .nl-tm-titlecol { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+body.nl #modal.task-modal .nl-tm-titlecol .tm-crumb { font-size: 13px; min-height: 20px; }
+body.nl dialog#modal.task-modal .nl-tm-titlecol .tm-title { margin: 0 0 0 -10px; width: calc(100% + 10px); }
+body.nl #modal.task-modal .tm-head > .row { flex: none; padding-top: 18px; }
+/* the chips a little tighter so they sit on one line where they can: the % done slider narrower, less side padding */
+body.nl #modal.task-modal .tm-tags { gap: 6px; }
+body.nl #modal.task-modal .tm-tag, body.nl #modal.task-modal .tm-tags .tl-status, body.nl #modal.task-modal .tm-tags .tl-prio { padding-left: 10px; padding-right: 10px; }
+body.nl #modal.task-modal .tm-datetag > button { padding-left: 10px; }
+body.nl #modal.task-modal .tm-pct input[type=range] { width: 96px; }
+body.nl #modal.task-modal .tm-tags .tm-datetag { padding: 0; }
+body.nl #modal.task-modal .tm-pct input[type=range] { width: 84px; }
