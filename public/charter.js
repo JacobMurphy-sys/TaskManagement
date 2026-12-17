@@ -522,7 +522,9 @@ async function renderCharterSettings(root) {
 // ---- My lists: your own kanban lists (e.g. "This week", "Waiting on suppliers") that any open task can be filed
 // in, apart from its status, owner and project; Not in a list holds your open tasks that aren't in one yet
 async function renderMyLists() {
-  const [all, L] = await Promise.all([api.get('/tasks?open=1'), api.get('/task-lists')]);
+  const [every, L] = await Promise.all([api.get('/tasks?open=1'), api.get('/task-lists')]);
+  const hide = await tasksHideFilter(every);
+  const all = hide.keep; const shownIds = new Set(all.map((t) => t.id));
   const me = (typeof ACCT !== 'undefined' && ACCT.account?.person) || '';
   const pool = store.get('listsPool', me ? 'mine' : 'all'); // what "Not in a list" offers: my open tasks, or every open one
   const filed = new Map(L.items.map((x) => [x.task_id, x.list_id]));
@@ -535,12 +537,14 @@ async function renderMyLists() {
   const groups = [
     { key: 'none', title: `<span>Not in a list</span>`, ids: loose,
       foot: `<div class="tlist-pool small"><label><input type="radio" name="lists-pool" value="mine" ${pool === 'mine' ? 'checked' : ''} ${me ? '' : 'disabled'}> My tasks</label> <label><input type="radio" name="lists-pool" value="all" ${pool === 'all' ? 'checked' : ''}> All open tasks</label></div>` },
-    ...L.lists.map((l, i) => ({ key: String(l.id), title: head(l, i), ids: L.items.filter((x) => x.list_id === l.id && open.has(x.task_id)).map((x) => x.task_id) })),
+    ...L.lists.map((l, i) => ({ key: String(l.id), title: head(l, i), ids: L.items.filter((x) => x.list_id === l.id && open.has(x.task_id) && shownIds.has(x.task_id)).map((x) => x.task_id) })),
   ];
   main().innerHTML = `
-    <div class="kanban-tools"><h1 style="margin:0">Tasks</h1>${tasksScopeSeg('lists')}<span class="muted small">${L.lists.length ? `${L.lists.length} list${L.lists.length === 1 ? '' : 's'} · ${L.items.filter((x) => open.has(x.task_id)).length} open tasks filed` : 'make a list, then drag tasks into it'}</span><input type="text" id="new-list" class="tlist-newin" placeholder="＋ New list (name, Enter)" maxlength="60" autocomplete="off" title="Your own lists: drag a task into one to file it there. Its status, owner and project stay as they are, and only you see your lists."><div class="spacer"></div>${subCardsToggle().replace(/<label[\s\S]*<\/label>/, '')}</div>
+    <div class="kanban-tools"><h1 style="margin:0">Tasks</h1>${tasksScopeSeg('lists')}<span class="muted small">${L.lists.length ? `${L.lists.length} list${L.lists.length === 1 ? '' : 's'} · ${L.items.filter((x) => open.has(x.task_id)).length} open tasks filed` : 'make a list, then drag tasks into it'}</span><input type="text" id="new-list" class="tlist-newin" placeholder="＋ New list (name, Enter)" maxlength="60" autocomplete="off" title="Your own lists: drag a task into one to file it there. Its status, owner and project stay as they are, and only you see your lists.">${hide.menu}<div class="spacer"></div>${subCardsToggle().replace(/<label[\s\S]*<\/label>/, '')}</div>
+    ${hide.strip}
     <div class="task-board-wrap">${taskBoardHtml(all, { groups, subCards: true, project: true })}
       <div class="small muted" style="margin-top:6px">Drag a card between lists to file it · back to Not in a list to take it out · done tasks leave the board (they're back in their list if reopened) · ✎ or click a list's name to rename it · only you see your lists</div></div>`;
+  tasksHideReopen();
   // drag a card to a list
   $$('.tlists .kcard[draggable]').forEach((c) => {
     c.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', c.dataset.id); c.classList.add('dragging'); });
