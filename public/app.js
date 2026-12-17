@@ -2553,6 +2553,11 @@ async function taskModal(id) {
   const dueTone = n === null ? '' : n < 0 ? 'bad' : n <= 1 ? 'soon' : '';
   const panel = (cls, icon, title, count, body, extra = '') => `<section class="tm-panel ${cls}">
       <div class="tm-ph"><h3>${title}${count !== '' && count != null ? ` <span class="tm-count">${count}</span>` : ''}</h3>${extra}</div>${body}</section>`;
+  // the same task drawn again (a file added, a field saved): each part stays scrolled where it was, so what was just
+  // added is still in sight (it used to jump back to the top)
+  const SCROLLERS = ['.tm-side', '.tm-col', '.tm-sublist', '.tm-notelist', '.tm-desc'];
+  const again = modal().open && $('#task-form')?.dataset.id === String(t.id);
+  const kept = again ? { win: modal().scrollTop, parts: SCROLLERS.map((s) => $$(`#modal ${s}`).map((el) => el.scrollTop)) } : null;
 
   openModal(`
     <div class="tm" id="task-form" data-id="${t.id}" tabindex="-1">
@@ -2639,6 +2644,7 @@ async function taskModal(id) {
       <button class="primary" data-action="close-modal">Done</button>
     </div>
     </div>`, { wide: true, cls: 'task-modal' });
+  if (kept) { modal().scrollTop = kept.win; SCROLLERS.forEach((s, i) => $$(`#modal ${s}`).forEach((el, j) => { if (kept.parts[i][j]) el.scrollTop = kept.parts[i][j]; })); }
   if (ACCT.enabled) accessPanel($('#modal [data-access]'), 'task', t.id);
   if (!modal().contains(document.activeElement) || document.activeElement === modal() || document.activeElement.closest('.tm-crumb')) $('#modal .tm').focus({ preventScroll: true });
   $('#poke-btn')?.addEventListener('click', () => pokeDialog(t, $('#modal .tm-tags')));
@@ -2891,7 +2897,7 @@ async function assignNoteDialog(note) {
 async function setTaskStatus(id, status, openSubtasks = 0) {
   let cascade = false;
   if (status === 'done' && openSubtasks > 0) {
-    cascade = confirm(`This task has ${openSubtasks} open subtask(s). Mark them done too?`);
+    cascade = confirm(`This task has ${openSubtasks} open subtask(s). Mark them done too?\n\nOK: done with it. Cancel: they stay open here${' '}(if the task repeats, its next one gets fresh copies of them either way).`);
   }
   // ⏸ on hold: why (kept in the task's notes); cancelled, nothing changes
   let hold_reason;

@@ -18,9 +18,6 @@ window.TIMELINE = {
   },
 
   PERIODS: [
-    { id: 'timing-links-config', date: '2026-12-16', area: 'production', title: 'Timing reports linked in one place',
-      text: 'The timing reports are now linked only in Production › Config, beside the other sources. The second box of file links on Insights › Timing is gone; its link now goes to Config.',
-      points: ['The Matching timing report has its own field in Config', 'Timing, History, Capacity and the learned speeds all read the files set there'] },
     { id: 'foundations', from: '2026-09-29', to: '2026-09-30', area: 'platform', title: 'Foundations',
       text: 'A personal project and task manager, rebuilt on SQLite the same day so it needs no database server, then grown into the CI Manager: ideas, Gantt charts, status reports, budgets and the project charter.' },
     { id: 'together', from: '2026-10-01', to: '2026-10-02', area: 'knowledge', title: 'Working together & knowledge',
@@ -49,6 +46,9 @@ window.TIMELINE = {
   // brought (by id) and smaller changes in a line each. SITHUB shows them under ⋯ › What's new (with the text for
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
+    { version: '1.4', date: '2026-12-17', summary: 'Tasks can hide projects, departments or people from view, wide boards can be grabbed and moved with the mouse, and search now finds maintenance tickets and spare parts.',
+      pins: ['tasks-hide', 'board-grab-move', 'search-maintenance', 'wo-window-sources', 'coming-up-details', 'timing-links-config', 'library-captions', 'no-jumping-help', 'guide-video-fixes'],
+      also: ['Shelf cards are sized for the bins\' label slot, and blank ones can be printed to fill in by hand'] },
     { version: '1.3.1', date: '2026-12-15', summary: 'A tidy-up: Dispatch no longer shows a Gantt view, which it had no machines for.',
       pins: ['dispatch-no-gantt'], also: [] },
     { version: '1.3', date: '2026-12-15', summary: 'The Notebook works like OneNote: notebooks, sections and pages nested in one panel, each page one sheet with a word processing ribbon, and notebooks or sections shared with a colleague or a team. Your Outlook meetings can show in SITHUB too.',
@@ -72,6 +72,9 @@ window.TIMELINE = {
   { id: 'tasks-hide', date: '2026-12-17', area: 'projects', title: 'Hide projects, departments or people on Tasks',
     text: 'A Hide menu on the Tasks page keeps any number of projects, departments or people out of the view, and a line above the list says what\'s hidden, with a cross to bring each back.',
     points: ['A task shared with someone still shown stays in view', 'Works on Standalone, All open tasks and My lists, with the same choices on all three', 'Remembered in your browser'] },
+  { id: 'task-window-fixes', date: '2026-12-17', area: 'projects', title: 'The task window on a laptop, and after adding a file',
+    text: 'Found while filming the guide: a few things about tasks that got in the way, now put right.',
+    points: ['On a short screen (a laptop, a browser not full screen) the task window scrolls as one, so the subtasks and notes keep their height instead of shrinking to nothing', 'Adding a file, or saving anything in the window, keeps each part scrolled where it was, so what you just added stays in sight', 'My lists: dropping something that isn\'t a task card onto a list (a link, some text) does nothing, instead of an error', 'Ticking a task with open subtasks says plainly what happens to them, and that a repeating task\'s next one gets fresh copies'] },
   { id: 'wo-window-sources', date: '2026-12-17', area: 'production', title: 'The work order window says where it looked',
     text: 'A work order that is no longer open now has a line under its name saying where else it was looked for and not found, so a window with only a Matching job, say, is clearly all that is known rather than looking broken.',
     points: ['The open perso export, the plan history, perso runs in the timing reports, the Matching and Dispatch exports', 'A source that is not linked is named too', 'Open work orders only mention a source that is not linked'] },
@@ -81,6 +84,9 @@ window.TIMELINE = {
   { id: 'library-captions', date: '2026-12-17', area: 'knowledge', title: 'Captions on Library videos',
     text: 'A video in the Library now plays with its captions when a captions file of the same name sits beside it in the vault, ready for the guide\'s short videos.',
     points: ['Captions files (.vtt) come in with Update from vault, like images and videos', 'Shown from the start, and can be switched off in the player', 'Useful where the sound is off, such as on the shop floor'] },
+  { id: 'timing-links-config', date: '2026-12-16', area: 'production', title: 'Timing reports linked in one place',
+      text: 'The timing reports are now linked only in Production › Config, beside the other sources. The second box of file links on Insights › Timing is gone; its link now goes to Config.',
+      points: ['The Matching timing report has its own field in Config', 'Timing, History, Capacity and the learned speeds all read the files set there'] },
   { id: 'guide-video-fixes', date: '2026-12-16', area: 'platform', title: 'Two small fixes found while filming the guide',
     text: 'Recording a short video for each guide page turned up two things that didn\'t behave as they should; both are put right.',
     points: ['Library: text written as inline code keeps its %% markers on screen, instead of being hidden as a comment', 'Maintenance: closing an issue from its form marks it 100% done, as closing it anywhere else already did'] },
