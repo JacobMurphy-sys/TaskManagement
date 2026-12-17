@@ -46,6 +46,9 @@ window.TIMELINE = {
   // brought (by id) and smaller changes in a line each. SITHUB shows them under ⋯ › What's new (with the text for
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
+    { version: '1.4.1', date: '2026-12-17', summary: 'Capacity planning gets CPM Weekly: this week and next from recent daily production and the renewals actually waiting, with day-by-day charts per technology. Remakes now show which perso order, machine and operator they came from, and SITHUB no longer needs a PC restart after an update.',
+      pins: ['cpm-weekly', 'consumption-per-orders', 'no-stuck-restarts', 'task-window-fixes'],
+      also: [] },
     { version: '1.4', date: '2026-12-17', summary: 'Tasks can hide projects, departments or people from view, wide boards can be grabbed and moved with the mouse, and search now finds maintenance tickets and spare parts.',
       pins: ['tasks-hide', 'board-grab-move', 'search-maintenance', 'wo-window-sources', 'coming-up-details', 'timing-links-config', 'library-captions', 'no-jumping-help', 'guide-video-fixes'],
       also: ['Shelf cards are sized for the bins\' label slot, and blank ones can be printed to fill in by hand'] },
@@ -71,7 +74,7 @@ window.TIMELINE = {
     points: ['SITHUB stops cleanly in under a second', 'A copy left behind is cleared on the next start or update; one that is really running is never touched'] },
   { id: 'consumption-per-orders', date: '2026-12-17', area: 'reporting', title: 'Remakes by perso order, machine and operator',
     text: 'The goods consumption export now lists every perso work order a transaction was for, where it used to give only the job. SITHUB reads both ways: the remakes still count with their work order, and the work order window shows which perso orders they were for.',
-    points: ['Remakes, the scrap figure and the work order window work as before with the new export', 'A Perso orders column in a work order\'s remakes', 'Each remake linked to the machine and operator that ran its perso orders (DailyPersoData), shared out when several did: in the work order window, the week\'s scrap detail, Operations and SIM', 'Machines and operators by the names people know, from the card database\'s Machines (Perso) and Operators tables'] },
+    points: ['Remakes, the scrap figure and the work order window work as before with the new export', 'A Perso orders column in a work order\'s remakes', 'Each remake linked to the machine and operator that ran its perso orders (DailyPersoData), shared out when several did: in the work order window, the week\'s scrap detail and Operations', 'Machines and operators by the names people know, from the card database\'s Machines (Perso) and Operators tables'] },
   { id: 'cpm-weekly', date: '2026-12-17', area: 'capacity', title: 'CPM Weekly: this week and next',
     text: 'A new CPM Weekly tab shows the volume this week and next week are expected to bring, built from recent daily production and the renewals actually waiting in the system, with a clear total to compare against other sources.',
     points: ['Daily work from the last 8 weeks\' production, adjusted for holidays', 'Renewals from the open work orders, by due date', 'Its own campaigns, as on CPM Daily', 'An external figure per week, with the difference shown', 'Day by day charts per technology, as on CPM Monthly and Daily: the cards expected each day against what the machines can do, and what was persoed'] },
