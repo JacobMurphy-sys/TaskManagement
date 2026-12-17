@@ -519,6 +519,7 @@ The Perso tab turns the open perso work orders export (`OpenPersoWorkorders_PerA
   - **Suggestions as you type** (two characters or more): work orders and cards from the open work orders, the Matching export, the plan history, the ⏱ production runs and the card database, open ones first. A card can also be found by its name. Use ↑/↓ and Enter, or click.
   - **A work order** shows:
     - its customer, due date and cut-off, shipper and priority;
+    - once it isn't open any more, a line saying where else it was looked for and not found (the open perso export, the plan history, perso runs in the timing reports, the Matching or Dispatch export), and any of those not linked, so a short window reads as "only this is known", not as something missing;
     - **where it is in the plan now**: running, or its place in the queue, with the projected machines, start, finish and on time / late when the plan has speeds;
     - **Cards in it:** how many of each card the work order holds, with its share, next to the cards actually run, remade and the number of runs. The heading says which way the figures were found:
       - **from the export** while the work order is open;
