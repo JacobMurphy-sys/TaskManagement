@@ -2348,6 +2348,16 @@ dialog#modal .tm-title:focus { border-color: var(--accent); background: var(--pa
   .tm-subs, .tm-notes { flex: none; }
   .tm-sublist, .tm-notelist { overflow: visible; }
 }
+/* shorter than its panels need (a 768 px laptop, a browser not full screen): the window scrolls as one too, so the
+   subtasks and notes keep their height instead of being squeezed to nothing */
+@media (max-height: 760px) {
+  dialog#modal.task-modal { height: auto; max-height: calc(100dvh - 24px); }
+  .tm { height: auto; }
+  .tm-side { overflow: visible; }
+  .tm-desc-panel { max-height: none; }
+  .tm-subs, .tm-notes { flex: none; }
+  .tm-sublist, .tm-notelist { overflow: visible; }
+}
 @media (max-width: 700px) {
   dialog#modal.task-modal { height: 100dvh; max-height: 100dvh; }
   dialog#modal .tm-title { font-size: 19px; }
@@ -3683,3 +3693,31 @@ button.nb-soft:hover { background: color-mix(in srgb, var(--accent) 22%, var(--p
 .nb-tadd.nb-soft { margin: 4px 0 2px 24px; padding: 1px 8px; border-radius: 6px; font-size: 12px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); }
 button.icon.nb-plus { flex: none; width: 17px; height: 17px; padding: 0; border-radius: 50%; background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); color: var(--accent); font-size: 11px; font-weight: 700; line-height: 15px; text-align: center; }
 button.icon.nb-plus:hover { background: color-mix(in srgb, var(--accent) 26%, var(--panel)); color: var(--accent); }
+/* CPM Weekly: this week and next side by side, next week (Week+1) marked */
+.cpmw-weeks { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.cpmw-week { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.cpmw-weeks > .card + .card { margin-top: 0; } /* side by side: level, not stacked */
+.cpmw-next { border: 2px solid var(--accent); }
+.cpmw-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.cpmw-tag { margin-left: auto; font-size: 11px; font-weight: 700; color: #fff; background: var(--accent); border-radius: 10px; padding: 1px 8px; }
+.cpmw-total-v { font-size: 30px; font-weight: 800; }
+.cpmw-parts { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; }
+.cpmw-parts .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
+.cpmw-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--panel-2); }
+.cpmw-sw-daily { background: #4F7CAC; } .cpmw-sw-rnw { background: #8D6A9F; } .cpmw-sw-camp { background: #FF7A1A; }
+.cpmw-techs { display: flex; gap: 14px; flex-wrap: wrap; }
+.cpmw-ext { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; border-top: 1px solid var(--border); padding-top: 8px; }
+.cpmw-ext input.cpmw-ext-qty { width: 120px; flex: 0 0 120px; } .cpmw-ext input.cpmw-ext-src { width: 170px; flex: 0 1 170px; min-width: 0; }
+.cpmw-cmp { font-size: 12.5px; font-weight: 600; }
+.cpmw-table tfoot td, .cpmw-sum td { border-top: 2px solid var(--border); font-weight: 600; }
+/* CPM Weekly, day by day: renewals a lighter shade of the technology, campaigns orange, days off shaded */
+.cpmw-tech { margin: 6px 0 12px; }
+.cpmw-b-rnw { opacity: .5; } .cpmw-b-camp { fill: #FF7A1A; }
+.cpmw-off { fill: var(--panel-2); opacity: .7; } .cpmw-off-sw { background: var(--panel-2); border: 1px solid var(--border); }
+.cpmw-act { stroke: var(--accent); stroke-width: 3; stroke-linecap: round; }
+.cpmw-act-sw { display: inline-block; width: 14px; height: 3px; background: var(--accent); border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.cpmw-sw-rnwhatch { background: var(--muted); opacity: .5; }
+.cpm-lbl.cpmw-over { fill: var(--danger); }
+.cpm-ax.cpmw-today { fill: var(--accent); font-weight: 700; }
+.cpmw-techs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 6px 18px; }
+@media (max-width: 600px) { .cpmw-techs-grid { grid-template-columns: 1fr; } }

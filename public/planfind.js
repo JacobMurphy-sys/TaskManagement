@@ -108,14 +108,18 @@ function pfMakeupHtml(m) {
 }
 
 // Remakes from the goods consumption export (Reporting): totals by reason, and the transactions.
+// who made a remake (DailyPersoData): one machine and operator, or several with their share of its cards
+const pfWho = (who) => (!who?.length ? '<span class="muted" title="Its perso orders aren\'t in DailyPersoData (not linked, or not read that far back)">not known</span>'
+  : who.map((w) => `${esc(w.machine || '?')} · ${esc(w.operator || '?')}${who.length > 1 ? ` <span class="muted">${Math.round(w.share * 100)}%</span>` : ''}`).join('<br>'));
 function pfRemakesHtml(list, { wo = true, item = true } = {}) {
   if (!list?.length) return '';
   const total = list.reduce((t, r) => t + r.qty, 0);
+  const pers = !wo && list.some((r) => r.pers?.length); // the work order's own window: which of its perso orders
   const byReason = [...list.reduce((m, r) => m.set(r.reason, (m.get(r.reason) || 0) + r.qty), new Map())].sort((a, b) => b[1] - a[1]);
   return `<h3 class="pl-h">Remakes <span class="muted small">— ${pfN(total)} card${total === 1 ? '' : 's'} taken from stock again (goods consumption, …Err reason codes): ${byReason.map(([k, q]) => `${esc(k)} ${pfN(q)}`).join(' · ')}</span></h3>
-    <div class="kdb-scroll pf-scroll"><table class="log pll-t"><thead><tr><th>Date</th>${wo ? '<th>Work order</th>' : ''}${item ? '<th>Card (AX)</th><th>Card</th>' : ''}<th>Reason</th><th class="num">Cards</th><th>Order</th></tr></thead><tbody>
-    ${list.map((r) => `<tr><td class="small">${esc(fmtShortDate(`${r.day}T12:00`))}${r.time ? ` <span class="muted">${esc(r.time)}</span>` : ''}</td>${wo ? `<td>${r.wo ? pfWoLink(r.wo) : '—'}</td>` : ''}
-      ${item ? `<td>${r.item ? pfItemLink(r.item) : '—'}</td><td class="small">${esc(r.item_name || '')}</td>` : ''}<td class="small" title="${esc(r.reason_name || '')}">${esc(r.reason || '')}</td><td class="num">${pfN(r.qty)}</td><td class="small muted">${esc(r.order || '')}</td></tr>`).join('')}
+    <div class="kdb-scroll pf-scroll"><table class="log pll-t"><thead><tr><th>Date</th>${wo ? '<th>Work order</th>' : ''}${item ? '<th>Card (AX)</th><th>Card</th>' : ''}${pers ? '<th title="The perso work orders the cards were taken for">Perso orders</th>' : ''}<th title="From DailyPersoData: the machine and operator that ran its perso orders; several: shared by the cards each ran">Machine · operator</th><th>Reason</th><th class="num">Cards</th><th>Order</th></tr></thead><tbody>
+    ${list.map((r) => `<tr><td class="small">${esc(fmtShortDate(`${r.day}T12:00`))}${r.time ? ` <span class="muted">${esc(r.time)}</span>` : ''}</td>${wo ? `<td>${r.wo ? pfWoLink(r.wo) : '—'}${r.pers?.length ? ` <span class="small muted" title="The perso work orders it was taken for">${esc(r.pers.join(', '))}</span>` : ''}</td>` : ''}
+      ${item ? `<td>${r.item ? pfItemLink(r.item) : '—'}</td><td class="small">${esc(r.item_name || '')}</td>` : ''}${pers ? `<td class="small">${esc((r.pers || []).join(', '))}</td>` : ''}<td class="small">${pfWho(r.who)}</td><td class="small" title="${esc(r.reason_name || '')}">${esc(r.reason || '')}</td><td class="num">${pfN(r.qty)}</td><td class="small muted">${esc(r.order || '')}</td></tr>`).join('')}
     </tbody></table></div>`;
 }
 

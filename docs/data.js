@@ -46,6 +46,9 @@ window.TIMELINE = {
   // brought (by id) and smaller changes in a line each. SITHUB shows them under ⋯ › What's new (with the text for
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
+    { version: '1.4.1', date: '2026-12-17', summary: 'Capacity planning gets CPM Weekly: this week and next from recent daily production and the renewals actually waiting, with day-by-day charts per technology. Remakes now show which perso order, machine and operator they came from, and SITHUB no longer needs a PC restart after an update.',
+      pins: ['cpm-weekly', 'consumption-per-orders', 'no-stuck-restarts', 'task-window-fixes'],
+      also: [] },
     { version: '1.4', date: '2026-12-17', summary: 'Tasks can hide projects, departments or people from view, wide boards can be grabbed and moved with the mouse, and search now finds maintenance tickets and spare parts.',
       pins: ['tasks-hide', 'board-grab-move', 'search-maintenance', 'wo-window-sources', 'coming-up-details', 'timing-links-config', 'library-captions', 'no-jumping-help', 'guide-video-fixes'],
       also: ['Shelf cards are sized for the bins\' label slot, and blank ones can be printed to fill in by hand'] },
@@ -66,12 +69,24 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'no-stuck-restarts', date: '2026-12-17', area: 'platform', title: 'No more restarting the PC after an update',
+    text: 'A stopped SITHUB could stay behind, still holding its database, so the next start failed until the PC was restarted. Its own watchdog was keeping it there; it now lets go as soon as SITHUB stops, and a start or update clears any copy left behind as a safety net.',
+    points: ['SITHUB stops cleanly in under a second', 'A copy left behind is cleared on the next start or update; one that is really running is never touched'] },
+  { id: 'consumption-per-orders', date: '2026-12-17', area: 'reporting', title: 'Remakes by perso order, machine and operator',
+    text: 'The goods consumption export now lists every perso work order a transaction was for, where it used to give only the job. SITHUB reads both ways: the remakes still count with their work order, and the work order window shows which perso orders they were for.',
+    points: ['Remakes, the scrap figure and the work order window work as before with the new export', 'A Perso orders column in a work order\'s remakes', 'Each remake linked to the machine and operator that ran its perso orders (DailyPersoData), shared out when several did: in the work order window, the week\'s scrap detail and Operations', 'Machines and operators by the names people know, from the card database\'s Machines (Perso) and Operators tables'] },
+  { id: 'cpm-weekly', date: '2026-12-17', area: 'capacity', title: 'CPM Weekly: this week and next',
+    text: 'A new CPM Weekly tab shows the volume this week and next week are expected to bring, built from recent daily production and the renewals actually waiting in the system, with a clear total to compare against other sources.',
+    points: ['Daily work from the last 8 weeks\' production, adjusted for holidays', 'Renewals from the open work orders, by due date', 'Its own campaigns, as on CPM Daily', 'An external figure per week, with the difference shown', 'Day by day charts per technology, as on CPM Monthly and Daily: the cards expected each day against what the machines can do, and what was persoed'] },
   { id: 'board-grab-move', date: '2026-12-17', area: 'projects', title: 'Grab a wide board and move it',
     text: 'A board wider than the screen, such as My lists with many lists, can be moved by pressing on its background and dragging, instead of scrolling to the bottom for the scrollbar.',
     points: ['Moves sideways and up or down at once', 'Cards still drag into lists as before', 'Works on every task and project board'] },
   { id: 'tasks-hide', date: '2026-12-17', area: 'projects', title: 'Hide projects, departments or people on Tasks',
     text: 'A Hide menu on the Tasks page keeps any number of projects, departments or people out of the view, and a line above the list says what\'s hidden, with a cross to bring each back.',
     points: ['A task shared with someone still shown stays in view', 'Works on Standalone, All open tasks and My lists, with the same choices on all three', 'Remembered in your browser'] },
+  { id: 'task-window-fixes', date: '2026-12-17', area: 'projects', title: 'The task window on a laptop, and after adding a file',
+    text: 'Found while filming the guide: a few things about tasks that got in the way, now put right.',
+    points: ['On a short screen (a laptop, a browser not full screen) the task window scrolls as one, so the subtasks and notes keep their height instead of shrinking to nothing', 'Adding a file, or saving anything in the window, keeps each part scrolled where it was, so what you just added stays in sight', 'My lists: dropping something that isn\'t a task card onto a list (a link, some text) does nothing, instead of an error', 'Ticking a task with open subtasks says plainly what happens to them, and that a repeating task\'s next one gets fresh copies'] },
   { id: 'wo-window-sources', date: '2026-12-17', area: 'production', title: 'The work order window says where it looked',
     text: 'A work order that is no longer open now has a line under its name saying where else it was looked for and not found, so a window with only a Matching job, say, is clearly all that is known rather than looking broken.',
     points: ['The open perso export, the plan history, perso runs in the timing reports, the Matching and Dispatch exports', 'A source that is not linked is named too', 'Open work orders only mention a source that is not linked'] },
@@ -536,6 +551,8 @@ window.TIMELINE = {
 
   // 🎬 The blooper reel: the hidden easter egg (click the logo five times, type "oops", or find the 🐞)
   BLOOPERS: [
+  { date: '2026-12-17', title: 'Looking up every remake, one by one', text: 'The new link from remakes to machines and operators looked each remake up in the production report on its own. With a whole year of remakes and over 170,000 production rows, opening Production took so long that the watchdog stepped in and restarted the app, which at least showed the watchdog works.', lesson: 'Test new lookups at the size of the real data, not the size of the sample.' },
+  { date: '2026-12-17', title: 'The app that wouldn\'t leave the party', text: 'Every time SITHUB was asked to stop, it said goodbye, switched off the lights, and then waited by the door for a debugger, still holding the keys to the database. We went looking for whoever had invited the debugger, checked the PC\'s settings, and found it was SITHUB\'s own watchdog, standing right behind it.', lesson: 'Before blaming the guest list, check who you brought along yourself.' },
   { date: '2026-12-17', title: 'The test that peeked at the real thing', text: 'The checks behind every change ran against their own practice database, except for one corner that quietly opened your real one. It only showed itself on a brand-new computer, where the real one was still empty.', lesson: 'Practice data stays in the practice room. Run the tests on a clean machine now and then.' },
   { date: '2026-12-15', title: 'Arial, the font that was never allowed', text: 'Twelve fonts arrived in the Notebook, Arial among them. An older test still insisted Arial must be thrown away, and the change went out before anyone read the test result.', lesson: 'Wait for the tests to say yes before sending anything off.' },
   { date: '2026-12-14', title: 'The bug behind the bug', text: 'New notebook pages "weren\'t appearing". A real bug was found and fixed (an admin\'s All work moving other people\'s pages), but it wasn\'t this one: a priority filter had been left on, in a panel that was folded away, so every new Medium page was quietly filtered out of its own section.', lesson: 'A filter nobody can see is a bug of its own. Show it where the list is.' },

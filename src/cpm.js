@@ -256,17 +256,18 @@ function forecastNames(year, month) {
 }
 
 // ---- actuals: DailyPersoData (else the timing runs), technology from the card's type ----------------
-function actuals(fromDay, toDay, cards) {
+// byJob: each job on its own row too (CPM Weekly tells daily work from renewals by the job's priority)
+function actuals(fromDay, toDay, cards, { byJob = false } = {}) {
   const pdata = require('./persodata');
   const machines = db.all('SELECT name, types FROM plan_machines');
   const machineTech = new Map(machines.map((m) => [String(m.name).toLowerCase(), String(m.types || '').split(/[,;/]/).map(normTech).filter(Boolean)]));
   const rows = pdata.has()
-    ? db.all(`SELECT day, trigram, item, machine, SUM(qty) AS qty FROM perso_output WHERE day >= ? AND day <= ?${pdata.filterSql()} GROUP BY day, trigram, item, machine`, [fromDay, toDay])
-    : (() => { try { return db.all("SELECT substr(end_at, 1, 10) AS day, trigram, item, machine, SUM(qty) AS qty FROM prod_runs WHERE source = 'perso' AND remake = 0 AND end_at IS NOT NULL AND job NOT LIKE 'M%' AND end_at >= ? AND end_at <= ? GROUP BY day, trigram, item, machine", [fromDay, `${toDay}T23:59:59`]); } catch { return []; } })();
+    ? db.all(`SELECT day, ${byJob ? 'job, ' : ''}trigram, item, machine, SUM(qty) AS qty FROM perso_output WHERE day >= ? AND day <= ?${pdata.filterSql()} GROUP BY day, ${byJob ? 'job, ' : ''}trigram, item, machine`, [fromDay, toDay])
+    : (() => { try { return db.all(`SELECT substr(end_at, 1, 10) AS day, ${byJob ? 'job, ' : ''}trigram, item, machine, SUM(qty) AS qty FROM prod_runs WHERE source = 'perso' AND remake = 0 AND end_at IS NOT NULL AND job NOT LIKE 'M%' AND end_at >= ? AND end_at <= ? GROUP BY day, ${byJob ? 'job, ' : ''}trigram, item, machine`, [fromDay, `${toDay}T23:59:59`]); } catch { return []; } })();
   return rows.map((r) => {
     const card = cards ? cards.get(planning.axKey(r.item)) : null;
     const mt = machineTech.get(String(r.machine || '').toLowerCase()) || [];
-    return { day: r.day, trigram: String(r.trigram || '').toUpperCase() || null, machine: r.machine || '', tech: normTech(card?.type) || (mt.length === 1 ? mt[0] : null), qty: r.qty || 0, card: card || null };
+    return { day: r.day, ...(byJob ? { job: r.job || '' } : {}), trigram: String(r.trigram || '').toUpperCase() || null, machine: r.machine || '', tech: normTech(card?.type) || (mt.length === 1 ? mt[0] : null), qty: r.qty || 0, card: card || null };
   });
 }
 

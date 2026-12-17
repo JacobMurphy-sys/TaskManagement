@@ -2201,7 +2201,7 @@ async function waitForServer() {
       {
         const consF = src('Consumption.xlsx', [['Item number'], ['Item name'], ['Item group'], ['Physical date', 'date'], ['Type of transaction'], ['Order number'], ['Quantity', 'number'], ['Customer name'], ['Reason name'], ['Reason code'], ['CPS job']], [
           ['2121723', 'Amex Gold', 'Dual Card', '2026-03-31', 'PICKING', 'PC1', -3, 'American Express', 'Encoding error', 'EncodingErr', 'CAESS26033101'],
-          ['2121723', 'Amex Gold', 'Dual Card', '2026-03-31', 'PICKING', 'PC1', -1, 'American Express', 'Encoding error', 'EncodingErr', 'CAESS26033101'],
+          ['2121723', 'Amex Gold', 'Dual Card', '2026-03-31', 'PICKING', 'PC1', -1, 'American Express', 'Encoding error', 'EncodingErr', 'CAESS26033101PER0001,CAESS26033101PER0002'], // the CPS job as the export has it since: the perso work orders listed
           ['2121724', 'BNP Visa', 'Contact', '2026-03-31', 'PICKING', 'PC2', -2, 'BNP', 'Print error', 'PrintErr', 'CBNPS26033102'],
           ['2121723', 'Amex Gold', 'Dual Card', '2026-03-31', 'PICKING', 'PC3', -100, 'American Express', 'Daily', 'Daily', 'CAESS26033101'],
           ['2121723', 'Amex Gold', 'Dual Card', '2026-03-31', 'PICKING', 'PC4', -50, 'American Express', 'Daily', 'Daily', 'CAESS26033103'],
@@ -2226,7 +2226,55 @@ async function waitForServer() {
         assert.deepEqual([sgs.find((x) => x.id === 'scraps').lines.length, sgs.find((x) => x.id === 'volume-week').label, sgs.find((x) => x.id === 'volume-week').alt.section], [3, 'Week volume', 'Volumes / Quantities'], 'each line on its own; the volume story, else Volumes / Quantities');
         assert.deepEqual([dc.by_item[0].name, dc.by_item[0].label, dc.by_wo[0].name, dc.list.length], ['2121723', 'Amex Gold', 'CAESS26033101', 2]);
         const fw = await call('GET', '/plan/find/wo/CAESS26033101');
-        assert.deepEqual(fw.remakes.map((r) => [r.reason, r.qty, r.item]), [['EncodingErr', 4, '2121723']], 'the work order window shows its remakes');
+        assert.deepEqual(fw.remakes.map((r) => [r.reason, r.qty, r.item, r.pers]), [['EncodingErr', 4, '2121723', ['PER0001', 'PER0002']]], 'the work order window shows its remakes: a CPS job listing its perso orders counts with its work order, and keeps which');
+        const { cpsJob } = require('../src/kpidata');
+        assert.deepEqual(cpsJob('CAESS26010201PER0001,CAESS26010201PER0002, CAESS26010201PER0003'), { wo: 'CAESS26010201', pers: ['PER0001', 'PER0002', 'PER0003'], wos: ['CAESS26010201'] });
+        assert.deepEqual(cpsJob('caess26010201'), { wo: 'CAESS26010201', pers: [], wos: ['CAESS26010201'] }, 'the old way: the work order alone');
+        assert.deepEqual(cpsJob(''), { wo: null, pers: [], wos: [] });
+        // 🔒 the lock file busy (a stopped copy still holding it, e.g. one waiting for a debugger): waited for, not a crash
+        {
+          const il = require('../src/instancelock'); const lf = path.join(tmp, 'busytest.db'); const real = fs.writeFileSync; let n = 0;
+          fs.writeFileSync = function (f, ...a) { if (String(f).endsWith('busytest.db.lock') && n++ < 2) { const e = new Error('EBUSY: resource busy or locked'); e.code = 'EBUSY'; throw e; } return real.call(this, f, ...a); };
+          try { assert.equal(il.acquire(lf, { tries: 6 }).ok, true, 'busy twice, then taken'); } finally { fs.writeFileSync = real; }
+          fs.writeFileSync = function (f, ...a) { if (String(f).endsWith('busytest2.db.lock')) { const e = new Error('EBUSY'); e.code = 'EBUSY'; throw e; } return real.call(this, f, ...a); };
+          try { const r = il.acquire(path.join(tmp, 'busytest2.db'), { tries: 2 }); assert.deepEqual([r.ok, r.busy, r.error], [false, true, 'EBUSY'], 'still busy: a clear answer, not a crash'); } finally { fs.writeFileSync = real; }
+          assert.deepEqual(require('../src/leftovers').list(), [], 'leftovers: Windows only');
+        }
+        // ♻ who made a remake: its perso orders in DailyPersoData, shared by the cards each machine and operator ran (remake runs left out)
+        {
+          const tdb = require('../src/db'); const { remakeShares, remakesByWho } = require('../src/kpidata');
+          const pin = (job, machine, operator, qty, remake = 0) => tdb.run('INSERT INTO perso_output (day, job, qty, machine, operator, remake, read_at) VALUES (?, ?, ?, ?, ?, ?, ?)', ['2026-03-30', job, qty, machine, operator, remake, '2026-03-30']);
+          pin('CTSTS26033001PER0001', 'MX#1', 'Ann', 300); pin('CTSTS26033001PER0002', 'MX#2', 'Ben', 100); pin('CTSTS26033001PER0002', 'MX#3', 'Cas', 50, 1);
+          assert.deepEqual(remakeShares('CTSTS26033001', ['PER0001', 'PER0002']), [{ machine: 'MX#1', operator: 'Ann', share: 0.75 }, { machine: 'MX#2', operator: 'Ben', share: 0.25 }], 'shared by the cards each ran; the remake run left out');
+          assert.deepEqual(remakeShares('CTSTS26033001', ['PER0002']), [{ machine: 'MX#2', operator: 'Ben', share: 1 }], 'one perso order: exact');
+          assert.equal(remakeShares('CTSTS26033001', []).length, 2, 'no perso orders listed (the old export): its whole work order');
+          assert.deepEqual(remakeShares('CNONE26033001', ['PER0001']), [], 'not in DailyPersoData: not known');
+          assert.deepEqual(remakesByWho([{ wo: 'CTSTS26033001', pers: ['PER0001', 'PER0002'], qty: 8 }]).map((r) => [r.machine, r.operator, r.qty, r.estimated]), [['MX#1', 'Ann', 6, true], ['MX#2', 'Ben', 2, true]], 'a remake\'s cards shared out');
+          tdb.run("DELETE FROM perso_output WHERE job LIKE 'CTSTS%'");
+          // 🏷 readable names from the card database's Machines (Perso) and Operators tables, matched on the WS name (station) and operator
+          {
+            const { mapOf } = require('../src/persotables');
+            const mo = mapOf({ table: 'Machines (Perso)', columns: ['ID', 'WS Name', 'Machine name'], rows: [{ ID: 1, 'WS Name': 'ws01', 'Machine name': 'Perso line 1' }, { ID: 2, 'WS Name': 'WS02', 'Machine name': 'Perso line 2' }] }, ['WS01', 'WS02', 'WS09']);
+            assert.deepEqual([mo.key, mo.label, mo.matched, mo.map.get('WS01')], ['WS Name', 'Machine name', 2, 'Perso line 1'], 'the key: the column matching DailyPersoData; the name: the one called like a name');
+            const { buildXlsx } = require('../src/xlsx'); const cdb = path.join(tmp, 'cards-names.xlsx');
+            fs.writeFileSync(cdb, buildXlsx([{ name: 'Cards', columns: [{ header: 'AX Ref' }, { header: 'Type' }], rows: [['2121723', 'DOD']] },
+              { name: 'Machines (Perso)', columns: [{ header: 'WS' }, { header: 'Description' }], rows: [['WS-A1', 'Datacard 1'], ['WS-A2', 'Datacard 2']] },
+              { name: 'Operators', columns: [{ header: 'Operator' }, { header: 'Full name' }], rows: [['OP77', 'Jan de Boer']] }]));
+            const s0 = await call('GET', '/settings'); await call('PATCH', '/settings', { plan_db: cdb });
+            tdb.run('INSERT INTO perso_output (day, job, qty, machine, station, operator, remake, read_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)', ['2026-03-30', 'CNAMS26033001PER0001', 50, 'MX#1', 'WS-A1', 'op77', 'x']);
+            assert.deepEqual(remakeShares('CNAMS26033001', ['PER0001']), [{ machine: 'Datacard 1', operator: 'Jan de Boer', share: 1 }], 'the machine by its WS name, both as people know them');
+            const wc = new Map(); remakeShares('CNAMS26033001', [], wc);
+            assert.deepEqual([require('../src/kpidata').whoNames(wc).machines.key, require('../src/kpidata').whoNames(wc).operators.label], ['WS', 'Full name'], 'which columns gave the names');
+            tdb.run("DELETE FROM perso_output WHERE job LIKE 'CNAMS%'"); await call('PATCH', '/settings', { plan_db: s0.plan_db || '' });
+          }
+          // a year of remakes against a big DailyPersoData: read once, not searched per remake (that froze Production)
+          const ins = tdb.conn.prepare('INSERT INTO perso_output (day, job, qty, machine, operator, remake, read_at) VALUES (?, ?, ?, ?, ?, 0, ?)');
+          tdb.conn.exec('BEGIN'); for (let i = 0; i < 40000; i++) ins.run('2026-03-01', `CPRFS26${String(100000 + Math.floor(i / 3)).padStart(6, '0')}PER000${1 + (i % 3)}`, 10, `M${i % 5}`, `O${i % 9}`, 'x'); tdb.conn.exec('COMMIT');
+          const many = Array.from({ length: 4000 }, (_, i) => ({ wo: `CPRFS26${String(100000 + i * 3).padStart(6, '0')}`, pers: i % 2 ? [] : ['PER0001'], qty: 2 }));
+          const t0 = Date.now(); const got = remakesByWho(many); const ms = Date.now() - t0;
+          assert.ok(ms < 5000 && got.filter((r) => r.machine).length >= 4000, `4,000 remakes against 40,000 DailyPersoData rows in ${ms} ms`);
+          tdb.run("DELETE FROM perso_output WHERE job LIKE 'CPRFS%'");
+        }
         assert.equal((await call('GET', '/plan/find/item/2121724')).remakes[0].wo, 'CBNPS26033102', '…and the card window');
         assert.ok(Array.isArray(fw.perso_jobs), 'the work order window has a Perso row per PER');
         assert.deepEqual(fw.sources.map((s) => s.key), ['open', 'history', 'perso_runs', 'matching', 'dispatch'], 'the work order window knows where it looked');
@@ -3065,6 +3113,25 @@ async function waitForServer() {
             const st6 = await call('GET', `/cpm/site?year=${Y}&regen=1`); assert.equal(st6.hours_day, 12, '2 shifts × 6 hours counted');
             await call('PUT', '/cpm/settings', { cpm_shift_hours: '8' });
             await call('PUT', '/cpm/settings', { cpm_shifts: s0.cpm_shifts ?? '3', cpm_hours: s0.cpm_hours ?? '6', cpm_holidays: s0.cpm_holidays ?? '' });
+          }
+          // 📐 CPM Weekly: this week and next; its own campaigns (the week's part) and an external figure per week
+          {
+            const w0 = await call('GET', '/cpm/weekly');
+            assert.equal(w0.weeks.length, 2, 'this week and next'); assert.ok(!w0.weeks[0].next && w0.weeks[1].next, 'next week second');
+            const nw = w0.weeks[1]; const fri = new Date(`${nw.monday}T12:00`); fri.setDate(fri.getDate() + 4);
+            const friDay = `${fri.getFullYear()}-${String(fri.getMonth() + 1).padStart(2, '0')}-${String(fri.getDate()).padStart(2, '0')}`;
+            await call('PUT', '/cpm/settings', { cpm_weekly_campaigns: JSON.stringify([{ name: 'Test push', customer: 'wkt', qty: 1000, from: nw.monday, to: friDay }, { name: 'Off', customer: 'WKT', qty: 5000, from: nw.monday, to: friDay, off: true }]),
+              cpm_weekly_external: JSON.stringify({ [nw.key]: { qty: 800, source: 'Sales' } }) });
+            const w1 = await call('GET', '/cpm/weekly'); const n1 = w1.weeks[1];
+            if (nw.workdays) assert.equal(Math.round(n1.campaigns - nw.campaigns), 1000, 'a campaign inside the week counts in full, one switched off not at all');
+            assert.ok(n1.customers.some((r) => r.trigram === 'WKT'), 'the campaign\'s customer is listed');
+            assert.deepEqual(n1.external, { qty: 800, source: 'Sales' }, 'the external figure kept per week');
+            assert.equal(n1.days.length, 7, 'day by day: Monday to Sunday');
+            const dayTot = n1.days.reduce((a, x) => a + Object.values(x.techs).reduce((b, z) => b + z.daily + z.renewals + z.campaigns, 0), 0);
+            assert.ok(Math.abs(dayTot - n1.total) < 1, 'the days add up to the week');
+            assert.ok(n1.days.filter((x) => !x.work).every((x) => !Object.values(x.techs).some((z) => z.daily + z.renewals + z.campaigns > 0)), 'nothing on a day off');
+            assert.equal(w1.weeks[0].campaigns, w0.weeks[0].campaigns, 'CPM Daily\'s campaigns are not CPM Weekly\'s, and next week\'s stays out of this week');
+            await call('PUT', '/cpm/settings', { cpm_weekly_campaigns: '[]', cpm_weekly_external: '{}' });
           }
           await call('PUT', '/cpm/settings', { cpm_machines: '{}' });
           const pm = await call('POST', '/plan/machines', { name: 'CPM DOD', types: 'DOD' });

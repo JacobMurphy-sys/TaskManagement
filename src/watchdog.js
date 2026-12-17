@@ -15,7 +15,7 @@ const TEXT = 400; // bytes kept of what's being handled
 
 if (!isMainThread && workerData?.watchdog) {
   // ---- the watching thread
-  const { beat, text, pid, stuckS, killS } = workerData;
+  const { beat, text, bye, pid, stuckS, killS } = workerData;
   const tick = new Int32Array(beat); const bytes = new Uint8Array(text);
   const log = require('./logger');
   const doing = () => { const n = bytes.indexOf(0); return Buffer.from(bytes.subarray(0, n < 0 ? bytes.length : n)).toString('utf8') || 'starting up'; };
@@ -26,6 +26,10 @@ if (!isMainThread && workerData?.watchdog) {
     try {
       const inspector = require('inspector'); const path = require('path');
       const s = new inspector.Session(); s.connectToMainThread();
+      // the app is ending: let go of its debugger at once. Still attached, Node waits for it to disconnect ("Waiting for
+      // the debugger to disconnect...") — on Windows the stopped app then stayed behind for good, holding the database,
+      // and the next start failed with EBUSY on its lock file until the PC was restarted.
+      if (bye) { const f = new Int32Array(bye); Atomics.waitAsync(f, 0, 0).value.then(() => { try { s.disconnect(); } catch { /* gone */ } Atomics.store(f, 0, 2); Atomics.notify(f, 0); }); }
       const post = (m, p) => new Promise((res, rej) => s.post(m, p || {}, (e, r) => (e ? rej(e) : res(r))));
       const urls = new Map(); s.on('Debugger.scriptParsed', ({ params }) => { if (params.url) urls.set(params.scriptId, params.url); });
       let enabled = false; post('Debugger.enable').then(() => { enabled = true; }, () => {});
@@ -67,8 +71,11 @@ if (!isMainThread && workerData?.watchdog) {
     const now = () => Atomics.store(tick, 1, Math.floor(Date.now() / 1000) - BASE);
     now(); setInterval(now, 1000).unref();
     const text = new SharedArrayBuffer(TEXT); const bytes = new Uint8Array(text);
+    // ending (however it ends): tell the watching thread straight away, so it lets go of the app's debugger first
+    const bye = new SharedArrayBuffer(4); const byeFlag = new Int32Array(bye);
+    process.on('exit', () => { Atomics.store(byeFlag, 0, 1); Atomics.notify(byeFlag, 0); Atomics.wait(byeFlag, 0, 1, 500); }); // (and wait, half a second at most, till it has)
     try {
-      const w = new Worker(__filename, { workerData: { watchdog: true, beat, text, pid: process.pid, stuckS: STUCK_S, killS: KILL_S } });
+      const w = new Worker(__filename, { workerData: { watchdog: true, beat, text, bye, pid: process.pid, stuckS: STUCK_S, killS: KILL_S } });
       w.unref(); w.on('error', () => { /* without it, the app just isn't watched */ });
     } catch { /* ditto */ }
     return {

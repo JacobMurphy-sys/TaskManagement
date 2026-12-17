@@ -321,6 +321,66 @@ function storeSource(name, rows, meta = {}) {
 // that was used. Quantities are taken as cards used (AX books them negative; a file of positives is
 // read as it is, and a reversal nets off). The customer is the work order's trigram (CAESS… → AES).
 const isRemakeCode = (code) => /err$/i.test(String(code ?? '').trim());
+// The consumption export's CPS job: the work order (e.g. CAESS26010201), or since the export changed, its perso work
+// orders listed (CAESS26010201PER0001,CAESS26010201PER0002,…). → { wo: the work order, pers: ['PER0001', …] }: the row
+// still belongs to its work order, as before, and keeps which perso orders it was for. Several work orders listed:
+// the first, the others in wos.
+function cpsJob(v) {
+  const parts = String(v ?? '').split(/[,;\s]+/).map((x) => x.trim().toUpperCase()).filter(Boolean);
+  if (!parts.length) return { wo: null, pers: [], wos: [] };
+  const wos = []; const pers = [];
+  for (const p of parts) { const m = p.match(/^(.+?)(PER\d+)$/); const wo = m ? m[1] : p; if (!wos.includes(wo)) wos.push(wo); if (m && !pers.includes(m[2])) pers.push(m[2]); }
+  return { wo: wos[0], pers, wos };
+}
+// ♻ Who made a remake: its perso orders (the CPS job's PER list; none listed: its whole work order) looked up in
+// DailyPersoData (its remake runs left out: they show where a card was made again, not where it went wrong),
+// shared over the machines and operators that ran them by the cards each persoed — exact when one
+// did, an estimate when several did. → [{ machine, operator, share }] (shares add up to 1); [] when DailyPersoData
+// has none of them (not linked, or not read that far back). Remembered per work order and list within a call (cache).
+// DailyPersoData read once (per request: the cache) into a lookup — by perso order (its job) and by work order (the job
+// before PER) — instead of a search through it per remake: a year of remakes made that minutes (Production froze).
+const WHO_INDEX = '\u0000who'; const WHO_NAMES = '\u0000names';
+const whoNames = (cache) => cache.get(WHO_NAMES) || null; // which tables and columns gave the names (once looked up)
+// wos: only these work orders (a work order or card window: a few), else all of it
+function whoIndex(cache, wos = null) {
+  if (cache.has(WHO_INDEX)) return cache.get(WHO_INDEX);
+  const byJob = new Map(); const byWo = new Map();
+  const only = wos ? [...new Set(wos.map((w) => String(w || '').trim().toUpperCase()).filter(Boolean))].slice(0, 200) : null;
+  const like = (w) => `${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  let rows = [];
+  try {
+    // the machine by its WS name (DailyPersoData's Machine WS Name, kept as the station; else its Machine Name)
+    rows = only ? (only.length ? db.all(`SELECT upper(job) AS job, coalesce(station, machine) AS machine, operator, SUM(qty) AS qty FROM perso_output WHERE remake = 0 AND qty > 0 AND (${only.map(() => "upper(job) LIKE ? ESCAPE '\\'").join(' OR ')}) GROUP BY upper(job), coalesce(station, machine), operator`, only.map(like)) : [])
+      : db.all('SELECT upper(job) AS job, coalesce(station, machine) AS machine, operator, SUM(qty) AS qty FROM perso_output WHERE remake = 0 AND qty > 0 GROUP BY upper(job), coalesce(station, machine), operator');
+  } catch { rows = []; } // no DailyPersoData read
+  // as people know them: the card database's Machines (Perso) and Operators tables (persotables.js)
+  const names = require('./persotables').lookup(); cache.set(WHO_NAMES, names.info);
+  rows = rows.map((r) => ({ ...r, machine: names.machine(r.machine), operator: names.operator(r.operator) }));
+  const put = (m, k, r) => { const l = m.get(k) || m.set(k, []).get(k); const x = l.find((y) => y.machine === r.machine && y.operator === r.operator); if (x) x.qty += r.qty; else l.push({ machine: r.machine || null, operator: r.operator || null, qty: r.qty }); };
+  for (const r of rows) { if (!r.job) continue; put(byJob, r.job, r); put(byWo, r.job.replace(/PER\d+$/, ''), r); }
+  const ix = { byJob, byWo }; cache.set(WHO_INDEX, ix); return ix;
+}
+function remakeShares(wo, pers, cache = new Map()) {
+  const W = String(wo || '').trim().toUpperCase(); if (!W) return [];
+  const P = (Array.isArray(pers) ? pers : []).map((x) => String(x).toUpperCase()); const key = `${W}|${P.join(',')}`;
+  if (cache.has(key)) return cache.get(key);
+  const ix = whoIndex(cache); const at = new Map();
+  for (const r of P.length ? P.flatMap((p) => ix.byJob.get(`${W}${p}`) || []) : ix.byWo.get(W) || []) {
+    const k = `${r.machine}\u0001${r.operator}`; const x = at.get(k); if (x) x.qty += r.qty; else at.set(k, { ...r });
+  }
+  const rows = [...at.values()]; const tot = rows.reduce((a, r) => a + r.qty, 0);
+  const out = tot > 0 ? rows.map((r) => ({ machine: r.machine, operator: r.operator, share: r.qty / tot })).sort((a, b) => b.share - a.share) : [];
+  cache.set(key, out); return out;
+}
+// remake rows ({ wo, pers, qty, … }) as one row per machine and operator, its cards shared out; a remake not found in
+// DailyPersoData stays one row with machine and operator null (shown as not known)
+function remakesByWho(rows, qtyOf = (r) => r.qty, cache = new Map()) {
+  const out = [];
+  for (const r of rows) { const sh = remakeShares(r.wo, r.pers, cache);
+    if (!sh.length) { out.push({ ...r, machine: null, operator: null, qty: qtyOf(r), estimated: false }); continue; }
+    for (const x of sh) out.push({ ...r, machine: x.machine, operator: x.operator, qty: qtyOf(r) * x.share, estimated: sh.length > 1 }); }
+  return out;
+}
 const trigramOfWo = (wo) => String(wo ?? '').trim().toUpperCase().match(/^[A-Z]([A-Z]{3})[A-Z]{1,2}\d{6}/)?.[1] || null;
 const timeOf = (v) => { if (typeof v !== 'number') { const m = String(v ?? '').match(/(\d{1,2}):(\d{2})/); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : null; }
   const min = Math.round((v - Math.floor(v)) * 1440); return min ? `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}` : null; };
@@ -337,13 +397,13 @@ function storeConsumption(rows, meta = {}) {
     if (!first || day < first) first = day;
     if (!last || day > last) last = day;
     const q = (Number(r.qty) || 0) * sign;
-    const wo = str(r.wo)?.toUpperCase() || null; const item = str(r.item); const customer = trigramOfWo(wo) || str(r.customer_name);
+    const job = cpsJob(r.wo); const wo = job.wo; const item = str(r.item); const customer = trigramOfWo(wo) || str(r.customer_name);
     if (isRemakeCode(r.reason)) {
       remakeRows++;
       const k = [day, wo, item, str(r.reason), str(r.order)].join('|');
       const x = remakes.get(k);
-      if (x) { x.qty += q; continue; }
-      remakes.set(k, { day, customer, type: str(r.reason), qty: q, extra: { wo, item, item_name: str(r.item_name), item_group: str(r.item_group), reason_name: str(r.reason_name),
+      if (x) { x.qty += q; for (const p of job.pers) if (!x.extra.pers.includes(p)) x.extra.pers.push(p); continue; }
+      remakes.set(k, { day, customer, type: str(r.reason), qty: q, extra: { wo, pers: [...job.pers], ...(job.wos.length > 1 ? { wos: job.wos } : {}), item, item_name: str(r.item_name), item_group: str(r.item_group), reason_name: str(r.reason_name),
         customer_name: str(r.customer_name), forecast_customer: str(r.forecast_customer), order: str(r.order), transaction: str(r.transaction), warehouse: str(r.warehouse),
         priority: str(r.priority), cust_ref: str(r.cust_ref), time: timeOf(r.day) } });
     } else {
@@ -635,6 +695,7 @@ function figureDetail(week, col) {
 // ♻ A week's remakes from the consumption export: by customer (with the share of all their cards used),
 // reason, card, card group, work order and day, and the transactions themselves.
 function consumptionDetail(week, group, days) {
+  const whoCache = new Map(); // (who made a remake, looked up once per work order and list)
   const all = db.all("SELECT day, customer, type, qty, scrap, extra FROM kpi_rows WHERE source = 'consumption' AND week = ?", [week]).map((r) => ({ ...r, ...JSON.parse(r.extra || '{}') }));
   const rows = all.filter((r) => r.remake).map((r) => ({ ...r, qty: r.scrap }));
   const usedBy = new Map(); for (const r of all) usedBy.set(r.customer || '(blank)', (usedBy.get(r.customer || '(blank)') || 0) + r.qty);
@@ -651,8 +712,11 @@ function consumptionDetail(week, group, days) {
     by_reason: group(rows, reasonOf),
     by_item: group(rows, (r) => r.item, 15).map((x) => ({ ...x, label: itemNames.get(x.name) || null })),
     by_group: group(rows, (r) => r.item_group), by_wo: group(rows, (r) => r.wo, 10), by_day: days(rows),
+    // who made them (DailyPersoData): by machine and by operator, a remake shared over those that ran its perso orders
+    ...(() => { const who = remakesByWho(rows, undefined, whoCache); const known = who.filter((r) => r.machine || r.operator);
+      return { who_names: whoNames(whoCache), by_machine: group(known, (r) => r.machine, 12), by_operator: group(known, (r) => r.operator, 12), who_known: known.reduce((t, r) => t + r.qty, 0), who_estimated: who.some((r) => r.estimated) }; })(),
     list: rows.slice().sort((a, b) => (a.day + (a.time || '')).localeCompare(b.day + (b.time || '')) || b.qty - a.qty).slice(0, 500)
-      .map((r) => ({ day: r.day, time: r.time || null, wo: r.wo, customer: r.customer, item: r.item, item_name: r.item_name, reason: r.type, reason_name: r.reason_name, qty: r.qty, order: r.order, transaction: r.transaction })) };
+      .map((r) => ({ day: r.day, time: r.time || null, wo: r.wo, pers: r.pers || [], who: remakeShares(r.wo, r.pers, whoCache), customer: r.customer, item: r.item, item_name: r.item_name, reason: r.type, reason_name: r.reason_name, qty: r.qty, order: r.order, transaction: r.transaction })) };
 }
 
 // The Salesforce cases opened in a week, in the order opened: [{ customer, summary, severity, ref }],
@@ -691,4 +755,4 @@ const hoursFromProtime = (days) => {
   return Math.round((all.reduce((a, b) => a + b, 0) * 7.5 + weekdays * 7.5) * 100) / 100;
 };
 
-module.exports = { scrapSource, useScrapPref, isRemakeCode, trigramOfWo, complaintsOf, ADJUSTABLE, derive, figureDetail, SOURCES, FORECASTS, DATABASE_COLUMNS, MANUAL_FIELDS, hoursFromProtime, WEEK_RE, typedWeekCode, monthIndex, otdRows, topScrap, shippedFor, weekEnd, dayOf, weekCode, weeksOf, sheetRows, readSource, storeSource, importSources, rewriteWeeks, weeklyVolumes, sourcesStatus, ensure };
+module.exports = { cpsJob, whoIndex, whoNames, remakeShares, remakesByWho, scrapSource, useScrapPref, isRemakeCode, trigramOfWo, complaintsOf, ADJUSTABLE, derive, figureDetail, SOURCES, FORECASTS, DATABASE_COLUMNS, MANUAL_FIELDS, hoursFromProtime, WEEK_RE, typedWeekCode, monthIndex, otdRows, topScrap, shippedFor, weekEnd, dayOf, weekCode, weeksOf, sheetRows, readSource, storeSource, importSources, rewriteWeeks, weeklyVolumes, sourcesStatus, ensure };

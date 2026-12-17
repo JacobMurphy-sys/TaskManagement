@@ -5,6 +5,12 @@
 const { execFileSync } = require('child_process');
 
 if (process.platform !== 'win32') process.exit(0);
+// --leftovers: end the copies left behind (stopped, no port, waiting for a debugger) before anything else
+if (process.argv.includes('--leftovers')) {
+  const ended = require('../src/leftovers').endLeftovers();
+  for (const p of ended) console.log(`      Ended a SITHUB left behind (PID ${p.pid}): stopped, but still holding its files.`);
+  process.exit(0);
+}
 const ps = (cmd) => execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf8', timeout: 30000, windowsHide: true });
 let list = [];
 try {

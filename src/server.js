@@ -6,8 +6,25 @@ const config = require('./config');
 const log = require('./logger');
 // a frozen app is logged (what it was doing) and, after a few minutes, ended so its port is free
 const dog = require('./watchdog').start();
+// started with a debugger (NODE_OPTIONS with --inspect, or an editor's auto attach)? A stopped copy then waits for it and
+// keeps its files busy, so: say so, and close the debugger connection on the way out so Node doesn't wait
+{ const dbg = require('./leftovers').debuggerOn();
+  if (dbg) {
+    log.warn(`Node is running with a debugger (${dbg.slice(0, 160)}). Stopped copies may then stay behind and keep the database busy. `
+      + 'If you didn\'t mean to debug, remove NODE_OPTIONS from Windows\' environment variables (Start, "Edit environment variables for your account"), or turn off Auto Attach in VS Code.');
+  }
+  // (always: a debugger can also be attached without either sign) — tested: Node then exits at once instead of waiting
+  process.on('exit', () => { try { const insp = require('inspector'); if (insp.url()) insp.close(); } catch { /* nothing to close */ } });
+}
 // One app at a time on a database — before anything opens it.
 const lock = require('./instancelock').acquire(config.dbFile, { port: config.port });
+if (!lock.ok && lock.busy) {
+  log.error(`The database's lock file ${lock.file} is held by another program (${lock.error}) and didn't come free in half a minute`
+    + `${lock.ended.length ? `, even after ending ${lock.ended.length} SITHUB left behind` : ''}. Close every node.exe in Task Manager (Details) and start again.`
+    + `${require('./leftovers').debuggerOn() ? ' Node is started with a debugger here, which leaves stopped copies running: see the warning above.' : ''}`);
+  process.exit(3);
+}
+if (lock.ended?.length) log.warn(`Ended ${lock.ended.length} SITHUB left behind, still holding the database (PID ${lock.ended.map((p) => p.pid).join(', ')}): stopped, but waiting for a debugger.`);
 if (!lock.ok) {
   const by = lock.by || {};
   const msg = `The ${config.mode === 'planner' ? 'planner' : 'SITHUB'} database ${config.dbFile} is already in use`
