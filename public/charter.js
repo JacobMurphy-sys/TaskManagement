@@ -547,7 +547,7 @@ async function renderMyLists() {
   tasksHideReopen();
   // drag a card to a list
   $$('.tlists .kcard[draggable]').forEach((c) => {
-    c.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', c.dataset.id); c.classList.add('dragging'); });
+    c.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', c.dataset.id); e.dataTransfer.setData('application/x-sithub-task', c.dataset.id); c.classList.add('dragging'); });
     c.addEventListener('dragend', () => c.classList.remove('dragging'));
   });
   $$('.tlists .column[data-list]').forEach((col) => {
@@ -555,7 +555,9 @@ async function renderMyLists() {
     col.addEventListener('dragleave', (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove('drag-over'); });
     col.addEventListener('drop', async (e) => {
       e.preventDefault(); col.classList.remove('drag-over');
-      const id = e.dataTransfer.getData('text/plain'); if (!id) return;
+      // (only a task dragged from this board: a link or selected text dropped here carries other text, which went to
+      // the server as a task number and came back "404 Not Found")
+      const id = e.dataTransfer.getData('application/x-sithub-task'); if (!/^\d+$/.test(id)) return;
       const to = col.dataset.list === 'none' ? null : Number(col.dataset.list);
       if ((filed.get(Number(id)) ?? null) === to) return;
       try { await api.put(`/task-lists/task/${id}`, { list: to }); route(); } catch (err) { toast(err.message, 'error'); }

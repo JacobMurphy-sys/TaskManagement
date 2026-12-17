@@ -2348,6 +2348,16 @@ dialog#modal .tm-title:focus { border-color: var(--accent); background: var(--pa
   .tm-subs, .tm-notes { flex: none; }
   .tm-sublist, .tm-notelist { overflow: visible; }
 }
+/* shorter than its panels need (a 768 px laptop, a browser not full screen): the window scrolls as one too, so the
+   subtasks and notes keep their height instead of being squeezed to nothing */
+@media (max-height: 760px) {
+  dialog#modal.task-modal { height: auto; max-height: calc(100dvh - 24px); }
+  .tm { height: auto; }
+  .tm-side { overflow: visible; }
+  .tm-desc-panel { max-height: none; }
+  .tm-subs, .tm-notes { flex: none; }
+  .tm-sublist, .tm-notelist { overflow: visible; }
+}
 @media (max-width: 700px) {
   dialog#modal.task-modal { height: 100dvh; max-height: 100dvh; }
   dialog#modal .tm-title { font-size: 19px; }
