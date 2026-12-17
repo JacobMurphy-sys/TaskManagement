@@ -69,6 +69,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'nb-fold-subpages', date: '2026-12-17', area: 'knowledge', title: 'Fold a page\'s subpages in the Notebook',
+    text: 'A page with subpages now has the same arrow as a section, to fold them away under it; shut, it shows how many it holds.',
+    points: ['Remembered, as sections are', 'The page you are on keeps its page open'] },
   { id: 'no-stuck-restarts', date: '2026-12-17', area: 'platform', title: 'No more restarting the PC after an update',
     text: 'A stopped SITHUB could stay behind, still holding its database, so the next start failed until the PC was restarted. Its own watchdog was keeping it there; it now lets go as soon as SITHUB stops, and a start or update clears any copy left behind as a safety net.',
     points: ['SITHUB stops cleanly in under a second', 'A copy left behind is cleared on the next start or update; one that is really running is never touched'] },

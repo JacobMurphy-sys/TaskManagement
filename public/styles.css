@@ -3717,3 +3717,7 @@ button.icon.nb-plus:hover { background: color-mix(in srgb, var(--accent) 26%, va
 .cpm-ax.cpmw-today { fill: var(--accent); font-weight: 700; }
 .cpmw-techs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 6px 18px; }
 @media (max-width: 600px) { .cpmw-techs-grid { grid-template-columns: 1fr; } }
+/* Notebook: a page's subpages fold away under its arrow, as a section's pages do */
+.nb-page-top .nb-chev { height: 18px; margin-left: -4px; }
+.nb-chev-sp { width: 16px; flex: none; margin-left: -4px; }
+.nb-pagelist:has(.nb-page-top .nb-chev) .nb-page.sub { margin-left: 32px; } /* (under the title, past the arrows) */
