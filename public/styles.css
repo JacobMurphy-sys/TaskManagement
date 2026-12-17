@@ -3814,6 +3814,7 @@ button.icon.nb-plus:hover { background: color-mix(in srgb, var(--accent) 26%, va
 /* CPM Weekly: this week and next side by side, next week (Week+1) marked */
 .cpmw-weeks { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 14px; }
 .cpmw-week { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.cpmw-weeks > .card + .card { margin-top: 0; } /* side by side: level, not stacked */
 .cpmw-next { border: 2px solid var(--accent); }
 .cpmw-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .cpmw-tag { margin-left: auto; font-size: 11px; font-weight: 700; color: #fff; background: var(--accent); border-radius: 10px; padding: 1px 8px; }
