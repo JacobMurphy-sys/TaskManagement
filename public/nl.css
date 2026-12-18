@@ -1142,3 +1142,8 @@ body.nl .nl-avatar { display: inline-flex; align-items: center; justify-content:
 body.nl .nl-board .tcard.open .tc-head { flex-wrap: wrap; row-gap: 4px; }
 body.nl .nl-board .tcard.open .tc-title { flex: 1 1 calc(100% - 30px); }
 body.nl .nl-board .tcard.open .tc-mini { margin-left: auto; }
+/* a board filling the screen (nl.js nlBoardFit): the page keeps only a little room under it, and the board scrolls
+   both ways itself (sideways along the bottom edge, up and down when its columns are taller than the screen) */
+body.nl #main.nl-boardfit { padding-bottom: 10px; }
+body.nl .nl-fit { overflow: auto; box-sizing: border-box; align-content: start; }
+body.nl .nl-fit.kanban { align-items: flex-start; }

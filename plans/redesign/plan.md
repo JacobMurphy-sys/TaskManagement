@@ -733,3 +733,12 @@ The recordings of the Tasks and Insights guide pages found five problems:
   subtasks question explains repeating tasks. Checked here with the new layout on (parity row).
 - "Ticking a repeating task doesn't offer to tick its subtasks" was the recording tool declining the question for us.
 
+### Boards fill the screen (done)
+
+The user wanted a board's sideways scrollbar always at the bottom of the screen and grab-and-drag anywhere above it.
+`nl.js` nlBoardFit: when the page shows one board (My lists, the Tasks board, Projects), it gets the height down to the
+bottom edge (the page keeps 10 px), scrolls both ways itself, and the help line under it moves above it; it's fitted
+again on every redraw and on resize. Boards in lanes (Team, a lane per person) are left as they were. On dev, the grab
+now also moves a board that scrolls up and down on its own. Checked: 10 px from the bottom on 1920x1000 and 1280x700,
+the page itself doesn't scroll, grabbing the empty space under the columns moves the board sideways.
+
