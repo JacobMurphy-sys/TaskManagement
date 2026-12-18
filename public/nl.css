@@ -18,9 +18,9 @@ body.nl #nl-side {
   background: var(--nl-side); color: var(--nl-side-ink); border-right: 1px solid var(--nl-side-line); position: relative; z-index: 50;
 }
 body.nl .nl-ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-body.nl .nl-brand { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 9px; white-space: nowrap; overflow: hidden; color: #fff; font-weight: 700; font-size: 1.1rem; text-decoration: none; }
+body.nl .nl-brand { display: flex; align-items: center; gap: 9px; height: 46px; padding: 0 9px; white-space: nowrap; overflow: hidden; color: #fff; font-weight: 700; font-size: 1.1rem; text-decoration: none; }
 body.nl .nl-brand:hover { text-decoration: none; }
-body.nl .nl-logo { width: 22px; height: 22px; }
+body.nl .nl-logo { width: 28px; height: 28px; flex: none; }
 body.nl .nl-brand .edition-tag { background: #fff; color: var(--brand); font-size: .62rem; }
 body.nl #nl-side kbd { margin-left: auto; font: 600 11px/1 inherit; padding: 3px 6px; border-radius: 5px; border: 1px solid var(--nl-side-line); color: var(--nl-side-mute); background: transparent; }
 body.nl .nl-search > span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
@@ -1152,4 +1152,4 @@ body.nl.nl-rail #nl-side:not(.nl-peek) .nl-avatar { width: 28px; height: 28px; f
 body.nl #nl-side .nl-rail-btn .nl-ico { width: 16px; height: 16px; }
 /* folded to its icons: each symbol in the middle of its row and of the sidebar (the rows kept their left padding and the
    gap for the hidden label, which put the symbols 3 px right of centre) */
-body.nl.nl-rail #nl-side:not(.nl-peek) :is(.nl-nav a, .nl-bottom .nl-row, .nl-bottom #bell, .nl-bottom #mail-btn, .nl-bottom #notices-btn, .nl-bottom #menu-btn, .nl-search) { justify-content: center; padding-left: 0; padding-right: 0; gap: 0; }
+body.nl.nl-rail #nl-side:not(.nl-peek) :is(.nl-brand, .nl-nav a, .nl-bottom .nl-row, .nl-bottom #bell, .nl-bottom #mail-btn, .nl-bottom #notices-btn, .nl-bottom #menu-btn, .nl-search) { justify-content: center; padding-left: 0; padding-right: 0; gap: 0; }
