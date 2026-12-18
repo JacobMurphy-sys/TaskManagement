@@ -754,3 +754,4 @@ Folded to its icons, every symbol sat 3 px right of the sidebar's centre (the op
 applied). The folded rows now centre their content with no side padding: each symbol is within half a pixel of the
 centre, the count badges and the account badge unchanged. The open sidebar was already in one straight column.
 The SITHUB logo at the top went up with them, from 22 px to 28 px, and is centred like the symbols when folded.
+A thin line now parts the page groups in the open sidebar (My work, Operations), as the folded sidebar already had.
