@@ -69,6 +69,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'boards-fill-window', date: '2026-12-18', area: 'projects', title: 'Boards fill the window',
+    text: 'A board (My lists, the Tasks board, Projects) now reaches down to the bottom of the window: its sideways scrollbar is always along the bottom edge, and you can grab and drag it anywhere in the empty space above.',
+    points: ['Columns taller than the window scroll up and down inside the board', 'The line of help moves above the board', 'Boards in lanes, a lane per person, stay as they were'] },
   { id: 'nb-fold-subpages', date: '2026-12-17', area: 'knowledge', title: 'Fold a page\'s subpages in the Notebook',
     text: 'A page with subpages now has the same arrow as a section, to fold them away under it; shut, it shows how many it holds.',
     points: ['Remembered, as sections are', 'The page you are on keeps its page open'] },
