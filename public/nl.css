@@ -1144,3 +1144,9 @@ body.nl .nl-board .tcard.open .tc-title { flex: 1 1 calc(100% - 30px); }
 body.nl .nl-board .tcard.open .tc-mini { margin-left: auto; }
 /* a board filling the window (app.js boardFit): the new layout's page padding gives way under it too */
 body.nl #main.has-board-fit { padding-bottom: 10px; }
+/* the sidebar's symbols a size up: 21 px open, 24 px folded to its icons (where they're all there is); the account badge to match */
+body.nl #nl-side .nl-ico { width: 21px; height: 21px; }
+body.nl #nl-side .nl-avatar { width: 25px; height: 25px; font-size: 11px; }
+body.nl.nl-rail #nl-side:not(.nl-peek) .nl-ico { width: 24px; height: 24px; }
+body.nl.nl-rail #nl-side:not(.nl-peek) .nl-avatar { width: 28px; height: 28px; font-size: 12px; }
+body.nl #nl-side .nl-rail-btn .nl-ico { width: 16px; height: 16px; }

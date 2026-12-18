@@ -742,3 +742,8 @@ again on every redraw and on resize. Boards in lanes (Team, a lane per person) a
 now also moves a board that scrolls up and down on its own. Checked: 10 px from the bottom on 1920x1000 and 1280x700,
 the page itself doesn't scroll, grabbing the empty space under the columns moves the board sideways.
 
+
+### The sidebar's symbols a size up (done)
+
+The user found the sidebar's symbols small. They are 21 px with the sidebar open and 24 px folded to its icons (were 18
+px in both); the account badge 25 / 28 px. The page list still fits without scrolling at 1440x900.
