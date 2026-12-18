@@ -3843,3 +3843,10 @@ button.icon.nb-plus:hover { background: color-mix(in srgb, var(--accent) 26%, va
 .nb-page-top .nb-chev { height: 18px; margin-left: -4px; }
 .nb-chev-sp { width: 16px; flex: none; margin-left: -4px; }
 .nb-pagelist:has(.nb-page-top .nb-chev) .nb-page.sub { margin-left: 32px; } /* (under the title, past the arrows) */
+
+/* a board filling the window (app.js boardFit): the page keeps only a little room under it, and the board scrolls
+   both ways itself (sideways along the bottom edge, up and down when its columns are taller than the window) */
+#main.has-board-fit { padding-bottom: 10px; }
+.board-fit { overflow: auto; box-sizing: border-box; align-content: start; }
+.board-fit.kanban { align-items: flex-start; }
+
