@@ -1580,7 +1580,7 @@ const PROJECT_COLUMNS = { active: 'Active', on_hold: 'On hold', completed: 'Comp
 // Mouse only: a finger already swipes. Every board (.tboard, .kanban) gets it, the Tasks page's My lists first of all.
 const PAN_BOARDS = '.tboard, .kanban';
 const PAN_SKIP = '.kcard, .tcard, button, a, input, select, textarea, label, summary, details, [contenteditable], [draggable="true"]';
-const panScroller = (el) => { for (let n = el.parentElement; n; n = n.parentElement) { const oy = getComputedStyle(n).overflowY; if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight) return n; } return document.scrollingElement; };
+const panScroller = (el) => { for (let n = el; n; n = n.parentElement) { const oy = getComputedStyle(n).overflowY; if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight) return n; } return document.scrollingElement; };
 let boardPan = null;
 document.addEventListener('pointerdown', (e) => {
   if (e.pointerType !== 'mouse' || e.button !== 0) return;
