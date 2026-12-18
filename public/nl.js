@@ -473,39 +473,3 @@ async function nlStart() {
   nlScopeGone();
   nlApply(!!nlPrefs().trial);
 }
-
-// ---- boards fill the screen ---------------------------------------------------------------------------------------
-// A board (My lists, the Tasks and Team boards, Projects) reaches down to the bottom of the screen: its sideways
-// scrollbar is always at the bottom edge, every bit of empty space above it is the board's (so grabbing and dragging
-// works anywhere there), and columns taller than the screen scroll up and down inside it. The line of help under a
-// board goes above it. Wider than a phone only (a finger swipes the board as it is).
-let nlFitQueued = false;
-function nlBoardFit() {
-  nlFitQueued = false;
-  const m = document.getElementById('main'); if (!m) return;
-  const on = typeof nlOn === 'function' && nlOn() && window.innerWidth > 700;
-  // (one board on the page; boards in lanes, a lane per person, stay as they are and the page scrolls)
-  const all = on ? [...m.querySelectorAll('.tboard, .kanban')].filter((x) => x.offsetParent !== null && !x.closest('dialog') && !x.parentElement.closest('.tboard, .kanban')) : [];
-  const bd = all.length === 1 ? all[0] : null;
-  for (const b of m.querySelectorAll('.nl-fit')) if (b !== bd) { b.classList.remove('nl-fit'); b.style.height = ''; }
-  m.classList.toggle('nl-boardfit', !!bd);
-  if (!bd) return;
-  // the help lines after the board: above it
-  const wrap = bd.closest('.task-board-wrap') || bd;
-  for (const el of [...wrap.parentElement.children].filter((e) => e !== wrap && (wrap.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) && e.matches('p.small.muted, .nl-board-foot, details.help, div.small.muted'))) wrap.before(el);
-  for (const el of [...wrap.querySelectorAll(':scope > .nl-board-foot, :scope > p.small.muted, :scope > details.help')]) wrap.before(el);
-  bd.classList.add('nl-fit');
-  const mr = m.getBoundingClientRect(); const br = bd.getBoundingClientRect();
-  const below = Math.max(0, ...[...m.children].map((c) => c.getBoundingClientRect().bottom)) - br.bottom;
-  const pad = parseFloat(getComputedStyle(m).paddingBottom) || 0;
-  const top = br.top - mr.top + m.scrollTop;
-  const h = Math.max(240, Math.floor(m.clientHeight - pad - Math.max(0, below) - top));
-  if (bd.style.height !== `${h}px`) bd.style.height = `${h}px`;
-}
-const nlFitSoon = () => { if (!nlFitQueued) { nlFitQueued = true; requestAnimationFrame(nlBoardFit); } };
-(() => {
-  const m = document.getElementById('main'); if (!m || !window.MutationObserver) return;
-  new MutationObserver(nlFitSoon).observe(m, { childList: true, subtree: true });
-  window.addEventListener('resize', nlFitSoon);
-})();
-
