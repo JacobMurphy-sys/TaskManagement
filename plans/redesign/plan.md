@@ -747,3 +747,9 @@ the page itself doesn't scroll, grabbing the empty space under the columns moves
 
 The user found the sidebar's symbols small. They are 21 px with the sidebar open and 24 px folded to its icons (were 18
 px in both); the account badge 25 / 28 px. The page list still fits without scrolling at 1440x900.
+
+### The folded sidebar's symbols centred (done)
+
+Folded to its icons, every symbol sat 3 px right of the sidebar's centre (the open layout's left padding and gap still
+applied). The folded rows now centre their content with no side padding: each symbol is within half a pixel of the
+centre, the count badges and the account badge unchanged. The open sidebar was already in one straight column.

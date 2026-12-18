@@ -1150,3 +1150,6 @@ body.nl #nl-side .nl-avatar { width: 25px; height: 25px; font-size: 11px; }
 body.nl.nl-rail #nl-side:not(.nl-peek) .nl-ico { width: 24px; height: 24px; }
 body.nl.nl-rail #nl-side:not(.nl-peek) .nl-avatar { width: 28px; height: 28px; font-size: 12px; }
 body.nl #nl-side .nl-rail-btn .nl-ico { width: 16px; height: 16px; }
+/* folded to its icons: each symbol in the middle of its row and of the sidebar (the rows kept their left padding and the
+   gap for the hidden label, which put the symbols 3 px right of centre) */
+body.nl.nl-rail #nl-side:not(.nl-peek) :is(.nl-nav a, .nl-bottom .nl-row, .nl-bottom #bell, .nl-bottom #mail-btn, .nl-bottom #notices-btn, .nl-bottom #menu-btn, .nl-search) { justify-content: center; padding-left: 0; padding-right: 0; gap: 0; }
