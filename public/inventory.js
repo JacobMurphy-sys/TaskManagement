@@ -20,7 +20,6 @@ async function renderInventory(sub) {
   INV = d;
   const f = { cat: store.get('invCat', ''), group: store.get('invGroup', ''), source: store.get('invSource', ''), low: store.get('invLow', false), abc: store.get('invAbc', ''), crit: store.get('invCrit', ''), price: store.get('invPrice', '') };
   const n = (v) => Number(v || 0).toLocaleString('en-GB');
-  const tile = (l, v, s = '', cls = '') => `<div class="q-tile ${cls}"><div class="q-tile-l">${l}</div><div class="q-tile-v">${v}</div>${s ? `<div class="q-tile-s">${s}</div>` : ''}</div>`;
   const maxUnits = Math.max(1, ...d.categories.map((c) => c.units));
   const catCard = (c) => `<button type="button" class="inv-cat ${f.cat === c.name ? 'on' : ''} ${c.parts ? '' : 'empty'}" data-inv-cat="${esc(c.name)}" title="${esc(c.name)}: only these parts">
       <span class="inv-cat-top"><span class="inv-cat-name">${esc(c.name)}</span>${c.low ? `<span class="inv-low-tag">${c.low} low</span>` : ''}${c.empty ? `<span class="inv-low-tag inv-tag-none">${c.empty} empty</span>` : ''}</span><span class="inv-cat-n"><b>${n(c.parts)}</b> part${c.parts === 1 ? '' : 's'} · ${n(c.units)} on the shelf</span>
@@ -40,15 +39,19 @@ async function renderInventory(sub) {
     <div class="inv-scan"><input type="search" id="inv-q" placeholder="Scan a label, or search by name, number, machine group, company or where it's kept…" autocomplete="off" spellcheck="false" value="${esc(store.get('invQ', ''))}">
       <span class="small muted">A scanned label opens its part, here or anywhere in SITHUB.</span></div>
     ${(() => { const rl = d.items.filter(invNeedsLabel).length; const t = wk?.totals; const cards = new Set((wk?.moves || []).filter((m) => m.week_of === wkFrom).map((m) => m.part_id)).size; const wd = (x) => invDay(x).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-      return `<div class="inv-week card"><div class="inv-week-txt"><div class="small muted">${[1, 2].includes(new Date().getDay()) ? 'Last week' : 'This week'} · ${esc(wd(wkFrom))} to ${esc(wd(invYmd(invDay(wkFrom, 6))))}</div>
-        <div class="inv-week-figs">${t ? `<span><b>${t.out}</b> taken out</span><span><b>${t.in}</b> put in</span><span><b>${t.parts}</b> part${t.parts === 1 ? '' : 's'} changed</span>${t.low + t.empty ? `<span class="warn"><b>${t.low + t.empty}</b> low or empty</span>` : ''}` : '<span class="muted">No figures</span>'}<span class="${rl ? 'warn' : ''}"><b id="inv-relabel-n">${rl}</b> shelf card${rl === 1 ? '' : 's'} to print</span></div></div>
+      // one slim band: the week (its figures and its two steps) and the stock now; low, empty and no price list those parts
+      const T = d.totals; const fig = (v, l, cls = '', go = '') => (go ? `<button type="button" class="inv-fig ${cls}" ${go}><b>${v}</b> ${l}</button>` : `<span class="inv-fig ${cls}"><b>${v}</b> ${l}</span>`);
+      return `<div class="inv-band card">
+        <div class="inv-band-part"><div class="inv-band-l">${[1, 2].includes(new Date().getDay()) ? 'Last week' : 'This week'} · ${esc(wd(wkFrom))} to ${esc(wd(invYmd(invDay(wkFrom, 6))))}</div>
+          <div class="inv-band-figs">${t ? `${fig(t.out, 'taken out')}${fig(t.in, 'put in')}${fig(t.parts, `part${t.parts === 1 ? '' : 's'} changed`)}` : '<span class="muted small">No figures</span>'}<span class="inv-fig ${rl ? 'warn' : ''}"><b id="inv-relabel-n">${rl}</b> shelf card${rl === 1 ? '' : 's'} to print</span></div></div>
+        <div class="inv-band-part inv-band-stock"><div class="inv-band-l">Stock now</div>
+          <div class="inv-band-figs">${fig(n(T.parts), `part${T.parts === 1 ? '' : 's'}`)}${fig(n(T.units), 'on the shelves')}
+            ${fig(n(T.low), 'low', T.low ? 'warn' : '', T.low ? 'data-inv-lowonly title="List the parts that are low or empty"' : '')}${fig(n(T.empty), 'empty', T.empty ? 'warn' : '', T.empty ? 'data-inv-lowonly title="List the parts that are low or empty"' : '')}
+            ${fig(n(T.no_price), 'no price', T.no_price ? 'warn' : '', T.no_price ? 'data-inv-f="price" data-v="none" title="List the parts with no price yet"' : '')}</div></div>
         <div class="inv-week-steps">
-          <button type="button" class="${cards ? '' : 'primary'} inv-week-btn" id="inv-week" title="The shelf cards back from the week: scan each one and type what was taken out each day"><span class="inv-step">1</span>Change stock<small>from the shelf cards · ${cards ? `${cards} entered for this week` : 'none entered yet'}</small></button>
+          <button type="button" class="${cards ? '' : 'primary'} inv-week-btn" id="inv-week" title="The shelf cards back from the week: scan each one and type what was taken out each day · ${cards ? `${cards} entered for this week` : 'none entered yet'}"><span class="inv-step">1</span>Change stock<small>${cards ? `${cards} entered` : 'none entered yet'}</small></button>
           <span class="inv-week-arrow" aria-hidden="true">→</span>
-          <button type="button" class="${cards ? 'primary' : ''} inv-week-btn" id="inv-review" title="The week's stock changes, as a one-page PDF or in Excel, then new shelf cards for what changed"><span class="inv-step">2</span>Review week<small>export, then print new cards</small></button></div></div>`; })()}
-    <div class="q-tiles inv-tiles">${tile('Parts', n(d.totals.parts))}${tile('On the shelves', n(d.totals.units), 'units in all')}
-      ${tile('Low', n(d.totals.low), 'at or under their reorder level', d.totals.low ? 'warn' : '')}${tile('Empty', n(d.totals.empty), 'none left', d.totals.empty ? 'warn' : '')}
-      ${tile('No price', n(d.totals.no_price), d.totals.no_price ? '<button type="button" class="link small" data-inv-f="price" data-v="none">list them</button>' : 'every part priced', d.totals.no_price ? 'warn' : '')}</div>
+          <button type="button" class="${cards ? 'primary' : ''} inv-week-btn" id="inv-review" title="The week's stock changes, as a one-page PDF or in Excel, then new shelf cards for what changed"><span class="inv-step">2</span>Review week<small>export, print cards</small></button></div></div>`; })()}
     <div class="inv-cats"><button type="button" class="inv-cat inv-cat-all ${f.cat ? '' : 'on'}" data-inv-cat=""><span class="inv-cat-name">All categories</span><span class="inv-cat-n"><b>${n(d.totals.parts)}</b> parts</span></button>
       ${d.categories.map(catCard).join('')}</div>
     <div class="inv-filters">${chips('group', d.lists.groups, 'Machine group')}${chips('source', d.lists.sources, 'From')}
@@ -73,6 +76,7 @@ async function renderInventory(sub) {
   });
   main().onclick = (e) => {
     const c = e.target.closest('[data-inv-cat]'); if (c) { store.set('invCat', c.dataset.invCat); renderInventory(); return; }
+    if (e.target.closest('[data-inv-lowonly]')) { store.set('invLow', true); renderInventory(); return; }
     const fb = e.target.closest('[data-inv-f]'); if (fb) { store.set({ group: 'invGroup', source: 'invSource', abc: 'invAbc', crit: 'invCrit', price: 'invPrice' }[fb.dataset.invF], fb.dataset.v); renderInventory(); return; }
     const row = e.target.closest('[data-inv-open]'); if (row && !e.target.closest('[data-inv-q]')) { invOpen(row.dataset.invOpen); return; }
     const qb = e.target.closest('[data-inv-q]'); if (qb) { e.stopPropagation(); invOpen(qb.dataset.invQ, { change: Number(qb.dataset.n) }); }
