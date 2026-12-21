@@ -693,7 +693,7 @@ async function renderDashboard() {
         <form class="fx-new" data-fx-new="${k}" data-period="${k === 'day' ? dayP : weekP}" hidden><input type="text" maxlength="300" placeholder="What ${k === 'day' ? `needs doing ${isToday ? 'today' : 'that day'}` : `matters ${isThisWeek ? 'this week' : 'that week'}`}? (Enter · Esc)" autocomplete="off"></form>
         <ul class="fx-list">${items.length ? items.map(fxItem).join('') : `<li class="fx-none">${emptyMsg}</li>`}</ul>
         ${sugg(k, suggItems)}
-        <div class="fx-meet"><h4>${meetTitle} <span class="ck-n">${meets.length}</span></h4>${meets.length ? `<ul class="fx-mlist">${meets.map((m) => meetRow(m, withDay)).join('')}</ul>` : '<div class="ck-empty">No meetings planned.</div>'}</div>
+        <details class="fx-meet" data-fx-meet="${k}" ${store.get(`fxMeet:${k}`, true) ? 'open' : ''}><summary title="Show or hide the meetings (remembered)"><h4>${meetTitle} <span class="ck-n">${meets.length}</span></h4></summary>${meets.length ? `<ul class="fx-mlist">${meets.map((m) => meetRow(m, withDay)).join('')}</ul>` : '<div class="ck-empty">No meetings planned.</div>'}</details>
       </div></div>`;
   const focusPanel = `<section class="ck-panel ck-focus2" id="ck-focus">
       ${(() => { const dl = new Date(`${dayP}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); const dd = dayDiff(dayP);
@@ -772,6 +772,8 @@ async function renderDashboard() {
   $$('[data-fx-del]').forEach((b) => { b.onclick = () => fxDo(() => api.del(`/focus-items/${b.dataset.fxDel}`)); });
   $$('[data-fx-pick]').forEach((b) => { b.onclick = () => fxDo(() => api.post('/focus-items', { scope: b.dataset.fxPick, [b.dataset.kind === 'project' ? 'project_id' : 'task_id']: Number(b.dataset.id), person: fxPerson })); });
   $$('[data-fx-sugg]').forEach((x) => { x.ontoggle = () => store.set(`fxSugg:${x.dataset.fxSugg}`, x.open); });
+  // the meetings under each (today, this week) fold away, each remembered
+  $$('[data-fx-meet]').forEach((x) => { x.ontoggle = () => store.set(`fxMeet:${x.dataset.fxMeet}`, x.open); });
   // another day or week: ◀ ▶, the calendar, or back to today (this week)
   const fxGo = (k, iso) => { HOME_FX[k] = iso && iso !== (k === 'day' ? todayKey : fi.monday) ? iso : null; route(); };
   const weekToMonday = (v) => { const m = String(v).match(/^(\d{4})-W(\d{2})$/); if (!m) return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
