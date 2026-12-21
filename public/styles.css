@@ -3453,6 +3453,10 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .inv-imp-opts fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
 .inv-imp-opts label { display: flex; align-items: center; gap: 6px; min-height: 28px; }
 .inv-imp-warn { list-style: none; } .inv-imp-warn li { margin: 2px 0; }
+.inv-imp-fx { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.inv-imp-fx label { display: inline-flex; align-items: center; gap: 6px; }
+.inv-imp-fx input { width: 90px; }
+.inv-fx-check { color: var(--warn); font-weight: 600; }
 @media (max-width: 800px) { .abc-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .abc-two { grid-template-columns: 1fr; } }
 .inv-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 1fr); gap: 12px; align-items: start; }
 .inv-body > .card + .card { margin-top: 0; } /* side by side: the gap spaces them, so both tops line up */
