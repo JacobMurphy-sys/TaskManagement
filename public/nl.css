@@ -1146,12 +1146,13 @@ body.nl .nl-board .tcard.open .tc-title { flex: 1 1 calc(100% - 30px); }
 body.nl .nl-board .tcard.open .tc-mini { margin-left: auto; }
 /* a board filling the window (app.js boardFit): the new layout's page padding gives way under it too */
 body.nl #main.has-board-fit { padding-bottom: 10px; }
-/* the sidebar's symbols a size up: 21 px open, 24 px folded to its icons (where they're all there is); the account badge to match */
-body.nl #nl-side .nl-ico { width: 21px; height: 21px; }
-body.nl #nl-side .nl-avatar { width: 25px; height: 25px; font-size: 11px; }
-body.nl.nl-rail #nl-side:not(.nl-peek) .nl-ico { width: 24px; height: 24px; }
-body.nl.nl-rail #nl-side:not(.nl-peek) .nl-avatar { width: 28px; height: 28px; font-size: 12px; }
+/* the sidebar's symbols a size up: one size open and folded (22 px; the account badge 26 px, the logo 28 px), and each
+   placed so its middle is the folded sidebar's middle (32 px in). Folding then only narrows the sidebar: no symbol
+   grows, shrinks or slides, as with the first 18 px symbols. (Centring them only when folded made them ride the
+   shrinking width and snap a size, which jittered.) */
+body.nl #nl-side .nl-ico { width: 22px; height: 22px; }
+body.nl #nl-side .nl-avatar { width: 26px; height: 26px; font-size: 11px; }
 body.nl #nl-side .nl-rail-btn .nl-ico { width: 16px; height: 16px; }
-/* folded to its icons: each symbol in the middle of its row and of the sidebar (the rows kept their left padding and the
-   gap for the hidden label, which put the symbols 3 px right of centre) */
-body.nl.nl-rail #nl-side:not(.nl-peek) :is(.nl-brand, .nl-nav a, .nl-bottom .nl-row, .nl-bottom #bell, .nl-bottom #mail-btn, .nl-bottom #notices-btn, .nl-bottom #menu-btn, .nl-search) { justify-content: center; padding-left: 0; padding-right: 0; gap: 0; }
+body.nl #nl-side :is(.nl-nav a, .nl-bottom .nl-row, .nl-bottom #bell, .nl-bottom #mail-btn, .nl-bottom #notices-btn, .nl-bottom #menu-btn) { padding-left: 9px; }
+body.nl #nl-side .nl-search { padding-left: 8px; }
+body.nl #nl-side .nl-brand { padding-left: 6px; }
