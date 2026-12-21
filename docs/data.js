@@ -69,6 +69,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'nb-row-buttons', date: '2026-12-21', area: 'knowledge', title: 'Bigger buttons on Notebook sections',
+    text: 'The + (a new page) and the ... (rename, colour, share, delete) on a notebook or section are now proper buttons, easy to hit, without making the list any taller.',
+    points: ['The ... also shows when you reach the row with the keyboard, and always on a touch screen'] },
   { id: 'boards-fill-window', date: '2026-12-18', area: 'projects', title: 'Boards fill the window',
     text: 'A board (My lists, the Tasks board, Projects) now reaches down to the bottom of the window: its sideways scrollbar is always along the bottom edge, and you can grab and drag it anywhere in the empty space above.',
     points: ['Columns taller than the window scroll up and down inside the board', 'The line of help moves above the board', 'Boards in lanes, a lane per person, stay as they were'] },
