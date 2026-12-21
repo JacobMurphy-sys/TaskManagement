@@ -763,3 +763,6 @@ folded, so while the sidebar folded each symbol slid with the shrinking width an
 first 18 px symbols never had. Now they are one size in both states (22 px; the account badge 26 px, the logo 28 px)
 and each is placed so its middle is the folded sidebar's middle. Folding only narrows the sidebar: measured through the
 fold, no symbol moves or changes size.
+The divider between the page groups had a different box open (space and a line above the word) than folded (a line
+drawn through a shorter heading), so opening or peeking the sidebar pushed every Operations row down 11 px. The heading
+now has one box in both states, the word only hidden when folded: measured, no row in the sidebar moves up or down.

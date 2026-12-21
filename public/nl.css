@@ -90,7 +90,7 @@ body.nl #nl-side :focus-visible { outline: 2px solid #fff; outline-offset: 1px; 
   body.nl.nl-rail #nl-side.nl-peek { width: 228px; box-shadow: 10px 0 32px rgba(0, 0, 0, .4); }
   body.nl.nl-rail #nl-side:not(.nl-peek) :is(.nl-lbl, .brand-name, .nl-search > span, kbd) { display: none; }
   body.nl.nl-rail #nl-side:not(.nl-peek) .nl-group { color: transparent; background: linear-gradient(var(--nl-side-line), var(--nl-side-line)) 0 calc(100% - 11px) / 100% 1px no-repeat; }
-  body.nl.nl-rail #nl-side:not(.nl-peek) .nl-group:not(:first-child) { margin: 0; padding: 8px 11px 2px; border-top: 0; }
+  body.nl.nl-rail #nl-side:not(.nl-peek) .nl-group:not(:first-child) { background: none; margin-left: 0; margin-right: 0; } /* folded, the same box and line as open, the word hidden: opening the sidebar moves nothing up or down */
   body.nl.nl-rail #nl-side:not(.nl-peek) :is(.nl-count, .count, .ncount) { position: absolute; top: 1px; left: 23px; min-width: 16px; padding: 0 4px; font-size: 10px; line-height: 15px; }
   body.nl.nl-rail #nl-side:not(.nl-peek) .nl-count[hidden] { display: none; }
   body.nl.nl-rail #nl-side:not(.nl-peek) .nl-nav { scrollbar-width: none; }
