@@ -42,7 +42,9 @@ async function renderMaintenance() {
     <div class="kanban-tools"><h1 style="margin:0">Maintenance</h1>${mtTabsHtml('tickets')}</div>
     <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 10px"><div><h2 style="margin:0">Maintenance issues</h2>
       <div class="small muted">Machine condition, recovery, root cause and prevention in one register. Use the issue ID on the paper form.</div></div>
-      <span class="spacer"></span><a class="button" href="api/prod/maint/export.xlsx?${qs()}" download title="These issues, every field">Excel</a><a class="button" href="api/prod/maint/list.pdf?${qs()}" target="_blank" title="These issues as a list to print">PDF</a>
+      <span class="spacer"></span>${d.form ? `<button type="button" id="mt-form-print" title="The paper ticket form, ${d.form.pages === 2 ? 'its two sides' : `${d.form.pages} page${d.form.pages === 1 ? '' : 's'}`}: straight to the printer (choose print on both sides)">Print form</button>` : ''}
+      ${d.form_admin ? `<button type="button" id="mt-form" data-nl-more="Paper ticket form: upload or replace" title="The paper ticket form everyone prints: upload the Excel workbook, see it, replace or remove it">${d.form ? 'Ticket form' : 'Upload ticket form'}</button>` : ''}
+      <a class="button" href="api/prod/maint/export.xlsx?${qs()}" download title="These issues, every field">Excel</a><a class="button" href="api/prod/maint/list.pdf?${qs()}" target="_blank" title="These issues as a list to print">PDF</a>
       <button class="primary" id="mt-new">＋ New issue</button></div>
     <div class="kdb-tiles">
       ${[['Open issues', open.length, 'var(--brand-2)', ''], ['Temporary fix / restored', count((x) => x.restored_date), 'var(--ok)', 'production restored, cause still open'], ['Root cause to investigate', count((x) => !String(x.root_cause || '').trim()), 'var(--warn)', ''],
@@ -63,11 +65,58 @@ async function renderMaintenance() {
     const sh = e.target.closest('[data-mt-show]'); if (sh) { set('mtShow', sh.dataset.mtShow); return; }
     const sg = e.target.closest('[data-mt-stage]'); if (sg) { store.set('mtStage', sg.dataset.mtStage); if (sg.dataset.mtStage) store.set('mtShow', 'open'); renderMaintenance(); return; }
     if (e.target.closest('#mt-new')) { maintForm(null, d); return; }
+    if (e.target.closest('#mt-form-print')) { mtFormPrint(); return; }
+    if (e.target.closest('#mt-form')) { mtFormDialog(d); return; }
     const tr = e.target.closest('tr[data-mt]'); if (tr && !e.target.closest('a')) maintForm(d.items.find((x) => String(x.id) === tr.dataset.mt), d);
   };
   $('#mt-machine').onchange = (e) => set('mtMachine', e.target.value);
   let qt = null; $('#mt-q').oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => { store.set('mtQ', e.target.value); renderMaintenance().then(() => { const i = $('#mt-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 300); };
   if (maintOpenId) { const x = d.items.find((y) => String(y.id) === String(maintOpenId)); maintOpenId = null; if (x) maintForm(x, d); }
+}
+
+// ---- the paper ticket form: uploaded by an admin as an Excel workbook, printed from its pages as drawn -----------
+// (the workbook itself is never sent out: only its pages, so it can be printed but not opened or changed)
+const MT_PAGE = { w: 730, h: 1055 }; // A4 inside 8 mm margins, in CSS pixels
+function mtFormPageHtml(pg, i, scale) {
+  const W = pg.x[pg.x.length - 1]; const H = pg.y[pg.y.length - 1];
+  const [aw, ah] = pg.landscape ? [MT_PAGE.h, MT_PAGE.w] : [MT_PAGE.w, MT_PAGE.h];
+  const k = (scale || 1) * Math.min(1, aw / W, ah / H);
+  return `<div class="mtf-pg${pg.landscape ? ' land' : ''}" style="width:${Math.ceil(W * k)}px;height:${Math.ceil(H * k)}px"><div id="mtf${i}" style="transform:scale(${k});transform-origin:0 0;width:${W}px">${sheetViewHtml(pg, `mtf${i}`)}</div></div>`;
+}
+async function mtFormPrint() {
+  let d; try { d = await api.get('/prod/maint/form/pages'); } catch (err) { toast(err.message, 'error'); return; }
+  const xcss = `.xsheet{position:relative;background:#fff;color:#000;font-family:Calibri,Arial,sans-serif}.xc{position:absolute;box-sizing:border-box;display:flex;overflow:visible;padding:0 2px;line-height:1.15}
+    .xc.xt{z-index:1}.xc.xw{overflow:hidden}.xc.xw>span{min-width:0;width:100%}.xi{position:absolute;z-index:2}.xc .xface{height:.9em;width:.9em;flex:none;display:block}`;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.name)}</title><style>
+    @page { size: A4; margin: 8mm; } @page land { size: A4 landscape; margin: 8mm; } body { margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .mtf-pg { overflow: hidden; break-after: page; } .mtf-pg:last-child { break-after: auto; } .mtf-pg.land { page: land; } ${xcss}
+  </style></head><body>${d.pages.map((pg, i) => mtFormPageHtml(pg, i)).join('')}</body></html>`;
+  const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.append(f);
+  f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
+  toast(d.pages.length === 2 ? 'Ticket form sent to print: choose print on both sides for its two sides' : `Ticket form sent to print (${d.pages.length} page${d.pages.length === 1 ? '' : 's'})`);
+  setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } finally { setTimeout(() => f.remove(), 60000); } }, 400);
+}
+async function mtFormDialog(d) {
+  let p = null; if (d.form) { try { p = await api.get('/prod/maint/form/pages'); } catch { p = null; } }
+  openModal(`<div class="modal-head"><h2 style="margin:0">Paper ticket form</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <p class="small muted" style="margin-top:0">The form people print from Machine tickets (Print form). Upload it as an Excel workbook: each visible sheet is a page (its print area, if it has one, and split at its page breaks), so a front and a back sheet print as the form's two sides. The workbook stays on the server: people can print it but not open or change it.</p>
+    ${p ? `<div class="mtf-meta"><b>${esc(p.name)}</b> · ${p.pages.length} page${p.pages.length === 1 ? '' : 's'}${p.pages.length ? ` (${p.pages.map((x) => esc(x.sheet)).join(', ')})` : ''} · uploaded ${esc(fmtDateTime(p.uploaded_at))}${p.by ? ` by ${esc(p.by)}` : ''}</div>
+      <div class="mtf-prev">${p.pages.map((pg, i) => `<figure><figcaption class="small muted">${(() => { const l = p.pages.length === 2 ? (i ? 'Back' : 'Front') : `Page ${i + 1}`; return l.toLowerCase() === String(pg.sheet).toLowerCase() ? l : `${l} · ${esc(pg.sheet)}`; })()}</figcaption>${mtFormPageHtml(pg, `p${i}`, 0.42)}</figure>`).join('')}</div>`
+    : '<p class="muted">No form uploaded yet.</p>'}
+    <div class="section row"><button type="button" class="small danger" id="mtf-del" ${p ? '' : 'hidden'}>Remove the form</button><div class="spacer"></div>
+      <button type="button" data-action="close-modal">Close</button>${p ? '<button type="button" id="mtf-print">Print</button>' : ''}<button type="button" class="primary" id="mtf-up">${p ? 'Replace…' : 'Upload…'}</button></div>`, { wide: true });
+  const again = async () => { const nd = await api.get('/prod/maint'); renderMaintenance(); mtFormDialog(nd); };
+  $('#mtf-up').onclick = () => {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    i.onchange = async () => { const file = i.files[0]; if (!file) return;
+      try { const r = await fetch(`api/prod/maint/form?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } });
+        const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `It couldn't be read (${r.status})`);
+        toast(`Ticket form uploaded: ${j.pages} page${j.pages === 1 ? '' : 's'}`); await again(); } catch (err) { toast(err.message, 'error'); } };
+    i.click();
+  };
+  if ($('#mtf-print')) $('#mtf-print').onclick = () => mtFormPrint();
+  $('#mtf-del').onclick = async () => { if (!confirm('Remove the ticket form? Nobody can print it until a new one is uploaded.')) return;
+    try { await api.del('/prod/maint/form'); toast('Ticket form removed'); await again(); } catch (err) { toast(err.message, 'error'); } };
 }
 
 // one issue: what happened, recovery, root cause and the permanent fix, follow-up

@@ -1060,6 +1060,20 @@ async function waitForServer() {
           for (const c of ['0390001', '0390002', '0390003', '0390004']) await call('DELETE', `/maint/inv/${byCode(c).id}`);
           await call('PATCH', '/settings', { currency: was.currency, fx_rates: was.fx_rates || '{}' }); }
         for (const c of ['0300001', '0300002', '0300003']) await call('DELETE', `/maint/inv/${byCode(c).id}`); }
+      // the paper ticket form: an admin uploads the workbook; only its pages go out (to print), never the file
+      { const { sheet: fSheet, buildBook: fBook } = require('../src/xlsxbook'); const up = (buf, name = 'Form.xlsx') => fetch(`${BASE}/prod/maint/form?name=${encodeURIComponent(name)}`, { method: 'POST', body: buf, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } }).then(async (r) => ({ s: r.status, j: await r.json() }));
+        assert.equal((await call('GET', '/prod/maint')).form, null, 'no form yet');
+        assert.equal((await up(Buffer.from('not a workbook'))).s, 400);
+        const fFront = fSheet('Front'); fFront.set(1, 1, 'MACHINE TICKET', 'title'); fFront.merges.push('A1:D1'); fFront.set(3, 1, 'Machine', 'header'); fFront.set(3, 2, null, 'inputText');
+        const fBack = fSheet('Back'); fBack.set(1, 1, 'ROOT CAUSE', 'title'); const fHid = fSheet('Lists'); fHid.hidden = true; fHid.set(1, 1, 'x');
+        const u = await up(fBook([fFront, fBack, fHid]), 'Ticket form v3.xlsx'); assert.equal(u.s, 200);
+        assert.deepEqual([u.j.name, u.j.pages, u.j.sides], ['Ticket form v3.xlsx', 2, ['Front', 'Back']], 'two sides: the visible sheets');
+        const fm = await call('GET', '/prod/maint'); assert.deepEqual([fm.form.pages, fm.form_admin], [2, true]);
+        const pg = await call('GET', '/prod/maint/form/pages');
+        assert.ok(pg.pages[0].cells.some((c) => c[2] === 'MACHINE TICKET' && c[5] === 4) && pg.pages[1].cells.some((c) => c[2] === 'ROOT CAUSE'), 'drawn: values, merges');
+        const raw = await fetch(`${BASE}/prod/maint/form`, { headers: { 'X-Requested-With': 'TaskManager' } }); assert.ok(!/spreadsheet|octet/.test(raw.headers.get('content-type') || ''), 'the workbook itself is never sent');
+        await call('DELETE', '/prod/maint/form'); assert.equal((await call('GET', '/prod/maint')).form, null, 'removed');
+        await assert.rejects(call('GET', '/prod/maint/form/pages'), /No ticket form/); }
       // a basket: parts scanned going round, taken out together for one machine; all or none
       { const b1 = await call('POST', '/maint/inv', { name: 'Basket fuse', quantity: 5 }); const b2 = await call('POST', '/maint/inv', { name: 'Basket belt', quantity: 2 });
         await assert.rejects(call('POST', '/maint/inv/basket', { lines: [{ id: b1.id, n: 1 }] }), /which machine/i);

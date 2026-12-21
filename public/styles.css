@@ -3875,3 +3875,9 @@ button.icon.nb-plus:hover { background: color-mix(in srgb, var(--accent) 26%, va
 .board-fit { overflow: auto; box-sizing: border-box; align-content: start; }
 .board-fit.kanban { align-items: flex-start; }
 
+
+/* the paper ticket form (Machine tickets): its pages, small, as they print */
+.mtf-meta { margin-bottom: 8px; }
+.mtf-prev { display: flex; gap: 16px; flex-wrap: wrap; overflow: auto; max-height: 62vh; padding: 4px; user-select: none; }
+.mtf-prev figure { margin: 0; } .mtf-prev figcaption { margin-bottom: 4px; }
+.mtf-prev .mtf-pg { overflow: hidden; box-shadow: 0 1px 6px rgba(0,0,0,.35); background: #fff; }
