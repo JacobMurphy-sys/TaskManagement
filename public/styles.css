@@ -2923,7 +2923,8 @@ a.button:not(.primary) { display: inline-block; background: var(--panel); border
 .fx-srow { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 13px; }
 .fx-stitle { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .fx-meet { margin-top: auto; border-top: 1px dashed var(--border); padding-top: 6px; }
-.fx-meet h4 { margin: 0 0 4px; font-size: 13px; color: var(--accent); }
+.fx-meet h4 { margin: 0 0 4px; font-size: 13px; color: var(--accent); display: inline; }
+.fx-meet > summary { cursor: pointer; margin-bottom: 4px; } .fx-meet > summary::marker { color: var(--accent); }
 .fx-mrow { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; font-size: 13px; }
 .fx-mrow.past { opacity: .55; }
 .fx-mwhen { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 44px; }
