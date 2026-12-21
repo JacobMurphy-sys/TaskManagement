@@ -1545,7 +1545,34 @@ router.get('/prod/maint', h((req, res) => {
     ...db.all('SELECT DISTINCT machine AS name FROM maint_issues WHERE machine IS NOT NULL ORDER BY machine')].map((r) => String(r.name || '').trim()).filter(Boolean))];
   const areas = db.all('SELECT DISTINCT area FROM maint_issues WHERE area IS NOT NULL ORDER BY area').map((r) => r.area);
   const faultTypes = [...new Set([...maint.FAULT_TYPES, ...db.all('SELECT DISTINCT fault_type FROM maint_issues WHERE fault_type IS NOT NULL ORDER BY fault_type').map((r) => r.fault_type)])];
-  res.json({ items, machines, areas, fault_types: faultTypes, statuses: maint.STATUS, stages: maint.STAGES, priorities: maint.PRIORITY, required: maint.REQUIRED, today: new Date().toISOString().slice(0, 10) });
+  res.json({ items, machines, areas, fault_types: faultTypes, statuses: maint.STATUS, stages: maint.STAGES, priorities: maint.PRIORITY, required: maint.REQUIRED, today: new Date().toISOString().slice(0, 10),
+    form: maintFormMeta(), form_admin: orgCanEdit(req) });
+}));
+// the paper ticket form (src/maintform.js): an admin uploads the Excel workbook; it's kept here and never handed out,
+// only its pages as drawn, to print (two pages: the form's two sides)
+const MAINT_FORM = path.join(config.dataDir, 'maintenance', 'ticket-form.xlsx');
+const maintForm = require('./maintform');
+const maintFormMeta = () => { const m = parseJson(getSetting('maint_form')); return m && fs.existsSync(MAINT_FORM) ? m : null; };
+router.get('/prod/maint/form/pages', h((req, res) => {
+  const m = maintFormMeta(); if (!m) throw new HttpError(404, 'No ticket form has been uploaded yet');
+  res.set('Cache-Control', 'no-store');
+  res.json({ ...m, pages: maintForm.pages(fs.readFileSync(MAINT_FORM)) });
+}));
+router.post('/prod/maint/form', express.raw({ type: () => true, limit: '20mb' }), h((req, res) => {
+  if (!orgCanEdit(req)) throw new HttpError(403, 'Only an admin can change the ticket form');
+  if (!req.body?.length) throw new HttpError(400, 'Choose the form (an Excel workbook)');
+  let pages; try { pages = maintForm.check(req.body); } catch (err) { throw new HttpError(400, err.message); }
+  fs.mkdirSync(path.dirname(MAINT_FORM), { recursive: true }); fs.writeFileSync(MAINT_FORM, req.body);
+  const name = String(req.query.name || 'Ticket form.xlsx').replace(/[\\/]/g, ' ').trim().slice(0, 120) || 'Ticket form.xlsx';
+  const meta = { name, uploaded_at: nowIso(), by: whoIs(req), pages: pages.length, sides: pages.map((p) => p.sheet) };
+  setSetting('maint_form', JSON.stringify(meta));
+  log.info('Maintenance ticket form uploaded', { by: meta.by, pages: meta.pages });
+  res.json(meta);
+}));
+router.delete('/prod/maint/form', h((req, res) => {
+  if (!orgCanEdit(req)) throw new HttpError(403, 'Only an admin can change the ticket form');
+  try { fs.rmSync(MAINT_FORM, { force: true }); } catch { /* gone already */ }
+  setSetting('maint_form', ''); res.json({ ok: true });
 }));
 router.post('/prod/maint', h((req, res) => {
   const f = maintFields(req.body); f.created_by = req.account?.id ?? null;
