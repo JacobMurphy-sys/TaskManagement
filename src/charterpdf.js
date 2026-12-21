@@ -10,7 +10,7 @@ const STATUS = { active: ['Active', '#238446'], on_hold: ['On hold', '#b86e00'],
 const RAG = { Green: '#238446', Yellow: '#d49b00', Red: '#c93636' };
 
 // p: the project; x: charterExtras; spent: the costs in its currency
-async function onePager(p, x, { currency = '£', spent = 0, stamp = '' } = {}) {
+async function onePager(p, x, { currency = '€', spent = 0, stamp = '' } = {}) {
   const cur = p.currency || currency;
   const v = charter.values(p, x);
   const comp = charter.completeness(p, x);
