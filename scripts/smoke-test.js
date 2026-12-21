@@ -1109,13 +1109,20 @@ async function waitForServer() {
         for (const c of ['0300001', '0300002', '0300003']) await call('DELETE', `/maint/inv/${byCode(c).id}`); }
       // a basket: parts scanned going round, taken out together for one machine; all or none
       { const b1 = await call('POST', '/maint/inv', { name: 'Basket fuse', quantity: 5 }); const b2 = await call('POST', '/maint/inv', { name: 'Basket belt', quantity: 2 });
-        await assert.rejects(call('POST', '/maint/inv/basket', { lines: [{ id: b1.id, n: 1 }] }), /Which machine/);
+        await assert.rejects(call('POST', '/maint/inv/basket', { lines: [{ id: b1.id, n: 1 }] }), /which machine/i);
         await assert.rejects(call('POST', '/maint/inv/basket', { lines: [] , machine: 'Press 1' }), /empty/);
         await assert.rejects(call('POST', '/maint/inv/basket', { lines: [{ id: b1.id, n: 2 }, { id: b2.urn, n: 3 }], machine: 'Press 1' }), /Not enough in stock, nothing taken out: .*Basket belt \(2 in stock, 3/);
         assert.equal((await call('GET', `/maint/inv/${b1.id}`)).quantity, 5, 'all or none: nothing taken');
         const bk = await call('POST', '/maint/inv/basket', { lines: [{ id: b1.id, n: 2 }, { id: b2.urn, n: 2 }, { id: b1.id, n: 1 }], machine: 'Press 1', note: 'Round one' });
         assert.deepEqual(bk.taken.map((x) => [x.name, x.n, x.left]), [['Basket fuse', 3, 2], ['Basket belt', 2, 0]], 'the same part twice: added up');
-        const mv = (await call('GET', `/maint/inv/${b1.id}`)).moves[0]; assert.deepEqual([mv.change, mv.reason, mv.machine, mv.note], [-3, 'used', 'Press 1', 'Round one'], 'one use, on the machine');
+        const mv = (await call('GET', `/maint/inv/${b1.id}`)).moves.slice(0, 2); assert.deepEqual(mv.map((m) => [m.change, m.reason, m.machine, m.note]).sort(), [[-1, 'used', 'Press 1', 'Round one'], [-2, 'used', 'Press 1', 'Round one']], 'a use per line, on the basket\'s machine');
+        // each line its own day, machine and note; one part on two lines: their sum against its stock
+        await assert.rejects(call('POST', '/maint/inv/basket', { lines: [{ id: b1.id, n: 1, machine: 'Press 2' }, { id: b1.id, n: 2 }] }), /which machine/i);
+        await assert.rejects(call('POST', '/maint/inv/basket', { lines: [{ id: b1.id, n: 1, machine: 'Press 2' }, { id: b1.id, n: 2, machine: 'Press 3' }] }), /2 in stock, 3 in the basket/);
+        const bl = await call('POST', '/maint/inv/basket', { lines: [{ id: b1.id, n: 1, machine: 'Press 2', on: '2026-01-05', note: 'Line A' }, { id: b1.id, n: 1, machine: 'Press 3', note: 'Line B' }] });
+        assert.deepEqual([bl.lines, bl.machines, bl.taken[0].left], [2, ['Press 2', 'Press 3'], 0]);
+        const mv2 = (await call('GET', `/maint/inv/${b1.id}`)).moves.slice(0, 2).map((m) => [m.change, m.machine, m.note, m.used_on, m.qty_after]).sort((x, y) => x[1].localeCompare(y[1]));
+        assert.deepEqual(mv2, [[-1, 'Press 2', 'Line A', '2026-01-05', 1], [-1, 'Press 3', 'Line B', null, 0]], 'a move per line, its own machine, note and day');
         for (const x of [b1, b2]) await call('DELETE', `/maint/inv/${x.id}`); }
       // 📊 the stock report: what changed between two days, by category; as a PDF and in Excel
       { const rp = await call('POST', '/maint/inv', { name: 'Report fuse', category: 'Electrical', quantity: 10 });

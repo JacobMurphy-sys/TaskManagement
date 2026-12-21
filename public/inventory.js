@@ -505,40 +505,55 @@ document.addEventListener('click', (e) => {
   if (b.dataset.invMode === 'basket') invBasketDialog(); else invWeekDialog();
 });
 
-// ---- the basket: each part scanned is one more of it to take out; all taken out together, for one machine -------
-// Kept in this browser until taken out or emptied, so a walk round can be left and picked up again.
-const invBasket = () => { const b = store.get('invBasket', null); return b && Array.isArray(b.lines) ? b : { lines: [], machine: '', note: '' }; };
+// ---- the basket: each part scanned is one more of it to take out; each line with its own day, machine and note ----
+// Kept in this browser until taken out or emptied, so a walk round can be left and picked up again. The fields under
+// the list are what the next scans get (a scan of a part already in the basket for that machine and day adds one to it).
+const invBasket = () => { const b = store.get('invBasket', null); const B = b && Array.isArray(b.lines) ? b : { lines: [] };
+  const today = invYmd(new Date()); B.next = B.next || { machine: B.machine || '', on: '', note: B.note || '' };
+  for (const l of B.lines) { if (l.machine === undefined) l.machine = B.machine || ''; if (l.on === undefined) l.on = today; if (l.note === undefined) l.note = B.note || ''; }
+  return B; };
 const invBasketBadge = () => { const n = invBasket().lines.reduce((t, l) => t + l.n, 0); return n ? ` · basket ${n}` : ''; };
 const invBasketSave = (b) => { store.set('invBasket', b); const el = document.getElementById('inv-bk-badge'); if (el) el.textContent = invBasketBadge(); }; // (Change stock shows it)
+const invBasketEmpty = () => ({ lines: [], next: { machine: '', on: '', note: '' } });
 async function invBasketDialog() {
   if (!invMachines) { try { invMachines = (await api.get('/prod/maint')).machines || []; } catch { invMachines = []; } }
   const B = invBasket(); const today = invYmd(new Date());
   openModal(`<div class="modal-head"><h2 style="margin:0">Change stock</h2>${invModeSwitch('basket')}<button class="icon" data-action="close-modal">✕</button></div>
-    <p class="small muted" style="margin-top:0">Go round with the scanner: each label scanned puts one of that part in the basket, and scanning it again adds another. Then say which machine they were for and take them all out together.</p>
+    <p class="small muted" style="margin-top:0">Go round with the scanner: each label scanned puts one of that part in the basket, and scanning it again adds another. Each line has its own date, machine and note; the next scans get the ones set under the list. Then take them all out together.</p>
     <label class="f" style="margin:0">Scan a label<input type="search" id="inv-bk-scan" class="inv-wk-scan" placeholder="Scan the barcode, or type its INV number or part code" autocomplete="off" spellcheck="false"></label>
+    <datalist id="inv-bk-mlist">${(invMachines || []).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
     <div id="inv-bk-lines" class="inv-bk-lines"></div>
-    <form id="inv-bk-form" class="inv-bk-form">
-      <label class="f">Machine<input type="text" name="machine" list="inv-bk-mlist" value="${esc(B.machine || '')}" placeholder="Which machine they were for" autocomplete="off" required><datalist id="inv-bk-mlist">${(invMachines || []).map((m) => `<option value="${esc(m)}">`).join('')}</datalist></label>
-      <label class="f">Date<input type="date" name="on" value="${today}" max="${today}"></label>
-      <label class="f inv-bk-note">Note<input type="text" name="note" value="${esc(B.note || '')}" placeholder="Optional: the job, the ticket…"></label></form>
+    <form id="inv-bk-form" class="inv-bk-next"><div class="inv-bk-next-h"><b class="small">For the next scans</b>
+        <button type="button" class="small" id="inv-bk-all" title="Put this date, machine and note on every line in the basket (empty ones are left as they are)">Set on every line</button></div>
+      <div class="inv-bk-form">
+        <label class="f">Machine<input type="text" name="machine" list="inv-bk-mlist" value="${esc(B.next.machine || '')}" placeholder="Which machine they're for" autocomplete="off"></label>
+        <label class="f">Date<input type="date" name="on" value="${esc(B.next.on || today)}" max="${today}"></label>
+        <label class="f inv-bk-note">Note<input type="text" name="note" value="${esc(B.next.note || '')}" placeholder="Optional: the job, the ticket…"></label></div></form>
     <div class="section row"><button type="button" class="small danger" id="inv-bk-empty">Empty the basket</button><div class="spacer"></div>
       <button type="button" data-action="close-modal" title="The basket is kept: carry on later">Close</button><button type="button" class="primary" id="inv-bk-go"></button></div>`, { wide: true });
-  const scan = $('#inv-bk-scan'); const form = $('#inv-bk-form');
+  const scan = $('#inv-bk-scan'); const form = $('#inv-bk-form'); let tried = false;
   const draw = (hit) => {
-    const b = invBasket(); const units = b.lines.reduce((t, l) => t + l.n, 0); const over = b.lines.filter((l) => l.n > l.qty);
-    $('#inv-bk-lines').innerHTML = b.lines.length ? `<table class="log inv-bk-t"><thead><tr><th>Part</th><th class="num">In stock</th><th class="num">Taking</th><th></th></tr></thead><tbody>
-      ${b.lines.map((l, i) => `<tr class="${l.id === hit ? 'inv-bk-hit' : ''} ${l.n > l.qty ? 'inv-bk-over' : ''}"><td><span class="inv-urn">${esc(l.urn)}</span> <b>${esc(l.name)}</b>${l.location ? `<div class="small muted">Kept at ${esc(l.location)}</div>` : ''}</td>
-        <td class="num">${l.qty}${l.n > l.qty ? '<div class="small inv-fx-check">not enough</div>' : ''}</td>
-        <td class="num nowrap"><div class="inv-bk-n"><button type="button" class="small" data-bk="${i}" data-d="-1" aria-label="One fewer ${esc(l.name)}">−</button><input type="number" min="1" step="1" value="${l.n}" data-bk-n="${i}" aria-label="How many ${esc(l.name)}"><button type="button" class="small" data-bk="${i}" data-d="1" aria-label="One more ${esc(l.name)}">+</button></div></td>
-        <td><button type="button" class="icon small" data-bk-del="${i}" title="Take it out of the basket" aria-label="Take ${esc(l.name)} out of the basket">✕</button></td></tr>`).join('')}</tbody></table>`
+    const b = invBasket(); const units = b.lines.reduce((t, l) => t + l.n, 0);
+    const per = new Map(); for (const l of b.lines) per.set(l.id, (per.get(l.id) || 0) + l.n); // (one part on several lines: their sum against its stock)
+    const isOver = (l) => per.get(l.id) > l.qty; const over = b.lines.filter(isOver); const noMachine = b.lines.filter((l) => !String(l.machine || '').trim());
+    $('#inv-bk-lines').innerHTML = b.lines.length ? `<table class="log inv-bk-t"><thead><tr><th>Part</th><th class="num">In stock</th><th class="num">Taking</th><th></th></tr></thead>
+      ${b.lines.map((l, i) => `<tbody class="inv-bk-line ${i === hit ? 'inv-bk-hit' : ''} ${isOver(l) ? 'inv-bk-over' : ''}"><tr><td><span class="inv-urn">${esc(l.urn)}</span> <b>${esc(l.name)}</b>${l.location ? `<span class="small muted"> · kept at ${esc(l.location)}</span>` : ''}</td>
+        <td class="num">${l.qty}${isOver(l) ? '<div class="small inv-fx-check">not enough</div>' : ''}</td>
+        <td class="num nowrap"><div class="inv-bk-n"><button type="button" class="small" data-bk="${i}" data-d="-1" aria-label="One fewer ${esc(l.name)}">−</button><input type="number" min="1" step="1" value="${l.n}" data-bk-f="n" data-i="${i}" aria-label="How many ${esc(l.name)}"><button type="button" class="small" data-bk="${i}" data-d="1" aria-label="One more ${esc(l.name)}">+</button></div></td>
+        <td><button type="button" class="icon small" data-bk-del="${i}" title="Take it out of the basket" aria-label="Take ${esc(l.name)} out of the basket">✕</button></td></tr>
+        <tr class="inv-bk-why"><td colspan="4"><div class="inv-bk-form">
+          <input type="text" list="inv-bk-mlist" value="${esc(l.machine || '')}" data-bk-f="machine" data-i="${i}" placeholder="Machine (needed)" aria-label="${esc(l.name)}: machine" autocomplete="off" class="${tried && !String(l.machine || '').trim() ? 'inv-need' : ''}">
+          <input type="date" value="${esc(l.on || today)}" max="${today}" data-bk-f="on" data-i="${i}" aria-label="${esc(l.name)}: date">
+          <input type="text" value="${esc(l.note || '')}" data-bk-f="note" data-i="${i}" placeholder="Note" aria-label="${esc(l.name)}: note"></div></td></tr></tbody>`).join('')}</table>`
       : '<p class="muted inv-bk-none">The basket is empty: scan a part\'s label to put one in.</p>';
-    const go = $('#inv-bk-go'); go.textContent = units ? `Take out ${units} (${b.lines.length} part${b.lines.length === 1 ? '' : 's'})` : 'Take out'; go.disabled = !units || over.length > 0;
-    go.title = over.length ? 'More in the basket than in stock: lower it first' : '';
+    const go = $('#inv-bk-go'); go.textContent = units ? `Take out ${units} (${b.lines.length} line${b.lines.length === 1 ? '' : 's'})` : 'Take out'; go.disabled = !units || over.length > 0;
+    go.title = over.length ? 'More in the basket than in stock: lower it first' : noMachine.length ? `${noMachine.length} line${noMachine.length === 1 ? ' has' : 's have'} no machine yet` : '';
     $('#inv-bk-empty').hidden = !b.lines.length;
-    modalFormDirty = false; // (the basket is kept, so closing loses nothing)
-    if (hit) $('#inv-bk-lines .inv-bk-hit')?.scrollIntoView({ block: 'nearest' });
+    setTimeout(() => { modalFormDirty = false; }); // (the basket is kept, so closing loses nothing)
+    if (hit !== undefined) $('#inv-bk-lines .inv-bk-hit')?.scrollIntoView({ block: 'nearest' });
   };
   const change = (fn) => { const b = invBasket(); fn(b); b.lines = b.lines.filter((l) => l.n > 0); invBasketSave(b); return b; };
+  const next = () => { const f = Object.fromEntries(new FormData(form)); return { machine: f.machine.trim(), on: f.on || today, note: f.note.trim() }; };
   const find = async (v) => {
     const k = v.trim().toUpperCase(); const m = k.match(/^INV-?0*(\d+)$/);
     const local = (INV?.items || []).find((p) => String(p.urn).toUpperCase() === k || (m && p.id === Number(m[1])) || (p.part_code && String(p.part_code).toUpperCase() === k));
@@ -547,32 +562,37 @@ async function invBasketDialog() {
   scan.addEventListener('keydown', async (e) => {
     if (e.key !== 'Enter') return; e.preventDefault(); const v = scan.value.trim(); if (!v) return;
     let p; try { p = await find(v); } catch (err) { toast(err.message, 'error'); scan.select(); return; }
-    change((b) => { const i = b.lines.findIndex((l) => l.id === p.id);
+    const nx = next();
+    change((b) => { const i = b.lines.findIndex((l) => l.id === p.id && (l.machine || '') === nx.machine && (l.on || today) === nx.on); // the same part, for the same machine and day
       if (i >= 0) { const [l] = b.lines.splice(i, 1); l.n++; l.qty = p.quantity; b.lines.unshift(l); } // (the last scanned on top)
-      else b.lines.unshift({ id: p.id, urn: p.urn, name: p.name, location: p.location || '', qty: p.quantity, n: 1 }); });
-    scan.value = ''; draw(p.id); scan.focus();
+      else b.lines.unshift({ id: p.id, urn: p.urn, name: p.name, location: p.location || '', qty: p.quantity, n: 1, ...nx }); });
+    scan.value = ''; draw(0); scan.focus();
   });
-  $('#inv-bk-lines').addEventListener('click', (e) => {
+  const lines = $('#inv-bk-lines');
+  lines.addEventListener('click', (e) => {
     const t = e.target.closest('[data-bk], [data-bk-del]'); if (!t) return;
     change((b) => { if (t.dataset.bkDel !== undefined) b.lines.splice(Number(t.dataset.bkDel), 1); else b.lines[Number(t.dataset.bk)].n += Number(t.dataset.d); }); draw();
   });
-  $('#inv-bk-lines').addEventListener('change', (e) => {
-    const t = e.target.closest('[data-bk-n]'); if (!t) return; const n = Math.max(0, Math.round(Number(t.value) || 0));
-    change((b) => { b.lines[Number(t.dataset.bkN)].n = n; }); draw();
+  // a line's count, date, machine or note: kept as typed (redrawn only for the count, which can change the totals)
+  lines.addEventListener('input', (e) => { const t = e.target.closest('[data-bk-f]'); if (!t || t.dataset.bkF === 'n') return; change((b) => { b.lines[Number(t.dataset.i)][t.dataset.bkF] = t.value; }); if (t.value.trim()) t.classList.remove('inv-need'); setTimeout(() => { modalFormDirty = false; }); });
+  lines.addEventListener('change', (e) => {
+    const t = e.target.closest('[data-bk-f="n"]'); if (!t) return; const n = Math.max(0, Math.round(Number(t.value) || 0));
+    change((b) => { b.lines[Number(t.dataset.i)].n = n; }); draw();
   });
-  // a label scanned while in a box (a count, the note): it goes to the scan box, not into the box
-  $('#inv-bk-lines').addEventListener('keydown', (e) => { if (e.target.type === 'number' && e.key.length === 1 && /[a-z]/i.test(e.key) && !e.ctrlKey && !e.metaKey) { e.preventDefault(); scan.value = e.key; scan.focus(); } });
-  form.addEventListener('input', () => { const f = Object.fromEntries(new FormData(form)); change((b) => { b.machine = f.machine; b.note = f.note; }); setTimeout(() => { modalFormDirty = false; }); }); // (kept: nothing to lose)
+  // a label scanned while in a count box: it goes to the scan box (its letters can't go in a number)
+  lines.addEventListener('keydown', (e) => { if (e.target.type === 'number' && e.key.length === 1 && /[a-z]/i.test(e.key) && !e.ctrlKey && !e.metaKey) { e.preventDefault(); scan.value = e.key; scan.focus(); } });
+  form.addEventListener('input', () => { const nx = next(); change((b) => { b.next = nx; }); setTimeout(() => { modalFormDirty = false; }); });
   form.addEventListener('submit', (e) => e.preventDefault());
-  $('#inv-bk-empty').onclick = () => { if (!confirm('Empty the basket? Nothing is taken out.')) return; invBasketSave({ lines: [], machine: '', note: '' }); form.machine.value = ''; form.note.value = ''; draw(); scan.focus(); };
+  $('#inv-bk-all').onclick = () => { const nx = next(); change((b) => { for (const l of b.lines) { if (nx.machine) l.machine = nx.machine; if (nx.on) l.on = nx.on; if (nx.note) l.note = nx.note; } }); draw(); };
+  $('#inv-bk-empty').onclick = () => { if (!confirm('Empty the basket? Nothing is taken out.')) return; invBasketSave(invBasketEmpty()); form.machine.value = ''; form.note.value = ''; form.on.value = today; draw(); scan.focus(); };
   $('#inv-bk-go').onclick = async (e) => {
-    const b = invBasket(); const f = Object.fromEntries(new FormData(form));
-    if (!f.machine.trim()) { toast('Which machine were they for?', 'error'); form.machine.focus(); return; }
+    const b = invBasket(); const miss = b.lines.findIndex((l) => !String(l.machine || '').trim());
+    if (miss >= 0) { tried = true; draw(); toast('Which machine was each one used on? The lines marked have none yet.', 'error'); lines.querySelector(`[data-bk-f="machine"][data-i="${miss}"]`)?.focus(); return; }
     e.target.disabled = true;
     try {
-      const r = await api.post('/maint/inv/basket', { lines: b.lines.map((l) => ({ id: l.id, n: l.n })), machine: f.machine, note: f.note, on: f.on });
-      invBasketSave({ lines: [], machine: '', note: '' }); closeModal();
-      toast(`Taken out for ${r.machine}: ${r.taken.reduce((t, x) => t + x.n, 0)} of ${r.taken.length} part${r.taken.length === 1 ? '' : 's'}`);
+      const r = await api.post('/maint/inv/basket', { lines: b.lines.map((l) => ({ id: l.id, n: l.n, machine: l.machine, on: l.on, note: l.note })) });
+      invBasketSave(invBasketEmpty()); closeModal();
+      toast(`Taken out: ${r.taken.reduce((t, x) => t + x.n, 0)} of ${r.taken.length} part${r.taken.length === 1 ? '' : 's'}, for ${r.machines.join(', ')}`);
       await renderInventory();
     } catch (err) { toast(err.message, 'error'); e.target.disabled = false; }
   };
