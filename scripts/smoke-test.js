@@ -882,6 +882,30 @@ async function waitForServer() {
       }
       const L = await call('GET', '/prod/maint');
       assert.ok(L.items.length === 2 && L.machines.includes('MX1') && L.stages.verify && L.priorities[4] === 'Critical', 'the register, machines and choices');
+      { // 📊 Ticket reports: downtime read as hours, the period's figures, the trend, Paretos, repeats, a machine's history, Excel
+        const R = require('../src/maintreport');
+        assert.deepEqual(['4 h', '45 min', '1h30', 'a shift', '2 days', 'none', 'most of the morning'].map(R.downtimeHours), [4, 0.8, 1.5, 8, 48, 0, null], 'downtime as hours, or not read');
+        const d0 = new Date(); const ago = (n) => { const d = new Date(d0); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+        assert.ok(L.fault_types.includes('Mechanical'), 'the fault types offered');
+        const r1 = await call('POST', '/prod/maint', { description: 'Report: jam', machine: 'RPT-M', area: 'Feed', fault_type: 'Mechanical', reported_date: ago(40), restored_date: ago(39), downtime: '2 h', status: 'closed', completion_date: ago(30), root_cause: 'Guide loose' });
+        const r2 = await call('POST', '/prod/maint', { description: 'Report: jam again', machine: 'RPT-M', area: 'Feed', fault_type: 'Mechanical', reported_date: ago(20), downtime: 'a shift' });
+        const r3 = await call('POST', '/prod/maint', { description: 'Report: sensor', machine: 'RPT-N', fault_type: 'Electrical', reported_date: ago(5), downtime: 'ages' });
+        assert.equal(r1.fault_type, 'Mechanical', 'a ticket keeps its fault type');
+        const rep = await call('GET', '/prod/maint/report?months=3');
+        const mr = rep.machines.find((x) => x.machine === 'RPT-M');
+        assert.deepEqual([mr.raised, mr.open, mr.days_to_close, mr.downtime_h, mr.repeats], [2, 1, 10, 10, 1], 'a machine: raised, open, days to close, downtime, the repeat');
+        assert.ok(rep.unread.some((x) => x.id === r3.id), 'downtime it can\'t read: listed, not guessed');
+        const pm = rep.pareto.fault_type.downtime.rows.find((x) => x.name === 'Mechanical');
+        assert.ok(pm && pm.value >= 10 && rep.pareto.machine.tickets.rows.length >= 2, 'Paretos by fault type in hours, by machine in tickets');
+        assert.ok(rep.trend.length >= 3 && rep.trend.some((x) => x.closed >= 1), 'the trend, month by month');
+        const only = await call('GET', '/prod/maint/report?months=3&machine=rpt-n');
+        assert.deepEqual([only.kpis.raised, only.machines.map((x) => x.machine)], [1, ['RPT-N']], 'one machine (any case)');
+        const hist = await call('GET', '/prod/maint/history?machine=RPT-M');
+        assert.deepEqual([hist.kpis.tickets, hist.tickets[0].id, hist.tickets[0].repeat_of, hist.tickets[1].root_cause], [2, r2.id, r1.ref, 'Guide loose'], 'a machine\'s history, newest first, with the repeat');
+        const rx = await fetch(`${BASE}/prod/maint/report.xlsx?months=3`); const rb = require('../src/xlsxread').readBook(Buffer.from(await rx.arrayBuffer()));
+        assert.ok(['Summary', 'Trend', 'Pareto', 'Machines', 'Tickets'].every((n) => rb.sheet(n)) && [...rb.sheet('Tickets').cells.values()].some((c) => c.v === 'Report: jam again'), 'the report in Excel');
+        for (const x of [r1, r2, r3]) await call('DELETE', `/prod/maint/${x.id}`);
+      }
       assert.ok(L.items.find((x) => x.id === m2.id).age_days > 30, 'its age in calendar days');
       const xr = await fetch(`${BASE}/prod/maint/export.xlsx?status=all`, { headers: { 'X-Requested-With': 'TaskManager' } }); const xb = Buffer.from(await xr.arrayBuffer());
       const { readBook } = require('../src/xlsxread'); const mb = readBook(xb);

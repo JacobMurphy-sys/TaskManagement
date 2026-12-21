@@ -74,6 +74,9 @@ window.TIMELINE = {
   PINS: [
   { id: 'nb-linked-delete', date: '2026-12-21', area: 'knowledge', title: 'Linked notes can be deleted again',
     text: 'With accounts on, deleting a Notebook page that was linked to a meeting, a task or another page stopped with an error. It now deletes, and its links go with it.' },
+  { id: 'maint-ticket-reports', date: '2026-12-21', area: 'production', title: 'Ticket reports for maintenance',
+    text: 'A new Ticket reports tab shows what the machine tickets say over a period: how many were raised and closed each month, how long they took, the downtime, and which machines, areas and kinds of fault come up most.',
+    points: ['A Pareto by machine, area or fault type, in tickets or downtime hours; a bar opens those tickets', 'Each machine\'s history: every ticket with its root cause and fix, the repeats, and the spare parts used on it', 'Tickets get a fault type; the report goes to Excel'] },
   { id: 'abc-inventory', date: '2026-12-21', area: 'production', title: 'ABC analysis of the spare parts',
     text: 'Each spare part now has a price and a criticality, and SITHUB sorts the parts into A, B and C by what their use costs, so the few that make up most of the spend stand out, beside how critical each is.',
     points: ['Worked out by itself from the last year of use; the cut-offs can be changed', 'A class by criticality grid, a Pareto chart and the parts not used', 'Prices for many parts at once through a controlled price sheet: export it, fill in the yellow column, import it, see every change before it is saved'] },
