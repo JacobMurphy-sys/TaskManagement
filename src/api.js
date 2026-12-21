@@ -5364,7 +5364,7 @@ router.post('/plan/upload', express.raw({ type: '*/*', limit: '50mb' }), h((req,
 // ------------------------------------------------------------------ settings & areas
 
 const SETTING_DEFAULTS = {
-  currency: '£', fx_rates: '{}', report_last_sent: '',
+  currency: '€', fx_rates: '{}', report_last_sent: '',
   // Weekly KPIs: where the CI workbook is, its sheets, and where the A3 copy is saved
   // ({year} {yy} {wk} {week} are filled in from the reporting week).
   kpi_workbook_path: '', kpi_a3_sheet: 'A3 Weekly Report', kpi_db_sheet: 'Database', kpi_week_cell: 'B2',

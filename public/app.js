@@ -407,7 +407,7 @@ function linkList(text) {
 // State, routing & sidebar
 // ======================================================================
 
-const state = { projects: [], view: null, project: null, settings: { currency: '£' }, areas: [] };
+const state = { projects: [], view: null, project: null, settings: { currency: '€' }, areas: [] };
 const main = () => $('#main');
 
 async function loadProjects() {
@@ -1846,7 +1846,7 @@ const projCur = (p) => (p && p.currency) || state.settings.currency;
 // exchange rates from Settings: what one of each currency is in the app's ({ '€': 0.86 }); the app's own is 1
 const fxRates = () => { let o = {}; try { o = JSON.parse(state.settings.fx_rates || '{}') || {}; } catch { /* none */ } o = Object.fromEntries(Object.entries(o).map(([k, v]) => [k.trim(), v])); o[state.settings.currency.trim()] = 1; return o; };
 const fxConvert = (amount, from, to) => { const r = fxRates(); from = String(from).trim(); to = String(to).trim(); return r[from] > 0 && r[to] > 0 ? Math.round(((Number(amount) * r[from]) / r[to]) * 100) / 100 : null; };
-const CURRENCIES = ['£', '€', '$', 'CHF', 'kr', 'zł', '¥'];
+const CURRENCIES = ['€', '£', '$', 'CHF', 'kr', 'zł', '¥'];
 const fxRow = (c, v) => `<div class="row fx-row" style="gap:6px;align-items:center;margin-top:4px">1 <input type="text" class="fx-c" maxlength="5" list="fx-curs" value="${esc(c)}" placeholder="€" style="max-width:80px">${curList('fx-curs')} = <input type="number" class="fx-v" min="0" step="0.0001" value="${esc(String(v))}" style="max-width:120px"> ${esc(state.settings.currency)} <button type="button" class="icon fx-rm" title="Remove">✕</button></div>`;
 const curList = (id) => `<datalist id="${id}">${[...new Set([...CURRENCIES, ...Object.keys(fxRates())])].map((c) => `<option value="${esc(c)}">`).join('')}</datalist>`;
 const curSym = (c) => { const x = String(c || '').trim(); return /[A-Za-z.]$/.test(x) ? `${x} ` : x; }; // CHF 10.00, €10.00
@@ -2246,7 +2246,7 @@ async function renderSettings() {
   const fxWire = () => { $$('.fx-row input').forEach((i) => { i.onchange = () => fxSave().catch((err) => toast(err.message, 'error')); }); $$('.fx-rm').forEach((b) => { b.onclick = () => { b.closest('.fx-row').remove(); fxSave().catch((err) => toast(err.message, 'error')); }; }); };
   fxWire(); $('#fx-add').onclick = () => { $('#fx-rows').insertAdjacentHTML('beforeend', fxRow('', '')); fxWire(); $$('.fx-c').pop().focus(); };
   $('#currency').addEventListener('change', async (e) => {
-    state.settings = await api.patch('/settings', { currency: e.target.value || '£' });
+    state.settings = await api.patch('/settings', { currency: e.target.value || '€' });
     toast('Currency saved');
   });
   const extra = document.createElement('div');

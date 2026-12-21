@@ -693,7 +693,7 @@ Anything with a date can be moved while keeping its earlier dates: tasks, projec
 - **Open an idea** by clicking its row. Edit any field (changes save automatically), change its status (*Rejected* and *Implemented* close it), add time-stamped notes, and see its full history.
 - **Impact and effort** (1–5 each) give a **value score** out of 25 (impact × (6 − effort)). Sort the list by *Best value first*, or switch to **▦ Quick wins** to see ideas in a 2×2 grid: quick wins, big projects, fill-ins and ones to reconsider.
 - **Escalate to project** creates a project from the idea. You confirm the name, description, priority and dates, and can list the first (baseline) tasks. The project's timeline gets a summary note (submitter, area, cost) and, optionally, copies of the idea's notes. The idea is marked *Escalated* and the two link to each other.
-- **Settings** manages the *Area* list. Add areas, rename them, or untick *Active* to hide one without affecting ideas that already use it. You can also set the currency symbol used for costs here (default £) — the app's, for idea costs and for every project that doesn't set its own — and the exchange rates for costs logged in another currency.
+- **Settings** manages the *Area* list. Add areas, rename them, or untick *Active* to hide one without affecting ideas that already use it. You can also set the currency symbol used for costs here (default €) — the app's, for idea costs and for every project that doesn't set its own — and the exchange rates for costs logged in another currency.
 
 ---
 
