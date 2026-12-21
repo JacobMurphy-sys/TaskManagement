@@ -774,3 +774,6 @@ The search box in the sidebar is 36 px tall, as the page rows below it (was 38 p
 A page's row of controls comes up into the head with up to five when they're all plain buttons (three otherwise):
 Maintenance › Inventory's Blank cards, Lists, ABC and Report now sit beside + Add a part, and the row under the tabs
 is gone. Swept every page at 1440 and 1280 wide: only Inventory changed, and no head runs over.
+Machine tickets the same way: its section heading (Maintenance issues, a line, Excel, PDF, + New issue) went; + New
+issue is the head's main action, Excel and PDF are under ⋯ (as every page's exports), the line is the ⓘ beside the title.
+The page listens for clicks on #main as a whole, so the moved button hands its clicks to that listener.

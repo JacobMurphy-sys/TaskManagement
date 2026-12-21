@@ -68,6 +68,25 @@ function nlPageAfter(view) {
   // (the same page with no row this time, one idea open say: the head kept from before goes)
   if (!tools && !bareH1) { const h0 = $('#nl-pagehead'); if (h0?.dataset.owner === 'page' && typeof nlHeadClear === 'function') nlHeadClear(); return; }
   if ((tools || bareH1).dataset.nlLifted) return; // (this row's parts are in the head already)
+  // a row with no main action of its own, and straight under it a section heading that has one (Maintenance's Machine
+  // tickets: "Maintenance issues", a line about it, Excel, PDF, + New issue): its actions join the row, so they come up
+  // into the head as any row's do; its heading goes (the tab says it), its line becomes the page's note
+  if (tools && !$(':scope > .primary', tools)) {
+    const sec = tools.nextElementSibling;
+    if (sec && sec.matches('.row') && $(':scope > div > h2', sec) && $(':scope > .primary', sec)) {
+      const line = $(':scope > div > .small', sec);
+      if (line) { const note = document.createElement('span'); note.className = 'small muted'; note.textContent = line.textContent.trim(); tools.append(note); }
+      const acts = [...sec.children].filter((el) => el.matches('a, button, label.button'));
+      // (the page listens for clicks on #main as a whole — Machine tickets' + New issue: out of it in the head, a click is
+      // handed to that listener as if it were still there)
+      for (const el of acts.filter((x) => x.matches('button'))) {
+        el.addEventListener('click', (e) => { const m2 = main(); if (m2.contains(el) || typeof m2.onclick !== 'function') return;
+          m2.onclick.call(m2, { target: e.target, currentTarget: m2, preventDefault: () => e.preventDefault(), stopPropagation: () => e.stopPropagation() }); });
+      }
+      tools.append(...acts);
+      sec.classList.add('nl-hid');
+    }
+  }
   const h1 = tools ? $(':scope > h1', tools) : bareH1;
   const k = nlParts(); const head = nlPageHead(); head.dataset.owner = 'page'; head.dataset.view = view;
   const title = (typeof nlTop === 'function' && nlTop(view) && nlLabel(view)) || h1?.textContent.trim() || '';
