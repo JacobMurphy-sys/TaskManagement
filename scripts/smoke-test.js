@@ -1089,6 +1089,20 @@ async function waitForServer() {
         const urns = [...mz.sheet('Prices').cells.values()].filter((c) => c.col === 1 && /^INV-/.test(String(c.v))).map((c) => c.v);
         assert.ok(urns.includes(byCode('0300002').urn) && !urns.includes(byCode('0300001').urn), 'the price sheet of only the parts with no price');
         assert.ok((await call('GET', `/search?q=0300002`)).maint_parts.some((x) => x.part_code === undefined || x.id === byCode('0300002').id), 'search finds a part by its part code');
+        // prices in EUR / USD / GBP converted to SITHUB's currency (£ here): at the rate in Settings, or one given; kept on import
+        { const cl = (rows2) => { const sh = sheet('Sheet1'); ['Part code', 'Part desc.', 'Qty.', 'Average price', 'Currency'].forEach((h, i) => sh.set(1, i + 1, h, 'bold'));
+            rows2.forEach((x, i) => x.forEach((v, c) => sh.set(2 + i, c + 1, v, typeof v === 'number' ? 'dec' : 'text'))); return buildBook([sh]); };
+          const was = await call('GET', '/settings'); await call('PATCH', '/settings', { currency: '£', fx_rates: JSON.stringify({ '€': 0.5 }) });
+          const F = cl([['0390001', 'FX euro', 1, 10, 'EUR'], ['0390002', 'FX pound', 1, 10, 'GBP'], ['0390003', 'FX franc', 1, 10, 'CHF'], ['0390004', 'FX dollar', 1, 10, 'USD']]);
+          let fr = await imp(F); const pr = (c) => fr.j.new.find((x) => x.code === c);
+          assert.deepEqual([pr('0390001').price, pr('0390001').orig.cur, pr('0390002').price, pr('0390003').price], [5, 'EUR', 10, 10], '€10 at the Settings rate 0.5; £ as it is; CHF as it is');
+          assert.ok(fr.j.warnings.some((w) => /CHF/.test(w)) && fr.j.fx.find((x) => x.code === 'USD').source === 'start', 'CHF warned; USD at a starting rate, to check');
+          fr = await imp(F, '?rate_USD=0.8&apply=1'); assert.equal(fr.s, 200);
+          iv = await call('GET', '/maint/inv');
+          assert.deepEqual([byCode('0390001').unit_cost, byCode('0390004').unit_cost], [5, 8], 'saved converted');
+          assert.equal(JSON.parse((await call('GET', '/settings')).fx_rates).$, 0.8, 'the USD rate used kept in Settings');
+          for (const c of ['0390001', '0390002', '0390003', '0390004']) await call('DELETE', `/maint/inv/${byCode(c).id}`);
+          await call('PATCH', '/settings', { currency: was.currency, fx_rates: was.fx_rates || '{}' }); }
         for (const c of ['0300001', '0300002', '0300003']) await call('DELETE', `/maint/inv/${byCode(c).id}`); }
       // 📊 the stock report: what changed between two days, by category; as a PDF and in Excel
       { const rp = await call('POST', '/maint/inv', { name: 'Report fuse', category: 'Electrical', quantity: 10 });

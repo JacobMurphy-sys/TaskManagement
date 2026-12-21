@@ -311,7 +311,7 @@ function invImportPick() {
   i.onchange = () => { if (i.files[0]) invImportDialog(i.files[0]); }; i.click();
 }
 async function invImportDialog(file, opts = { prices: 'fill', stock: 'new' }) {
-  const send = async (apply) => { const q = new URLSearchParams({ ...opts, ...(apply ? { apply: 1 } : {}) });
+  const send = async (apply) => { const q = new URLSearchParams({ ...opts, ...(apply ? { apply: 1 } : {}) }); // (opts.rate_EUR…: the rates as checked)
     const r = await fetch(`api/maint/inv/import?${q}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `The list couldn't be read (${r.status})`); return j; };
   let d; try { d = await send(false); } catch (err) { toast(err.message, 'error'); return; }
@@ -326,17 +326,23 @@ async function invImportDialog(file, opts = { prices: 'fill', stock: 'new' }) {
     <form class="inv-imp-opts" id="imp-opts">
       <fieldset><legend class="small muted">Prices of parts already here</legend><label><input type="radio" name="prices" value="fill" ${opts.prices === 'fill' ? 'checked' : ''}> only where SITHUB has none</label><label><input type="radio" name="prices" value="overwrite" ${opts.prices === 'overwrite' ? 'checked' : ''}> the list's price wherever it has one</label></fieldset>
       <fieldset><legend class="small muted">Stock of parts already here</legend><label><input type="radio" name="stock" value="new" ${opts.stock === 'new' ? 'checked' : ''}> leave it (only new parts take the list's)</label><label><input type="radio" name="stock" value="all" ${opts.stock === 'all' ? 'checked' : ''}> count them to the list (a stock count)</label></fieldset></form>
+    ${d.fx?.length ? `<form class="inv-imp-fx" id="imp-fx"><span class="small muted">Converted to ${esc(state.settings.currency)} at</span>${d.fx.map((x) => `<label title="${x.source === 'settings' ? 'The rate in Settings' : x.source === 'given' ? 'As you set it here' : 'A starting rate: check it'}">1 ${x.code} = <input type="number" name="rate_${x.code}" step="0.0001" min="0" value="${x.rate}" inputmode="decimal"> ${esc(state.settings.currency)}
+      <span class="small ${x.source === 'start' ? 'inv-fx-check' : 'muted'}">${x.source === 'settings' ? 'from Settings' : x.source === 'given' ? 'as set here' : 'a starting rate: check it'} · ${x.rows} row${x.rows === 1 ? '' : 's'}</span></label>`).join('')}
+      <span class="small muted">Kept in Settings › exchange rates when you import.</span></form>` : ''}
     ${d.errors.length ? `<div class="abc-errs"><b>${d.errors.length} row${d.errors.length === 1 ? '' : 's'} can't be read: put ${d.errors.length === 1 ? 'it' : 'them'} right in the list and import it again. Nothing is saved until then.</b><ul>${d.errors.slice(0, 30).map((x) => `<li>Row ${x.row}${x.code ? ` (${esc(x.code)})` : ''}: ${esc(x.msg)}</li>`).join('')}</ul></div>` : ''}
     ${d.warnings.length ? `<ul class="small abc-note inv-imp-warn">${d.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
     ${d.update.length ? `<h3>Already here <span class="small muted">${d.update.length}</span></h3><div class="kdb-scroll abc-chg"><table class="log small"><thead><tr><th>Number</th><th>Part</th><th>What changes</th></tr></thead><tbody>
       ${d.update.map((u) => `<tr><td class="nowrap"><b class="inv-urn">${esc(u.urn)}</b></td><td>${esc(u.name)}${u.code ? `<div class="muted">Code ${esc(u.code)}</div>` : ''}</td><td>${Object.entries(u.changes).map(([k, [a, b]]) => `${chg[k] || k}: ${k === 'unit_cost' ? `${pr(a)} → <b>${pr(b)}</b>` : `${a === null || a === undefined || a === '' ? '<span class="muted">none</span>' : esc(a)} → <b>${esc(b)}</b>`}`).join('<br>')}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${d.new.length ? `<h3>New <span class="small muted">${d.new.length}${d.new.length > 60 ? ', the first 60 shown' : ''}</span></h3><div class="kdb-scroll abc-chg"><table class="log small"><thead><tr><th>Part code</th><th>Part</th><th>Bin</th><th class="num">Stock</th><th class="num">Price</th><th>Condition</th></tr></thead><tbody>
-      ${d.new.slice(0, 60).map((x) => `<tr><td class="nowrap">${esc(x.code || '')}</td><td>${esc(x.name)}</td><td>${esc(x.bin || '')}</td><td class="num">${x.qty}</td><td class="num">${pr(x.price)}</td><td>${esc(x.condition || '')}</td></tr>`).join('')}</tbody></table></div>
+      ${d.new.slice(0, 60).map((x) => `<tr><td class="nowrap">${esc(x.code || '')}</td><td>${esc(x.name)}</td><td>${esc(x.bin || '')}</td><td class="num">${x.qty}</td><td class="num">${pr(x.price)}${x.orig ? `<div class="muted small">${esc(money(x.orig.price, { EUR: '€', USD: '$', GBP: '£' }[x.orig.cur] || x.orig.cur))}</div>` : ''}</td><td>${esc(x.condition || '')}</td></tr>`).join('')}</tbody></table></div>
       <p class="small muted">New parts get their INV number and go under <i>Not sorted</i>: give them a category, machine group and where they come from in the Inventory, and print their shelf cards.</p>` : ''}
     ${!d.new.length && !d.update.length && !d.errors.length ? '<p>Nothing to change: every part on the list is here already, as it is.</p>' : ''}
     <div class="section row"><div class="spacer"></div><button type="button" data-action="close-modal">${can ? 'Cancel' : 'Close'}</button>
       ${can ? `<button type="button" class="primary" id="imp-apply">Import: ${[d.new.length && `add ${d.new.length}`, d.update.length && `update ${d.update.length}`].filter(Boolean).join(', ')}</button>` : ''}</div>`, { wide: true });
-  $('#imp-opts').addEventListener('change', () => { const f = Object.fromEntries(new FormData($('#imp-opts'))); invImportDialog(file, { prices: f.prices, stock: f.stock }); });
+  const rates = () => Object.fromEntries([...new FormData($('#imp-fx') || document.createElement('form'))].filter(([, v]) => Number(v) > 0));
+  $('#imp-opts').addEventListener('change', () => { const f = Object.fromEntries(new FormData($('#imp-opts'))); invImportDialog(file, { ...rates(), prices: f.prices, stock: f.stock }); });
+  $('#imp-fx')?.addEventListener('change', () => invImportDialog(file, { ...opts, ...rates() })); // a rate changed: the prices again at it
+  $('#imp-fx')?.addEventListener('submit', (e) => e.preventDefault());
   $('#imp-apply')?.addEventListener('click', async (e) => { e.target.disabled = true;
     try { const r = await send(true); toast(`Stock list in: ${r.applied.added} added, ${r.applied.updated} updated`); closeModal(); if (r.no_price_after) store.set('invPrice', 'none'); renderInventory(); }
     catch (err) { toast(err.message, 'error'); e.target.disabled = false; } });
