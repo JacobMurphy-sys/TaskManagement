@@ -613,7 +613,8 @@ async function waitForServer() {
       const k5 = await call('GET', '/cpm/headcount?year=2031&flex=0&live=1');
       assert.ok(!k5.generated, 'live: worked out, not kept');
       await call('GET', '/cpm/headcount?year=2031&flex=0&regen=1');
-      await call('PATCH', '/settings', { currency: '€' }); // (an app setting changing marks them too)
+      assert.equal((await call('GET', '/settings')).currency, '€', 'euros unless set');
+      await call('PATCH', '/settings', { currency: '£' }); // (an app setting changing marks them too)
       assert.ok((await call('GET', '/cpm/headcount?year=2031&flex=0')).generated.stale, 'a setting changed: out of date');
       await call('PATCH', '/settings', { currency: '£' });
       await call('PUT', '/cpm/headcount/config', { day_hours: 7.5 });

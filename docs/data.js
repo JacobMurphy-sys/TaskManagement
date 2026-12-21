@@ -74,6 +74,8 @@ window.TIMELINE = {
   PINS: [
   { id: 'nb-linked-delete', date: '2026-12-21', area: 'knowledge', title: 'Linked notes can be deleted again',
     text: 'With accounts on, deleting a Notebook page that was linked to a meeting, a task or another page stopped with an error. It now deletes, and its links go with it.' },
+  { id: 'euro-default', date: '2026-12-21', area: 'platform', title: 'Euros by default',
+    text: 'SITHUB\'s currency is now the euro unless one is picked in Settings. An install that has already picked one keeps it.' },
   { id: 'stock-list-import', date: '2026-12-21', area: 'production', title: 'Import the stores stock list',
     text: 'The spare parts can now come in from the stores system\'s stock list in Excel: bin, part code, description, condition, stock and average price. SITHUB shows what it will add and change before anything is saved.',
     points: ['The part code is kept, so the next import finds each part again', 'A part in several bins becomes one part with its stock added up', 'Parts with no price are counted and filtered, and get a price sheet of their own to fill in', 'The week and the stock figures at the top of the Inventory now share one slim band, and the categories are compact chips, leaving more room for the parts', 'Lists is now called Config', 'Each price keeps the currency it came in; euros, dollars and pounds are also shown in SITHUB\'s own currency for reference, at rates kept in Settings that the ABC uses too'] },
