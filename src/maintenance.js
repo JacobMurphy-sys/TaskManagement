@@ -10,9 +10,11 @@ const STATUS = { open: 'Open', in_progress: 'In progress', on_hold: 'On hold', c
 const PRIORITY = { 1: 'Low', 2: 'Medium', 3: 'High', 4: 'Critical' };
 const STAGES = { restore: 'Restore production', root_cause: 'Find root cause', correct: 'Correct & prevent', verify: 'Verify effectiveness', done: 'Verified' };
 const REQUIRED = { description: 'Issue description', reported_date: 'Reported date' };
-const FIELDS = ['description', 'machine', 'area', 'reported_date', 'reported_by', 'priority', 'owner', 'target_date', 'status', 'stage_override', 'progress', 'downtime',
+const FIELDS = ['description', 'machine', 'area', 'fault_type', 'reported_date', 'reported_by', 'priority', 'owner', 'target_date', 'status', 'stage_override', 'progress', 'downtime',
   'impact', 'immediate_action', 'restored_date', 'root_cause', 'corrective', 'prevention', 'verification', 'next_action', 'next_action_date', 'completion_date', 'project_id', 'progress_notes'];
 const DATES = ['reported_date', 'target_date', 'restored_date', 'next_action_date', 'completion_date'];
+// the kinds of fault offered (others can be typed)
+const FAULT_TYPES = ['Mechanical', 'Electrical', 'Pneumatic / hydraulic', 'Software / controls', 'Wear / consumable', 'Operator / setup', 'Material', 'Other'];
 
 const has = (v) => v !== null && v !== undefined && String(v).trim() !== '';
 // where it stands: what's been filled in, unless set by hand
@@ -38,7 +40,7 @@ class FieldError extends Error {}
 function fieldsOf(body, current = null) {
   const f = {};
   for (const k of FIELDS) if (body[k] !== undefined) f[k] = body[k] === '' ? null : body[k];
-  for (const k of ['description', 'machine', 'area', 'reported_by', 'owner', 'downtime', 'impact', 'immediate_action', 'root_cause', 'corrective', 'prevention', 'verification', 'next_action', 'progress_notes']) {
+  for (const k of ['description', 'machine', 'area', 'fault_type', 'reported_by', 'owner', 'downtime', 'impact', 'immediate_action', 'root_cause', 'corrective', 'prevention', 'verification', 'next_action', 'progress_notes']) {
     if (f[k] !== undefined && f[k] !== null) f[k] = String(f[k]).trim().slice(0, 10000) || null;
   }
   for (const k of DATES) if (f[k] !== undefined && f[k] !== null) { const v = String(f[k]).slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new FieldError(`${k.replace(/_/g, ' ')}: a date (YYYY-MM-DD)`); f[k] = v; }
@@ -64,7 +66,7 @@ function fieldsOf(body, current = null) {
 // ---- Excel: the register, every field
 function workbook(items, { stamp = '' } = {}) {
   const reg = sheet('Issues');
-  const cols = [['Issue ID', 'ref', 11, 'text'], ['Machine', 'machine', 16, 'inputText'], ['Area / module', 'area', 16, 'inputText'], ['Issue description', 'description', 44, 'inputWrap'],
+  const cols = [['Issue ID', 'ref', 11, 'text'], ['Machine', 'machine', 16, 'inputText'], ['Area / module', 'area', 16, 'inputText'], ['Fault type', 'fault_type', 16, 'inputText'], ['Issue description', 'description', 44, 'inputWrap'],
     ['Reported', 'reported_date', 12, 'inputDate'], ['Reported by', 'reported_by', 16, 'inputText'], ['Priority', 'priority', 10, 'inputText'], ['Owner', 'owner', 16, 'inputText'],
     ['Target date', 'target_date', 12, 'inputDate'], ['Status', 'status', 12, 'inputText'], ['Stage', 'stage', 18, 'text'], ['Progress %', 'progress', 10, 'int'], ['Age (days)', 'age_days', 10, 'int'],
     ['Downtime impact', 'downtime', 16, 'inputText'], ['Production / quality / customer impact', 'impact', 36, 'inputWrap'], ['Immediate / short-term action', 'immediate_action', 36, 'inputWrap'],
@@ -123,4 +125,4 @@ async function listPdf(items, { stamp = '', title = 'Maintenance issues', sub = 
   doc.end(); return done;
 }
 
-module.exports = { STATUS, PRIORITY, STAGES, REQUIRED, FIELDS, stage, age, shape, fieldsOf, FieldError, workbook, listPdf };
+module.exports = { STATUS, PRIORITY, STAGES, REQUIRED, FIELDS, FAULT_TYPES, stage, age, shape, fieldsOf, FieldError, workbook, listPdf };
