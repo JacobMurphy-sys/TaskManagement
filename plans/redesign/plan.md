@@ -777,3 +777,6 @@ is gone. Swept every page at 1440 and 1280 wide: only Inventory changed, and no 
 Machine tickets the same way: its section heading (Maintenance issues, a line, Excel, PDF, + New issue) went; + New
 issue is the head's main action, Excel and PDF are under ⋯ (as every page's exports), the line is the ⓘ beside the title.
 The page listens for clicks on #main as a whole, so the moved button hands its clicks to that listener.
+
+A page's less-used buttons can go in the head's ⋯ menu: one marked data-nl-more="label" in the page's row is listed there
+(and hidden in the row, where the menu clicks it). First used for Inventory's Blank cards and Config.

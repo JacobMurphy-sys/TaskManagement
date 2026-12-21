@@ -94,13 +94,16 @@ function nlPageAfter(view) {
   const primary = kids.find((el) => el.matches('.primary, button.primary, label.primary, a.primary'));
   const dd = kids.find((el) => el.matches('details.dd'));
   const exports = kids.filter((el) => el.matches('a[download], a.button[href^="api/"]'));
+  // the page's less-used buttons (data-nl-more="its label in the menu": Inventory's Blank cards and Config) go in ⋯ too
+  const menuBtns = dd ? [] : kids.filter((el) => el.matches('[data-nl-more]'));
   const tabsEl = kids.find((el) => el.matches('.page-tabs, .pl-halves'));
   const tabLinks = tabsEl ? $$('a', tabsEl) : [];
   const cfgLink = tabLinks.find((a) => /^(config|settings)$/i.test(a.textContent.trim()));
   const tabs = tabLinks.filter((a) => a !== cfgLink).map((a) => [a.getAttribute('href'), a.textContent.trim(), a.closest('.on, .pl-half.on') || a.classList.contains('on')]);
   head.innerHTML = `${k.header({ title, context: '<span class="nl-pg-ctx"></span>',
       gear: cfgLink ? { run: () => { location.hash = cfgLink.getAttribute('href'); }, title: `${title} settings (Config)` } : null,
-      more: dd ? false : exports.map((a) => ({ label: /excel/i.test(a.textContent) ? 'Export to Excel' : a.textContent.replace(/^\W+/, '').trim() || 'Download', href: a.getAttribute('href'), download: a.hasAttribute('download') })) })}
+      more: dd ? false : [...menuBtns.map((b) => ({ label: b.dataset.nlMore || b.textContent.trim(), run: () => b.click() })),
+        ...exports.map((a) => ({ label: /excel/i.test(a.textContent) ? 'Export to Excel' : a.textContent.replace(/^\W+/, '').trim() || 'Download', href: a.getAttribute('href'), download: a.hasAttribute('download') }))] })}
     ${tabs.length ? k.tabs({ items: tabs.map(([h, l]) => [h, l]), value: tabs.find((x) => x[2])?.[0] || '', onChange: (h) => { location.hash = h; }, label: `${title} views` }) : ''}`;
   k.wire(head);
   if (cfgLink && (cfgLink.closest('.on') || cfgLink.classList.contains('on'))) $('.nl-head-r .nl-icon[aria-label$="(Config)"]', head)?.setAttribute('aria-pressed', 'true');
@@ -110,7 +113,7 @@ function nlPageAfter(view) {
     dd.classList.add('nl-kpi-more'); const panel = $('.dd-panel', dd);
     if (panel && exports.length) { exports.reverse().forEach((a) => panel.prepend(a)); panel.insertBefore(document.createElement('hr'), panel.children[exports.length] || null); }
     hr.append(dd);
-  } else exports.forEach((a) => a.classList.add('nl-hid'));
+  } else { exports.forEach((a) => a.classList.add('nl-hid')); menuBtns.forEach((b) => b.classList.add('nl-hid')); } // (still there, hidden: the menu clicks them)
   // what's left of the row is the page's toolbar; a row with only a little in it goes up into the head instead
   h1?.classList.add('nl-hid'); tabsEl?.classList.add('nl-hid');
   if (tools) {
