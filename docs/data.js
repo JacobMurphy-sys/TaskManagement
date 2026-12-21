@@ -46,6 +46,9 @@ window.TIMELINE = {
   // brought (by id) and smaller changes in a line each. SITHUB shows them under ⋯ › What's new (with the text for
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
+    { version: '1.4.2', date: '2026-12-21', summary: 'Calendars of your own, shared with colleagues or teams; boards that fill the window and move by grabbing anywhere; and in the Notebook, subpages that fold away and bigger buttons on its rows.',
+      pins: ['shared-calendars', 'boards-fill-window', 'nb-fold-subpages', 'nb-row-buttons'],
+      also: [] },
     { version: '1.4.1', date: '2026-12-17', summary: 'Capacity planning gets CPM Weekly: this week and next from recent daily production and the renewals actually waiting, with day-by-day charts per technology. Remakes now show which perso order, machine and operator they came from, and SITHUB no longer needs a PC restart after an update.',
       pins: ['cpm-weekly', 'consumption-per-orders', 'no-stuck-restarts', 'task-window-fixes'],
       also: [] },
