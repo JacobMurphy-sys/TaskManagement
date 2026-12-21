@@ -1274,6 +1274,22 @@ router.post('/maint/inv/prices/import', express.raw({ type: () => true, limit: '
 //   ?prices=fill (default: a price only where SITHUB has none) | overwrite (the list's price wherever it has one)
 //   ?stock=new (default: only new parts take the list's quantity) | all (parts already here are counted to it too)
 // A price of 0 is taken as no price yet. A part code on several rows (several bins): its quantities added up, its bins listed.
+// 💱 the list's prices in EUR, USD or GBP are converted to SITHUB's currency (Settings): at the rate set in Settings
+// (Settings › exchange rates: what one of it is in SITHUB's currency), else at a starting rate shown in the import window to
+// check; the rates used are saved to Settings on import. Another currency is taken as it is, with a warning.
+const FX_CODES = { EUR: ['€', 'EUR'], USD: ['$', 'USD', 'US$'], GBP: ['£', 'GBP'] };
+const FX_START_PER_EUR = { EUR: 1, GBP: 0.86, USD: 1.08 }; // a starting point only: check it in the window
+const fxCodeOf = (v) => { const s = String(v || '').trim().toUpperCase(); if (!s) return null; for (const [c, list] of Object.entries(FX_CODES)) if (list.some((x) => x.toUpperCase() === s)) return c; return null; };
+function stockFx(query) {
+  const app = fxCodeOf(getSettings().currency); const set = fxRates();
+  const rateOf = (code) => {
+    if (!app) return null; if (code === app) return { rate: 1, source: 'same' };
+    const q = Number(String(query[`rate_${code}`] || '').replace(',', '.')); if (q > 0 && q < 1e6) return { rate: q, source: 'given' };
+    for (const k of FX_CODES[code]) if (set[k] > 0) return { rate: set[k], source: 'settings' };
+    return { rate: Math.round((FX_START_PER_EUR[app] / FX_START_PER_EUR[code]) * 10000) / 10000, source: 'start' };
+  };
+  return { app, rateOf };
+}
 const STOCK_COLS = { code: ['part code', 'partcode', 'part no', 'part number', 'item code', 'article'], name: ['part desc', 'part description', 'description', 'part name'],
   bin: ['bin code', 'bin', 'bin location', 'location'], qty: ['qty', 'quantity', 'on hand', 'stock'], price: ['average price', 'avg price', 'unit price', 'price', 'unit cost'],
   currency: ['currency'], condition: ['condition'] };
@@ -1304,7 +1320,7 @@ router.post('/maint/inv/import', express.raw({ type: () => true, limit: '30mb' }
   const L = stockListRead(req.body);
   const prices = req.query.prices === 'overwrite' ? 'overwrite' : 'fill'; const stock = req.query.stock === 'all' ? 'all' : 'new';
   const ourCur = getSettings().currency || 'EUR';
-  const errors = []; const warnings = []; const curs = new Set();
+  const errors = []; const warnings = []; const curs = new Set(); const fx = stockFx(req.query); const fxSeen = new Map(); let fxRows = 0;
   const txt = (v, max = 120) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max); return t || null; };
   // the rows, one per part code (several bins added up)
   const byKey = new Map(); let multi = 0; let rounded = 0;
@@ -1315,15 +1331,22 @@ router.post('/maint/inv/import', express.raw({ type: () => true, limit: '30mb' }
     if (x.qty !== null && String(x.qty).trim() !== '') { const n = Number(String(x.qty).replace(',', '.')); if (!Number.isFinite(n) || n < 0) { errors.push({ row: x.row, code, msg: `The quantity “${String(x.qty).slice(0, 20)}” isn't a number, 0 or more` }); continue; } qty = Math.round(n); if (qty !== n) rounded++; }
     let price = null;
     if (x.price !== null && String(x.price).trim() !== '') { try { price = invPrice(x.price, 'The average price'); } catch (err) { errors.push({ row: x.row, code, msg: `${err.message} (it says “${String(x.price).slice(0, 20)}”)` }); continue; } if (price === 0) price = null; } // 0: no price yet
-    const cur = txt(x.currency, 10); if (cur && price !== null) curs.add(cur.toUpperCase());
+    const cur = txt(x.currency, 10); let orig = null;
+    if (cur && price !== null) {
+      const code = fxCodeOf(cur); const r = code ? fx.rateOf(code) : null;
+      if (r && r.source !== 'same') { orig = { price, cur: code }; price = Math.round(price * r.rate * 10000) / 10000; fxRows++; if (!fxSeen.has(code)) fxSeen.set(code, { code, ...r, rows: 0 }); fxSeen.get(code).rows++; } // converted
+      else if (!r) curs.add(cur.toUpperCase()); // not converted: warned below
+    }
     const k = code ? `c:${code.toLowerCase()}` : `n:${name.toLowerCase()}`; const was = byKey.get(k);
-    if (was) { multi++; was.qty += qty; const bin = txt(x.bin, 60); if (bin && !was.bins.includes(bin)) was.bins.push(bin); if (was.price === null) was.price = price; was.rows.push(x.row); continue; }
-    byKey.set(k, { code, name: name || code, bins: txt(x.bin, 60) ? [txt(x.bin, 60)] : [], qty, price, condition: txt(x.condition, 60), rows: [x.row] });
+    if (was) { multi++; was.qty += qty; const bin = txt(x.bin, 60); if (bin && !was.bins.includes(bin)) was.bins.push(bin); if (was.price === null) { was.price = price; was.orig = orig; } was.rows.push(x.row); continue; }
+    byKey.set(k, { code, name: name || code, bins: txt(x.bin, 60) ? [txt(x.bin, 60)] : [], qty, price, orig, condition: txt(x.condition, 60), rows: [x.row] });
   }
   if (multi) warnings.push(`${multi} row${multi === 1 ? '' : 's'} had a part code already on the list (more than one bin): their quantities are added up and the bins listed together.`);
   if (rounded) warnings.push(`${rounded} quantit${rounded === 1 ? 'y was' : 'ies were'} not whole numbers: rounded (SITHUB counts whole units).`);
-  const other = [...curs].filter((c) => c !== String(ourCur).toUpperCase());
-  if (other.length) warnings.push(`Prices in ${other.join(', ')}, while SITHUB shows ${ourCur}: they're taken as they are, not converted.`);
+  const other = [...curs].filter((c) => c !== String(ourCur).toUpperCase() && fxCodeOf(c) !== fx.app);
+  if (other.length) warnings.push(fx.app ? `Prices in ${other.join(', ')}: SITHUB converts EUR, USD and GBP only, so they're taken as they are, in ${ourCur}. Check them.`
+    : `Prices in ${other.join(', ')}, while SITHUB's currency (${ourCur}) isn't one it converts to (EUR, USD, GBP): they're taken as they are.`);
+  if (fxRows) warnings.push(`${fxRows} price${fxRows === 1 ? '' : 's'} converted to ${ourCur}: check the rate${fxSeen.size === 1 ? '' : 's'} they were converted at.`);
   // each against SITHUB: by part code, else (no code) by name
   const parts = db.all('SELECT * FROM maint_parts'); const byCode = new Map(); const byName = new Map();
   for (const p of parts) { if (p.part_code) byCode.set(p.part_code.toLowerCase(), p); byName.set(String(p.name).toLowerCase(), p); }
@@ -1333,7 +1356,7 @@ router.post('/maint/inv/import', express.raw({ type: () => true, limit: '30mb' }
     const named = byName.get(x.name.toLowerCase());
     const p = (x.code && byCode.get(x.code.toLowerCase())) || (named && !named.part_code ? named : null);
     const bin = x.bins.join(', ') || null;
-    if (!p) { fresh.push({ code: x.code, name: x.name, bin, qty: x.qty, price: x.price, condition: x.condition }); continue; }
+    if (!p) { fresh.push({ code: x.code, name: x.name, bin, qty: x.qty, price: x.price, orig: x.orig || null, condition: x.condition }); continue; }
     const ch = {};
     if (bin && !p.location) ch.location = [p.location, bin];
     if (x.condition && x.condition !== p.condition) ch.condition = [p.condition, x.condition];
@@ -1343,11 +1366,12 @@ router.post('/maint/inv/import', express.raw({ type: () => true, limit: '30mb' }
     if (Object.keys(ch).length) update.push({ id: p.id, urn: p.urn, name: p.name, code: x.code, changes: ch }); else unchanged++;
   }
   const noPriceAfter = parts.filter((p) => p.unit_cost === null && !update.some((u) => u.id === p.id && u.changes.unit_cost)).length + fresh.filter((x) => x.price === null).length;
-  const out = { sheet: L.sheet, columns: L.cols, rows: L.rows.length, parts: byKey.size, new: fresh, update, unchanged, errors, warnings, options: { prices, stock },
+  const out = { sheet: L.sheet, columns: L.cols, rows: L.rows.length, parts: byKey.size, new: fresh, update, unchanged, errors, warnings, options: { prices, stock }, fx: [...fxSeen.values()],
     no_price_new: fresh.filter((x) => x.price === null).length, no_price_after: noPriceAfter, currency: ourCur };
   if (String(req.query.apply || '') !== '1') return res.json(out);
   if (errors.length) throw new HttpError(400, `${errors.length} row${errors.length === 1 ? '' : 's'} can't be read: put ${errors.length === 1 ? 'it' : 'them'} right in the list and import it again (nothing was saved)`);
   const at = nowIso(); const who = whoIs(req);
+  if (fxSeen.size) { const cur = parseJson(getSetting('fx_rates')) || {}; for (const f of fxSeen.values()) { for (const k of FX_CODES[f.code]) delete cur[k]; cur[FX_CODES[f.code][0]] = f.rate; } setSetting('fx_rates', JSON.stringify(cur)); }
   const move = (id, d, after, reason) => db.run('INSERT INTO maint_stock (part_id, change, qty_after, reason, note, by_person) VALUES (?, ?, ?, ?, ?, ?)', [id, d, after, reason, 'From the stock list', who]);
   db.tx(() => {
     for (const x of fresh) {
