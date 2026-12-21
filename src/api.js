@@ -2474,6 +2474,9 @@ router.delete('/notebook/shares/:id', h((req, res) => {
   res.json({ kind: x.kind, id: x.ref_id, shares: nbShareRows(x.owner, x.kind, x.ref_id), books: nbTree(req) });
 }));
 function nbDeletePage(id) {
+  // its own links go first, while the page is still there: with accounts on, the guard on notebook_links only lets a link
+  // go if its note can be seen, so the cascade that follows the page's delete would be ignored and fail as a foreign key
+  db.run('DELETE FROM notebook_links WHERE note_id = ?', [id]);
   db.run('UPDATE tasks SET notebook_id = NULL WHERE notebook_id = ?', [id]); db.run("DELETE FROM notebook_links WHERE kind = 'note' AND ref_id = ?", [id]);
   db.run('UPDATE notebook SET parent_id = NULL WHERE parent_id = ?', [id]); db.run('DELETE FROM notebook WHERE id = ?', [id]);
 }
