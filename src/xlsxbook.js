@@ -53,7 +53,7 @@ const STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 function sheet(name) {
   const cells = new Map(); // 'r,c' → { v, f, s }
   const sh = {
-    name: String(name).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31), cells, widths: {}, freeze: null, cf: [], charts: [], merges: [],
+    name: String(name).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31), cells, widths: {}, freeze: null, cf: [], charts: [], merges: [], dv: [], hidden: false,
     set(r, c, v, s = typeof v === 'number' ? 'int' : 'text') { if (v === null || v === undefined || v === '' || (typeof v === 'number' && !Number.isFinite(v))) { if (s !== 'text') cells.set(`${r},${c}`, { s }); return sh; } cells.set(`${r},${c}`, { v, s }); return sh; },
     f(r, c, formula, s = 'int', cached = null) { cells.set(`${r},${c}`, { f: String(formula).replace(/^=/, ''), v: cached, s }); return sh; },
     width(c, w) { sh.widths[c] = w; return sh; },
@@ -96,6 +96,10 @@ function sheetXml(sh, drawingRel) {
     + `<sheetData>${data}</sheetData>`
     + (sh.merges.length ? `<mergeCells count="${sh.merges.length}">${sh.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '')
     + cf
+    // data validation: { ref, list: ['V', 'E'] } (a drop-down) or { ref, min } (a decimal, at least min); a note when refused
+    + (sh.dv.length ? `<dataValidations count="${sh.dv.length}">${sh.dv.map((x) => (x.list
+      ? `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="Not one of the choices" error="${xmlEsc(x.error || 'Pick one from the list')}" sqref="${x.ref}"><formula1>"${xmlEsc(x.list.join(','))}"</formula1></dataValidation>`
+      : `<dataValidation type="decimal" operator="greaterThanOrEqual" allowBlank="1" showErrorMessage="1" errorTitle="Not a price" error="${xmlEsc(x.error || 'A number, 0 or more')}" sqref="${x.ref}"><formula1>${x.min || 0}</formula1></dataValidation>`)).join('')}</dataValidations>` : '')
     + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" paperSize="9" fitToHeight="0"/>'
     + (drawingRel ? `<drawing r:id="${drawingRel}"/>` : '')
     + '</worksheet>';
@@ -186,7 +190,7 @@ function buildBook(sheets, { active = 0 } = {}) {
       + ct.join('') + '</Types>',
     '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
     'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-      + `<bookViews><workbookView activeTab="${active}"/></bookViews><sheets>${sheets.map((s, i) => `<sheet name="${xmlEsc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`,
+      + `<bookViews><workbookView activeTab="${active}"/></bookViews><sheets>${sheets.map((s, i) => `<sheet name="${xmlEsc(s.name)}" sheetId="${i + 1}"${s.hidden ? ' state="hidden"' : ''} r:id="rId${i + 1}"/>`).join('')}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`,
     'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
       + sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
       + `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
