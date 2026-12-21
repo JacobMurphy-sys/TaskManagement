@@ -46,6 +46,9 @@ window.TIMELINE = {
   // brought (by id) and smaller changes in a line each. SITHUB shows them under ⋯ › What's new (with the text for
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
+    { version: '1.4.2', date: '2026-12-21', summary: 'Calendars of your own, shared with colleagues or teams; boards that fill the window and move by grabbing anywhere; and in the Notebook, subpages that fold away and bigger buttons on its rows.',
+      pins: ['shared-calendars', 'boards-fill-window', 'nb-fold-subpages', 'nb-row-buttons'],
+      also: [] },
     { version: '1.4.1', date: '2026-12-17', summary: 'Capacity planning gets CPM Weekly: this week and next from recent daily production and the renewals actually waiting, with day-by-day charts per technology. Remakes now show which perso order, machine and operator they came from, and SITHUB no longer needs a PC restart after an update.',
       pins: ['cpm-weekly', 'consumption-per-orders', 'no-stuck-restarts', 'task-window-fixes'],
       also: [] },
@@ -69,6 +72,18 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'shared-calendars', date: '2026-12-21', area: 'projects', title: 'Your own calendars, shared with people or teams',
+    text: 'Make a calendar of your own, an audit calendar for example, in its own colour, and share it with people or a whole team: to see it, or to add to it and change it. Its entries show in their Calendar.',
+    points: ['A team is everyone in that department, as it changes, and they\'re told by message', 'Shared to see, an entry opens to read and can\'t be moved', 'Tick each calendar on or off in the Calendar', 'Entries can be all day, over several days, and dragged to another day in the month'] },
+  { id: 'nb-row-buttons', date: '2026-12-21', area: 'knowledge', title: 'Bigger buttons on Notebook sections',
+    text: 'The + (a new page) and the ... (rename, colour, share, delete) on a notebook or section are now proper buttons, easy to hit, without making the list any taller.',
+    points: ['The ... also shows when you reach the row with the keyboard, and always on a touch screen'] },
+  { id: 'boards-fill-window', date: '2026-12-18', area: 'projects', title: 'Boards fill the window',
+    text: 'A board (My lists, the Tasks board, Projects) now reaches down to the bottom of the window: its sideways scrollbar is always along the bottom edge, and you can grab and drag it anywhere in the empty space above.',
+    points: ['Columns taller than the window scroll up and down inside the board', 'The line of help moves above the board', 'Boards in lanes, a lane per person, stay as they were'] },
+  { id: 'nb-fold-subpages', date: '2026-12-17', area: 'knowledge', title: 'Fold a page\'s subpages in the Notebook',
+    text: 'A page with subpages now has the same arrow as a section, to fold them away under it; shut, it shows how many it holds.',
+    points: ['Remembered, as sections are', 'The page you are on keeps its page open'] },
   { id: 'no-stuck-restarts', date: '2026-12-17', area: 'platform', title: 'No more restarting the PC after an update',
     text: 'A stopped SITHUB could stay behind, still holding its database, so the next start failed until the PC was restarted. Its own watchdog was keeping it there; it now lets go as soon as SITHUB stops, and a start or update clears any copy left behind as a safety net.',
     points: ['SITHUB stops cleanly in under a second', 'A copy left behind is cleared on the next start or update; one that is really running is never touched'] },
@@ -551,6 +566,7 @@ window.TIMELINE = {
 
   // 🎬 The blooper reel: the hidden easter egg (click the logo five times, type "oops", or find the 🐞)
   BLOOPERS: [
+  { date: '2026-12-21', title: 'The form that said nothing', text: 'The new All day option came with a Last day box, hidden while All day is off. The hidden box kept the date limit from the entry before, so the browser quietly refused to send the next ordinary meeting: no message, no error, the Create button simply did nothing.', lesson: 'A field you hide is still checked. Switch it off, not just out of sight.' },
   { date: '2026-12-17', title: 'Looking up every remake, one by one', text: 'The new link from remakes to machines and operators looked each remake up in the production report on its own. With a whole year of remakes and over 170,000 production rows, opening Production took so long that the watchdog stepped in and restarted the app, which at least showed the watchdog works.', lesson: 'Test new lookups at the size of the real data, not the size of the sample.' },
   { date: '2026-12-17', title: 'The app that wouldn\'t leave the party', text: 'Every time SITHUB was asked to stop, it said goodbye, switched off the lights, and then waited by the door for a debugger, still holding the keys to the database. We went looking for whoever had invited the debugger, checked the PC\'s settings, and found it was SITHUB\'s own watchdog, standing right behind it.', lesson: 'Before blaming the guest list, check who you brought along yourself.' },
   { date: '2026-12-17', title: 'The test that peeked at the real thing', text: 'The checks behind every change ran against their own practice database, except for one corner that quietly opened your real one. It only showed itself on a brand-new computer, where the real one was still empty.', lesson: 'Practice data stays in the practice room. Run the tests on a clean machine now and then.' },

@@ -1594,7 +1594,7 @@ const PROJECT_COLUMNS = { active: 'Active', on_hold: 'On hold', completed: 'Comp
 // Mouse only: a finger already swipes. Every board (.tboard, .kanban) gets it, the Tasks page's My lists first of all.
 const PAN_BOARDS = '.tboard, .kanban';
 const PAN_SKIP = '.kcard, .tcard, button, a, input, select, textarea, label, summary, details, [contenteditable], [draggable="true"]';
-const panScroller = (el) => { for (let n = el.parentElement; n; n = n.parentElement) { const oy = getComputedStyle(n).overflowY; if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight) return n; } return document.scrollingElement; };
+const panScroller = (el) => { for (let n = el; n; n = n.parentElement) { const oy = getComputedStyle(n).overflowY; if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight) return n; } return document.scrollingElement; };
 let boardPan = null;
 document.addEventListener('pointerdown', (e) => {
   if (e.pointerType !== 'mouse' || e.button !== 0) return;
@@ -1625,6 +1625,37 @@ document.addEventListener('mouseover', (e) => {
   const board = e.target.closest?.(PAN_BOARDS); if (!board) return;
   board.classList.toggle('pannable', board.scrollWidth > board.clientWidth + 1);
 });
+
+// ---- A board fills the screen: one board on the page (My lists, the Tasks board, Projects) reaches down to the
+// bottom of the window, so its sideways scrollbar is always along the bottom edge, every bit of empty space above it is
+// the board's (grab and drag works anywhere there), and columns taller than the window scroll up and down inside it.
+// The line of help under a board goes above it. Boards in lanes (a lane per person) stay as they are and the page
+// scrolls. Wider than a phone only: a finger swipes the board as it is. Fitted again on every redraw and resize.
+let boardFitQueued = false;
+function boardFit() {
+  boardFitQueued = false;
+  const m = document.getElementById('main'); if (!m) return;
+  const all = window.innerWidth > 700 ? $$('.tboard, .kanban', m).filter((x) => x.offsetParent !== null && !x.closest('dialog') && !x.parentElement.closest('.tboard, .kanban')) : [];
+  const bd = all.length === 1 ? all[0] : null;
+  for (const b of $$('.board-fit', m)) if (b !== bd) { b.classList.remove('board-fit'); b.style.height = ''; }
+  m.classList.toggle('has-board-fit', !!bd);
+  if (!bd) return;
+  const wrap = bd.closest('.task-board-wrap') || bd;
+  for (const el of [...wrap.parentElement.children].filter((e) => e !== wrap && (wrap.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) && e.matches('p.small.muted, .nl-board-foot, details.help, div.small.muted'))) wrap.before(el);
+  if (wrap !== bd) for (const el of $$(':scope > .nl-board-foot, :scope > p.small.muted, :scope > div.small.muted, :scope > details.help', wrap)) wrap.before(el);
+  bd.classList.add('board-fit');
+  const mr = m.getBoundingClientRect(); const br = bd.getBoundingClientRect();
+  const below = Math.max(0, ...[...m.children].map((c) => c.getBoundingClientRect().bottom)) - br.bottom;
+  const pad = parseFloat(getComputedStyle(m).paddingBottom) || 0;
+  const top = br.top - mr.top + m.scrollTop;
+  const h = Math.max(240, Math.floor(m.clientHeight - pad - Math.max(0, below) - top));
+  if (bd.style.height !== `${h}px`) bd.style.height = `${h}px`;
+}
+const boardFitSoon = () => { if (!boardFitQueued) { boardFitQueued = true; requestAnimationFrame(boardFit); } };
+if (document.getElementById('main') && window.MutationObserver) {
+  new MutationObserver(boardFitSoon).observe(document.getElementById('main'), { childList: true, subtree: true });
+  window.addEventListener('resize', boardFitSoon);
+}
 
 function wireDrag(root, onDrop) {
   $$('.kcard[draggable]', root).forEach((c) => {

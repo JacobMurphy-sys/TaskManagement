@@ -2,6 +2,9 @@
 // Calendar: the app's own meetings in month, week and day views. Click a meeting to
 // open it, click an empty slot to add one, drag to reschedule, drag the bottom edge
 // (week/day) to change its length. Loaded before app.js; uses its helpers.
+// Calendars of people's own making (Audits, Training…): each a colour, shown or hidden here, shared by its owner with
+// people or teams (to see it, or to add to and change it). An entry on one is a meeting with calendar_id; all day, it
+// runs from its first day to end_day.
 
 const CAL_HOUR_PX = 48; // height of one hour in week/day view
 const CAL_SNAP = 15; // minutes
@@ -11,8 +14,9 @@ const calMonday = (d) => calAddDays(calDay(d), -((new Date(d).getDay() + 6) % 7)
 const calTime = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const calSameDay = (a, b) => dateKey(a) === dateKey(b);
 
-// One colour per project (and grey for meetings of their own).
+// One colour per project (and grey for meetings of their own); an entry on a calendar: the calendar's colour.
 function calColour(m) {
+  if (m.calendar_color) return m.calendar_color;
   if (!m.project_id) return '#7a8496';
   const hues = [212, 145, 28, 280, 350, 180, 48, 255, 100, 320];
   return `hsl(${hues[m.project_id % hues.length]}, 62%, 48%)`;
@@ -35,7 +39,11 @@ async function renderCalendar() {
   const filter = store.get('calProject', '');
   const [from, to] = calRange(view, anchor);
   const q = `from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`;
-  let [meetings, outlook, olState] = await Promise.all([api.get(`/meetings?${q}`), api.get(`/me/outlook/events?${q}`).catch(() => []), api.get('/me/outlook').catch(() => ({}))]);
+  let [meetings, outlook, olState, cals] = await Promise.all([api.get(`/meetings?${q}`), api.get(`/me/outlook/events?${q}`).catch(() => []), api.get('/me/outlook').catch(() => ({})),
+    api.get('/calendars').catch(() => ({ calendars: [], sharing: false, swatch: [] }))]);
+  state.calendars = cals;
+  const hidden = new Set(store.get('calHidden', []));
+  meetings = meetings.filter((m) => !m.calendar_id || !hidden.has(m.calendar_id)); // a calendar ticked off: its entries hidden
   if (filter) outlook = [];
   if (filter === 'none') meetings = meetings.filter((m) => !m.project_id);
   else if (filter) meetings = meetings.filter((m) => String(m.project_id) === filter);
@@ -43,7 +51,7 @@ async function renderCalendar() {
     : view === 'week' ? `${from.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} – ${calAddDays(to, -1).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
       : anchor.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const projects = state.projects.filter((p) => p.status !== 'archived');
-  const shown = new Map(meetings.map((m) => [m.project_id || 0, m.project_name || 'No project']));
+  const shown = new Map(meetings.filter((m) => !m.calendar_id).map((m) => [m.project_id || 0, m.project_name || 'No project'])); // (a calendar's entries: in its colour, in the calendars row)
   main().innerHTML = `
     <div class="kanban-tools cal-tools">
       <h1 style="margin:0">Calendar</h1>
@@ -61,24 +69,34 @@ async function renderCalendar() {
     </div>
     ${shown.size || outlook.length ? `<div class="cal-legend small">${[...shown].map(([id, name]) =>
       `<span><i style="background:${calColour({ project_id: id })}"></i>${esc(name)}</span>`).join('')}${outlook.length ? `<span><i style="background:${OL_COLOUR}"></i>Outlook (read-only)</span>` : ''}</div>` : ''}
+    ${calBarHtml(cals, hidden)}
     <div class="card cal-card" id="cal-root"></div>
     <div class="small muted" style="margin-top:6px">Click a meeting to open it · click an empty ${view === 'month' ? 'day' : 'time'} to add one ·
       drag to move${view === 'month' ? '' : ' · drag the bottom edge to change the length'}</div>`;
   const root = $('#cal-root');
-  const allDay = outlook.filter((e) => e.all_day); const timed = [...meetings, ...outlook.filter((e) => !e.all_day)];
+  const allDay = [...meetings.filter((m) => m.all_day), ...outlook.filter((e) => e.all_day)]; const timed = [...meetings.filter((m) => !m.all_day), ...outlook.filter((e) => !e.all_day)];
   if (view === 'month') calMonth(root, anchor, from, timed, allDay); else calWeek(root, from, view === 'week' ? 7 : 1, timed, allDay);
-  $('[data-cal-outlook]').addEventListener('click', outlookDialog);
+  // (looked up in the page just drawn: the new layout may still hold the last draw's buttons in its head, and a second
+  // draw straight after the first would wire those, leaving its own dead)
+  const pg = main();
+  $('[data-cal-outlook]', pg).addEventListener('click', outlookDialog);
 
   const go = (date, v = view) => { store.set('calDate', dateKey(date)); store.set('calView', v); renderCalendar(); };
-  $$('[data-cal-nav]').forEach((b) => b.addEventListener('click', () => {
+  $$('[data-cal-nav]', pg).forEach((b) => b.addEventListener('click', () => {
     const n = Number(b.dataset.calNav);
     if (!n) return go(new Date());
     if (view === 'month') return go(new Date(anchor.getFullYear(), anchor.getMonth() + n, 1));
     return go(calAddDays(anchor, n * (view === 'week' ? 7 : 1)));
   }));
-  $$('[data-cal-view]').forEach((b) => b.addEventListener('click', () => go(anchor, b.dataset.calView)));
-  $('#cal-project').addEventListener('change', (e) => { store.set('calProject', e.target.value); renderCalendar(); });
-  $('[data-cal-new]').addEventListener('click', () => calNew(calDay(view === 'month' && !calSameDay(anchor, new Date()) ? anchor : new Date()), true));
+  $$('[data-cal-view]', pg).forEach((b) => b.addEventListener('click', () => go(anchor, b.dataset.calView)));
+  $('#cal-project', pg).addEventListener('change', (e) => { store.set('calProject', e.target.value); renderCalendar(); });
+  $$('[data-cal-show]', pg).forEach((cb) => cb.addEventListener('change', () => {
+    const h = new Set(store.get('calHidden', [])); const id = Number(cb.dataset.calShow); if (cb.checked) h.delete(id); else h.add(id);
+    store.set('calHidden', [...h]); renderCalendar();
+  }));
+  $('[data-cal-add]', pg)?.addEventListener('click', () => calendarDialog(null));
+  $$('[data-cal-edit]', pg).forEach((b) => b.addEventListener('click', () => calendarDialog(cals.calendars.find((c) => c.id === Number(b.dataset.calEdit)))));
+  $('[data-cal-new]', pg).addEventListener('click', () => calNew(calDay(view === 'month' && !calSameDay(anchor, new Date()) ? anchor : new Date()), true));
   root.addEventListener('click', (e) => {
     const day = e.target.closest('[data-cal-goto]');
     if (day) { e.stopPropagation(); go(new Date(`${day.dataset.calGoto}T12:00`), 'day'); }
@@ -94,7 +112,8 @@ function calNew(when, dayOnly) {
     else at.setHours(9, 0, 0, 0);
   }
   const filter = store.get('calProject', '');
-  newMeetingDialog({ at: at.toISOString(), pickProject: true, projectId: filter && filter !== 'none' ? Number(filter) : null });
+  const last = Number(store.get('calLastCal', 0)); const addable = (state.calendars?.calendars || []).some((c) => c.id === last && c.role !== 'read');
+  newMeetingDialog({ at: at.toISOString(), pickProject: true, projectId: filter && filter !== 'none' ? Number(filter) : null, calendarId: addable ? last : null, day: dayOnly });
 }
 
 async function calMove(m, start, duration) {
@@ -110,7 +129,18 @@ async function calMove(m, start, duration) {
   renderCalendar();
 }
 
-const calTip = (m) => [m.title, `${calTime(new Date(m.held_at))}–${calTime(meetingEnd(m))}`, m.project_name || 'No project',
+// an all-day entry moved to start on another day (dragged in the month): its last day moves with it
+async function calMoveDays(m, day) {
+  const first = dateKey(new Date(m.held_at)); if (day === first) return renderCalendar();
+  const shift = Math.round((new Date(`${day}T12:00`) - new Date(`${first}T12:00`)) / 86400000);
+  const last = dateKey(calAddDays(new Date(`${m.end_day || first}T12:00`), shift));
+  try { await api.patch(`/meetings/${m.id}`, { held_at: new Date(`${day}T00:00`).toISOString(), end_day: last }); toast(`“${m.title}” ${meetingSpanText({ ...m, held_at: new Date(`${day}T00:00`).toISOString(), end_day: last })}`); } catch (err) { toast(err.message, 'error'); }
+  renderCalendar();
+}
+// an entry of SITHUB's touches a day: all day, from its first day to its last
+const calOnDay = (e, d) => (e.outlook ? olOnDay(e, d) : !!e.all_day && dateKey(new Date(e.held_at)) <= dateKey(d) && (e.end_day || dateKey(new Date(e.held_at))) >= dateKey(d));
+const calTip = (m) => [m.title, m.all_day ? meetingSpanText(m) : `${calTime(new Date(m.held_at))}–${calTime(meetingEnd(m))}`,
+  m.calendar_name ? `Calendar: ${m.calendar_name}${m.read_only ? ' (shared with you to see, not change)' : ''}` : null, m.project_name || (m.calendar_name ? null : 'No project'),
   m.task_title && `re: ${m.task_title}`, m.location && `📍 ${m.location}`, m.attendees && `${m.attendees}`,
   m.action_count && `☑ ${m.actions_done}/${m.action_count} actions`].filter(Boolean).join('\n');
 
@@ -128,18 +158,18 @@ function calMonth(root, anchor, start, meetings, allDay = []) {
   const names = Array.from({ length: 7 }, (_, i) => calAddDays(start, i).toLocaleDateString(undefined, { weekday: 'short' }));
   root.innerHTML = `<div class="cal-month">${names.map((n) => `<div class="cal-dow">${esc(n)}</div>`).join('')}
     ${days.map((d) => {
-      const list = [...allDay.filter((e) => olOnDay(e, d)), ...(byDay.get(dateKey(d)) || [])];
+      const list = [...allDay.filter((e) => calOnDay(e, d)), ...(byDay.get(dateKey(d)) || [])];
       const more = list.length > 4 ? list.length - 3 : 0;
       return `<div class="cal-cell ${d.getMonth() !== anchor.getMonth() ? 'other' : ''} ${calSameDay(d, today) ? 'today' : ''}
           ${d.getDay() === 0 || d.getDay() === 6 ? 'weekend' : ''}" data-day="${dateKey(d)}">
         <button class="cal-date" data-cal-goto="${dateKey(d)}" title="Open the day">${d.getDate()}</button>
         ${(more ? list.slice(0, 3) : list).map((m) => (m.outlook ? `<div class="cal-ev ol" data-ol="${m.id}" style="--c:${OL_COLOUR}" title="${esc(`${m.title}\n${olWhen(m)}${m.location ? `\n${m.location}` : ''}\nFrom Outlook (read-only)`)}">
-          <b>${m.all_day ? 'All day' : calTime(new Date(m.held_at))}</b> ${esc(m.title)}</div>` : `<div class="cal-ev" draggable="true" data-id="${m.id}" style="--c:${calColour(m)}" title="${esc(calTip(m))}">
-          <b>${calTime(new Date(m.held_at))}</b> ${esc(m.title)}</div>`)).join('')}
+          <b>${m.all_day ? 'All day' : calTime(new Date(m.held_at))}</b> ${esc(m.title)}</div>` : `<div class="cal-ev ${m.read_only ? 'ro' : ''} ${m.all_day ? 'ad' : ''}" draggable="${m.read_only ? 'false' : 'true'}" data-id="${m.id}" style="--c:${calColour(m)}" title="${esc(calTip(m))}">
+          <b>${m.all_day ? 'All day' : calTime(new Date(m.held_at))}</b> ${esc(m.title)}</div>`)).join('')}
         ${more ? `<button class="link small cal-more" data-cal-goto="${dateKey(d)}">+${more} more</button>` : ''}
       </div>`;
     }).join('')}</div>`;
-  const find = (id) => meetings.find((m) => String(m.id) === String(id));
+  const find = (id) => [...meetings, ...allDay].find((m) => !m.outlook && String(m.id) === String(id));
   root.addEventListener('click', (e) => {
     const ol = e.target.closest('.cal-ev.ol'); if (ol) return outlookEventDialog([...meetings, ...allDay].find((m) => m.id === ol.dataset.ol));
     const ev = e.target.closest('.cal-ev');
@@ -165,6 +195,7 @@ function calMonth(root, anchor, start, meetings, allDay = []) {
     const m = find(e.dataTransfer.getData('text/plain'));
     if (!cell || !m) return;
     e.preventDefault();
+    if (m.all_day) return calMoveDays(m, cell.dataset.day);
     const old = new Date(m.held_at);
     const [y, mo, d] = cell.dataset.day.split('-').map(Number);
     calMove(m, new Date(y, mo - 1, d, old.getHours(), old.getMinutes()));
@@ -221,11 +252,11 @@ function calWeek(root, start, count, meetings, allDay = []) {
       const top = px((s.getHours() - first) * 60 + s.getMinutes());
       const end = Math.min(px((last - first) * 60), top + px(m.duration_min || 60));
       const h = Math.max(18, end - top - 2);
-      return `<div class="cal-block ${h < 34 ? 'short' : ''} ${m.outlook ? 'ol' : ''}" data-id="${m.id}" ${m.outlook ? `data-ol="${m.id}"` : ''} style="--c:${m.outlook ? OL_COLOUR : calColour(m)};top:${top}px;height:${h}px;
+      return `<div class="cal-block ${h < 34 ? 'short' : ''} ${m.outlook ? 'ol' : ''} ${m.read_only ? 'ro' : ''}" data-id="${m.id}" ${m.outlook ? `data-ol="${m.id}"` : ''} style="--c:${m.outlook ? OL_COLOUR : calColour(m)};top:${top}px;height:${h}px;
           left:calc(${(col / cols) * 100}% + 2px);width:calc(${100 / cols}% - 4px)" title="${esc(m.outlook ? `${m.title}\n${olWhen(m)}${m.location ? `\n${m.location}` : ''}\nFrom Outlook (read-only)` : calTip(m))}">
         <div class="cal-block-time">${calTime(s)}–${calTime(meetingEnd(m))}</div><div class="cal-block-title">${esc(m.title)}</div>
-        ${m.project_name ? `<div class="cal-block-sub">${esc(m.project_name)}</div>` : ''}${m.location ? `<div class="cal-block-sub">📍 ${esc(m.location)}</div>` : ''}
-        ${m.outlook ? '' : '<div class="cal-resize" title="Drag to change the length"></div>'}</div>`;
+        ${m.calendar_name ? `<div class="cal-block-sub">${esc(m.calendar_name)}</div>` : ''}${m.project_name ? `<div class="cal-block-sub">${esc(m.project_name)}</div>` : ''}${m.location ? `<div class="cal-block-sub">📍 ${esc(m.location)}</div>` : ''}
+        ${m.outlook || m.read_only ? '' : '<div class="cal-resize" title="Drag to change the length"></div>'}</div>`;
     }).join('');
     const now = calSameDay(d, today) && today.getHours() >= first && today.getHours() < last
       ? `<div class="cal-now" style="top:${px((today.getHours() - first) * 60 + today.getMinutes())}px"></div>` : '';
@@ -235,7 +266,8 @@ function calWeek(root, start, count, meetings, allDay = []) {
     <div class="cal-corner"></div>
     ${days.map((d) => `<button class="cal-head ${calSameDay(d, today) ? 'today' : ''}" data-cal-goto="${dateKey(d)}">
       <span>${esc(d.toLocaleDateString(undefined, { weekday: 'short' }))}</span><b>${d.getDate()}</b></button>`).join('')}
-    ${days.some((d) => allDay.some((e) => olOnDay(e, d))) ? `<div class="cal-adl">all day</div>${days.map((d) => `<div class="cal-ad">${allDay.filter((e) => olOnDay(e, d)).map((e) => `<div class="cal-ev ol" data-ol="${e.id}" style="--c:${OL_COLOUR}" title="${esc(`${e.title}\n${olWhen(e)}\nFrom Outlook (read-only)`)}">${esc(e.title)}</div>`).join('')}</div>`).join('')}` : ''}
+    ${days.some((d) => allDay.some((e) => calOnDay(e, d))) ? `<div class="cal-adl">all day</div>${days.map((d) => `<div class="cal-ad">${allDay.filter((e) => calOnDay(e, d)).map((e) => (e.outlook ? `<div class="cal-ev ol" data-ol="${e.id}" style="--c:${OL_COLOUR}" title="${esc(`${e.title}\n${olWhen(e)}\nFrom Outlook (read-only)`)}">${esc(e.title)}</div>`
+      : `<div class="cal-ev ad ${e.read_only ? 'ro' : ''}" data-id="${e.id}" style="--c:${calColour(e)}" title="${esc(calTip(e))}">${esc(e.title)}</div>`)).join('')}</div>`).join('')}` : ''}
     <div class="cal-hours">${hours.map((h) => `<div style="height:${CAL_HOUR_PX}px">${pad(h)}:00</div>`).join('')}</div>
     ${days.map(colHtml).join('')}
   </div>`;
@@ -252,13 +284,15 @@ function calWeek(root, start, count, meetings, allDay = []) {
 
   // Pointer handling: click opens / creates; drag moves; dragging the bottom edge resizes.
   let act = null;
-  grid.addEventListener('click', (e) => { const ol = e.target.closest('.cal-ad .cal-ev.ol'); if (ol) outlookEventDialog(allDay.find((m) => m.id === ol.dataset.ol)); });
+  grid.addEventListener('click', (e) => { const ol = e.target.closest('.cal-ad .cal-ev.ol'); if (ol) outlookEventDialog(allDay.find((m) => m.id === ol.dataset.ol));
+    const ad = e.target.closest('.cal-ad .cal-ev[data-id]'); if (ad) meetingEditor(ad.dataset.id); });
   grid.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
     if (e.target.closest('.cal-ad')) return;
     const olb = e.target.closest('.cal-block.ol'); if (olb) { e.preventDefault(); act = { kind: 'ol', m: find(olb.dataset.ol) }; return; }
     const block = e.target.closest('.cal-block');
     const col = e.target.closest('.cal-col');
+    if (block && block.classList.contains('ro')) { e.preventDefault(); act = { kind: 'ro', m: find(block.dataset.id) }; return; } // shared to see: opens, doesn't move
     if (block) {
       e.preventDefault();
       const m = find(block.dataset.id);
@@ -301,6 +335,7 @@ function calWeek(root, start, count, meetings, allDay = []) {
     const a = act;
     act = null;
     if (a.kind === 'ol') return outlookEventDialog(a.m);
+    if (a.kind === 'ro') return meetingEditor(a.m.id);
     if (a.kind === 'new') {
       if (Math.abs(e.clientY - a.y) < 5 && e.target.closest('.cal-col') === a.col) calNew(dayDate(a.col, Math.floor(minutesAt(a.col, a.y - 12) / 30) * 30), false);
       return;
@@ -313,6 +348,80 @@ function calWeek(root, start, count, meetings, allDay = []) {
   const firstMeeting = meetings.map((m) => new Date(m.held_at)).filter((d) => days.some((x) => calSameDay(x, d))).sort((a, b) => a - b)[0];
   const focus = Math.max(first, Math.min(firstMeeting ? firstMeeting.getHours() : 8, today.getHours() - 1));
   main().scrollTop = Math.max(0, root.getBoundingClientRect().top + main().scrollTop - main().getBoundingClientRect().top + px((focus - first) * 60) - 80);
+}
+
+// the calendars row: each calendar (its colour as the tick), shown or hidden; yours with ⋯ (rename, colour, share,
+// delete), shared ones with whose they are; and ＋ Calendar
+function calBarHtml(c, hidden) {
+  const list = c.calendars || [];
+  const chip = (x) => {
+    const tip = x.mine ? `${x.name}: show or hide its entries${x.shares ? ` · shared with ${x.shares}` : ''}` : `${x.from}'s calendar, shared with ${x.team ? `your team (${x.team})` : 'you'} to ${x.role === 'edit' ? 'add to and change' : 'see'}: show or hide its entries`;
+    return `<span class="cal-cal ${hidden.has(x.id) ? 'off' : ''} ${x.mine ? 'mine' : ''}" style="--c:${esc(x.color)}">
+      <label title="${esc(tip)}"><input type="checkbox" data-cal-show="${x.id}" ${hidden.has(x.id) ? '' : 'checked'}>${esc(x.name)}${x.mine ? (x.shares ? ' <span class="cal-cal-tag">shared</span>' : '') : ` <span class="cal-cal-tag">${esc(x.from)}${x.role === 'read' ? ' · to see' : ''}</span>`}</label>
+      ${x.mine ? `<button type="button" class="icon cal-cal-more" data-cal-edit="${x.id}" title="Rename, colour, share or delete ${esc(x.name)}" aria-label="${esc(x.name)}: rename, colour, share or delete">⋯</button>` : ''}</span>`;
+  };
+  return `<div class="cal-cals">${list.length ? '<span class="small muted">Calendars</span>' : ''}${list.map(chip).join('')}
+    <button type="button" class="small cal-cal-new" data-cal-add title="A calendar of your own (audits, training…): its entries in their own colour, shared with people or teams if you like">＋ Calendar</button></div>`;
+}
+
+// a calendar of yours: its name and colour, who it's shared with (people or teams, to see or to add to it), deleting it.
+// null: a new one (then this window again, to share it)
+async function calendarDialog(cal) {
+  const info = state.calendars || { calendars: [], swatch: [] };
+  const sw = info.swatch?.length ? info.swatch : ['#2f80ed'];
+  let color = cal?.color || sw[(info.calendars || []).filter((x) => x.mine).length % sw.length];
+  openModal(`<div class="modal-head"><h2 style="margin:0">${cal ? esc(cal.name) : 'New calendar'}</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <form id="cal-form" class="form-grid">
+      <label class="f full">Name<input type="text" name="name" required maxlength="60" placeholder="e.g. Audits" value="${esc(cal?.name || '')}" autocomplete="off"></label>
+      <div class="f full"><span>Colour</span><div class="cal-swatch" role="radiogroup" aria-label="Colour">${sw.map((c) => `<button type="button" role="radio" data-sw="${c}" style="--c:${c}" aria-checked="${c === color}" aria-label="Colour ${c}"></button>`).join('')}</div></div>
+      ${cal ? '' : '<p class="small muted full" style="margin:0">Its entries show in your Calendar in this colour. Once it\'s made, you can share it with people or a whole team.</p>'}
+      <div class="full row"><div class="spacer"></div><button type="button" data-action="close-modal">${cal ? 'Close' : 'Cancel'}</button><button class="primary" type="submit">${cal ? 'Save' : 'Create'}</button></div>
+    </form>
+    ${cal ? `<div class="section" id="cal-share">${info.sharing ? '<div class="small muted">Loading who it\'s shared with…</div>' : '<p class="small muted" style="margin:0">Sharing needs accounts (the shared server): here, your calendars are only yours.</p>'}</div>
+      <div class="section row"><button type="button" class="danger" id="cal-del">Delete calendar</button></div>` : ''}`);
+  const form = $('#cal-form'); form.querySelector('[name=name]').focus();
+  $$('[data-sw]', form).forEach((b) => b.addEventListener('click', () => { color = b.dataset.sw; $$('[data-sw]', form).forEach((x) => x.setAttribute('aria-checked', String(x === b))); }));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault(); const name = form.querySelector('[name=name]').value.trim(); if (!name) return;
+    try {
+      if (cal) { await api.patch(`/calendars/${cal.id}`, { name, color }); toast('Calendar saved'); closeModal(); }
+      else {
+        const r = await api.post('/calendars', { name, color }); state.calendars = { ...info, calendars: r.calendars }; toast(`Calendar “${name}” made`);
+        if (state.calendars.sharing) { await renderCalendar(); return calendarDialog(r.calendars.find((x) => x.id === r.id)); } // on to sharing it
+        closeModal();
+      }
+      renderCalendar();
+    } catch (err) { toast(err.message, 'error'); }
+  });
+  $('#cal-del')?.addEventListener('click', async () => {
+    if (!confirm(`Delete the calendar “${cal.name}” and all its entries? Everyone it's shared with loses them too. Actions agreed at its meetings stay, as tasks.`)) return;
+    try { await api.del(`/calendars/${cal.id}`); toast(`Calendar “${cal.name}” deleted`); closeModal(); renderCalendar(); } catch (err) { toast(err.message, 'error'); }
+  });
+  if (!cal || !info.sharing) return;
+  let targets = null;
+  const roleSel = (id, role, label) => `<select ${id} aria-label="${esc(label)}"><option value="read" ${role === 'read' ? 'selected' : ''}>Can see it</option><option value="edit" ${role === 'edit' ? 'selected' : ''}>Can add and change entries</option></select>`;
+  const shareUi = async (got) => {
+    const box = $('#cal-share'); if (!box) return;
+    try { targets = targets || await api.get('/notebook/share-targets'); got = got || await api.get(`/calendars/${cal.id}/shares`); } catch (err) { box.innerHTML = `<p class="small muted">${esc(err.message)}</p>`; return; }
+    const taken = new Set(got.shares.map((x) => (x.account_id ? `a:${x.account_id}` : `d:${String(x.department).toLowerCase()}`)));
+    box.innerHTML = `<h3>Shared with</h3>
+      ${got.shares.length ? `<ul class="cal-shares">${got.shares.map((x) => `<li><span>${x.department ? '<span class="small muted">Team</span> ' : ''}<b>${esc(x.name)}</b></span>
+        ${roleSel(`data-sh-role="${x.id}"`, x.role, `What ${x.name} can do`)}<button type="button" class="icon" data-sh-del="${x.id}" title="Stop sharing with ${esc(x.name)}" aria-label="Stop sharing with ${esc(x.name)}">✕</button></li>`).join('')}</ul>`
+    : '<p class="small muted" style="margin:0 0 8px">Only you, so far.</p>'}
+      <div class="row cal-share-add"><select id="cal-sh-to" aria-label="Share with"><option value="">Share with…</option>
+        ${targets.departments.length ? `<optgroup label="A team (everyone in it)">${targets.departments.filter((d) => !taken.has(`d:${d.name.toLowerCase()}`)).map((d) => `<option value="d:${esc(d.name)}">${esc(d.name)}${d.accounts ? ` (${d.accounts})` : ''}</option>`).join('')}</optgroup>` : ''}
+        <optgroup label="A person">${targets.accounts.filter((a) => !taken.has(`a:${a.id}`)).map((a) => `<option value="a:${a.id}">${esc(a.name)}</option>`).join('')}</optgroup></select>
+        ${roleSel('id="cal-sh-role"', 'read', 'What they can do')}<button type="button" id="cal-sh-add">Share</button></div>
+      <p class="small muted" style="margin:6px 0 0">A team is everyone in that department, as it changes. They're told by message, and its entries show in their Calendar. Only you can rename, share or delete the calendar.</p>`;
+    $('#cal-sh-add').addEventListener('click', async () => {
+      const v = $('#cal-sh-to').value; if (!v) { $('#cal-sh-to').focus(); return; }
+      const body = { role: $('#cal-sh-role').value, ...(v.startsWith('a:') ? { account_id: Number(v.slice(2)) } : { department: v.slice(2) }) };
+      try { const r = await api.post(`/calendars/${cal.id}/shares`, body); toast('Shared: they\'ve been told'); shareUi(r); renderCalendar(); } catch (err) { toast(err.message, 'error'); }
+    });
+    $$('[data-sh-role]', box).forEach((s) => s.addEventListener('change', async () => { try { shareUi(await api.patch(`/calendars/shares/${s.dataset.shRole}`, { role: s.value })); } catch (err) { toast(err.message, 'error'); } }));
+    $$('[data-sh-del]', box).forEach((b) => b.addEventListener('click', async () => { try { const r = await api.del(`/calendars/shares/${b.dataset.shDel}`); shareUi(r); renderCalendar(); } catch (err) { toast(err.message, 'error'); } }));
+  };
+  shareUi();
 }
 
 // ← / → page through the calendar.
@@ -337,13 +446,13 @@ const olWhen = (e) => {
 };
 // Home's meetings lists: SITHUB's and the Outlook ones in one list, all-day ones first, then by time
 function outlookMerge(meetings, outlook) {
-  const key = (m) => (m.all_day ? `${m.held_at}T00` : new Date(m.held_at).toISOString());
+  const key = (m) => (m.all_day && m.outlook ? `${m.held_at}T00` : new Date(m.held_at).toISOString());
   return [...(meetings || []), ...(outlook || [])].sort((a, b) => key(a).localeCompare(key(b)));
 }
 // one row of Home's meetings: the time (and the day, for the week), the title, its project or "Outlook"
 function homeMeetRow(m, withDay) {
   const end = m.outlook ? (m.all_day ? olDay(m.ends_at) : new Date(m.ends_at)) : meetingEnd(m); const past = end < new Date();
-  const day = withDay ? `${esc((m.all_day ? olDay(m.held_at) : new Date(m.held_at)).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }))} · ` : '';
+  const day = withDay ? `${esc((m.all_day && m.outlook ? olDay(m.held_at) : new Date(m.held_at)).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }))} · ` : '';
   const time = m.all_day ? 'all day' : new Date(m.held_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   return `<li class="fx-mrow ${past ? 'past' : ''} ${m.outlook ? 'ol' : ''}"><span class="fx-mwhen">${day}${esc(time)}</span>
     ${m.outlook ? `<span class="fx-mt" data-action="outlook-event" data-ev="${esc(JSON.stringify(m))}" title="From Outlook: open it">${esc(m.title)}</span><span class="ol-tag" title="From your Outlook calendar">Outlook</span>`
