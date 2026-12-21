@@ -3405,6 +3405,11 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .inv-imp-fx { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; }
 .inv-imp-fx label { display: inline-flex; align-items: center; gap: 6px; }
 .inv-imp-fx input { width: 90px; }
+.inv-cost-f { grid-column: span 2; }
+.inv-cost-f > label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+.inv-cost { display: flex; gap: 6px; }
+.inv-cost input { flex: 1; min-width: 0; }
+.inv-cost select { width: auto; flex: none; }
 .inv-fx-check { color: var(--warn); font-weight: 600; }
 @media (max-width: 800px) { .abc-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .abc-two { grid-template-columns: 1fr; } }
 .inv-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 1fr); gap: 12px; align-items: start; }

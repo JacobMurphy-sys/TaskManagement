@@ -148,7 +148,8 @@ async function invOpen(key, pending = null) {
           <label class="f">Condition<input type="text" name="condition" value="${esc(p.condition || '')}" placeholder="—"></label>
           <label class="f">Kept where<input type="text" name="location" value="${esc(p.location || '')}" placeholder="Shelf, bin…"></label>
           <label class="f">Reorder at<input type="number" name="min_qty" min="0" step="1" value="${p.min_qty ?? ''}" placeholder="—"></label>
-          <label class="f">Unit price<input type="text" name="unit_cost" inputmode="decimal" value="${p.unit_cost ?? ''}" placeholder="—" title="The price of one: for the ABC analysis (not on the label)"></label>
+          <div class="f inv-cost-f"><label for="inv-cost">Unit price</label><div class="inv-cost"><input type="text" id="inv-cost" name="unit_cost" inputmode="decimal" value="${p.unit_cost ?? ''}" placeholder="—" title="The price of one: for the ABC analysis (not on the label)">${invCurSelect(p.currency)}</div>
+            ${p.cost_app !== undefined && p.cost_app !== null ? `<div class="small muted" title="At the rate in Settings › exchange rates: the ABC counts it so">about ${esc(money(p.cost_app))}</div>` : ''}</div>
           <label class="f">Criticality<select name="criticality" title="How much it matters if there's none: V vital, a machine stops without it"><option value="">—</option>${Object.entries(INV?.crit || { V: 'Vital', E: 'Essential', D: 'Desirable' }).map(([k, l]) => `<option value="${k}" ${p.criticality === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
           <label class="f full">Notes<textarea name="notes" rows="2">${esc(p.notes || '')}</textarea></label>
         </div>
@@ -284,6 +285,12 @@ async function invAbcDialog() {
   $('#abc-file').addEventListener('change', (e) => { const file = e.target.files[0]; if (file) invPriceImport(file); });
 }
 
+// a price's currency: SITHUB's (kept empty), €, $ or £, or the one it has
+function invCurSelect(cur) {
+  const ours = String(state.settings.currency || '').trim(); const list = ['€', '$', '£'].filter((c) => c !== ours);
+  if (cur && !list.includes(cur)) list.push(cur);
+  return `<select name="currency" aria-label="Currency" title="The currency of this price: the ABC shows it in ${esc(ours)} at the rate in Settings"><option value="">${esc(ours)}</option>${list.map((c) => `<option ${c === cur ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
+}
 // the price sheet back: what it would change first, then saved
 async function invPriceImport(file) {
   const send = async (apply) => { const r = await fetch(`api/maint/inv/prices/import${apply ? '?apply=1' : ''}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } });
@@ -297,7 +304,7 @@ async function invPriceImport(file) {
     ${d.skipped.length ? `<div class="small muted"><ul>${d.skipped.map((x) => `<li>Row ${x.row} (${esc(x.urn)}): ${esc(x.msg)}</li>`).join('')}</ul></div>` : ''}
     ${d.changes.length ? `<div class="kdb-scroll abc-chg"><table class="log"><thead><tr><th>Number</th><th>Part</th><th>Price</th><th>Criticality</th></tr></thead><tbody>
       ${d.changes.map((c) => `<tr><td class="nowrap"><b class="inv-urn">${esc(c.urn)}</b></td><td>${esc(c.name)}</td>
-        <td class="nowrap">${c.price ? `${v(c.price.from)} → <b>${v(c.price.to)}</b>` : '<span class="muted">as it is</span>'}</td><td class="nowrap">${c.crit ? `${v(c.crit.from)} → <b>${v(c.crit.to)}</b>` : '<span class="muted">as it is</span>'}</td></tr>`).join('')}</tbody></table></div>`
+        <td class="nowrap">${c.price ? `${c.price.from === null ? v(null) : esc(money(c.price.from, c.price.cur_from || undefined))} → <b>${c.price.to === null ? v(null) : esc(money(c.price.to, c.price.cur || undefined))}</b>` : '<span class="muted">as it is</span>'}</td><td class="nowrap">${c.crit ? `${v(c.crit.from)} → <b>${v(c.crit.to)}</b>` : '<span class="muted">as it is</span>'}</td></tr>`).join('')}</tbody></table></div>`
     : `<p>${d.errors.length ? '' : 'Nothing to change: the sheet has the same prices and criticality as SITHUB (or the yellow columns are empty).'}</p>`}
     <div class="section row"><div class="spacer"></div><button type="button" data-action="close-modal">${d.changes.length && !d.errors.length ? 'Cancel' : 'Close'}</button>
       ${d.changes.length && !d.errors.length ? `<button type="button" class="primary" id="abc-apply">Save ${d.changes.length} change${d.changes.length === 1 ? '' : 's'}</button>` : ''}</div>`, { wide: true });
@@ -315,7 +322,7 @@ async function invImportDialog(file, opts = { prices: 'fill', stock: 'new' }) {
     const r = await fetch(`api/maint/inv/import?${q}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `The list couldn't be read (${r.status})`); return j; };
   let d; try { d = await send(false); } catch (err) { toast(err.message, 'error'); return; }
-  const pr = (v) => (v === null || v === undefined ? '<span class="muted">none</span>' : esc(money(v)));
+  const pr = (v, cur) => (v === null || v === undefined ? '<span class="muted">none</span>' : esc(money(v, cur || undefined)));
   const chg = { location: 'Kept', condition: 'Condition', unit_cost: 'Price', quantity: 'Stock', part_code: 'Part code' };
   const can = !d.errors.length && (d.new.length || d.update.length);
   openModal(`<div class="modal-head"><h2 style="margin:0">Stock list: what it does</h2><button class="icon" data-action="close-modal">✕</button></div>
@@ -326,15 +333,15 @@ async function invImportDialog(file, opts = { prices: 'fill', stock: 'new' }) {
     <form class="inv-imp-opts" id="imp-opts">
       <fieldset><legend class="small muted">Prices of parts already here</legend><label><input type="radio" name="prices" value="fill" ${opts.prices === 'fill' ? 'checked' : ''}> only where SITHUB has none</label><label><input type="radio" name="prices" value="overwrite" ${opts.prices === 'overwrite' ? 'checked' : ''}> the list's price wherever it has one</label></fieldset>
       <fieldset><legend class="small muted">Stock of parts already here</legend><label><input type="radio" name="stock" value="new" ${opts.stock === 'new' ? 'checked' : ''}> leave it (only new parts take the list's)</label><label><input type="radio" name="stock" value="all" ${opts.stock === 'all' ? 'checked' : ''}> count them to the list (a stock count)</label></fieldset></form>
-    ${d.fx?.length ? `<form class="inv-imp-fx" id="imp-fx"><span class="small muted">Converted to ${esc(state.settings.currency)} at</span>${d.fx.map((x) => `<label title="${x.source === 'settings' ? 'The rate in Settings' : x.source === 'given' ? 'As you set it here' : 'A starting rate: check it'}">1 ${x.code} = <input type="number" name="rate_${x.code}" step="0.0001" min="0" value="${x.rate}" inputmode="decimal"> ${esc(state.settings.currency)}
+    ${d.fx?.length ? `<form class="inv-imp-fx" id="imp-fx"><span class="small muted">Prices are kept in their own currency; shown in ${esc(state.settings.currency)} at</span>${d.fx.map((x) => `<label title="${x.source === 'settings' ? 'The rate in Settings' : x.source === 'given' ? 'As you set it here' : 'A starting rate: check it'}">1 ${x.code} = <input type="number" name="rate_${x.code}" step="0.0001" min="0" value="${x.rate}" inputmode="decimal"> ${esc(state.settings.currency)}
       <span class="small ${x.source === 'start' ? 'inv-fx-check' : 'muted'}">${x.source === 'settings' ? 'from Settings' : x.source === 'given' ? 'as set here' : 'a starting rate: check it'} · ${x.rows} row${x.rows === 1 ? '' : 's'}</span></label>`).join('')}
-      <span class="small muted">Kept in Settings › exchange rates when you import.</span></form>` : ''}
+      <span class="small muted">The rates are kept in Settings › exchange rates when you import: the ABC uses them.</span></form>` : ''}
     ${d.errors.length ? `<div class="abc-errs"><b>${d.errors.length} row${d.errors.length === 1 ? '' : 's'} can't be read: put ${d.errors.length === 1 ? 'it' : 'them'} right in the list and import it again. Nothing is saved until then.</b><ul>${d.errors.slice(0, 30).map((x) => `<li>Row ${x.row}${x.code ? ` (${esc(x.code)})` : ''}: ${esc(x.msg)}</li>`).join('')}</ul></div>` : ''}
     ${d.warnings.length ? `<ul class="small abc-note inv-imp-warn">${d.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
     ${d.update.length ? `<h3>Already here <span class="small muted">${d.update.length}</span></h3><div class="kdb-scroll abc-chg"><table class="log small"><thead><tr><th>Number</th><th>Part</th><th>What changes</th></tr></thead><tbody>
-      ${d.update.map((u) => `<tr><td class="nowrap"><b class="inv-urn">${esc(u.urn)}</b></td><td>${esc(u.name)}${u.code ? `<div class="muted">Code ${esc(u.code)}</div>` : ''}</td><td>${Object.entries(u.changes).map(([k, [a, b]]) => `${chg[k] || k}: ${k === 'unit_cost' ? `${pr(a)} → <b>${pr(b)}</b>` : `${a === null || a === undefined || a === '' ? '<span class="muted">none</span>' : esc(a)} → <b>${esc(b)}</b>`}`).join('<br>')}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${d.update.map((u) => `<tr><td class="nowrap"><b class="inv-urn">${esc(u.urn)}</b></td><td>${esc(u.name)}${u.code ? `<div class="muted">Code ${esc(u.code)}</div>` : ''}</td><td>${Object.entries(u.changes).filter(([k]) => k !== 'currency').map(([k, [a, b]]) => `${chg[k] || k}: ${k === 'unit_cost' ? `${pr(a, u.changes.currency?.[0])} → <b>${pr(b, u.changes.currency?.[1])}</b>` : `${a === null || a === undefined || a === '' ? '<span class="muted">none</span>' : esc(a)} → <b>${esc(b)}</b>`}`).join('<br>')}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${d.new.length ? `<h3>New <span class="small muted">${d.new.length}${d.new.length > 60 ? ', the first 60 shown' : ''}</span></h3><div class="kdb-scroll abc-chg"><table class="log small"><thead><tr><th>Part code</th><th>Part</th><th>Bin</th><th class="num">Stock</th><th class="num">Price</th><th>Condition</th></tr></thead><tbody>
-      ${d.new.slice(0, 60).map((x) => `<tr><td class="nowrap">${esc(x.code || '')}</td><td>${esc(x.name)}</td><td>${esc(x.bin || '')}</td><td class="num">${x.qty}</td><td class="num">${pr(x.price)}${x.orig ? `<div class="muted small">${esc(money(x.orig.price, { EUR: '€', USD: '$', GBP: '£' }[x.orig.cur] || x.orig.cur))}</div>` : ''}</td><td>${esc(x.condition || '')}</td></tr>`).join('')}</tbody></table></div>
+      ${d.new.slice(0, 60).map((x) => `<tr><td class="nowrap">${esc(x.code || '')}</td><td>${esc(x.name)}</td><td>${esc(x.bin || '')}</td><td class="num">${x.qty}</td><td class="num">${pr(x.price, x.cur)}${x.app !== null && x.app !== undefined ? `<div class="muted small" title="In ${esc(state.settings.currency)}, at the rate above: for reference">about ${esc(money(x.app))}</div>` : ''}</td><td>${esc(x.condition || '')}</td></tr>`).join('')}</tbody></table></div>
       <p class="small muted">New parts get their INV number and go under <i>Not sorted</i>: give them a category, machine group and where they come from in the Inventory, and print their shelf cards.</p>` : ''}
     ${!d.new.length && !d.update.length && !d.errors.length ? '<p>Nothing to change: every part on the list is here already, as it is.</p>' : ''}
     <div class="section row"><div class="spacer"></div><button type="button" data-action="close-modal">${can ? 'Cancel' : 'Close'}</button>
