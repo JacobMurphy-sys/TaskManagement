@@ -8,10 +8,11 @@ const MT_STAGE_COL = { restore: 'var(--danger)', root_cause: 'var(--warn)', corr
 
 // 🔧 The Maintenance page: Machine tickets and Inventory (inventory.js). #/maintenance/tickets/12 opens a ticket,
 // #/maintenance/inventory/INV-00012 an item.
-const MT_TABS = [['tickets', 'Machine tickets'], ['inventory', 'Inventory']];
+const MT_TABS = [['tickets', 'Machine tickets'], ['reports', 'Ticket reports'], ['inventory', 'Inventory']];
 const mtTabsHtml = (on) => `<div class="pl-halves page-tabs">${MT_TABS.map(([k, l]) => `<div class="pl-half ${on === k ? 'on' : ''}"><a href="#/maintenance/${k}" class="button">${l}</a></div>`).join('')}</div>`;
 async function renderMaintModule(tab, sub) {
   if (tab === 'inventory') return renderInventory(sub);
+  if (tab === 'reports') return renderMaintReports();
   if (tab !== 'tickets') { location.replace('#/maintenance/tickets'); return; }
   if (sub) maintOpenId = sub;
   return renderMaintenance();
@@ -85,6 +86,7 @@ function maintForm(x, d) {
       ${area('description', 'Issue description <span class="req">*</span>', '', 3)}
       <label class="f">Machine<input type="text" name="machine" list="mt-machines" value="${v('machine')}" placeholder="Pick or type"><datalist id="mt-machines">${d.machines.map((m) => `<option value="${esc(m)}">`).join('')}</datalist></label>
       <label class="f">Area / module<input type="text" name="area" list="mt-areas" value="${v('area')}"><datalist id="mt-areas">${d.areas.map((m) => `<option value="${esc(m)}">`).join('')}</datalist></label>
+      <label class="f" title="What kind of fault it was: for the Pareto in Ticket reports">Fault type<input type="text" name="fault_type" list="mt-faults" value="${v('fault_type')}" placeholder="Pick or type"><datalist id="mt-faults">${(d.fault_types || []).map((m) => `<option value="${esc(m)}">`).join('')}</datalist></label>
       ${date('reported_date', 'Reported date <span class="req">*</span>')}
       <div class="f"><span class="f-l">Reported by</span><div id="mt-reporter"></div></div>
       <label class="f">Priority<select name="priority">${opts(d.priorities, x.priority || 2)}</select></label>
@@ -93,7 +95,7 @@ function maintForm(x, d) {
       <label class="f">Issue status<select name="status">${opts(d.statuses, x.status || 'open')}</select></label>
       <label class="f" title="The stage follows what's filled in below; set it by hand only if that doesn't fit">Stage override<select name="stage_override"><option value="">No override</option>${opts(d.stages, x.stage_override)}</select></label>
       <label class="f">Progress (%)<input type="number" name="progress" min="0" max="100" step="5" value="${v('progress')}"></label>
-      <label class="f">Downtime impact<input type="text" name="downtime" value="${v('downtime')}" placeholder="e.g. 4 h, a shift"></label>
+      <label class="f" title="Read as hours in Ticket reports: 4 h, 45 min, 1h30, a shift (8 h), 2 days">Downtime impact<input type="text" name="downtime" value="${v('downtime')}" placeholder="e.g. 4 h, 45 min, a shift"></label>
       <div class="f small muted" style="align-self:end">${isNew ? '' : `Issue age: ${x.age_days ?? 0} calendar day${x.age_days === 1 ? '' : 's'}.`}</div>
       <div class="full cx-sec">Recovery</div>
       ${area('impact', 'Production / quality / customer impact')}
@@ -127,4 +129,112 @@ function maintForm(x, d) {
   };
   const del = $('#mt-del'); if (del) del.onclick = async () => { if (!confirm(`Delete ${x.ref}? Closing it keeps its history; deleting removes it (the activity log keeps a record).`)) return; try { await api.del(`/prod/maint/${x.id}`); modalFormDirty = false; closeModal(); renderMaintenance(); } catch (err) { toast(err.message, 'error'); } };
   if (isNew) $('#mt-form [name=description]').focus();
+}
+
+// ---- 📊 Ticket reports: the trend, Paretos and each machine's record, over a period (src/maintreport.js) -------------
+const MR_PERIODS = [[3, '3 months'], [6, '6 months'], [12, '12 months'], [24, '24 months'], [0, 'All']];
+const MR_COL = { raised: '#c0392b', closed: '#16a085', backlog: 'var(--accent)', bar: '#7382e6' };
+const mrMonth = (mk) => new Date(`${mk}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'short' });
+const mrHours = (v) => (v === null || v === undefined ? '—' : `${Number(v).toLocaleString('en-GB', { maximumFractionDigits: 1 })} h`);
+const mrDays = (v) => (v === null || v === undefined ? '—' : `${Number(v).toLocaleString('en-GB', { maximumFractionDigits: 1 })} d`);
+
+// a small chart: months along the bottom; bars side by side (series kind 'bar') and lines ('line'), each { key, label, color }
+function mrChart(rows, series, { h = 190, label = '' } = {}) {
+  if (!rows.length) return '<p class="small muted">No months in the period.</p>';
+  const W = 640; const L = 30; const B = 22; const T = 8; const plotW = W - L - 6; const plotH = h - B - T;
+  const max = Math.max(1, ...rows.flatMap((r) => series.map((x) => Number(r[x.key]) || 0)));
+  const nice = max <= 5 ? 5 : max <= 10 ? 10 : Math.ceil(max / 5) * 5;
+  const y = (v) => T + plotH - (v / nice) * plotH; const step = plotW / rows.length;
+  const bars = series.filter((x) => x.kind === 'bar'); const bw = Math.max(2, Math.min(18, (step - 6) / Math.max(1, bars.length)));
+  const ticks = [0, nice / 2, nice];
+  const every = Math.ceil(rows.length / 14); // a label every so many months, when there are many
+  return `<svg class="mr-chart" viewBox="0 0 ${W} ${h}" role="img" aria-label="${esc(label)}">
+    ${ticks.map((t) => `<line x1="${L}" x2="${W - 4}" y1="${y(t)}" y2="${y(t)}" class="abc-grid"/><text x="${L - 4}" y="${y(t) + 3}" class="abc-ax" text-anchor="end">${t}</text>`).join('')}
+    ${rows.map((r, i) => { const x0 = L + i * step + (step - bw * bars.length) / 2;
+      return `${bars.map((b, k) => { const v = Number(r[b.key]) || 0; return `<rect x="${x0 + k * bw}" y="${y(v)}" width="${bw - 1}" height="${Math.max(0, T + plotH - y(v))}" fill="${b.color}"><title>${esc(r.month)} · ${esc(b.label)}: ${v}</title></rect>`; }).join('')}
+        ${i % every === 0 ? `<text x="${L + i * step + step / 2}" y="${h - 6}" class="abc-ax" text-anchor="middle">${esc(mrMonth(r.month))}${r.month.endsWith('-01') || i === 0 ? ` ${r.month.slice(2, 4)}` : ''}</text>` : ''}`; }).join('')}
+    ${series.filter((x) => x.kind === 'line').map((ln) => { const pts = rows.map((r, i) => [L + i * step + step / 2, r[ln.key]]).filter(([, v]) => v !== null && v !== undefined);
+      return `<polyline fill="none" stroke="${ln.color}" stroke-width="2" points="${pts.map(([x, v]) => `${x},${y(v)}`).join(' ')}"/>${pts.map(([x, v], k) => `<circle cx="${x}" cy="${y(v)}" r="2.5" fill="${ln.color}"><title>${esc(rows[k]?.month || '')} · ${esc(ln.label)}: ${v}</title></circle>`).join('')}`; }).join('')}
+  </svg><div class="mr-legend small">${series.map((x) => `<span><i style="background:${x.color}"></i>${esc(x.label)}</span>`).join('')}</div>`;
+}
+
+// a Pareto: biggest first; bars to scale, the running total as a line, 80% marked; each bar opens the register on it
+function mrPareto(p, by, measure) {
+  const rows = p.rows.slice(0, 15); if (!rows.length) return `<p class="small muted">${measure === 'downtime' ? 'No downtime recorded (or none that could be read) in the period.' : 'No tickets in the period.'}</p>`;
+  const W = 640; const H = 230; const L = 34; const B = 62; const T = 10; const plotW = W - L - 30; const plotH = H - B - T;
+  const max = rows[0].value; const step = plotW / rows.length; const bw = Math.min(40, step - 6);
+  const yv = (v) => T + plotH - (v / max) * plotH; const yc = (c) => T + plotH - c * plotH;
+  return `<svg class="mr-chart mr-pareto" viewBox="0 0 ${W} ${H}" role="img" aria-label="Pareto by ${esc(by)}">
+    <line x1="${L}" x2="${W - 30}" y1="${yc(0.8)}" y2="${yc(0.8)}" class="abc-cut"/><text x="${W - 28}" y="${yc(0.8) + 3}" class="abc-ax">80%</text>
+    <text x="${W - 28}" y="${yc(1) + 3}" class="abc-ax">100%</text><line x1="${L}" x2="${W - 30}" y1="${T + plotH}" y2="${T + plotH}" class="abc-grid"/>
+    <text x="${L - 4}" y="${T + 6}" class="abc-ax" text-anchor="end">${measure === 'downtime' ? Math.round(max) : max}</text>
+    ${rows.map((r, i) => { const x = L + i * step + (step - bw) / 2; const nm = r.name.length > 14 ? `${r.name.slice(0, 13)}…` : r.name;
+      return `<g class="mr-pbar" data-mr-go="${esc(r.name)}" tabindex="0" role="button" aria-label="${esc(r.name)}: ${measure === 'downtime' ? mrHours(r.value) : `${r.n} tickets`}, open these in the register">
+        <rect x="${x}" y="${yv(r.value)}" width="${bw}" height="${T + plotH - yv(r.value)}" fill="${r.cum - r.share < 0.8 ? MR_COL.raised : MR_COL.bar}"><title>${esc(r.name)}: ${measure === 'downtime' ? mrHours(r.value) : `${r.n} ticket${r.n === 1 ? '' : 's'}`} · ${Math.round(r.share * 100)}% · ${Math.round(r.cum * 100)}% so far</title></rect>
+        <text x="${x + bw / 2}" y="${T + plotH + 10}" class="abc-ax" text-anchor="end" transform="rotate(-35 ${x + bw / 2} ${T + plotH + 10})">${esc(nm)}</text></g>`; }).join('')}
+    <polyline fill="none" stroke="${MR_COL.backlog}" stroke-width="2" points="${rows.map((r, i) => `${L + i * step + step / 2},${yc(r.cum)}`).join(' ')}"/>
+  </svg><div class="small muted">${rows.length < p.rows.length ? `The first ${rows.length} of ${p.rows.length}. ` : ''}Red: what makes up the first 80%. Click a bar to see those tickets in the register.</div>`;
+}
+
+async function renderMaintReports() {
+  const f = { months: Number(store.get('mrMonths', 12)), machine: store.get('mrMachine', ''), by: store.get('mrBy', 'machine'), measure: store.get('mrMeasure', 'tickets') };
+  const qs = new URLSearchParams({ months: f.months, ...(f.machine ? { machine: f.machine } : {}) }).toString();
+  let r; let d; try { [r, d] = await Promise.all([api.get(`/prod/maint/report?${qs}`), api.get('/prod/maint')]); } catch (err) { main().innerHTML = `<div class="card">${esc(err.message)}</div>`; return; }
+  const K = r.kpis; const pf = (v) => fmtDate(`${v}T12:00:00`);
+  const tile = (l, v, s = '', cls = '') => `<div class="kdb-tile cx-tile ${cls}"><div class="kdb-tile-l">${l}</div><div class="kdb-tile-v">${v}</div>${s ? `<div class="kdb-tile-s">${s}</div>` : ''}</div>`;
+  const byL = { machine: 'Machine', area: 'Area / module', fault_type: 'Fault type' };
+  main().innerHTML = `
+    <div class="kanban-tools"><h1 style="margin:0">Maintenance</h1>${mtTabsHtml('reports')}</div>
+    <div class="mr-bar"><div class="seg" role="group" aria-label="Period">${MR_PERIODS.map(([m, l]) => `<button type="button" data-mr-months="${m}" class="${f.months === m ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <select id="mr-machine" aria-label="Machine"><option value="">All machines</option>${d.machines.map((m) => `<option ${m === f.machine ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>
+      <span class="small muted">${esc(pf(r.period.from))} to ${esc(pf(r.period.to))}</span><span class="spacer"></span>
+      <a class="button" href="api/prod/maint/report.xlsx?${qs}" download title="This report in Excel: summary, trend (with a chart), Paretos, machines and every ticket">Excel</a></div>
+    <div class="kdb-tiles mr-tiles">
+      ${tile('Raised', K.raised, `${K.critical ? `${K.critical} critical` : 'in the period'}`)}${tile('Closed', K.closed, 'in the period')}
+      ${tile('Open now', K.open, K.overdue ? `${K.overdue} overdue` : 'none overdue', K.overdue ? 'warn' : '')}
+      ${tile('Days to restore', mrDays(K.days_to_restore), 'reported → production restored, on average')}${tile('Days to close', mrDays(K.days_to_close), 'reported → closed, on average')}
+      ${tile('Downtime', mrHours(K.downtime_h), 'from the tickets raised')}${tile('Repeats', K.repeats, 'same machine and area within 30 days', K.repeats ? 'warn' : '')}</div>
+    ${r.unread.length ? `<p class="small abc-note">${r.unread.length} ticket${r.unread.length === 1 ? '\'s downtime' : 's\' downtime'} couldn't be read as hours, so ${r.unread.length === 1 ? 'it\'s' : 'they\'re'} left out of the hours: ${r.unread.slice(0, 8).map((x) => `<a href="#/maintenance/tickets/${x.id}">${esc(x.ref)}</a> (“${esc(x.downtime)}”)`).join(', ')}${r.unread.length > 8 ? '…' : ''}. Write it as 4 h, 45 min, 1h30, a shift or 2 days.</p>` : ''}
+    <div class="mr-grid">
+      <section class="card"><h3>Trend</h3>${mrChart(r.trend, [{ key: 'raised', label: 'Raised', color: MR_COL.raised, kind: 'bar' }, { key: 'closed', label: 'Closed', color: MR_COL.closed, kind: 'bar' }, { key: 'backlog', label: 'Open at month end', color: MR_COL.backlog, kind: 'line' }], { label: 'Tickets raised and closed each month, and the open backlog' })}
+        <h3 style="margin-top:12px">Downtime per month</h3>${mrChart(r.trend, [{ key: 'downtime_h', label: 'Downtime (hours) of the tickets raised that month', color: '#5d6d7e', kind: 'bar' }], { h: 150, label: 'Downtime each month' })}</section>
+      <section class="card"><div class="row mr-phead"><h3 style="margin:0">Pareto</h3><span class="spacer"></span>
+          <div class="seg" role="group" aria-label="Pareto by">${Object.entries(byL).map(([k, l]) => `<button type="button" data-mr-by="${k}" class="${f.by === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+          <div class="seg" role="group" aria-label="Counted in">${[['tickets', 'Tickets'], ['downtime', 'Downtime']].map(([k, l]) => `<button type="button" data-mr-measure="${k}" class="${f.measure === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+        ${mrPareto(r.pareto[f.by][f.measure], f.by, f.measure)}
+        <h3 style="margin-top:12px">Days to close</h3>${mrChart(r.trend, [{ key: 'days_to_close', label: 'Average days from reported to closed, of those closed that month', color: '#d4a017', kind: 'line' }], { h: 150, label: 'Average days to close each month' })}</section>
+    </div>
+    <section class="card mr-machines"><h3>Machines <span class="small muted">${r.machines.length} · click one for its history</span></h3>
+      ${r.machines.length ? `<div class="kdb-scroll"><table class="log"><thead><tr><th>Machine</th><th class="num">Raised</th><th class="num">Open</th><th class="num">Days to close</th><th class="num">Downtime</th><th class="num">Repeats</th><th>Most often</th><th>Last ticket</th><th class="num">Parts used</th></tr></thead><tbody>
+        ${r.machines.map((x) => `<tr data-mr-hist="${esc(x.machine)}" tabindex="0"><td><b>${esc(x.machine)}</b></td><td class="num">${x.raised}</td><td class="num">${x.open || ''}</td><td class="num">${mrDays(x.days_to_close)}</td><td class="num">${x.downtime_h ? mrHours(x.downtime_h) : ''}</td>
+          <td class="num ${x.repeats ? 'mr-warn' : ''}">${x.repeats || ''}</td><td class="small">${esc(x.top_area || '')}</td><td class="small nowrap">${x.last ? esc(fmtDate(`${x.last}T12:00:00`)) : ''}</td>
+          <td class="num small">${x.parts_units ? `${x.parts_units}${x.parts_value ? ` · ${money(x.parts_value)}` : ''}` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="small muted">No tickets in the period.</p>'}</section>`;
+  const set = (k, v) => { store.set(k, v); renderMaintReports(); };
+  const pg = main();
+  $$('[data-mr-months]', pg).forEach((b) => b.addEventListener('click', () => set('mrMonths', Number(b.dataset.mrMonths))));
+  $$('[data-mr-by]', pg).forEach((b) => b.addEventListener('click', () => set('mrBy', b.dataset.mrBy)));
+  $$('[data-mr-measure]', pg).forEach((b) => b.addEventListener('click', () => set('mrMeasure', b.dataset.mrMeasure)));
+  $('#mr-machine', pg).addEventListener('change', (e) => set('mrMachine', e.target.value));
+  // a Pareto bar: the register, all tickets, on that machine (or searched for that area or fault type)
+  const go = (name) => { store.set('mtShow', 'all'); store.set('mtStage', ''); if (f.by === 'machine') { store.set('mtMachine', name === 'Not given' ? '' : name); store.set('mtQ', ''); } else { store.set('mtMachine', f.machine); store.set('mtQ', name === 'Not given' ? '' : name); } location.hash = '#/maintenance/tickets'; };
+  $$('[data-mr-go]', pg).forEach((g) => { g.addEventListener('click', () => go(g.dataset.mrGo)); g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(g.dataset.mrGo); } }); });
+  $$('[data-mr-hist]', pg).forEach((tr) => { tr.addEventListener('click', () => maintHistoryDialog(tr.dataset.mrHist)); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') maintHistoryDialog(tr.dataset.mrHist); }); });
+}
+
+// one machine: every ticket on it (newest first), what was found and done, and the spare parts used on it
+async function maintHistoryDialog(machine) {
+  let h; try { h = await api.get(`/prod/maint/history?machine=${encodeURIComponent(machine)}`); } catch (err) { toast(err.message, 'error'); return; }
+  const K = h.kpis; const st = { open: 'Open', in_progress: 'In progress', on_hold: 'On hold', closed: 'Closed' };
+  const line = (l, v) => (v ? `<div class="mr-hl"><span class="small muted">${l}</span> ${esc(v)}</div>` : '');
+  openModal(`<div class="modal-head"><h2 style="margin:0">${esc(h.machine)} <span class="small muted">history</span></h2><button class="icon" data-action="close-modal">✕</button></div>
+    <div class="kdb-tiles mr-tiles">${[['Tickets', K.tickets, K.first ? `since ${fmtDate(`${K.first}T12:00:00`)}` : ''], ['Open', K.open, ''], ['Days to close', mrDays(K.days_to_close), 'on average'], ['Downtime', mrHours(K.downtime_h), 'in all'], ['Repeats', K.repeats, 'same area within 30 days']]
+      .map(([l, v, s]) => `<div class="kdb-tile cx-tile"><div class="kdb-tile-l">${l}</div><div class="kdb-tile-v">${v}</div>${s ? `<div class="kdb-tile-s">${esc(s)}</div>` : ''}</div>`).join('')}</div>
+    <div class="mr-hist-grid"><section><h3>Tickets</h3>${h.tickets.length ? `<ol class="mr-timeline">${h.tickets.map((x) => `<li class="${x.status === 'closed' ? 'closed' : ''}">
+        <div class="mr-tl-head"><span class="small nowrap">${esc(fmtDate(`${x.reported_date}T12:00:00`))}</span> <a href="#/maintenance/tickets/${x.id}" data-action="close-modal-go"><b>${esc(x.ref)}</b></a>
+          <span class="pill ${x.status === 'closed' ? 'mt-closed' : ''}">${esc(st[x.status] || x.status)}</span>${x.repeat ? `<span class="pill mr-rep" title="Same area as ${esc(x.repeat_of)}, within 30 days">Repeat of ${esc(x.repeat_of)}</span>` : ''}</div>
+        <div><b>${esc(String(x.description).split('\n')[0])}</b></div>
+        <div class="small muted">${[x.area, x.fault_type, x.downtime && `down ${x.downtime}`, x.to_close !== null ? `closed in ${x.to_close} day${x.to_close === 1 ? '' : 's'}` : x.to_restore !== null ? `restored in ${x.to_restore} day${x.to_restore === 1 ? '' : 's'}` : ''].filter(Boolean).map(esc).join(' · ')}</div>
+        ${line('Root cause', x.root_cause)}${line('Fix', x.corrective)}${line('Prevention', x.prevention)}</li>`).join('')}</ol>` : '<p class="small muted">No tickets.</p>'}</section>
+      <section><h3>Spare parts used on it</h3>${h.parts.length ? `<table class="log small"><thead><tr><th>Part</th><th class="num">Used</th><th>Last</th></tr></thead><tbody>${h.parts.map((p) => `<tr><td><a href="#/maintenance/inventory/${esc(p.urn)}" data-action="close-modal-go">${esc(p.urn)}</a> ${esc(p.name)}</td><td class="num">${p.units}${p.value ? `<div class="muted">${money(p.value)}</div>` : ''}</td><td class="nowrap">${p.last ? esc(fmtDate(`${p.last}T12:00:00`)) : ''}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="small muted">None booked out to this machine in the Inventory.</p>'}</section></div>`, { wide: true });
 }

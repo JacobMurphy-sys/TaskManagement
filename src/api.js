@@ -1368,7 +1368,8 @@ router.get('/prod/maint', h((req, res) => {
   const machines = [...new Set([...db.all('SELECT name FROM plan_machines WHERE active = 1 ORDER BY sort_order, name'), ...db.all('SELECT name FROM plan_otto_machines WHERE active = 1 ORDER BY sort_order, name'),
     ...db.all('SELECT DISTINCT machine AS name FROM maint_issues WHERE machine IS NOT NULL ORDER BY machine')].map((r) => String(r.name || '').trim()).filter(Boolean))];
   const areas = db.all('SELECT DISTINCT area FROM maint_issues WHERE area IS NOT NULL ORDER BY area').map((r) => r.area);
-  res.json({ items, machines, areas, statuses: maint.STATUS, stages: maint.STAGES, priorities: maint.PRIORITY, required: maint.REQUIRED, today: new Date().toISOString().slice(0, 10) });
+  const faultTypes = [...new Set([...maint.FAULT_TYPES, ...db.all('SELECT DISTINCT fault_type FROM maint_issues WHERE fault_type IS NOT NULL ORDER BY fault_type').map((r) => r.fault_type)])];
+  res.json({ items, machines, areas, fault_types: faultTypes, statuses: maint.STATUS, stages: maint.STAGES, priorities: maint.PRIORITY, required: maint.REQUIRED, today: new Date().toISOString().slice(0, 10) });
 }));
 router.post('/prod/maint', h((req, res) => {
   const f = maintFields(req.body); f.created_by = req.account?.id ?? null;
@@ -1403,6 +1404,19 @@ router.get('/prod/maint/list.pdf', h(async (req, res) => {
   const items = maintList(req.query); const st = req.query.status || 'all';
   const sub = `${items.length} ${st === 'open' ? 'open ' : st === 'closed' ? 'closed ' : ''}issue${items.length === 1 ? '' : 's'}${req.query.machine ? ` · ${req.query.machine}` : ''}${req.query.q ? ` · “${req.query.q}”` : ''}`;
   sendFile(res, await maint.listPdf(items, { stamp: capexStamp(), sub }), 'application/pdf', `Maintenance issues ${new Date().toISOString().slice(0, 10)}.pdf`);
+}));
+
+// 📊 Ticket reports (src/maintreport.js): ?months=3|6|12|24|0 (all), ?machine=; as figures or an Excel workbook; one machine's history
+const maintRep = require('./maintreport');
+const maintUsed = () => db.all(`SELECT s.machine, -s.change AS n, coalesce(s.used_on, substr(s.created_at, 1, 10)) AS day, p.urn, p.name, p.unit_cost
+  FROM maint_stock s JOIN maint_parts p ON p.id = s.part_id WHERE s.reason = 'used' AND s.change < 0 AND s.machine IS NOT NULL`);
+const maintReport = (q) => maintRep.report(db.all('SELECT * FROM maint_issues'), maintUsed(), { months: q.months === undefined ? 12 : Number(q.months) || 0, machine: String(q.machine || '').trim().slice(0, 80) });
+router.get('/prod/maint/report', h((req, res) => res.json(maintReport(req.query))));
+router.get('/prod/maint/report.xlsx', h((req, res) => { const r = maintReport(req.query);
+  sendFile(res, maintRep.workbook(r, { stamp: capexStamp() }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `Maintenance ticket report ${r.period.from} to ${r.period.to}${r.period.machine ? ` ${r.period.machine}` : ''}.xlsx`.replace(/[\\/:*?"<>|]/g, ' ')); }));
+router.get('/prod/maint/history', h((req, res) => {
+  const m = String(req.query.machine || '').trim(); if (!m) throw new HttpError(400, 'Which machine?');
+  res.json(maintRep.history(db.all('SELECT * FROM maint_issues'), maintUsed(), m));
 }));
 
 router.get('/capex/export.xlsx', h((req, res) => sendFile(res, capex.workbook(capexItems(req.query), { currency: getSettings().currency, stamp: capexStamp() }),

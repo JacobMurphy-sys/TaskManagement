@@ -578,15 +578,28 @@ The Perso tab turns the open perso work orders export (`OpenPersoWorkorders_PerA
 - **Long lists** show the first 150 jobs, with **Show more** / **Show all** below them; the search box and filters still search every job, and **Generate plan** always uses the whole list. A job's card articles are drawn when you open it. Large answers from the app are sent compressed, which helps most with the shared planner over the network.
 - **Views** (once machines are set): **☰ Jobs** — the priority list; **▤ Gantt** — a row per running machine and a bar per job on it from now, over 1 day, 3 days or a week, non-working time hatched, green on time · amber within 2 h of its cut-off · red late (striped: running; white edge: High priority) — click a job to bring it forward and draw its deadline; the filters dim what doesn't match; **▦ Load** — the hours booked on each machine per day against its working hours (green / amber from 70% / red from 95%), with the cards and when each machine is booked until.
 
-### Maintenance (its own module: Machine tickets and Inventory)
+### Maintenance (its own module: Machine tickets, Ticket reports and Inventory)
 
-**Maintenance** (🔧 in the top bar) has two tabs: **Machine tickets** and **Inventory**. It used to be a tab of Production; old links to a ticket still open it here.
+**Maintenance** (🔧 in the top bar) has three tabs: **Machine tickets**, **Ticket reports** and **Inventory**. It used to be a tab of Production; old links to a ticket still open it here.
 
 #### Machine tickets
 
 The register of machine issues. **＋ New issue** captures one: the issue description (needed), machine (offered from Production's machines) and area / module, reported date (today) and by whom, priority, owner, target resolution date, status (open, in progress, on hold, closed), progress and the downtime impact. Each gets a permanent ID when it's saved (**MNT-0001**), to write on the paper form. The rest is filled in as the issue is worked: **recovery** (the production, quality or customer impact, the immediate action, the date production was restored), **root cause & permanent improvement** (root cause — it can stay empty during recovery — corrective measures, prevention of recurrence, effectiveness verification), and **follow-up** (next action and its date, completion date, a linked improvement project, progress notes).
 
 Each open issue is at a **stage**, from what's filled in: *restore production* (until the restored date), *find root cause*, *correct & prevent*, *verify effectiveness*, then *verified* — or set by hand with the stage override. Closing an issue sets its completion date (today, unless given) and 100%; reopening it clears the date. The tab shows the open issues, those with production restored, those whose root cause is still to find, the overdue ones (past their target date) and the closed ones; the stage bar counts the open issues at each stage (click one to see only those). The list filters by open / closed / all, machine and text, shows each issue's age in calendar days, and exports what's shown as **Excel** (every field) or **PDF** (a list to print). A new owner is told by ✉, with a link that opens the issue. Every change is in the activity log; an issue is deleted only by whoever raised it or an admin.
+
+A ticket can also have a **fault type** (Mechanical, Electrical, Pneumatic / hydraulic, Software / controls, Wear / consumable, Operator / setup, Material, Other, or one typed in), for the Pareto in Ticket reports. Its **downtime impact** is read there as hours when written as *4 h*, *45 min*, *1h30*, *a shift* (8 h) or *2 days* (24 h a day).
+
+#### Ticket reports
+
+What the machine tickets say over a period: the last **3, 6, 12 or 24 months** (each from the start of its first month) or **all**, for every machine or one.
+
+- **Tiles:** tickets raised (and how many critical) and closed in the period, open now (and overdue), the average **days to restore** production (reported → restored) and **days to close** (reported → closed), the **downtime** in hours, and **repeats** (a ticket on the same machine and area as one reported in the 30 days before it).
+- **Trend:** each month's tickets raised and closed, with the open backlog at the month's end as a line; below it, the **downtime per month**. **Days to close:** the average for the tickets closed each month.
+- **Pareto** by **machine**, **area / module** or **fault type**, counted in **tickets** or **downtime** hours: biggest first, the running total as a line and 80% marked (the bars making up the first 80% in red). Click a bar for those tickets in the register.
+- **Machines:** each machine with its tickets raised, open now, days to close, downtime, repeats, the area most often affected, its last ticket, and the spare parts booked out to it in the Inventory. Click one for its **history**: every ticket on it, newest first, with what was found and done (root cause, fix, prevention), the repeats marked, and the parts used on it.
+- A ticket whose downtime can't be read as hours is listed (and left out of the hours), so it can be written again.
+- **Excel**: the report as shown: a summary, the trend (with a chart), the Paretos, the machines and every ticket raised in the period.
 
 #### Inventory
 

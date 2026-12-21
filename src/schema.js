@@ -1153,6 +1153,7 @@ const TABLES = {
     description      TEXT    NOT NULL,
     machine          TEXT,
     area             TEXT,     -- the area or module of the machine
+    fault_type       TEXT,     -- what kind of fault: Mechanical, Electrical… (Ticket reports' Pareto; picked from a list or typed)
     reported_date    TEXT    NOT NULL ${dateCheck('reported_date')},
     reported_by      TEXT,
     priority         INTEGER NOT NULL DEFAULT 2 CHECK (priority BETWEEN 1 AND 4),
