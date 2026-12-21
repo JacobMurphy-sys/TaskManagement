@@ -1810,14 +1810,107 @@ router.delete('/tasks/:id', h((req, res) => {
   res.status(204).end();
 }));
 
+// ------------------------------------------------------------------ calendars
+// A calendar of someone's own making (Audits, Training…): its entries are meetings with calendar_id. The owner names it,
+// colours it, and shares it with a person or a department (everyone in it, as it changes), to read or to add and change
+// entries. Who sees which is visibility.js's (calendarAccess); a meeting seen only through a calendar shared to read is
+// read-only (meetings_ro: refused here with a reason, and by db.js's triggers underneath).
+const CAL_SWATCH = ['#2f80ed', '#16a085', '#e67e22', '#c0392b', '#7b4fd6', '#d4a017', '#2c7a7b', '#d35400', '#8e44ad', '#5d6d7e'];
+const calOwner = (req) => req.account?.id || 0;
+const calQ = (sql, ...p) => { try { return db.all(sql, p); } catch { return []; } };
+const calAccess = (req) => VISJ.calendarAccess(calQ, calOwner(req), req.account?.person);
+const calNeedAccounts = (req) => { if (!calOwner(req)) throw new HttpError(400, 'Sharing needs accounts (the shared server): here, your calendars are only yours'); };
+const calOwn = (req, id) => { const c = db.get('SELECT * FROM calendars WHERE id = ? AND owner = ?', [Number(id), calOwner(req)]); if (!c) throw notFound('Calendar'); return c; };
+// a calendar the account may add entries to (its own, or shared with it to edit): its id
+function calCanAdd(req, id) {
+  const a = calAccess(req); const n = Number(id);
+  if (!a.cal_read.has(n)) throw notFound('Calendar');
+  if (!a.cal_edit.has(n)) throw new HttpError(403, 'That calendar is shared with you to read: ask its owner to let you add to it');
+  return n;
+}
+const meetingRo = (id) => !!db.visibleNow()?.meetings_ro?.has(Number(id));
+function meetingWritable(id) {
+  if (!meetingRo(id)) return;
+  const c = db.get('SELECT c.name, c.owner FROM meetings m JOIN calendars c ON c.id = m.calendar_id WHERE m.id = ?', [Number(id)]);
+  throw new HttpError(403, `It's on ${c ? `${nbAccountName(c.owner) || 'someone'}'s calendar “${c.name}”` : 'a calendar'}, shared with you to read: only its owner and those it's shared with to edit can change it`);
+}
+// all day: { all_day, end_day } into fields (held_at: the first day's start). An all-day entry runs to end_day (included).
+function meetingSpan(body, fields, heldAt, was = {}) {
+  if ('all_day' in body) fields.all_day = body.all_day && body.all_day !== '0' && body.all_day !== 'false' ? 1 : 0;
+  if ('end_day' in body) { const d = String(body.end_day || '').trim(); if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new HttpError(400, 'The last day should be a date'); fields.end_day = d || null; }
+  const allDay = 'all_day' in fields ? fields.all_day : was.all_day; if (!allDay) return;
+  const first = String(heldAt || '').slice(0, 10); const end = 'end_day' in fields ? fields.end_day : was.end_day;
+  if (!end) fields.end_day = first;
+  else if (first && end < first) throw new HttpError(400, 'The last day is before the first');
+  fields.duration_min = 1440;
+}
+function calList(req) {
+  const a = calAccess(req); const ids = [...a.cal_read]; if (!ids.length) return [];
+  const me = calOwner(req);
+  return db.all(`SELECT c.*, (SELECT count(*) FROM cal_shares s WHERE s.calendar_id = c.id) AS shares FROM calendars c WHERE c.id IN (${ids.map(() => '?').join(',')}) ORDER BY c.owner <> ?, c.name COLLATE NOCASE`, [...ids, me])
+    .map((c) => { const own = c.owner === me; const via = a.cal_via.get(c.id);
+      return { id: c.id, name: c.name, color: c.color || CAL_SWATCH[0], mine: own, role: own ? 'owner' : via?.role || 'read', from: own ? null : nbAccountName(c.owner) || 'Someone', team: own ? null : via?.department || null, shares: own ? c.shares : null }; });
+}
+const calShareRows = (c) => db.all('SELECT * FROM cal_shares WHERE calendar_id = ? AND owner = ? ORDER BY department IS NOT NULL, id', [c.id, c.owner])
+  .map((x) => ({ id: x.id, account_id: x.account_id, department: x.department, role: x.role, name: x.account_id ? nbAccountName(x.account_id) || 'An account no longer there' : x.department }));
+const calName = (body) => { const n = String(body?.name || '').replace(/\s+/g, ' ').trim().slice(0, 60); if (!n) throw new HttpError(400, 'Give the calendar a name'); return n; };
+const calColor = (body, fallback) => (/^#[0-9a-f]{6}$/i.test(String(body?.color || '')) ? String(body.color) : fallback);
+
+router.get('/calendars', h((req, res) => res.json({ calendars: calList(req), sharing: !!calOwner(req), swatch: CAL_SWATCH })));
+router.post('/calendars', h((req, res) => {
+  const n = db.get('SELECT count(*) AS n FROM calendars WHERE owner = ?', [calOwner(req)]).n;
+  const c = insertRow('calendars', { owner: calOwner(req), name: calName(req.body), color: calColor(req.body, CAL_SWATCH[n % CAL_SWATCH.length]) });
+  res.status(201).json({ id: c.id, calendars: calList(req) });
+}));
+router.patch('/calendars/:id', h((req, res) => {
+  const c = calOwn(req, req.params.id); const f = {};
+  if ('name' in (req.body || {})) f.name = calName(req.body);
+  if ('color' in (req.body || {})) f.color = calColor(req.body, c.color);
+  if (Object.keys(f).length) db.run(`UPDATE calendars SET ${Object.keys(f).map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`, [...Object.values(f), nowIso(), c.id]);
+  res.json({ calendars: calList(req) });
+}));
+// deleting a calendar deletes its entries (the actions agreed at them stay, as tasks) and who it was shared with
+router.delete('/calendars/:id', h((req, res) => {
+  const c = calOwn(req, req.params.id);
+  db.tx(() => { db.run('DELETE FROM main.meetings WHERE calendar_id = ?', [c.id]); db.run('DELETE FROM cal_shares WHERE calendar_id = ?', [c.id]); db.run('DELETE FROM calendars WHERE id = ?', [c.id]); });
+  res.json({ calendars: calList(req) });
+}));
+router.get('/calendars/:id/shares', h((req, res) => { calNeedAccounts(req); const c = calOwn(req, req.params.id); res.json({ id: c.id, shares: calShareRows(c) }); }));
+router.post('/calendars/:id/shares', h((req, res) => {
+  calNeedAccounts(req); const c = calOwn(req, req.params.id); const b = req.body || {}; const owner = calOwner(req);
+  const role = b.role === 'read' ? 'read' : 'edit'; let to = null; let dept = null;
+  if (b.account_id) { to = db.get('SELECT id, person, username FROM accounts WHERE id = ? AND active = 1', [Number(b.account_id)]); if (!to) throw new HttpError(400, 'That account isn\'t there'); if (to.id === owner) throw new HttpError(400, 'It\'s yours already'); }
+  else { dept = String(b.department || '').replace(/\s+/g, ' ').trim().slice(0, 80); if (!dept) throw new HttpError(400, 'Pick a person or a team'); }
+  const was = db.get(`SELECT * FROM cal_shares WHERE calendar_id = ? AND owner = ? AND ${to ? 'account_id = ?' : 'department = ? COLLATE NOCASE'}`, [c.id, owner, to ? to.id : dept]);
+  if (was) db.run('UPDATE cal_shares SET role = ? WHERE id = ?', [role, was.id]);
+  else insertRow('cal_shares', { owner, calendar_id: c.id, account_id: to ? to.id : null, department: dept, role });
+  // the people it's shared with are told (a team: everyone in it with an account)
+  if (!was) {
+    const me = req.account?.person || req.account?.username || 'Someone';
+    const deptOf = departmentOf(); const people = to ? [to.person || to.username] : db.all('SELECT person FROM accounts WHERE active = 1 AND training = 0 AND id <> ? AND person IS NOT NULL', [owner]).map((a) => a.person).filter((p) => (deptOf(p) || '').toLowerCase() === dept.toLowerCase());
+    for (const p of people.filter(Boolean)) { try { insertRow('messages', { to_person: p, kind: 'message', title: `${me} shared the calendar “${c.name}” with you${dept ? ` (${dept})` : ''}`, body: role === 'read' ? 'Its entries show in your Calendar.' : 'Its entries show in your Calendar, and you can add to it and change them.', from_person: me, link: '#/calendar' }); } catch (err) { log.warn('Calendar share message', err.message); } }
+  }
+  res.status(was ? 200 : 201).json({ id: c.id, shares: calShareRows(c), calendars: calList(req) });
+}));
+const calShareOwn = (req) => { calNeedAccounts(req); const x = db.get('SELECT * FROM cal_shares WHERE id = ? AND owner = ?', [Number(req.params.sid), calOwner(req)]); if (!x) throw notFound('Share'); return x; };
+router.patch('/calendars/shares/:sid', h((req, res) => {
+  const x = calShareOwn(req); db.run('UPDATE cal_shares SET role = ? WHERE id = ?', [req.body?.role === 'read' ? 'read' : 'edit', x.id]);
+  const c = calOwn(req, x.calendar_id); res.json({ id: c.id, shares: calShareRows(c), calendars: calList(req) });
+}));
+router.delete('/calendars/shares/:sid', h((req, res) => {
+  const x = calShareOwn(req); db.run('DELETE FROM cal_shares WHERE id = ?', [x.id]);
+  const c = calOwn(req, x.calendar_id); res.json({ id: c.id, shares: calShareRows(c), calendars: calList(req) });
+}));
+
 // ------------------------------------------------------------------ meetings
 
 const MEETING_FIELDS = ['title', 'held_at', 'location', 'attendees', 'notes', 'duration_min'];
 const MEETING_SELECT = `
   SELECT m.*, p.name AS project_name, t.title AS task_title,
     (SELECT count(*) FROM main.tasks a WHERE a.meeting_id = m.id) AS action_count,
-    (SELECT count(*) FROM main.tasks a WHERE a.meeting_id = m.id AND a.status = 'done') AS actions_done
-  FROM meetings m LEFT JOIN projects p ON p.id = m.project_id LEFT JOIN tasks t ON t.id = m.task_id`;
+    (SELECT count(*) FROM main.tasks a WHERE a.meeting_id = m.id AND a.status = 'done') AS actions_done,
+    c.name AS calendar_name, c.color AS calendar_color
+  FROM meetings m LEFT JOIN projects p ON p.id = m.project_id LEFT JOIN tasks t ON t.id = m.task_id LEFT JOIN calendars c ON c.id = m.calendar_id`;
 const meetingList = (where, params = [], order = 'm.held_at DESC, m.id DESC') =>
   db.all(`${MEETING_SELECT} WHERE ${where} ORDER BY ${order}`, params);
 
@@ -1837,7 +1930,7 @@ function meetingActions(meetingId) {
 function getMeeting(id) {
   const m = db.get(`${MEETING_SELECT} WHERE m.id = ?`, [id]);
   if (!m) throw notFound('Meeting');
-  return { ...m, actions: meetingActions(m.id),
+  return { ...m, read_only: meetingRo(m.id), calendar_owner: m.calendar_id ? nbAccountName(db.get('SELECT owner FROM calendars WHERE id = ?', [m.calendar_id])?.owner) : null, actions: meetingActions(m.id),
     attachments: db.all('SELECT * FROM attachments WHERE meeting_id = ? ORDER BY created_at, id', [m.id]),
     // 📓 your Notebook notes linked to it (only yours: db.js's views)
     notebook: db.all("SELECT n.id, n.title, n.category, n.updated_at FROM notebook_links l JOIN notebook n ON n.id = l.note_id WHERE l.kind = 'meeting' AND l.ref_id = ? ORDER BY n.updated_at DESC", [m.id]) };
@@ -1849,7 +1942,10 @@ router.get('/meetings', h((req, res) => {
     const from = toIso(req.query.from, 'from');
     const to = toIso(req.query.to, 'to');
     const dayBefore = new Date(new Date(from).getTime() - 86400000).toISOString();
-    return res.json(meetingList(`m.held_at >= ? AND m.held_at < ? AND (p.id IS NULL OR p.status <> 'archived')`, [dayBefore, to], 'm.held_at, m.id'));
+    // (an all-day entry over several days that started before: still on, so in)
+    const ro = db.visibleNow()?.meetings_ro;
+    return res.json(meetingList(`((m.held_at >= ? AND m.held_at < ?) OR (m.all_day = 1 AND m.held_at < ? AND m.end_day >= ?)) AND (p.id IS NULL OR p.status <> 'archived')`, [dayBefore, to, to, dayBefore.slice(0, 10)], 'm.held_at, m.id')
+      .map((m) => ({ ...m, read_only: !!ro?.has(m.id) })));
   }
   if (req.query.project_id) return res.json(meetingList('m.project_id = ?', [req.query.project_id]));
   if (req.query.task_id) return res.json(meetingList('m.task_id = ?', [req.query.task_id]));
@@ -1871,7 +1967,9 @@ router.post('/meetings', h((req, res) => {
     projectId = t.project_id;
   } // neither: a meeting of its own (e.g. created on the calendar)
   if (projectId && !db.get('SELECT 1 FROM projects WHERE id = ?', [projectId])) throw notFound('Project');
-  const m = insertRow('meetings', { ...fields, title: String(fields.title).trim(), project_id: projectId, task_id: taskId });
+  const calendarId = req.body.calendar_id ? calCanAdd(req, req.body.calendar_id) : null;
+  meetingSpan(req.body, fields, fields.held_at);
+  const m = insertRow('meetings', { ...fields, title: String(fields.title).trim(), project_id: projectId, task_id: taskId, calendar_id: calendarId });
   res.status(201).json(getMeeting(m.id));
 }));
 
@@ -1879,12 +1977,17 @@ router.patch('/meetings/:id', h((req, res) => {
   const fields = pick(req.body, MEETING_FIELDS);
   if ('title' in fields && !String(fields.title || '').trim()) throw new HttpError(400, 'Meeting title is required');
   if ('held_at' in fields && !fields.held_at) throw new HttpError(400, 'Meeting date and time are required');
+  meetingWritable(req.params.id);
+  if ('calendar_id' in req.body) fields.calendar_id = req.body.calendar_id ? calCanAdd(req, req.body.calendar_id) : null;
+  const was = db.get('SELECT held_at, all_day, end_day FROM meetings WHERE id = ?', [req.params.id]); if (!was) throw notFound('Meeting');
+  meetingSpan(req.body, fields, fields.held_at || was.held_at, was);
   if (!updateRow('meetings', req.params.id, fields)) throw notFound('Meeting');
   res.json(getMeeting(req.params.id));
 }));
 
 // Deleting a meeting keeps the actions agreed at it (as ordinary tasks).
 router.delete('/meetings/:id', h((req, res) => {
+  meetingWritable(req.params.id);
   if (!db.run('DELETE FROM meetings WHERE id = ?', [req.params.id]).changes) throw notFound('Meeting');
   res.status(204).end();
 }));
@@ -1892,6 +1995,7 @@ router.delete('/meetings/:id', h((req, res) => {
 // An agreed action: a task on the meeting's project, or a subtask of the meeting's task.
 // The title understands the quick-add syntax (!high @fri *weekly).
 router.post('/meetings/:id/actions', h((req, res) => {
+  meetingWritable(req.params.id);
   const m = db.get('SELECT * FROM meetings WHERE id = ?', [req.params.id]);
   if (!m) throw notFound('Meeting');
   const q = parseQuick(String(req.body.title || '').trim());
@@ -1939,6 +2043,7 @@ router.post('/tasks/:id/attachments', uploadBody, h((req, res) => {
   res.status(201).json(saveAttachment(req, { task_id: t.id, project_id: t.project_id }));
 }));
 router.post('/meetings/:id/attachments', uploadBody, h((req, res) => {
+  meetingWritable(req.params.id);
   const m = db.get('SELECT id, project_id FROM meetings WHERE id = ?', [req.params.id]);
   if (!m) throw notFound('Meeting');
   res.status(201).json(saveAttachment(req, { meeting_id: m.id, project_id: m.project_id }));

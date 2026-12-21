@@ -254,8 +254,13 @@ function wireWhenField(root) {
   showEnd();
 }
 
-const meetingEnd = (m) => new Date(new Date(m.held_at).getTime() + (m.duration_min || 60) * 60000);
-const meetingWhen = (m) => `${fmtDateTime(m.held_at)}–${pad(meetingEnd(m).getHours())}:${pad(meetingEnd(m).getMinutes())}`;
+// (an all-day entry: to the end of its last day)
+const meetingEnd = (m) => (m.all_day && m.end_day ? new Date(new Date(`${m.end_day}T00:00`).getTime() + 86400000) : new Date(new Date(m.held_at).getTime() + (m.duration_min || 60) * 60000));
+// an all-day entry's days: "Tue 6 Jan, all day" or "Tue 6 Jan – Thu 8 Jan, all day"
+const meetingSpanText = (m) => { const a = new Date(m.held_at); const l = new Date(`${m.end_day || dateKey(a)}T12:00`); const f = (x) => x.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  return dateKey(a) === dateKey(l) ? `${f(a)}, all day` : `${f(a)} – ${f(l)}, all day`; };
+const meetingWhen = (m) => (m.all_day ? meetingSpanText(m) : `${fmtDateTime(m.held_at)}–${pad(meetingEnd(m).getHours())}:${pad(meetingEnd(m).getMinutes())}`);
+const localMidnight = (day) => new Date(`${day}T00:00`).toISOString();
 const actionsLabel = (m) => (m.action_count ? `☑ ${m.actions_done}/${m.action_count} action${m.action_count === 1 ? '' : 's'}` : '');
 
 // The Meetings card on a project's Overview tab. wide: the room of the overview's main column — each meeting with who
@@ -306,16 +311,23 @@ const durationOptions = (current = 60) => options({ ...(DURATIONS[current] ? {} 
 
 // From a project or task, or from the calendar ({ at, duration, pickProject }), where the
 // project can be chosen (or none).
-function newMeetingDialog({ projectId, taskId, at, duration = 60, pickProject = false, title = '', location = '' }) {
+function newMeetingDialog({ projectId, taskId, at, duration = 60, pickProject = false, title = '', location = '', calendarId = null, day = false }) {
   const now = at ? new Date(at) : new Date();
   if (!at) now.setMinutes(Math.floor(now.getMinutes() / 15) * 15, 0, 0);
   const projects = state.projects.filter((p) => p.status === 'active' || p.status === 'on_hold');
+  // from the calendar: on a calendar of yours or shared with you to add to; all day (a day or days)
+  const cals = pickProject ? (state.calendars?.calendars || []).filter((c) => c.role !== 'read') : [];
+  const allDayOn = !!calendarId && day && store.get('calLastAllDay', false);
   openModal(`
     <div class="modal-head"><h2 style="margin:0">New meeting</h2><button class="icon" data-action="close-modal">✕</button></div>
     <form id="meeting-new" class="form-grid">
       <label class="f full">Title<input type="text" name="title" required placeholder="e.g. Weekly progress review" value="${esc(title || 'Progress meeting')}"></label>
+      ${cals.length ? `<label class="f">Calendar<select name="calendar_id"><option value="">— None (only who's invited sees it) —</option>
+        ${cals.map((c) => `<option value="${c.id}" ${c.id === calendarId ? 'selected' : ''}>${esc(c.name)}${c.mine ? '' : ` (${esc(c.from)}'s)`}</option>`).join('')}</select></label>` : ''}
+      ${pickProject ? `<label class="f mt-allday"><span>All day</span><span class="mt-allday-row"><input type="checkbox" name="all_day" ${allDayOn ? 'checked' : ''}><span class="small muted">a whole day, or several</span></span></label>` : ''}
       ${whenFieldHtml(now.toISOString())}
-      <label class="f">Duration<select name="duration_min">${durationOptions(duration)}</select></label>
+      ${pickProject ? `<label class="f mt-lastday" ${allDayOn ? '' : 'hidden'}>Last day<input type="date" name="end_day" value="${dateKey(now)}"></label>` : ''}
+      <label class="f mt-dur" ${allDayOn ? 'hidden' : ''}>Duration<select name="duration_min">${durationOptions(duration)}</select></label>
       <label class="f">Location<input type="text" name="location" placeholder="Room, Teams… (optional)" value="${esc(location || '')}"></label>
       ${pickProject ? `<label class="f">Project<select name="project_id"><option value="">— None (a meeting of its own) —</option>
         ${projects.map((p) => `<option value="${p.id}" ${p.id === projectId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : ''}
@@ -325,11 +337,19 @@ function newMeetingDialog({ projectId, taskId, at, duration = 60, pickProject = 
   const form = $('#meeting-new');
   wireWhenField(form);
   form.querySelector('[name=title]').select();
+  // all day: the date (no time) to a last day, no duration
+  const adBox = form.querySelector('[name=all_day]');
+  const allDayShow = () => { const on = !!adBox?.checked; form.querySelector('.when-field').classList.toggle('when-dayonly', on); form.querySelector('.mt-lastday').hidden = !on; form.querySelector('.mt-dur').hidden = on;
+    const first = form.querySelector('.when-date'); const last = form.querySelector('[name=end_day]'); if (on && last.value < first.value) last.value = first.value; last.min = first.value; last.disabled = !on; }; // (off: not checked by the browser, nor sent)
+  if (adBox) { adBox.addEventListener('change', allDayShow); form.querySelector('.when-date').addEventListener('change', allDayShow); allDayShow(); }
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const f = Object.fromEntries(new FormData(form));
+    const f = Object.fromEntries(new FormData(form)); const allDay = !!adBox?.checked;
+    if (allDay && f.end_day < form.querySelector('.when-date').value) { toast('The last day is before the first', 'error'); return; }
+    if (cals.length) { store.set('calLastCal', Number(f.calendar_id) || 0); store.set('calLastAllDay', allDay); }
     try {
-      const m = await api.post('/meetings', { ...f, held_at: fromLocalInput(f.held_at), duration_min: Number(f.duration_min),
+      const m = await api.post('/meetings', { ...f, held_at: allDay ? localMidnight(form.querySelector('.when-date').value) : fromLocalInput(f.held_at), duration_min: allDay ? 1440 : Number(f.duration_min),
+        all_day: allDay ? 1 : 0, end_day: allDay ? f.end_day : null, calendar_id: Number(f.calendar_id) || null,
         project_id: (pickProject ? Number(f.project_id) : projectId) || null, task_id: taskId || null });
       state.modalDirty = true;
       await meetingEditor(m.id, { returnTask: taskId || null });
@@ -337,10 +357,26 @@ function newMeetingDialog({ projectId, taskId, at, duration = 60, pickProject = 
   });
 }
 
+// an entry on a calendar shared with you to see: what it is, not changed here
+function meetingViewer(m) {
+  openModal(`<div class="modal-head"><div class="small muted">On ${m.calendar_owner ? `${esc(m.calendar_owner)}'s calendar` : 'the calendar'} “${esc(m.calendar_name || '')}” · shared with you to see</div><button class="icon" data-action="close-modal">✕</button></div>
+    <h2 style="margin:0 0 4px">${esc(m.title)}</h2>
+    <p style="margin:0 0 4px"><b>${esc(meetingWhen(m))}</b></p>
+    ${m.location ? `<p class="muted" style="margin:0 0 4px">${esc(m.location)}</p>` : ''}${m.project_name ? `<p class="small muted" style="margin:0 0 4px">${esc(m.project_name)}</p>` : ''}
+    ${m.attendees ? `<p class="small" style="margin:8px 0 0"><b>Attendees:</b> ${esc(m.attendees)}</p>` : ''}
+    ${m.notes ? `<div class="section"><h3>Notes</h3><div class="rt-view">${m.notes}</div></div>` : ''}
+    ${m.actions.length ? `<div class="section"><h3>Actions agreed</h3><ul class="mini">${m.actions.map((a) => `<li>${esc(a.title)} <span class="small muted">${a.owner ? esc(a.owner) : ''}${a.status === 'done' ? ' · done' : ''}</span></li>`).join('')}</ul></div>` : ''}
+    ${m.attachments.length ? `<div class="section"><h3>Files</h3><ul class="mini">${m.attachments.map((a) => `<li><a href="/api/attachments/${a.id}/file" target="_blank" rel="noopener">${esc(a.name)}</a></li>`).join('')}</ul></div>` : ''}
+    <p class="small muted" style="margin:12px 0 0">Only the calendar's owner, and those it's shared with to add to it, can change this.</p>
+    <div class="section row"><div class="spacer"></div><button class="primary" data-action="close-modal">Close</button></div>`);
+}
+
 async function meetingEditor(id, opts = {}) {
   const m = await api.get(`/meetings/${id}`);
-  const groups = await ownerOptions(m.project_id);
-  const where = [m.project_name && `<a href="#/project/${m.project_id}" data-action="close-modal-go">${esc(m.project_name)}</a>`,
+  if (m.read_only) return meetingViewer(m);
+  const [groups, calInfo] = await Promise.all([ownerOptions(m.project_id), api.get('/calendars').catch(() => ({ calendars: [] }))]);
+  const cals = calInfo.calendars.filter((c) => c.role !== 'read' || c.id === m.calendar_id);
+  const where = [m.calendar_name && `<span>${esc(m.calendar_name)}</span>`, m.project_name && `<a href="#/project/${m.project_id}" data-action="close-modal-go">${esc(m.project_name)}</a>`,
     m.task_title && `<a href="#" data-action="open-task" data-id="${m.task_id}">re: ${esc(m.task_title)}</a>`].filter(Boolean).join(' · ');
   // each action: its owner's task. They (and whoever it's otherwise a task of) open and tick it; every attendee
   // follows it here: its state, % done and the updates written on it
@@ -358,9 +394,14 @@ async function meetingEditor(id, opts = {}) {
     </div>
     <div class="form-grid" id="meeting-form">
       <label class="f full">Title<input type="text" name="title" value="${esc(m.title)}"></label>
-      ${whenFieldHtml(m.held_at)}
+      ${cals.length || m.calendar_id ? `<label class="f">Calendar<select name="calendar_id"><option value="">— None (only who's invited sees it) —</option>
+        ${cals.map((c) => `<option value="${c.id}" ${c.id === m.calendar_id ? 'selected' : ''}>${esc(c.name)}${c.mine ? '' : ` (${esc(c.from)}'s)`}</option>`).join('')}</select></label>` : ''}
+      <label class="f mt-allday"><span>All day</span><span class="mt-allday-row"><input type="checkbox" name="all_day" ${m.all_day ? 'checked' : ''}><span class="small muted">a whole day, or several</span></span></label>
+      ${m.all_day ? `<label class="f">First day<input type="date" name="first_day" value="${esc(dateKey(new Date(m.held_at)))}"></label>
+      <label class="f">Last day<input type="date" name="end_day" value="${esc(m.end_day || dateKey(new Date(m.held_at)))}" min="${esc(dateKey(new Date(m.held_at)))}"></label>`
+    : `${whenFieldHtml(m.held_at)}
       <div class="f resched-slot" data-resched="meeting:${m.id}"></div>
-      <label class="f">Duration<select name="duration_min">${durationOptions(m.duration_min)}</select></label>
+      <label class="f">Duration<select name="duration_min">${durationOptions(m.duration_min)}</select></label>`}
       <label class="f">Location<input type="text" name="location" value="${esc(m.location || '')}" placeholder="Room, Teams…"></label>
       <div class="f full"><span>Attendees</span><div id="mt-attendees"></div></div>
     </div>
@@ -403,9 +444,18 @@ async function meetingEditor(id, opts = {}) {
   const save = async (body) => {
     try { await api.patch(`/meetings/${m.id}`, body); state.modalDirty = true; saved(); } catch (err) { toast(err.message, 'error'); }
   };
-  wireWhenField($('#meeting-form'));
+  if (!m.all_day) wireWhenField($('#meeting-form'));
+  const again = async (body) => { editor.flush(); await save(body); await meetingEditor(m.id, opts); };
   $$('#meeting-form [name]').forEach((el) => el.addEventListener('change', () => {
     if (el.name === 'title' && !el.value.trim()) { el.value = m.title; return; }
+    // all day on: the day it's on, to that day; off: that day at 9:00 for an hour
+    if (el.name === 'all_day') { const d = dateKey(new Date(m.held_at)); return again(el.checked ? { all_day: 1, held_at: localMidnight(d), end_day: d } : { all_day: 0, held_at: new Date(`${d}T09:00`).toISOString(), duration_min: 60 }); }
+    if (el.name === 'first_day') { // the same number of days, from the new first day
+      if (!el.value) return; const first = dateKey(new Date(m.held_at)); const days = Math.round((new Date(`${m.end_day || first}T12:00`) - new Date(`${first}T12:00`)) / 86400000);
+      const last = new Date(`${el.value}T12:00`); last.setDate(last.getDate() + days); return again({ held_at: localMidnight(el.value), end_day: dateKey(last) });
+    }
+    if (el.name === 'end_day') { if (!el.value || el.value < dateKey(new Date(m.held_at))) { toast('The last day is before the first', 'error'); el.value = m.end_day; return; } return save({ end_day: el.value }); }
+    if (el.name === 'calendar_id') return again({ calendar_id: Number(el.value) || null });
     save({ [el.name]: el.name === 'held_at' ? fromLocalInput(el.value) : el.name === 'duration_min' ? Number(el.value) : el.value });
   }));
   // Attendees: type to search, or 📇 for the contacts book (project team, lists, names used before).

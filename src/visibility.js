@@ -15,6 +15,8 @@
 //    The actions agreed at a meeting (tasks with meeting_id) are its owners' tasks: whoever added them doesn't see them
 //    as theirs, and one added under the meeting's task doesn't come with that task. Everyone who sees the meeting
 //    follows its actions from the meeting itself (api.js's getMeeting: a summary with their updates).
+//    Also one on a calendar shared with it (calendarAccess): with it, or its department. Shared to read, a meeting it
+//    sees only that way is read-only to it (meetings_ro).
 //  - 💶 CAPEX: one it made, requested (its owner) or sponsors, and one it's in the approval chain of: any manager above
 //    the requester in the 🌳 tree (they approve it in turn), or an approver of it before (capex_steps); a request waiting
 //    for an admin (no one above the requester): every admin.
@@ -76,11 +78,12 @@ function compute(c, viewer) {
     if (madeByMe(x.created_by) || mine(x.owner) || mine(x.sponsor) || (!!me && aboveOf(x.owner).has(me)) || (!!me && approverOf.get(x.id)?.has(me)) || (isAdmin && adminWait.has(x.id))) capex.add(x.id);
   }
   // 📅 meetings (the calendar): one it made, one its person is an attendee of, one on a task or project it sees
-  const meetings = new Set();
-  for (const m of q('SELECT id, task_id, project_id, attendees, created_by FROM main.meetings')) {
+  const meetings = new Set(); const meetingsRo = new Set(); const cal = calendarAccess(q, acc, viewer.person);
+  for (const m of q('SELECT id, task_id, project_id, attendees, created_by, calendar_id FROM main.meetings')) {
     if (madeByMe(m.created_by) || mine(m.attendees) || (m.task_id && visible.has(m.task_id)) || (m.project_id && projects.has(m.project_id))) meetings.add(m.id);
+    else if (m.calendar_id && cal.cal_read.has(m.calendar_id)) { meetings.add(m.id); if (!cal.cal_edit.has(m.calendar_id)) meetingsRo.add(m.id); }
   }
-  return { projects, tasks: visible, full, team: teamOnly, capex, meetings, manager: isManager, ...notebookAccess(q, acc, viewer.person) };
+  return { projects, tasks: visible, full, team: teamOnly, capex, meetings, meetings_ro: meetingsRo, manager: isManager, ...cal, ...notebookAccess(q, acc, viewer.person) };
 }
 
 // 📓 the Notebook sections an account may read and change: its own, and those shared with it — a section, or a whole
@@ -103,6 +106,23 @@ function notebookAccess(q, acc, person) {
     }
   }
   return { nb_read: read, nb_edit: edit, nb_via: via };
+}
+
+// the calendars an account may read and add to: its own, and those shared with it or with its department (its
+// person's, in the contacts). cal_read / cal_edit: Sets of calendar ids; cal_via: id → { role, owner } (shared ones)
+function calendarAccess(q, acc, person) {
+  const read = new Set(); const edit = new Set(); const via = new Map();
+  for (const r of q('SELECT id FROM main.calendars WHERE owner = ?', acc)) { read.add(r.id); edit.add(r.id); }
+  const me = norm(person);
+  const depts = new Set(me ? q('SELECT department FROM main.name_list_items WHERE department IS NOT NULL AND lower(name) = ?', me).map((r) => norm(r.department)) : []);
+  const owners = new Map(q('SELECT id, owner FROM main.calendars').map((r) => [r.id, r.owner]));
+  for (const x of q('SELECT * FROM main.cal_shares WHERE owner <> ? AND (account_id = ? OR department IS NOT NULL)', acc, acc)) {
+    if (!(x.account_id === acc || (x.department && depts.has(norm(x.department))))) continue;
+    if (owners.get(x.calendar_id) !== x.owner) continue; // (shared by someone it isn't theirs any more)
+    read.add(x.calendar_id); if (x.role === 'edit') edit.add(x.calendar_id);
+    const was = via.get(x.calendar_id); if (!was || (was.role === 'read' && x.role === 'edit')) via.set(x.calendar_id, { role: x.role, owner: x.owner, department: x.account_id === acc ? null : x.department });
+  }
+  return { cal_read: read, cal_edit: edit, cal_via: via };
 }
 
 // Work from before accounts (no creator): credited to the account of the person the history says added it, where
@@ -134,4 +154,4 @@ function reportsOf(links, person) {
   return out;
 }
 
-module.exports = { notebookAccess, compute, backfill, reportsOf, directReportsOf, namesIn, norm };
+module.exports = { notebookAccess, calendarAccess, compute, backfill, reportsOf, directReportsOf, namesIn, norm };

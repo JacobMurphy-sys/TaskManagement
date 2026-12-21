@@ -102,7 +102,7 @@ const touchesShadow = (sql) => { let t = touchCache.get(sql); if (t === undefine
 const WRITE_TARGET = new RegExp(`(\\b(?:INSERT(?:\\s+OR\\s+\\w+)?\\s+INTO|REPLACE\\s+INTO|UPDATE(?:\\s+OR\\s+\\w+)?|DELETE\\s+FROM)\\s+)(${SHADOWED.join('|')})\\b`, 'gi');
 const mainWrites = (sql) => sql.replace(WRITE_TARGET, '$1main.$2');
 const STAMPED = /^\s*INSERT(?:\s+OR\s+\w+)?\s+INTO\s+(?:main\.)?(tasks|projects|notes|reminders|capex|meetings|notebook)\b/i; // made by the request's account
-const WATCH = /\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+(?:main\.)?(tasks|projects|project_team|shares|name_list_items|capex|capex_steps|org_links|meetings|nb_shares|nb_sections|nb_books)\b/i; // changes who sees what
+const WATCH = /\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+(?:main\.)?(tasks|projects|project_team|shares|name_list_items|capex|capex_steps|org_links|meetings|nb_shares|nb_sections|nb_books|calendars|cal_shares)\b/i; // changes who sees what
 const ANY_WRITE = /\b(?:INSERT|REPLACE|UPDATE|DELETE)\b/i;
 let dataVersion = 0; // goes up with every change to what decides visibility
 const visCache = new Map(); // `${key}|${version}` → sets (the last few)
@@ -125,6 +125,7 @@ function ensureShadow(c) {
     CREATE TEMP TABLE IF NOT EXISTS vis_p (id INTEGER PRIMARY KEY);
     CREATE TEMP TABLE IF NOT EXISTS vis_c (id INTEGER PRIMARY KEY);
     CREATE TEMP TABLE IF NOT EXISTS vis_m (id INTEGER PRIMARY KEY);
+    CREATE TEMP TABLE IF NOT EXISTS vis_mro (id INTEGER PRIMARY KEY);
     CREATE TEMP TABLE IF NOT EXISTS vis_nbr (id INTEGER PRIMARY KEY);
     CREATE TEMP TABLE IF NOT EXISTS vis_nbe (id INTEGER PRIMARY KEY);
     DELETE FROM temp.vis_who; INSERT INTO temp.vis_who VALUES (1, NULL, NULL);
@@ -135,6 +136,7 @@ function ensureShadow(c) {
     ${['UPDATE', 'DELETE'].map((op) => `CREATE TEMP TRIGGER g_capex_${op[0]} BEFORE ${op} ON main.capex WHEN NOT ${ALL_SQL} AND OLD.id NOT IN (SELECT id FROM temp.vis_c) BEGIN SELECT RAISE(IGNORE); END;`).join('\n')}
     CREATE TEMP VIEW meetings AS SELECT * FROM main.meetings WHERE ${ALL_SQL} OR id ${inM};
     ${['UPDATE', 'DELETE'].map((op) => `CREATE TEMP TRIGGER g_meetings_${op[0]} BEFORE ${op} ON main.meetings WHEN NOT ${ALL_SQL} AND OLD.id NOT ${inM} BEGIN SELECT RAISE(IGNORE); END;`).join('\n')}
+    ${['UPDATE', 'DELETE'].map((op) => `CREATE TEMP TRIGGER g_meetings_ro_${op[0]} BEFORE ${op} ON main.meetings WHEN NOT ${ALL_SQL} AND OLD.id IN (SELECT id FROM temp.vis_mro) BEGIN SELECT RAISE(IGNORE); END;`).join('\n')}
     CREATE TEMP TRIGGER g_meetings_i BEFORE INSERT ON main.meetings WHEN NOT ${ALL_SQL} AND ((NEW.task_id IS NOT NULL AND NEW.task_id NOT ${inT}) OR (NEW.task_id IS NULL AND NEW.project_id IS NOT NULL AND NEW.project_id NOT ${inP})) BEGIN SELECT RAISE(ABORT, 'Not found'); END;
     CREATE TEMP VIEW reminders AS SELECT * FROM main.reminders WHERE ${ALL_SQL} OR coalesce(created_by, ${fa}) = ${acc};
     CREATE TEMP VIEW notebook AS SELECT * FROM main.notebook WHERE ${NB_ALL} OR coalesce(created_by, ${fa}) = ${acc} OR section_id IN (SELECT id FROM temp.vis_nbr);
@@ -202,6 +204,7 @@ function syncViewer(c) {
   const it = c.prepare('INSERT INTO temp.vis_t (id) VALUES (?)'); for (const id of sets.tasks) it.run(id);
   const ip = c.prepare('INSERT INTO temp.vis_p (id) VALUES (?)'); for (const id of sets.projects) ip.run(id);
   c.prepare('DELETE FROM temp.vis_m').run(); const im = c.prepare('INSERT INTO temp.vis_m (id) VALUES (?)'); for (const id of sets.meetings) im.run(id);
+  c.prepare('DELETE FROM temp.vis_mro').run(); const imr = c.prepare('INSERT INTO temp.vis_mro (id) VALUES (?)'); for (const id of sets.meetings_ro) imr.run(id); // on a calendar shared to read
   c.prepare('DELETE FROM temp.vis_c').run(); const ic = c.prepare('INSERT INTO temp.vis_c (id) VALUES (?)'); for (const id of sets.capex) ic.run(id);
   fillNb(sets);
   c.prepare('UPDATE temp.vis_who SET allv = 0, acc = ?, fa = ?').run(Number(v.id), fa);

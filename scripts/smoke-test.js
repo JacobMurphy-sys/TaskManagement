@@ -5112,6 +5112,61 @@ async function waitForServer() {
           assert.equal((await admin('DELETE', `/notebook/${p2.id}`)).status, 204);
           assert.equal((await sam('GET', `/notebook/${p2.id}`)).status, 404, 'the owner deletes a page Sam made in it');
           await admin('DELETE', `/notebook/sections/${sec.id}`); }
+        // a calendar of the admin's (Audits): its entries seen by whoever it's shared with; shared to see, they can't
+        // change them; to edit, they can add and change; a team (department), as it changes; all-day entries over days
+        { const samId = (await sam('GET', '/auth/me')).data.account.id;
+          const mk = await admin('POST', '/calendars', { name: '  Audits ', color: '#e67e22' });
+          assert.deepEqual([mk.status, mk.data.calendars.find((c) => c.id === mk.data.id)?.name, mk.data.calendars.find((c) => c.id === mk.data.id)?.role], [201, 'Audits', 'owner'], 'a calendar made');
+          const cal = mk.data.id;
+          assert.equal((await admin('POST', '/calendars', { name: ' ' })).status, 400, 'a calendar needs a name');
+          const day0 = new Date(Date.now() + 5 * 86400000); day0.setUTCHours(0, 0, 0, 0); const dk = (d) => d.toISOString().slice(0, 10);
+          const day2 = new Date(day0.getTime() + 2 * 86400000);
+          const ad = await admin('POST', '/meetings', { title: 'Supplier audit', held_at: day0.toISOString(), calendar_id: cal, all_day: 1, end_day: dk(day2) });
+          assert.deepEqual([ad.status, ad.data.all_day, ad.data.end_day, ad.data.duration_min, ad.data.calendar_name], [201, 1, dk(day2), 1440, 'Audits'], 'an all-day entry over three days');
+          assert.equal((await admin('POST', '/meetings', { title: 'x', held_at: day2.toISOString(), all_day: 1, end_day: dk(day0) })).status, 400, 'a last day before the first: refused');
+          const tm = (await admin('POST', '/meetings', { title: 'Audit kick-off', held_at: new Date(day0.getTime() + 10 * 3600000).toISOString(), duration_min: 30, calendar_id: cal })).data;
+          assert.equal((await sam('GET', `/meetings/${tm.id}`)).status, 404, 'not shared: not Sam\'s');
+          assert.equal((await sam('POST', `/calendars/${cal}/shares`, { account_id: samId })).status, 404, 'only the owner shares a calendar');
+          const sh = await admin('POST', `/calendars/${cal}/shares`, { account_id: samId, role: 'read' });
+          assert.deepEqual([sh.status, sh.data.shares.length, sh.data.shares[0].role], [201, 1, 'read'], 'shared with Sam, to see');
+          assert.ok((await sam('GET', '/messages')).data.messages.some((m) => /shared the calendar “Audits”/.test(m.title)), 'and Sam is told');
+          const sc = (await sam('GET', '/calendars')).data.calendars.find((c) => c.id === cal);
+          assert.deepEqual([sc?.role, sc?.from, sc?.mine], ['read', 'Pat Boss', false], 'Sam has it, to see');
+          // the range from the middle day: the all-day entry that began before it is still in
+          const from = new Date(day0.getTime() + 86400000); const to = new Date(from.getTime() + 7 * 86400000);
+          const rng = (await sam('GET', `/meetings?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`)).data;
+          assert.deepEqual([rng.find((m) => m.id === ad.data.id)?.read_only, rng.find((m) => m.id === tm.id)?.read_only], [true, true], 'Sam sees both (the audit begun the day before too), read-only');
+          assert.equal((await sam('GET', `/meetings/${tm.id}`)).data.read_only, true);
+          assert.equal((await sam('PATCH', `/meetings/${tm.id}`, { title: 'Changed' })).status, 403, 'shared to see: not changed');
+          assert.equal((await sam('DELETE', `/meetings/${tm.id}`)).status, 403, '… nor deleted');
+          assert.equal((await sam('POST', `/meetings/${tm.id}/actions`, { title: 'An action' })).status, 403, '… nor given actions');
+          assert.equal((await sam('POST', '/meetings', { title: 'Mine on it', held_at: day0.toISOString(), calendar_id: cal })).status, 403, '… nor added to');
+          assert.equal((await admin('GET', `/meetings/${tm.id}`)).data.title, 'Audit kick-off', 'unchanged');
+          await admin('PATCH', `/calendars/shares/${sh.data.shares[0].id}`, { role: 'edit' });
+          assert.equal((await sam('PATCH', `/meetings/${tm.id}`, { location: 'Room 2' })).data.location, 'Room 2', 'to edit: Sam changes it');
+          const samEntry = await sam('POST', '/meetings', { title: 'Follow-up audit', held_at: day2.toISOString(), calendar_id: cal });
+          assert.equal(samEntry.status, 201, 'and adds to it');
+          assert.equal((await admin('GET', `/meetings/${samEntry.data.id}`)).data.read_only, false, 'the owner sees and changes what Sam added');
+          assert.equal((await sam('PATCH', `/calendars/${cal}`, { name: 'Sam\'s now' })).status, 404, 'only the owner renames it');
+          await admin('DELETE', `/calendars/shares/${sh.data.shares[0].id}`);
+          assert.equal((await sam('GET', `/meetings/${tm.id}`)).status, 404, 'taken back: gone');
+          assert.equal((await sam('GET', `/meetings/${samEntry.data.id}`)).status, 200, '(what Sam made on it stays Sam\'s to see)');
+          // a team: everyone in the department, as it changes
+          const lists = (await admin('GET', '/name-lists')).data; const people = lists.find((l) => l.name === 'People');
+          await admin('POST', `/name-lists/${people.id}/items`, { name: 'Sam Smoke', department: 'Audit Team' });
+          const item = (await admin('GET', '/name-lists')).data.find((l) => l.id === people.id).items.find((i) => i.name === 'Sam Smoke');
+          const td = await admin('POST', `/calendars/${cal}/shares`, { department: 'audit team', role: 'read' });
+          assert.equal(td.status, 201, 'shared with a team');
+          assert.equal((await sam('GET', '/calendars')).data.calendars.find((c) => c.id === cal)?.team, 'audit team', 'Sam has it through the team');
+          assert.equal((await sam('GET', `/meetings/${tm.id}`)).status, 200);
+          await admin('PATCH', `/name-list-items/${item.id}`, { department: 'Elsewhere' });
+          assert.equal((await sam('GET', `/meetings/${tm.id}`)).status, 404, 'moved to another department: not any more');
+          await admin('DELETE', `/name-list-items/${item.id}`);
+          // the calendar deleted: its entries go with it
+          const gone = await admin('DELETE', `/calendars/${cal}`);
+          assert.deepEqual([gone.status, gone.data.calendars.some((c) => c.id === cal)], [200, false], 'calendar deleted');
+          assert.deepEqual([(await admin('GET', `/meetings/${tm.id}`)).status, (await admin('GET', `/meetings/${ad.data.id}`)).status], [404, 404], 'and its entries');
+          await sam('DELETE', `/meetings/${samEntry.data.id}`); }
         assert.equal((await ids(admin)).includes(samOwn.id), false, 'and off again');
         for (const t of [own, given, parent]) await admin('DELETE', `/tasks/${t.id}`);
         await sam('DELETE', `/tasks/${samOwn.id}`); await admin('DELETE', `/projects/${pr.id}`); await admin('DELETE', `/notes/${qn.id}`); await admin('DELETE', `/reminders/${rm.id}`);

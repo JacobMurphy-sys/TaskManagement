@@ -353,7 +353,29 @@ const TABLES = {
     created_at  TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at  TEXT    NOT NULL DEFAULT (${NOW}),
     duration_min INTEGER NOT NULL DEFAULT 60 CHECK (duration_min BETWEEN 5 AND 1440),
-    created_by  INTEGER  -- 🔒 the account that made it: seen by it, its attendees and whoever sees its task or project`,
+    created_by  INTEGER, -- 🔒 the account that made it: seen by it, its attendees and whoever sees its task or project
+    calendar_id INTEGER REFERENCES calendars(id) ON DELETE SET NULL, -- on a calendar of someone's (an audit calendar…): seen by whoever it's shared with
+    all_day     INTEGER NOT NULL DEFAULT 0, -- 1: a whole day or days (held_at: the first day's start, local), to end_day
+    end_day     TEXT     -- an all-day entry's last day (YYYY-MM-DD, local, included)`,
+
+  // a calendar of someone's own making (Audits, Training…): its entries are meetings with calendar_id. Its owner shares
+  // it (cal_shares) with an account or a department (everyone in it, as it changes), to read or to add and change entries.
+  // owner: the account (0 with accounts off).
+  calendars: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner       INTEGER NOT NULL DEFAULT 0,
+    name        TEXT    NOT NULL,
+    color       TEXT,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+  cal_shares: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner       INTEGER NOT NULL,
+    calendar_id INTEGER NOT NULL REFERENCES calendars(id) ON DELETE CASCADE,
+    account_id  INTEGER,
+    department  TEXT    COLLATE NOCASE,
+    role        TEXT    NOT NULL DEFAULT 'edit' CHECK (role IN ('read', 'edit')),
+    created_at  TEXT    NOT NULL DEFAULT (${NOW})`,
 
   // Files attached to a task or a meeting. The file itself is DATA_DIR/attachments/<stored>
   // (mirrored into the backups folder); project_id follows the task or meeting.
@@ -1223,6 +1245,8 @@ const TABLES = {
 const INDEXES = `
   CREATE INDEX IF NOT EXISTS tasks_project_idx ON tasks(project_id);
   CREATE INDEX IF NOT EXISTS nb_shares_idx ON nb_shares(kind, ref_id);
+  CREATE INDEX IF NOT EXISTS cal_shares_idx ON cal_shares(calendar_id);
+  CREATE INDEX IF NOT EXISTS meetings_cal_idx ON meetings(calendar_id);
   CREATE INDEX IF NOT EXISTS outlook_events_idx ON outlook_events(owner, starts_at);
   CREATE INDEX IF NOT EXISTS tasks_parent_idx  ON tasks(parent_id);
   CREATE INDEX IF NOT EXISTS tasks_due_idx     ON tasks(due_at);
