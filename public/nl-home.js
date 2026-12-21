@@ -47,13 +47,15 @@ async function nlRenderHome() {
       : `<span class="nl-fx-t" data-action="open-meeting" data-id="${m.id}">${esc(m.title)}</span>`}${m.project_name ? `<span class="small muted">${esc(m.project_name)}</span>` : ''}</li>`; };
   const mToday = outlookMerge(d.meetings_day, d.outlook_day); const shownIds = new Set(mToday.map((m) => m.id));
   const mRest = outlookMerge(d.meetings_week, d.outlook_week).filter((m) => !shownIds.has(m.id));
-  const meets = (title, list, withDay) => `<h3 class="nl-h3">${esc(title)} · ${list.length}</h3>${list.length ? `<ul class="nl-meets">${list.map((m) => mRow(m, withDay)).join('')}</ul>` : '<p class="nl-empty">No meetings planned.</p>'}`;
+  // the meetings under each card fold away (the heading), remembered per browser with today's Home (fxMeet:day|week)
+  const meets = (k, title, list, withDay) => { const open = !!store.get(`fxMeet:${k}`, true);
+    return `<h3 class="nl-h3"><button type="button" class="nl-fx-mfold" data-nl-meet="${k}" aria-expanded="${open}" title="Show or hide the meetings (remembered)">${esc(title)} · ${list.length}</button></h3><div class="nl-fx-mbody" ${open ? '' : 'hidden'}>${list.length ? `<ul class="nl-meets">${list.map((m) => mRow(m, withDay)).join('')}</ul>` : '<p class="nl-empty">No meetings planned.</p>'}</div>`; };
   const nav = (k, back) => `<span class="nl-fx-nav"><button type="button" class="nl-btn nl-icon nl-xs" data-fx-step="${k}" data-n="${k === 'day' ? -1 : -7}" aria-label="The ${k} before">‹</button><button type="button" class="nl-btn nl-icon nl-xs" data-fx-step="${k}" data-n="${k === 'day' ? 1 : 7}" aria-label="The ${k} after">›</button>${back ? `<button type="button" class="nl-link" data-fx-now="${k}">${k === 'day' ? 'Today' : 'This week'}</button>` : ''}</span>`;
   const fxCard = (k, title, sub, items, left, meetTitle, ml, withDay, empty, foot = '') => `<section class="nl-card nl-h-fx" data-fx-card="${k}">
       <div class="nl-card-h"><h2>${esc(title)}</h2><div class="nl-card-r"><span class="small muted">${esc(sub)}</span>${nav(k, k === 'day' ? !isToday : !isThisWeek)}<button type="button" class="nl-btn nl-icon" data-fx-add="${k}" aria-label="Add to ${esc(title.toLowerCase())}">+</button></div></div>
       <div class="nl-hb"><form class="nl-fx-new" data-fx-new="${k}" data-period="${k === 'day' ? dayP : weekP}" hidden><input type="text" maxlength="300" placeholder="What ${k === 'day' ? 'needs doing' : 'matters'}? (Enter, Esc)" autocomplete="off" aria-label="Add to the focus"></form>
       <ul class="nl-fx-list">${items.length ? items.map(fxItem).join('') : `<li class="nl-empty">${esc(empty)}</li>`}</ul>
-      ${sugg(k, left)}${meets(meetTitle, ml, withDay)}${foot}</div></section>`;
+      ${sugg(k, left)}${meets(k, meetTitle, ml, withDay)}${foot}</div></section>`;
   const dd = dayDiff(dayP);
   const dayTitle = isToday ? 'Today' : dd === 1 ? 'Tomorrow' : dd === -1 ? 'Yesterday' : new Date(`${dayP}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
   const rem = d.reminders || [];
@@ -150,6 +152,7 @@ async function nlRenderHome() {
     const del = t.closest('[data-fx-del]'); if (del) return fxDo(() => api.del(`/focus-items/${del.dataset.fxDel}`));
     const pk = t.closest('[data-fx-pick]'); if (pk) return fxDo(() => api.post('/focus-items', { scope: pk.dataset.fxPick, [pk.dataset.kind === 'project' ? 'project_id' : 'task_id']: Number(pk.dataset.id), person: fxPerson }));
     const sg = t.closest('[data-nl-sugg]'); if (sg) { const kk = sg.dataset.nlSugg; nlHState.sugg[kk] = !nlHState.sugg[kk]; sg.setAttribute('aria-expanded', String(nlHState.sugg[kk])); sg.nextElementSibling.hidden = !nlHState.sugg[kk]; return; }
+    const mf = t.closest('[data-nl-meet]'); if (mf) { const open = mf.getAttribute('aria-expanded') !== 'true'; store.set(`fxMeet:${mf.dataset.nlMeet}`, open); mf.setAttribute('aria-expanded', String(open)); mf.closest('h3').nextElementSibling.hidden = !open; return; }
     const st = t.closest('[data-fx-step]'); if (st) { const kk = st.dataset.fxStep; const x = new Date(`${kk === 'day' ? dayP : weekP}T12:00:00`); x.setDate(x.getDate() + Number(st.dataset.n)); return fxGo(kk, ymd(x)); }
     const nw = t.closest('[data-fx-now]'); if (nw) return fxGo(nw.dataset.fxNow, null);
     const at = t.closest('[data-nl-att]'); if (at) return attGo(at.dataset.nlAtt);
