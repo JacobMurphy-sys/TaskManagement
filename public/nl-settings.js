@@ -134,7 +134,7 @@ function nlSetPrefs(pane, hold) {
     c.insertAdjacentHTML('beforeend', `<div class="nl-set-row"><label for="currency" title="Idea costs, and project budgets and costs unless a project sets its own">Currency symbol</label><span class="nl-set-cur"></span></div>
       <div class="nl-set-row"><span title="For costs logged in another currency than their project's; a cost keeps the rate it was logged at">Exchange rates <span class="small muted">${n ? `${n} set` : 'none'}</span></span>
         <button type="button" class="nl-btn" data-nls="fx" aria-expanded="${nlSetS.fx}">${nlSetS.fx ? 'Done' : 'Edit rates'}</button></div>
-      <div class="nl-set-fx" ${nlSetS.fx ? '' : 'hidden'}><p class="small muted">What one of each is in ${esc(cur.value || '£')}. A cost keeps the rate it was logged at.</p></div>`);
+      <div class="nl-set-fx" ${nlSetS.fx ? '' : 'hidden'}><p class="small muted">What one of each is in ${esc(cur.value || '€')}. A cost keeps the rate it was logged at.</p></div>`);
     $('.nl-set-cur', c).append(cur);
     if (fx) { const box = $('.nl-set-fx', c); box.append(fx); const add = hold.querySelector('#fx-add')?.closest('.row'); if (add) box.append(add); }
     cols[0].append(c);
