@@ -56,7 +56,7 @@ body.nl .nl-nav a:hover, body.nl .nl-bottom .nl-row:hover, body.nl .nl-bottom #b
 body.nl .nl-top { display: flex; align-items: center; }
 body.nl .nl-top .nl-brand { flex: 1; min-width: 0; }
 /* collapse / keep open: a round handle on the sidebar's edge, so it takes no row and never moves */
-body.nl .nl-rail-btn { position: absolute; top: 18px; right: -14px; z-index: 2; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 50%;
+body.nl .nl-rail-btn { position: absolute; top: 21px; right: -14px; z-index: 2; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 50%;
   border: 1px solid var(--nl-side-line); background: var(--nl-side); color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); opacity: .9; }
 body.nl .nl-rail-btn::before { content: ''; position: absolute; inset: -4px; } /* a 36px target */
 body.nl .nl-rail-btn:hover { opacity: 1; background: var(--nl-pill); }
