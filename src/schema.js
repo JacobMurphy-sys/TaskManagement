@@ -1103,6 +1103,9 @@ const TABLES = {
     location      TEXT,     -- where it's kept: shelf, bin…
     notes         TEXT,
     label_printed_at TEXT,  -- when its label was last printed: changed after (updated_at), it wants a new one
+    unit_cost     REAL CHECK (unit_cost IS NULL OR unit_cost >= 0), -- one unit's price (ABC analysis: src/invabc.js); not on the label
+    criticality   TEXT CHECK (criticality IS NULL OR criticality IN ('V', 'E', 'D')), -- V vital (a machine stops without it), E essential, D desirable
+    price_at      TEXT,     -- when its price was last set (by hand or from the price sheet)
     created_by    INTEGER,
     created_at    TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at    TEXT    NOT NULL DEFAULT (${NOW})`,

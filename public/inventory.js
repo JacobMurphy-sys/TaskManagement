@@ -3,6 +3,8 @@
 // number (INV-0012) printed on its shelf card as a QR code (qr.js); scanning it anywhere in SITHUB opens the part, to take
 // some out or put some in. Parts are shown by category; a new one is added in a few clicks, from buttons for the
 // machine group, where it comes from and its category (Maintenance › Inventory › Lists).
+// ABC: each part's class from its use and price (A: the parts making up most of the spend), beside its criticality
+// (V vital, E essential, D desirable); prices come in through a controlled price sheet (src/api.js › /maint/inv/prices).
 
 let INV = null; // the last list read, for the search box and the scanner
 let invMachines = null; // machine names offered when taking a part out (from the machine tickets' list)
@@ -16,19 +18,22 @@ async function renderInventory(sub) {
   let d; let wk; const wkFrom = invEntryWeek();
   try { [d, wk] = await Promise.all([api.get('/maint/inv'), api.get(`/maint/inv/report?from=${wkFrom}&to=${invYmd(invDay(wkFrom, 6))}`).catch(() => null)]); } catch (err) { main().innerHTML = `<div class="card">${esc(err.message)}</div>`; return; }
   INV = d;
-  const f = { cat: store.get('invCat', ''), group: store.get('invGroup', ''), source: store.get('invSource', ''), low: store.get('invLow', false) };
+  const f = { cat: store.get('invCat', ''), group: store.get('invGroup', ''), source: store.get('invSource', ''), low: store.get('invLow', false), abc: store.get('invAbc', ''), crit: store.get('invCrit', '') };
   const n = (v) => Number(v || 0).toLocaleString('en-GB');
   const tile = (l, v, s = '', cls = '') => `<div class="q-tile ${cls}"><div class="q-tile-l">${l}</div><div class="q-tile-v">${v}</div>${s ? `<div class="q-tile-s">${s}</div>` : ''}</div>`;
   const maxUnits = Math.max(1, ...d.categories.map((c) => c.units));
   const catCard = (c) => `<button type="button" class="inv-cat ${f.cat === c.name ? 'on' : ''} ${c.parts ? '' : 'empty'}" data-inv-cat="${esc(c.name)}" title="${esc(c.name)}: only these parts">
       <span class="inv-cat-top"><span class="inv-cat-name">${esc(c.name)}</span>${c.low ? `<span class="inv-low-tag">${c.low} low</span>` : ''}${c.empty ? `<span class="inv-low-tag inv-tag-none">${c.empty} empty</span>` : ''}</span><span class="inv-cat-n"><b>${n(c.parts)}</b> part${c.parts === 1 ? '' : 's'} · ${n(c.units)} on the shelf</span>
       <span class="inv-cat-bar"><i style="width:${Math.round((c.units / maxUnits) * 100)}%"></i></span></button>`;
-  const chips = (key, list, label) => `<div class="inv-filter"><span class="small muted">${label}</span><div class="seg">${['', ...list].map((v) => `<button type="button" data-inv-f="${key}" data-v="${esc(v)}" class="${f[key] === v ? 'on' : ''}">${esc(v || 'All')}</button>`).join('')}</div></div>`;
+  // list: values, or [value, label, title]
+  const chips = (key, list, label) => `<div class="inv-filter"><span class="small muted">${label}</span><div class="seg">${['', ...list].map((x) => { const [v, l, t] = Array.isArray(x) ? x : [x, x];
+    return `<button type="button" data-inv-f="${key}" data-v="${esc(v)}" class="${f[key] === v ? 'on' : ''}"${t ? ` title="${esc(t)}"` : ''}>${esc(l || v || 'All')}</button>`; }).join('')}</div></div>`;
   const reason = (r) => esc(d.reasons[r] || r);
   main().innerHTML = `
     <div class="kanban-tools"><h1 style="margin:0">Maintenance</h1>${mtTabsHtml('inventory')}<div class="spacer"></div>
       <button type="button" class="small" id="inv-blank" title="Shelf cards with nothing on them, to fill in by hand: e.g. the first set, to get going before the parts are in SITHUB">Blank cards</button>
       <button type="button" class="small" id="inv-lists" title="The machine groups, companies and categories offered as buttons">Lists</button>
+      <button type="button" class="small" id="inv-abc" title="ABC analysis: which parts make up most of the spend, beside how critical each is; the price sheet; parts not used">ABC</button>
       <button type="button" class="small" id="inv-report" title="Stock changes between any two days, one category or all: on screen, as a one-page PDF or in Excel">Report</button>
       <button type="button" class="primary" id="inv-add" title="A new part: its number is given and its label can be printed">+ Add a part</button></div>
     <div class="inv-scan"><input type="search" id="inv-q" placeholder="Scan a label, or search by name, number, machine group, company or where it's kept…" autocomplete="off" spellcheck="false" value="${esc(store.get('invQ', ''))}">
@@ -45,6 +50,8 @@ async function renderInventory(sub) {
     <div class="inv-cats"><button type="button" class="inv-cat inv-cat-all ${f.cat ? '' : 'on'}" data-inv-cat=""><span class="inv-cat-name">All categories</span><span class="inv-cat-n"><b>${n(d.totals.parts)}</b> parts</span></button>
       ${d.categories.map(catCard).join('')}</div>
     <div class="inv-filters">${chips('group', d.lists.groups, 'Machine group')}${chips('source', d.lists.sources, 'From')}
+      ${chips('abc', [['A', 'A', `A: the parts making up the first ${d.abc.cfg.a}% of the spend`], ['B', 'B', `B: up to ${d.abc.cfg.b}%`], ['C', 'C', 'C: the rest, and parts not used']], 'Class')}
+      ${chips('crit', [['V', 'Vital', 'A machine stops without it'], ['E', 'Essential'], ['D', 'Desirable'], ['-', 'Not set']], 'Criticality')}
       <label class="small muted row" style="gap:4px"><input type="checkbox" id="inv-low" ${f.low ? 'checked' : ''}> low or empty only</label></div>
     <div class="inv-body">
       <section class="card inv-list"><div id="inv-table"></div></section>
@@ -63,7 +70,7 @@ async function renderInventory(sub) {
   });
   main().onclick = (e) => {
     const c = e.target.closest('[data-inv-cat]'); if (c) { store.set('invCat', c.dataset.invCat); renderInventory(); return; }
-    const fb = e.target.closest('[data-inv-f]'); if (fb) { store.set(fb.dataset.invF === 'group' ? 'invGroup' : 'invSource', fb.dataset.v); renderInventory(); return; }
+    const fb = e.target.closest('[data-inv-f]'); if (fb) { store.set({ group: 'invGroup', source: 'invSource', abc: 'invAbc', crit: 'invCrit' }[fb.dataset.invF], fb.dataset.v); renderInventory(); return; }
     const row = e.target.closest('[data-inv-open]'); if (row && !e.target.closest('[data-inv-q]')) { invOpen(row.dataset.invOpen); return; }
     const qb = e.target.closest('[data-inv-q]'); if (qb) { e.stopPropagation(); invOpen(qb.dataset.invQ, { change: Number(qb.dataset.n) }); }
   };
@@ -73,6 +80,7 @@ async function renderInventory(sub) {
   $('#inv-blank').onclick = () => invBlankDialog();
   $('#inv-review').onclick = () => invReportDialog('week');
   $('#inv-report').onclick = () => invReportDialog('range');
+  $('#inv-abc').onclick = () => invAbcDialog();
   $('#inv-week').onclick = () => invWeekDialog();
   if (sub) invOpen(sub);
 }
@@ -80,15 +88,16 @@ async function renderInventory(sub) {
 const invByLabel = (v) => { const m = String(v).trim().match(/^INV-?0*(\d+)$/i); return m && INV ? INV.items.find((p) => p.id === Number(m[1])) || { urn: v } : null; };
 function invShown() {
   if (!INV) return [];
-  const f = { cat: store.get('invCat', ''), group: store.get('invGroup', ''), source: store.get('invSource', ''), low: store.get('invLow', false), q: String(store.get('invQ', '')).trim().toLowerCase() };
+  const f = { cat: store.get('invCat', ''), group: store.get('invGroup', ''), source: store.get('invSource', ''), low: store.get('invLow', false), q: String(store.get('invQ', '')).trim().toLowerCase(), abc: store.get('invAbc', ''), crit: store.get('invCrit', '') };
   return INV.items.filter((p) => (!f.cat || (p.category || 'Not sorted') === f.cat) && (!f.group || p.machine_group === f.group) && (!f.source || p.source === f.source)
+    && (!f.abc || p.abc === f.abc) && (!f.crit || (p.criticality || '-') === f.crit)
     && (!f.low || p.low || !p.quantity) && (!f.q || [p.urn, p.name, p.category, p.machine_group, p.source, p.location, p.supplier_ref].some((v) => String(v || '').toLowerCase().includes(f.q))));
 }
 function invDrawTable() {
   const list = invShown(); const box = $('#inv-table'); if (!box) return;
   const state = (p) => (!p.quantity ? '<span class="pill inv-empty">Empty</span>' : p.low ? '<span class="pill inv-lowpill">Low</span>' : '');
-  box.innerHTML = list.length ? `<div class="kdb-scroll"><table class="log inv-t"><thead><tr><th>Number</th><th>Part</th><th>Category</th><th>Machines</th><th>From</th><th>Kept</th><th class="num">In stock</th><th></th></tr></thead><tbody>
-    ${list.map((p) => `<tr data-inv-open="${esc(p.urn)}" class="${!p.quantity ? 'inv-row-empty' : p.low ? 'inv-row-low' : ''}"><td class="nowrap"><b class="inv-urn">${esc(p.urn)}</b></td><td><b>${esc(p.name)}</b>${p.supplier_ref ? `<div class="small muted">${esc(p.supplier_ref)}</div>` : ''}</td>
+  box.innerHTML = list.length ? `<div class="kdb-scroll"><table class="log inv-t"><thead><tr><th>Number</th><th title="ABC class and criticality">Class</th><th>Part</th><th>Category</th><th>Machines</th><th>From</th><th>Kept</th><th class="num">In stock</th><th></th></tr></thead><tbody>
+    ${list.map((p) => `<tr data-inv-open="${esc(p.urn)}" class="${!p.quantity ? 'inv-row-empty' : p.low ? 'inv-row-low' : ''}"><td class="nowrap"><b class="inv-urn">${esc(p.urn)}</b></td><td class="nowrap">${invAbcBadges(p)}</td><td><b>${esc(p.name)}</b>${p.supplier_ref ? `<div class="small muted">${esc(p.supplier_ref)}</div>` : ''}</td>
       <td class="small">${esc(p.category || '')}</td><td class="small">${esc(p.machine_group || '')}</td><td class="small">${esc(p.source || '')}</td><td class="small">${esc(p.location || '')}</td>
       <td class="num nowrap"><b class="inv-qty-n">${p.quantity}</b>${p.min_qty !== null && p.min_qty !== undefined ? `<div class="small muted">reorder at ${p.min_qty}</div>` : ''}</td>
       <td class="nowrap">${state(p)} <button type="button" class="small inv-q" data-inv-q="${esc(p.urn)}" data-n="-1" title="Take one out: opens it, ready to save" ${p.quantity ? '' : 'disabled'}>−1</button><button type="button" class="small inv-q" data-inv-q="${esc(p.urn)}" data-n="1" title="Put one in: opens it, ready to save">+1</button></td></tr>`).join('')}
@@ -108,6 +117,7 @@ async function invOpen(key, pending = null) {
     <div class="inv-item">
       <div class="inv-stock card">
         <div class="inv-big"><span id="inv-qty">${p.quantity}</span><span class="inv-to" id="inv-to" hidden></span><span class="small muted">in stock${p.min_qty !== null && p.min_qty !== undefined ? ` · reorder at ${p.min_qty}` : ''}</span>${!p.quantity ? '<span class="pill inv-empty">Empty</span>' : p.low ? '<span class="pill inv-lowpill">Low</span>' : ''}</div>
+        <div class="small inv-abc-line">${invAbcBadges(p)} ${esc(invAbcWhy(p))}</div>
         <div class="inv-presets"><span class="small muted">Take out</span>${[1, 2, 5].map((k) => `<button type="button" class="inv-pre out" data-inv-chg="${-k}">−${k}</button>`).join('')}
           <span class="small muted" style="margin-left:8px">Put in</span>${[1, 5, 10].map((k) => `<button type="button" class="inv-pre in" data-inv-chg="${k}">+${k}</button>`).join('')}</div>
         <div class="row inv-custom"><input type="number" id="inv-n" min="0" step="1" placeholder="How many" style="width:110px">
@@ -127,6 +137,8 @@ async function invOpen(key, pending = null) {
           <label class="f">Their part number<input type="text" name="supplier_ref" value="${esc(p.supplier_ref || '')}"></label>
           <label class="f">Kept where<input type="text" name="location" value="${esc(p.location || '')}" placeholder="Shelf, bin…"></label>
           <label class="f">Reorder at<input type="number" name="min_qty" min="0" step="1" value="${p.min_qty ?? ''}" placeholder="—"></label>
+          <label class="f">Unit price<input type="text" name="unit_cost" inputmode="decimal" value="${p.unit_cost ?? ''}" placeholder="—" title="The price of one: for the ABC analysis (not on the label)"></label>
+          <label class="f">Criticality<select name="criticality" title="How much it matters if there's none: V vital, a machine stops without it"><option value="">—</option>${Object.entries(INV?.crit || { V: 'Vital', E: 'Essential', D: 'Desirable' }).map(([k, l]) => `<option value="${k}" ${p.criticality === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
           <label class="f full">Notes<textarea name="notes" rows="2">${esc(p.notes || '')}</textarea></label>
         </div>
         <div class="row" style="margin-top:6px"><button type="button" class="small danger" id="inv-del">Delete the part</button><button type="submit" hidden tabindex="-1"></button></div>
@@ -194,6 +206,91 @@ async function invOpen(key, pending = null) {
   };
   $('#inv-label').onclick = () => invPrintLabels([p]);
   $('#inv-weekcard').onclick = () => invWeekDialog(p);
+}
+
+// ---- ABC: the class and criticality badges, the ABC window, the price sheet ---------------------------------
+const invCritName = (k) => ({ V: 'Vital', E: 'Essential', D: 'Desirable' }[k] || '');
+const invMonths = () => INV?.abc?.cfg?.months || 12;
+// why a part is in its class, in words
+function invAbcWhy(p) {
+  const m = invMonths(); const c = INV?.abc?.cfg || { a: 80, b: 95 };
+  if (!p.abc) return '';
+  if (p.abc_basis === 'none') return `${p.abc}: not used in the last ${m} months`;
+  const used = `${p.abc_used} used in the last ${m} months`;
+  const band = p.abc === 'A' ? `in the first ${c.a}%` : p.abc === 'B' ? `between ${c.a}% and ${c.b}%` : `after ${c.b}%`;
+  return p.abc_basis === 'value' ? `${p.abc}: ${used}, ${money(p.abc_value)} spent: ${band} of the spend` : `${p.abc} by how many are used (no price yet): ${used}, ${band} of the use`;
+}
+const invAbcBadges = (p) => `${p.abc ? `<span class="abc-b abc-${p.abc} ${p.abc_basis === 'use' ? 'by-use' : ''}" title="${esc(invAbcWhy(p))}">${p.abc}</span>` : ''}${p.criticality ? `<span class="crit-b crit-${p.criticality}" title="${esc(invCritName(p.criticality))}">${p.criticality}</span>` : ''}`;
+
+async function invAbcDialog() {
+  if (!INV) return; const A = INV.abc; const by = new Map(INV.items.map((p) => [p.id, p]));
+  const pct = (x) => `${Math.round(x * 100)}%`;
+  const total = A.classes.A.value + A.classes.B.value + A.classes.C.value;
+  const tile = (k) => `<div class="abc-tile abc-t-${k}"><div class="abc-tile-k">${k}</div><div><b>${A.classes[k].parts}</b> part${A.classes[k].parts === 1 ? '' : 's'}</div>
+    <div class="small muted">${total ? `${money(A.classes[k].value)} · ${pct(A.classes[k].value / total)} of the spend` : 'no spend priced yet'}</div></div>`;
+  const cell = (a, c) => { const v = A.grid[a][c]; return `<td class="num"><button type="button" class="abc-cell ${v ? '' : 'zero'} ${a === 'A' && c === 'V' ? 'hot' : ''}" data-abc-go="${a}|${c}" ${v ? '' : 'disabled'} title="${v ? `Show these ${v} part${v === 1 ? '' : 's'}` : 'None'}">${v}</button></td>`; };
+  // the Pareto chart: each part with a price that was used, biggest spend first; bars its share, the line the running total
+  const curve = A.curve; const W = 640; const Hh = 180; const bw = curve.length ? Math.max(2, Math.min(28, (W - 40) / curve.length - 2)) : 0;
+  const x0 = 34; const y = (v) => 10 + (1 - v) * (Hh - 30); const maxShare = Math.max(0.01, ...curve.map((c) => c.share));
+  const chart = curve.length ? `<svg class="abc-pareto" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Pareto chart: the spend per part, biggest first, and the running total">
+      ${[0, 0.5, 1].map((v) => `<line x1="${x0}" x2="${W - 4}" y1="${y(v)}" y2="${y(v)}" class="abc-grid"/><text x="${x0 - 4}" y="${y(v) + 4}" class="abc-ax" text-anchor="end">${v * 100}%</text>`).join('')}
+      ${[A.cfg.a, A.cfg.b].map((v, i) => `<line x1="${x0}" x2="${W - 4}" y1="${y(v / 100)}" y2="${y(v / 100)}" class="abc-cut"/><text x="${W - 6}" y="${y(v / 100) - 3}" class="abc-ax" text-anchor="end">${i ? 'B' : 'A'} to ${v}%</text>`).join('')}
+      ${curve.map((c, i) => { const bx = x0 + 4 + i * (bw + 2); const h = (c.share / maxShare) * (Hh - 40); return `<rect x="${bx}" y="${Hh - 20 - h}" width="${bw}" height="${h}" class="abc-bar abc-bar-${c.abc}"><title>${esc(by.get(c.id)?.name || '')}: ${pct(c.share)} of the spend</title></rect>`; }).join('')}
+      <polyline class="abc-line" fill="none" points="${curve.map((c, i) => `${x0 + 4 + i * (bw + 2) + bw / 2},${y(c.cum)}`).join(' ')}"/>
+    </svg><div class="small muted">Each part with a price that was used, biggest spend first. Bars: its share of the spend (to scale with the largest); the line: the running total.</div>`
+    : '<p class="small muted">No part with a price has been used in the period yet: once prices are in (the price sheet, below), the chart shows here.</p>';
+  openModal(`<div class="modal-head"><h2 style="margin:0">ABC analysis</h2><span class="small muted">Use since ${esc(fmtDate(`${A.from}T12:00:00`))} (the last ${A.cfg.months} months)</span><button class="icon" data-action="close-modal">✕</button></div>
+    <div class="abc-tiles">${['A', 'B', 'C'].map(tile).join('')}
+      <div class="abc-tile"><div class="small muted">On the shelves</div><div><b>${money(A.stock_value)}</b></div><div class="small muted">${A.no_price ? `${A.no_price} part${A.no_price === 1 ? '' : 's'} with no price yet` : 'every part priced'}</div></div></div>
+    ${A.used_unpriced ? `<p class="small abc-note">${A.used_unpriced} part${A.used_unpriced === 1 ? ' that was' : 's that were'} used ${A.used_unpriced === 1 ? 'has' : 'have'} no price yet: classed by how many are used instead (shown with a dashed edge). Bring the prices in with the price sheet.</p>` : ''}
+    <div class="abc-two">
+      <section><h3>Class × criticality</h3>
+        <table class="log abc-grid-t"><thead><tr><th></th><th class="num" title="A machine stops without it">Vital</th><th class="num">Essential</th><th class="num">Desirable</th><th class="num">Not set</th></tr></thead>
+          <tbody>${['A', 'B', 'C'].map((a) => `<tr><th><span class="abc-b abc-${a}">${a}</span></th>${['V', 'E', 'D', '-'].map((c) => cell(a, c)).join('')}</tr>`).join('')}</tbody></table>
+        <p class="small muted">Click a number to list those parts. A and Vital: the parts to watch most closely. ${A.no_crit ? `${A.no_crit} part${A.no_crit === 1 ? ' has' : 's have'} no criticality set.` : ''}</p></section>
+      <section><h3>Spend by part</h3>${chart}</section>
+    </div>
+    <div class="abc-two">
+      <section><h3>Prices</h3>
+        <p class="small" style="margin:0 0 8px">Prices come in through SITHUB's own price sheet: export it, fill in the yellow <b>New price</b> (and <b>New criticality</b>) columns, then import it. You see every change before it's saved.</p>
+        <div class="row" style="gap:6px;flex-wrap:wrap"><a class="button" href="api/maint/inv/prices.xlsx" download>Export price sheet</a>
+          <label class="button abc-imp">Import price sheet<input type="file" id="abc-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label></div>
+        <h3 style="margin-top:14px">Cut-offs</h3>
+        <form id="abc-cfg" class="row abc-cfg"><label>A up to <input type="number" name="a" min="50" max="98" value="${A.cfg.a}" required>%</label><label>B up to <input type="number" name="b" min="51" max="99" value="${A.cfg.b}" required>%</label>
+          <label>over <input type="number" name="months" min="1" max="36" value="${A.cfg.months}" required> months</label><button type="submit">Save</button></form>
+        <p class="small muted" style="margin:4px 0 0">A: the parts making up the first share of the spend; B: up to the second; C: the rest, and parts not used.</p></section>
+      <section><h3>Not used in ${A.cfg.months} months <span class="small muted">${A.dead.length}${A.dead_value ? ` · ${money(A.dead_value)} on the shelf` : ''}</span></h3>
+        ${A.dead.length ? `<ul class="abc-dead">${A.dead.slice(0, 12).map((x) => `<li><a href="#/maintenance/inventory/${esc(x.urn)}" data-action="close-modal-go">${esc(x.urn)}</a> ${esc(x.name)} <span class="small muted">${x.quantity} on the shelf${x.stock_value ? ` · ${money(x.stock_value)}` : ''}${x.criticality ? ` · ${esc(invCritName(x.criticality))}` : ''}</span></li>`).join('')}</ul>${A.dead.length > 12 ? `<div class="small muted">and ${A.dead.length - 12} more</div>` : ''}`
+    : '<p class="small muted">Every part in stock was used.</p>'}
+        <p class="small muted">Candidates to use up or clear from the shelves, unless they're kept for a breakdown (Vital).</p></section>
+    </div>`, { wide: true });
+  $$('[data-abc-go]').forEach((b) => b.addEventListener('click', () => { const [a, c] = b.dataset.abcGo.split('|');
+    store.set('invAbc', a); store.set('invCrit', c); store.set('invCat', ''); closeModal(); renderInventory(); }));
+  $('#abc-cfg').addEventListener('submit', async (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+    if (Number(f.b) <= Number(f.a)) { toast('B\'s cut-off has to be above A\'s', 'error'); return; }
+    try { await api.put('/maint/inv/abc', { a: Number(f.a), b: Number(f.b), months: Number(f.months) }); toast('Cut-offs saved: the classes are worked out again'); await renderInventory(); invAbcDialog(); } catch (err) { toast(err.message, 'error'); } });
+  $('#abc-file').addEventListener('change', (e) => { const file = e.target.files[0]; if (file) invPriceImport(file); });
+}
+
+// the price sheet back: what it would change first, then saved
+async function invPriceImport(file) {
+  const send = async (apply) => { const r = await fetch(`api/maint/inv/prices/import${apply ? '?apply=1' : ''}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `The sheet couldn't be read (${r.status})`); return j; };
+  let d; try { d = await send(false); } catch (err) { toast(err.message, 'error'); return; }
+  const v = (x) => (x === null || x === undefined ? '<span class="muted">none</span>' : esc(typeof x === 'number' ? money(x) : invCritName(x) || x));
+  openModal(`<div class="modal-head"><h2 style="margin:0">Price sheet: what it changes</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <p class="small muted" style="margin:0 0 8px">${esc(file.name)}${d.exported_at ? ` · exported ${esc(fmtDateTime(d.exported_at))}` : ''} · ${d.rows} part${d.rows === 1 ? '' : 's'} on it · ${d.changes.length} to change · ${d.unchanged} as they are${d.missing ? ` · ${d.missing} part${d.missing === 1 ? '' : 's'} added since, not on it` : ''}</p>
+    ${d.errors.length ? `<div class="abc-errs"><b>${d.errors.length} row${d.errors.length === 1 ? '' : 's'} can't be read: put ${d.errors.length === 1 ? 'it' : 'them'} right in the sheet and import it again. Nothing is saved until then.</b>
+      <ul>${d.errors.map((x) => `<li>Row ${x.row}${x.urn ? ` (${esc(x.urn)})` : ''}: ${esc(x.msg)}</li>`).join('')}</ul></div>` : ''}
+    ${d.skipped.length ? `<div class="small muted"><ul>${d.skipped.map((x) => `<li>Row ${x.row} (${esc(x.urn)}): ${esc(x.msg)}</li>`).join('')}</ul></div>` : ''}
+    ${d.changes.length ? `<div class="kdb-scroll abc-chg"><table class="log"><thead><tr><th>Number</th><th>Part</th><th>Price</th><th>Criticality</th></tr></thead><tbody>
+      ${d.changes.map((c) => `<tr><td class="nowrap"><b class="inv-urn">${esc(c.urn)}</b></td><td>${esc(c.name)}</td>
+        <td class="nowrap">${c.price ? `${v(c.price.from)} → <b>${v(c.price.to)}</b>` : '<span class="muted">as it is</span>'}</td><td class="nowrap">${c.crit ? `${v(c.crit.from)} → <b>${v(c.crit.to)}</b>` : '<span class="muted">as it is</span>'}</td></tr>`).join('')}</tbody></table></div>`
+    : `<p>${d.errors.length ? '' : 'Nothing to change: the sheet has the same prices and criticality as SITHUB (or the yellow columns are empty).'}</p>`}
+    <div class="section row"><div class="spacer"></div><button type="button" data-action="close-modal">${d.changes.length && !d.errors.length ? 'Cancel' : 'Close'}</button>
+      ${d.changes.length && !d.errors.length ? `<button type="button" class="primary" id="abc-apply">Save ${d.changes.length} change${d.changes.length === 1 ? '' : 's'}</button>` : ''}</div>`, { wide: true });
+  $('#abc-apply')?.addEventListener('click', async (e) => { e.target.disabled = true;
+    try { const r = await send(true); toast(`${r.applied} part${r.applied === 1 ? '' : 's'} updated from the price sheet`); closeModal(); await renderInventory(); invAbcDialog(); } catch (err) { toast(err.message, 'error'); e.target.disabled = false; } });
 }
 
 // ---- adding a part: buttons for what's usual, a name, how many ----------------------------------------------
