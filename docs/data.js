@@ -72,6 +72,8 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'home-meet-fold', date: '2026-12-21', area: 'projects', title: 'Fold away the meetings on Home',
+    text: 'On Home, the meetings under Today and This week can be folded away by clicking their heading, to give the focus more room. Each stays as it was left.' },
   { id: 'nb-copy-email', date: '2026-12-21', area: 'knowledge', title: 'Copy a Notebook page for an email',
     text: 'Every Notebook page has Copy for email: the page copied with its formatting, each part under its heading, ready to paste into an email or a document, as a meeting\'s Copy minutes does.',
     points: ['Works for every template, so meeting notes written straight in the Notebook can be sent too', 'Empty parts are left out; ticked checklist items are marked done'] },
