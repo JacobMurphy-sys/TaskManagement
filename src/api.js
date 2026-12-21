@@ -1118,7 +1118,7 @@ function invMove(p, { change, set, reason, machine, note, used_on, week_of }, re
 }
 const invPartFields = (b, creating) => {
   const f = {};
-  for (const k of ['name', 'category', 'machine_group', 'source', 'supplier_ref', 'location']) if (k in b || creating) f[k] = invText(b[k], k === 'name' ? 200 : 120);
+  for (const k of ['name', 'category', 'machine_group', 'source', 'supplier_ref', 'location', 'part_code', 'condition']) if (k in b || creating) f[k] = invText(b[k], k === 'name' ? 200 : 120);
   if ('notes' in b) f.notes = invText(b.notes, 2000);
   if ('min_qty' in b) f.min_qty = invInt(b.min_qty, 'Reorder at');
   if ('unit_cost' in b) f.unit_cost = invPrice(b.unit_cost, 'The unit price');
@@ -1156,7 +1156,7 @@ router.get('/maint/inv', h((req, res) => {
   for (const p of items) { const k = p.category || 'Not sorted'; if (!cats.has(k)) cats.set(k, { name: k, parts: 0, units: 0, low: 0, empty: 0 }); const c = cats.get(k); c.parts++; c.units += p.quantity; if (p.low) c.low++; if (!p.quantity) c.empty++; }
   const recent = db.all(`SELECT s.*, p.name, p.urn FROM maint_stock s JOIN maint_parts p ON p.id = s.part_id ORDER BY s.created_at DESC, s.id DESC LIMIT 12`);
   res.json({ items, lists, categories: [...cats.values()], recent, reasons: INV_REASONS, abc: abc.summary, crit: invAbc.CRIT,
-    totals: { parts: items.length, units: items.reduce((t, p) => t + p.quantity, 0), low: items.filter((p) => p.low).length, empty: items.filter((p) => !p.quantity).length } });
+    totals: { parts: items.length, units: items.reduce((t, p) => t + p.quantity, 0), low: items.filter((p) => p.low).length, empty: items.filter((p) => !p.quantity).length, no_price: items.filter((p) => p.unit_cost === null || p.unit_cost === undefined).length } });
 }));
 router.put('/maint/inv/lists', h((req, res) => {
   const cur = invLists(); const b = req.body || {};
@@ -1197,11 +1197,12 @@ router.put('/maint/inv/abc', h((req, res) => {
 const PRICE_SHEET = { marker: 'SITHUB maintenance price sheet', version: 1, head: ['Number', 'Part', 'Category', 'Machine group', 'From', 'Their part number', 'Kept', 'In stock', 'Current price', 'New price', 'Current criticality', 'New criticality'], first: 5 };
 router.get('/maint/inv/prices.xlsx', h((req, res) => {
   const { sheet, buildBook, howSheet } = require('./xlsxbook');
-  const parts = db.all('SELECT * FROM maint_parts ORDER BY urn'); const at = nowIso();
+  const missing = String(req.query.missing || '') === '1'; // only the parts with no price yet
+  const parts = db.all(`SELECT * FROM maint_parts ${missing ? 'WHERE unit_cost IS NULL ' : ''}ORDER BY urn`); const at = nowIso();
   const sh = sheet('Prices'); const H = PRICE_SHEET.head; const R = PRICE_SHEET.first;
   [12, 34, 16, 14, 16, 18, 12, 9, 13, 13, 12, 13].forEach((w, i) => sh.width(i + 1, w));
   sh.set(1, 1, 'Spare part prices', 'title');
-  sh.set(2, 1, `Exported from SITHUB ${at.slice(0, 16).replace('T', ' ')} · ${parts.length} part${parts.length === 1 ? '' : 's'} · fill in the yellow columns only (New price, New criticality), then import this file in Maintenance › Inventory › ABC.`, 'note');
+  sh.set(2, 1, `Exported from SITHUB ${at.slice(0, 16).replace('T', ' ')} · ${parts.length} part${parts.length === 1 ? '' : 's'}${missing ? ' with no price yet' : ''} · fill in the yellow columns only (New price, New criticality), then import this file in Maintenance › Inventory › ABC.`, 'note');
   H.forEach((h, i) => sh.set(R - 1, i + 1, h, 'header'));
   parts.forEach((p, i) => {
     const r = R + i;
@@ -1220,7 +1221,7 @@ router.get('/maint/inv/prices.xlsx', h((req, res) => {
     ['Importing', 'Maintenance › Inventory › ABC › Import price sheet. SITHUB shows every change first, and any row it can\'t read, before anything is saved.'],
   ], { inputs: false });
   const mark = sheet('SITHUB'); mark.hidden = true; mark.set(1, 1, PRICE_SHEET.marker); mark.set(2, 1, PRICE_SHEET.version); mark.set(3, 1, at);
-  sendFile(res, buildBook([sh, how, mark]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `Spare part prices ${at.slice(0, 10)}.xlsx`);
+  sendFile(res, buildBook([sh, how, mark]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `Spare part prices ${missing ? 'to fill in ' : ''}${at.slice(0, 10)}.xlsx`);
 }));
 // ⬆ the price sheet back: what it would change (and what it can't read); ?apply=1 saves it, only when it can read all of it
 router.post('/maint/inv/prices/import', express.raw({ type: () => true, limit: '20mb' }), h((req, res) => {
@@ -1266,6 +1267,105 @@ router.post('/maint/inv/prices/import', express.raw({ type: () => true, limit: '
   } });
   log.info('Maintenance price sheet imported', { by: whoIs(req), prices: changes.filter((c) => c.price).length, criticality: changes.filter((c) => c.crit).length });
   res.json({ ...out, applied: changes.length });
+}));
+// ⬆ the stores system's stock list (Bin code, Part code, Part desc., Condition, Qty., Average price, Currency; other
+// columns ignored): new parts added, parts already here found by their part code (or, with none, their name). What it
+// would do first; ?apply=1 does it, only when every row can be read.
+//   ?prices=fill (default: a price only where SITHUB has none) | overwrite (the list's price wherever it has one)
+//   ?stock=new (default: only new parts take the list's quantity) | all (parts already here are counted to it too)
+// A price of 0 is taken as no price yet. A part code on several rows (several bins): its quantities added up, its bins listed.
+const STOCK_COLS = { code: ['part code', 'partcode', 'part no', 'part number', 'item code', 'article'], name: ['part desc', 'part description', 'description', 'part name'],
+  bin: ['bin code', 'bin', 'bin location', 'location'], qty: ['qty', 'quantity', 'on hand', 'stock'], price: ['average price', 'avg price', 'unit price', 'price', 'unit cost'],
+  currency: ['currency'], condition: ['condition'] };
+function stockListRead(buf) {
+  let book; try { book = require('./xlsxread').readBook(buf); } catch { throw new HttpError(400, 'That isn\'t an Excel workbook (.xlsx)'); }
+  const norm = (v) => String(v ?? '').trim().toLowerCase().replace(/[.:]/g, '').replace(/\s+/g, ' ');
+  for (const info of book.sheets) {
+    if (info.hidden) continue;
+    const sh = book.sheet(info.name); if (!sh) continue;
+    const byRow = new Map(); for (const c of sh.cells.values()) { if (!byRow.has(c.row)) byRow.set(c.row, []); byRow.get(c.row).push(c); }
+    for (let r = 1; r <= Math.min(sh.maxRow, 20); r++) {
+      const col = {}; for (const c of byRow.get(r) || []) for (const [k, names] of Object.entries(STOCK_COLS)) if (!col[k] && names.includes(norm(c.v))) col[k] = c.col;
+      if (!col.name || !(col.code || col.qty)) continue;
+      const rows = [];
+      for (let rr = r + 1; rr <= sh.maxRow; rr++) {
+        const cs = byRow.get(rr); if (!cs) continue; const at = (k) => (col[k] ? cs.find((c) => c.col === col[k])?.v ?? null : null);
+        const vals = { code: at('code'), name: at('name'), bin: at('bin'), qty: at('qty'), price: at('price'), currency: at('currency'), condition: at('condition') };
+        if (Object.values(vals).every((v) => v === null || String(v).trim() === '')) continue; // (an empty row, formatted or not)
+        rows.push({ row: rr, ...vals });
+      }
+      return { sheet: info.name, head: r, cols: Object.keys(col), rows };
+    }
+  }
+  throw new HttpError(400, 'Can\'t find the stock list\'s columns: it needs at least Part desc. and Part code (or Qty.) in its heading row');
+}
+router.post('/maint/inv/import', express.raw({ type: () => true, limit: '30mb' }), h((req, res) => {
+  if (!req.body?.length) throw new HttpError(400, 'Choose the stock list');
+  const L = stockListRead(req.body);
+  const prices = req.query.prices === 'overwrite' ? 'overwrite' : 'fill'; const stock = req.query.stock === 'all' ? 'all' : 'new';
+  const ourCur = getSettings().currency || 'EUR';
+  const errors = []; const warnings = []; const curs = new Set();
+  const txt = (v, max = 120) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max); return t || null; };
+  // the rows, one per part code (several bins added up)
+  const byKey = new Map(); let multi = 0; let rounded = 0;
+  for (const x of L.rows) {
+    const name = txt(x.name, 200); const code = txt(typeof x.code === 'number' ? String(x.code) : x.code, 60);
+    if (!name && !code) { errors.push({ row: x.row, msg: 'No part code or description' }); continue; }
+    let qty = 0;
+    if (x.qty !== null && String(x.qty).trim() !== '') { const n = Number(String(x.qty).replace(',', '.')); if (!Number.isFinite(n) || n < 0) { errors.push({ row: x.row, code, msg: `The quantity “${String(x.qty).slice(0, 20)}” isn't a number, 0 or more` }); continue; } qty = Math.round(n); if (qty !== n) rounded++; }
+    let price = null;
+    if (x.price !== null && String(x.price).trim() !== '') { try { price = invPrice(x.price, 'The average price'); } catch (err) { errors.push({ row: x.row, code, msg: `${err.message} (it says “${String(x.price).slice(0, 20)}”)` }); continue; } if (price === 0) price = null; } // 0: no price yet
+    const cur = txt(x.currency, 10); if (cur && price !== null) curs.add(cur.toUpperCase());
+    const k = code ? `c:${code.toLowerCase()}` : `n:${name.toLowerCase()}`; const was = byKey.get(k);
+    if (was) { multi++; was.qty += qty; const bin = txt(x.bin, 60); if (bin && !was.bins.includes(bin)) was.bins.push(bin); if (was.price === null) was.price = price; was.rows.push(x.row); continue; }
+    byKey.set(k, { code, name: name || code, bins: txt(x.bin, 60) ? [txt(x.bin, 60)] : [], qty, price, condition: txt(x.condition, 60), rows: [x.row] });
+  }
+  if (multi) warnings.push(`${multi} row${multi === 1 ? '' : 's'} had a part code already on the list (more than one bin): their quantities are added up and the bins listed together.`);
+  if (rounded) warnings.push(`${rounded} quantit${rounded === 1 ? 'y was' : 'ies were'} not whole numbers: rounded (SITHUB counts whole units).`);
+  const other = [...curs].filter((c) => c !== String(ourCur).toUpperCase());
+  if (other.length) warnings.push(`Prices in ${other.join(', ')}, while SITHUB shows ${ourCur}: they're taken as they are, not converted.`);
+  // each against SITHUB: by part code, else (no code) by name
+  const parts = db.all('SELECT * FROM maint_parts'); const byCode = new Map(); const byName = new Map();
+  for (const p of parts) { if (p.part_code) byCode.set(p.part_code.toLowerCase(), p); byName.set(String(p.name).toLowerCase(), p); }
+  const fresh = []; const update = []; let unchanged = 0;
+  for (const x of byKey.values()) {
+    // by its code; else by its name, among parts that have no code yet (added by hand before the first import)
+    const named = byName.get(x.name.toLowerCase());
+    const p = (x.code && byCode.get(x.code.toLowerCase())) || (named && !named.part_code ? named : null);
+    const bin = x.bins.join(', ') || null;
+    if (!p) { fresh.push({ code: x.code, name: x.name, bin, qty: x.qty, price: x.price, condition: x.condition }); continue; }
+    const ch = {};
+    if (bin && !p.location) ch.location = [p.location, bin];
+    if (x.condition && x.condition !== p.condition) ch.condition = [p.condition, x.condition];
+    if (x.price !== null && (p.unit_cost === null || (prices === 'overwrite' && x.price !== p.unit_cost))) ch.unit_cost = [p.unit_cost, x.price];
+    if (stock === 'all' && x.qty !== p.quantity) ch.quantity = [p.quantity, x.qty];
+    if (x.code && !p.part_code) ch.part_code = [null, x.code]; // (matched by name: it takes the list's code from now on)
+    if (Object.keys(ch).length) update.push({ id: p.id, urn: p.urn, name: p.name, code: x.code, changes: ch }); else unchanged++;
+  }
+  const noPriceAfter = parts.filter((p) => p.unit_cost === null && !update.some((u) => u.id === p.id && u.changes.unit_cost)).length + fresh.filter((x) => x.price === null).length;
+  const out = { sheet: L.sheet, columns: L.cols, rows: L.rows.length, parts: byKey.size, new: fresh, update, unchanged, errors, warnings, options: { prices, stock },
+    no_price_new: fresh.filter((x) => x.price === null).length, no_price_after: noPriceAfter, currency: ourCur };
+  if (String(req.query.apply || '') !== '1') return res.json(out);
+  if (errors.length) throw new HttpError(400, `${errors.length} row${errors.length === 1 ? '' : 's'} can't be read: put ${errors.length === 1 ? 'it' : 'them'} right in the list and import it again (nothing was saved)`);
+  const at = nowIso(); const who = whoIs(req);
+  const move = (id, d, after, reason) => db.run('INSERT INTO maint_stock (part_id, change, qty_after, reason, note, by_person) VALUES (?, ?, ?, ?, ?, ?)', [id, d, after, reason, 'From the stock list', who]);
+  db.tx(() => {
+    for (const x of fresh) {
+      const p = insertRow('maint_parts', { name: x.name, part_code: x.code, location: x.bin, condition: x.condition, unit_cost: x.price, price_at: x.price !== null ? at : null, quantity: x.qty, created_by: req.account?.id ?? null });
+      if (x.qty) move(p.id, x.qty, x.qty, 'added');
+    }
+    for (const u of update) {
+      const c = u.changes; const set = {};
+      if (c.location) set.location = c.location[1]; if (c.condition) set.condition = c.condition[1];
+      if (c.unit_cost) { set.unit_cost = c.unit_cost[1]; set.price_at = at; }
+      if (u.code) set.part_code = u.code;
+      if (c.quantity) { set.quantity = c.quantity[1]; move(u.id, c.quantity[1] - c.quantity[0], c.quantity[1], 'count'); }
+      const label = c.location || c.quantity; // what's on the shelf card changed: it wants printing again
+      if (Object.keys(set).length) db.run(`UPDATE maint_parts SET ${Object.keys(set).map((k) => `${k} = ?`).join(', ')}${label ? ', updated_at = ?' : ''} WHERE id = ?`, [...Object.values(set), ...(label ? [at] : []), u.id]);
+    }
+  });
+  log.info('Maintenance stock list imported', { by: who, added: fresh.length, updated: update.length });
+  res.json({ ...out, applied: { added: fresh.length, updated: update.length } });
 }));
 // labels printed: what they show is now up to date
 router.post('/maint/inv/printed', h((req, res) => {
@@ -7029,8 +7129,8 @@ router.get('/search', h((req, res) => {
       WHERE ${['ref', 'description', 'machine', 'area', 'owner', 'reported_by', 'impact', 'immediate_action', 'root_cause', 'corrective', 'prevention', 'next_action', 'progress_notes'].map(like).join(' OR ')}
       ORDER BY status = 'closed', id DESC LIMIT 20`, Array(13).fill(q)),
     maint_parts: !accounts.canUse(req, 'maint') ? [] : db.all(`SELECT id, urn, name, category, machine_group, source, location, quantity, min_qty FROM maint_parts
-      WHERE ${['name', 'urn', 'location', 'category', 'machine_group', 'source', 'supplier_ref', 'notes'].map(like).join(' OR ')}
-      ORDER BY name COLLATE NOCASE LIMIT 20`, Array(8).fill(q)),
+      WHERE ${['name', 'urn', 'location', 'category', 'machine_group', 'source', 'supplier_ref', 'notes', 'part_code'].map(like).join(' OR ')}
+      ORDER BY name COLLATE NOCASE LIMIT 20`, Array(9).fill(q)),
     // 📇 Contacts: the people and departments in the lists
     contacts: !accounts.canUse(req, 'contacts') ? [] : db.all(`SELECT i.name, i.detail, i.department, l.name AS list FROM name_list_items i JOIN name_lists l ON l.id = i.list_id
       WHERE ${like('i.name')} OR ${like('i.department')} OR ${like('i.detail')} ORDER BY i.name LIMIT 20`, [q, q, q]),

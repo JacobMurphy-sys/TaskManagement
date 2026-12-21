@@ -1011,6 +1011,38 @@ async function waitForServer() {
         const notOurs = await fetch(`${BASE}/maint/inv/prices/import`, { method: 'POST', body: zip({ ...files, 'xl/workbook.xml': files['xl/workbook.xml'].toString().replace('name="SITHUB"', 'name="Mine"') }), headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } });
         assert.equal(notOurs.status, 400, 'another workbook: refused');
         for (const x of [big, small, idle]) await call('DELETE', `/maint/inv/${x.id}`); }
+      // ⬆ the stores system's stock list: its columns found by name, empty rows skipped, a part code in two bins added up,
+      // a price of 0 as no price, a part already here found by its name; nothing saved while a row can't be read
+      { const { sheet, buildBook } = require('../src/xlsxbook');
+        const HEAD = ['Store Org.', 'Bin code', 'Part code', 'Part desc.', 'Condition', 'Qty.', 'UOM', 'Average price', 'Currency'];
+        const list = (rows) => { const sh = sheet('Sheet1'); HEAD.forEach((h, i) => sh.set(1, i + 1, h, 'bold'));
+          rows.forEach((r, i) => ['S1', ...r.slice(0, 4), r[4], 'EA', r[5], 'EUR'].forEach((v, c) => sh.set(2 + i, c + 1, v, typeof v === 'number' ? 'dec' : 'text')));
+          for (let k = 0; k < 20; k++) for (let c = 1; c <= 9; c++) sh.set(2 + rows.length + k, c, null, 'wrap');
+          return buildBook([sh]); };
+        const imp = (buf, q = '') => fetch(`${BASE}/maint/inv/import${q}`, { method: 'POST', body: buf, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } }).then(async (r) => ({ s: r.status, j: await r.json() }));
+        const named = await call('POST', '/maint/inv', { name: 'Stock list roller', quantity: 4 });
+        const rows = [['K1', '0300001', 'Stock list pad', 'New', 10, 4.5], ['K2', '0300001', 'Stock list pad', 'New', 2, 4.5], ['K3', '0300002', 'Stock list switch', '', 3, 0],
+          ['K4', '0300003', 'Stock list roller', '', 9, '12,5'], ['K5', '0300004', 'Stock list odd', '', 'many', 1]];
+        let r = await imp(list(rows));
+        assert.deepEqual([r.s, r.j.rows, r.j.errors.length, r.j.new.length, r.j.update.length], [200, 5, 1, 2, 1], 'the stock list read: 5 rows, one it can\'t, 2 new, 1 found by name');
+        const pad = r.j.new.find((x) => x.code === '0300001');
+        assert.deepEqual([pad.qty, pad.bin, pad.price, pad.condition], [12, 'K1, K2', 4.5, 'New'], 'two bins added up');
+        assert.equal(r.j.new.find((x) => x.code === '0300002').price, null, 'a price of 0: no price yet');
+        const rl = r.j.update[0]; assert.deepEqual([rl.id, rl.changes.unit_cost[1], rl.changes.part_code[1], rl.changes.quantity], [named.id, 12.5, '0300003', undefined], 'found by name: its code and price, not its stock');
+        assert.equal((await imp(list(rows), '?apply=1')).s, 400, 'a row it can\'t read: nothing saved');
+        r = await imp(list(rows.slice(0, 4)), '?apply=1'); assert.deepEqual([r.s, r.j.applied.added, r.j.applied.updated], [200, 2, 1], 'saved');
+        let iv = await call('GET', '/maint/inv'); const byCode = (c) => iv.items.find((x) => x.part_code === c);
+        assert.deepEqual([byCode('0300001').quantity, byCode('0300001').location, byCode('0300003').id, byCode('0300003').quantity, byCode('0300003').unit_cost], [12, 'K1, K2', named.id, 4, 12.5], 'stock, bins; the part found by name kept its stock');
+        assert.ok(iv.totals.no_price >= 1 && byCode('0300002').unit_cost === null, 'parts with no price counted');
+        r = await imp(list(rows.slice(0, 4).map((x) => [...x.slice(0, 4), Number(x[4]) + 5, x[1] === '0300001' ? 5 : x[5]])));
+        assert.ok(!r.j.new.length && r.j.update.every((u) => !u.changes.quantity && !u.changes.unit_cost), 'again: nothing new, stock and prices left as they are');
+        r = await imp(list(rows.slice(0, 4).map((x) => [...x.slice(0, 4), Number(x[4]) + 5, x[1] === '0300001' ? 5 : x[5]])), '?stock=all&prices=overwrite&apply=1');
+        iv = await call('GET', '/maint/inv'); assert.deepEqual([byCode('0300001').quantity, byCode('0300001').unit_cost], [22, 5], 'asked: counted to the list, its price taken');
+        const ms = await fetch(`${BASE}/maint/inv/prices.xlsx?missing=1`); const mz = require('../src/xlsxread').readBook(Buffer.from(await ms.arrayBuffer()));
+        const urns = [...mz.sheet('Prices').cells.values()].filter((c) => c.col === 1 && /^INV-/.test(String(c.v))).map((c) => c.v);
+        assert.ok(urns.includes(byCode('0300002').urn) && !urns.includes(byCode('0300001').urn), 'the price sheet of only the parts with no price');
+        assert.ok((await call('GET', `/search?q=0300002`)).maint_parts.some((x) => x.part_code === undefined || x.id === byCode('0300002').id), 'search finds a part by its part code');
+        for (const c of ['0300001', '0300002', '0300003']) await call('DELETE', `/maint/inv/${byCode(c).id}`); }
       // 📊 the stock report: what changed between two days, by category; as a PDF and in Excel
       { const rp = await call('POST', '/maint/inv', { name: 'Report fuse', category: 'Electrical', quantity: 10 });
         await call('POST', `/maint/inv/${rp.id}/week`, { week: '2020-01-06', days: [2, 0, 1] });
