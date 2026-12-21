@@ -72,6 +72,8 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'nb-linked-delete', date: '2026-12-21', area: 'knowledge', title: 'Linked notes can be deleted again',
+    text: 'With accounts on, deleting a Notebook page that was linked to a meeting, a task or another page stopped with an error. It now deletes, and its links go with it.' },
   { id: 'shared-calendars', date: '2026-12-21', area: 'projects', title: 'Your own calendars, shared with people or teams',
     text: 'Make a calendar of your own, an audit calendar for example, in its own colour, and share it with people or a whole team: to see it, or to add to it and change it. Its entries show in their Calendar.',
     points: ['A team is everyone in that department, as it changes, and they\'re told by message', 'Shared to see, an entry opens to read and can\'t be moved', 'Tick each calendar on or off in the Calendar', 'Entries can be all day, over several days, and dragged to another day in the month'] },

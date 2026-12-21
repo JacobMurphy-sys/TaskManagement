@@ -4579,6 +4579,14 @@ async function waitForServer() {
       assert.equal(r.data.account.person, 'Sam Smoke', 'usernames ignore case');
       assert.equal((await sam('GET', '/accounts')).status, 403, 'accounts are for admins');
       assert.equal((await sam('POST', '/auth/password', { current: 'first-pass', next: 'sams-own-1' })).status, 200);
+      { // 📓 a note linked to a meeting can be deleted with accounts on (its links go with it, not a foreign-key error)
+        const m = (await sam('POST', '/meetings', { title: 'Note link check', held_at: '2026-12-21T10:00:00Z' })).data;
+        const n = (await sam('POST', '/notebook', { title: 'Note link check', template: 'meeting', category: 'Meetings', fields: {}, from_meeting: m.id })).data;
+        assert.equal((await sam('POST', `/notebook/${n.id}/links`, { kind: 'meeting', ref_id: m.id })).status, 201);
+        assert.equal((await sam('DELETE', `/notebook/${n.id}`)).status, 204, 'a linked note deletes');
+        assert.equal((await sam('GET', `/meetings/${m.id}`)).data.notebook.length, 0, 'and its link to the meeting goes too');
+        assert.equal((await sam('DELETE', `/meetings/${m.id}`)).status, 204);
+      }
       // the boss gives Sam a task and makes Sam a project's sponsor
       const proj = (await admin('GET', '/projects')).data[0];
       const t = (await admin('POST', '/tasks', { title: 'For Sam', owner: 'Someone Else, Sam Smoke' })).data;
