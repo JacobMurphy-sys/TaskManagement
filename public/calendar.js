@@ -76,24 +76,27 @@ async function renderCalendar() {
   const root = $('#cal-root');
   const allDay = [...meetings.filter((m) => m.all_day), ...outlook.filter((e) => e.all_day)]; const timed = [...meetings.filter((m) => !m.all_day), ...outlook.filter((e) => !e.all_day)];
   if (view === 'month') calMonth(root, anchor, from, timed, allDay); else calWeek(root, from, view === 'week' ? 7 : 1, timed, allDay);
-  $('[data-cal-outlook]').addEventListener('click', outlookDialog);
+  // (looked up in the page just drawn: the new layout may still hold the last draw's buttons in its head, and a second
+  // draw straight after the first would wire those, leaving its own dead)
+  const pg = main();
+  $('[data-cal-outlook]', pg).addEventListener('click', outlookDialog);
 
   const go = (date, v = view) => { store.set('calDate', dateKey(date)); store.set('calView', v); renderCalendar(); };
-  $$('[data-cal-nav]').forEach((b) => b.addEventListener('click', () => {
+  $$('[data-cal-nav]', pg).forEach((b) => b.addEventListener('click', () => {
     const n = Number(b.dataset.calNav);
     if (!n) return go(new Date());
     if (view === 'month') return go(new Date(anchor.getFullYear(), anchor.getMonth() + n, 1));
     return go(calAddDays(anchor, n * (view === 'week' ? 7 : 1)));
   }));
-  $$('[data-cal-view]').forEach((b) => b.addEventListener('click', () => go(anchor, b.dataset.calView)));
-  $('#cal-project').addEventListener('change', (e) => { store.set('calProject', e.target.value); renderCalendar(); });
-  $$('[data-cal-show]').forEach((cb) => cb.addEventListener('change', () => {
+  $$('[data-cal-view]', pg).forEach((b) => b.addEventListener('click', () => go(anchor, b.dataset.calView)));
+  $('#cal-project', pg).addEventListener('change', (e) => { store.set('calProject', e.target.value); renderCalendar(); });
+  $$('[data-cal-show]', pg).forEach((cb) => cb.addEventListener('change', () => {
     const h = new Set(store.get('calHidden', [])); const id = Number(cb.dataset.calShow); if (cb.checked) h.delete(id); else h.add(id);
     store.set('calHidden', [...h]); renderCalendar();
   }));
-  $('[data-cal-add]')?.addEventListener('click', () => calendarDialog(null));
-  $$('[data-cal-edit]').forEach((b) => b.addEventListener('click', () => calendarDialog(cals.calendars.find((c) => c.id === Number(b.dataset.calEdit)))));
-  $('[data-cal-new]').addEventListener('click', () => calNew(calDay(view === 'month' && !calSameDay(anchor, new Date()) ? anchor : new Date()), true));
+  $('[data-cal-add]', pg)?.addEventListener('click', () => calendarDialog(null));
+  $$('[data-cal-edit]', pg).forEach((b) => b.addEventListener('click', () => calendarDialog(cals.calendars.find((c) => c.id === Number(b.dataset.calEdit)))));
+  $('[data-cal-new]', pg).addEventListener('click', () => calNew(calDay(view === 'month' && !calSameDay(anchor, new Date()) ? anchor : new Date()), true));
   root.addEventListener('click', (e) => {
     const day = e.target.closest('[data-cal-goto]');
     if (day) { e.stopPropagation(); go(new Date(`${day.dataset.calGoto}T12:00`), 'day'); }
