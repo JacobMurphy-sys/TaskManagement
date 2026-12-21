@@ -1127,6 +1127,7 @@ const TABLES = {
     price_at      TEXT,     -- when its price was last set (by hand or from the price sheet)
     part_code     TEXT,     -- the stores system's own number for it (the stock list's Part code): how an import finds it again
     condition     TEXT,     -- as the stock list has it (new, repaired…)
+    currency      TEXT,     -- unit_cost's currency (€, $, £…) as it was given; empty: SITHUB's. The ABC and reports convert it (Settings › exchange rates)
     created_by    INTEGER,
     created_at    TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at    TEXT    NOT NULL DEFAULT (${NOW})`,
