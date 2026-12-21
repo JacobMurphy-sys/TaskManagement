@@ -993,6 +993,47 @@ async function waitForServer() {
       await call('POST', '/maint/inv/printed', { ids: [ip.id] }); await new Promise((r) => setTimeout(r, 5));
       await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-07', days: [1] });
       assert.ok((await relabel()).includes(ip.id), 'a card entered: a fresh one replaces it');
+      // 📊 ABC: a part's price and criticality (not on its label), its class from use × price, the cut-offs, the price sheet
+      { await call('POST', '/maint/inv/printed', { ids: [ip.id] }); await new Promise((r) => setTimeout(r, 5));
+        const pr = await call('PATCH', `/maint/inv/${ip.id}`, { unit_cost: '€ 12,50', criticality: 'Vital' });
+        assert.deepEqual([pr.unit_cost, pr.criticality], [12.5, 'V'], 'a price (a currency sign and a decimal comma read) and criticality');
+        assert.ok(!(await relabel()).includes(ip.id), 'a price or criticality isn\'t on the label: no new one wanted');
+        await assert.rejects(call('PATCH', `/maint/inv/${ip.id}`, { unit_cost: 'cheap' }), /a number/);
+        await assert.rejects(call('PATCH', `/maint/inv/${ip.id}`, { criticality: 'X' }), /V \(vital\)/);
+        const big = await call('POST', '/maint/inv', { name: 'ABC print head', category: 'Print', quantity: 5 });
+        const small = await call('POST', '/maint/inv', { name: 'ABC fuse', category: 'Electrical', quantity: 50 });
+        const idle = await call('POST', '/maint/inv', { name: 'ABC idle spare', category: 'Electrical', quantity: 2 });
+        await call('PATCH', `/maint/inv/${big.id}`, { unit_cost: 1000 }); await call('PATCH', `/maint/inv/${small.id}`, { unit_cost: 0.5 }); await call('PATCH', `/maint/inv/${idle.id}`, { unit_cost: 40 });
+        await call('POST', `/maint/inv/${big.id}/stock`, { change: -3, machine: 'MX1' }); await call('POST', `/maint/inv/${small.id}/stock`, { change: -20, machine: 'MX1' });
+        let iv = await call('GET', '/maint/inv'); const of = (id) => iv.items.find((x) => x.id === id);
+        assert.deepEqual([of(big.id).abc, of(big.id).abc_basis, of(big.id).abc_value], ['A', 'value', 3000], 'the biggest spend: A');
+        assert.deepEqual([of(small.id).abc, of(idle.id).abc, of(idle.id).abc_basis], ['C', 'C', 'none'], 'a small spend C; not used, C');
+        assert.ok(iv.abc.dead.some((x) => x.id === idle.id && x.stock_value === 80), 'not used: on the dead-stock list, with what it\'s worth');
+        assert.equal(iv.abc.grid.A.V + iv.abc.grid.A.E + iv.abc.grid.A.D + iv.abc.grid.A['-'], iv.abc.classes.A.parts, 'the grid adds up');
+        const cfg = await call('PUT', '/maint/inv/abc', { a: 60, b: 99, months: 6 });
+        assert.deepEqual([cfg.abc.cfg.a, cfg.abc.cfg.b, cfg.abc.cfg.months], [60, 99, 6], 'cut-offs saved');
+        assert.ok((await call('PUT', '/maint/inv/abc', { a: 99, b: 50 })).abc.cfg.b > 95, 'B kept above A');
+        await call('PUT', '/maint/inv/abc', { a: 80, b: 95, months: 12 });
+        // the price sheet: exported, its yellow columns filled (as Excel would), brought back
+        const { readZip, zip } = require('../src/xlsx');
+        const xr = await fetch(`${BASE}/maint/inv/prices.xlsx`); assert.equal(xr.status, 200);
+        const files = readZip(Buffer.from(await xr.arrayBuffer())); let sx = files['xl/worksheets/sheet1.xml'].toString();
+        assert.ok(/name="SITHUB"[^>]*state="hidden"/.test(files['xl/workbook.xml'].toString()), 'a hidden sheet marks it as SITHUB\'s');
+        const rowOf = (urn) => Number((sx.match(new RegExp(`<c r="A(\\d+)"[^>]*><is><t[^>]*>${urn}<`)) || [])[1]);
+        const put = (xml, ref, v) => xml.replace(new RegExp(`<c r="${ref}" s="(\\d+)"/>`), (m, st) => (typeof v === 'number' ? `<c r="${ref}" s="${st}"><v>${v}</v></c>` : `<c r="${ref}" s="${st}" t="inlineStr"><is><t>${v}</t></is></c>`));
+        sx = put(put(sx, `J${rowOf(small.urn)}`, 0.75), `L${rowOf(small.urn)}`, 'D'); sx = put(sx, `J${rowOf(idle.urn)}`, 'clear');
+        const send = (x, apply) => fetch(`${BASE}/maint/inv/prices/import${apply ? '?apply=1' : ''}`, { method: 'POST', body: zip({ ...files, 'xl/worksheets/sheet1.xml': x }), headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } }).then(async (r) => ({ s: r.status, j: await r.json() }));
+        const badX = put(sx, `J${rowOf(big.urn)}`, 'lots');
+        let im = await send(badX, false);
+        assert.deepEqual([im.s, im.j.errors.length, im.j.changes.length], [200, 1, 2], 'the preview: two changes, one cell it can\'t read');
+        im = await send(badX, true); assert.equal(im.s, 400, 'a cell it can\'t read: nothing saved');
+        assert.equal((await call('GET', `/maint/inv/${small.id}`)).unit_cost, 0.5, 'unchanged');
+        im = await send(sx, true); assert.deepEqual([im.s, im.j.applied], [200, 2], 'clean: saved');
+        iv = await call('GET', '/maint/inv');
+        assert.deepEqual([of(small.id).unit_cost, of(small.id).criticality, of(idle.id).unit_cost], [0.75, 'D', null], 'new price, criticality, a price cleared');
+        const notOurs = await fetch(`${BASE}/maint/inv/prices/import`, { method: 'POST', body: zip({ ...files, 'xl/workbook.xml': files['xl/workbook.xml'].toString().replace('name="SITHUB"', 'name="Mine"') }), headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } });
+        assert.equal(notOurs.status, 400, 'another workbook: refused');
+        for (const x of [big, small, idle]) await call('DELETE', `/maint/inv/${x.id}`); }
       // 📊 the stock report: what changed between two days, by category; as a PDF and in Excel
       { const rp = await call('POST', '/maint/inv', { name: 'Report fuse', category: 'Electrical', quantity: 10 });
         await call('POST', `/maint/inv/${rp.id}/week`, { week: '2020-01-06', days: [2, 0, 1] });

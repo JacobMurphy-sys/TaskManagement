@@ -1153,17 +1153,41 @@ const invPartFields = (b, creating) => {
   for (const k of ['name', 'category', 'machine_group', 'source', 'supplier_ref', 'location']) if (k in b || creating) f[k] = invText(b[k], k === 'name' ? 200 : 120);
   if ('notes' in b) f.notes = invText(b.notes, 2000);
   if ('min_qty' in b) f.min_qty = invInt(b.min_qty, 'Reorder at');
+  if ('unit_cost' in b) f.unit_cost = invPrice(b.unit_cost, 'The unit price');
+  if ('criticality' in b) f.criticality = invCrit(b.criticality, 'Criticality');
   if (creating || 'name' in f) if (!f.name) throw new HttpError(400, 'The part needs a name');
   return f;
 };
+// a price: a number 0 or more (a currency sign, spaces and a decimal comma allowed: "€ 12,50"); empty: none
+function invPrice(v, what) {
+  if (v === null || v === undefined || v === '') return null;
+  let n = v; if (typeof v !== 'number') { const s = String(v).replace(/[€$£\s]/g, '').replace(/^(\d+),(\d{1,4})$/, '$1.$2'); n = /^\d+(\.\d+)?$/.test(s) ? Number(s) : NaN; }
+  if (!Number.isFinite(n) || n < 0 || n > 1e7) throw new HttpError(400, `${what}: a number, 0 or more`);
+  return Math.round(n * 10000) / 10000;
+}
+// criticality: V, E or D (or the word: Vital, Essential, Desirable); empty: none
+function invCrit(v, what) {
+  const s = String(v ?? '').trim().toUpperCase(); if (!s) return null;
+  const k = s[0]; if (!['V', 'E', 'D'].includes(k) || (s.length > 1 && !['VITAL', 'ESSENTIAL', 'DESIRABLE'].includes(s))) throw new HttpError(400, `${what}: V (vital), E (essential) or D (desirable)`);
+  return k;
+}
+// 📊 ABC: every part's class from its use and price (src/invabc.js), with the settings
+const invAbc = require('./invabc');
+const invAbcCfg = () => invAbc.abcConfig(parseJson(getSetting('maint_abc')) || {});
+function invAbcRun(parts = db.all('SELECT * FROM maint_parts ORDER BY lower(name), id')) {
+  const used = db.all("SELECT part_id, -change AS n, coalesce(used_on, substr(created_at, 1, 10)) AS day FROM maint_stock WHERE reason = 'used' AND change < 0");
+  return invAbc.classify(parts, used, invAbcCfg());
+}
+const invWithAbc = (p, r) => { const x = r.items.get(p.id) || {}; return { ...invOut(p), abc: x.abc, abc_basis: x.basis, abc_used: x.used, abc_value: x.value, abc_cum: x.cum, stock_value: x.stock_value }; };
 // everything, with the lists to offer and the categories counted (parts, how many on the shelves, how many low)
 router.get('/maint/inv', h((req, res) => {
-  const items = db.all('SELECT * FROM maint_parts ORDER BY lower(name), id').map(invOut);
+  const parts = db.all('SELECT * FROM maint_parts ORDER BY lower(name), id'); const abc = invAbcRun(parts);
+  const items = parts.map((p) => invWithAbc(p, abc));
   const lists = invLists();
   const cats = new Map(lists.categories.map((c) => [c, { name: c, parts: 0, units: 0, low: 0, empty: 0 }]));
   for (const p of items) { const k = p.category || 'Not sorted'; if (!cats.has(k)) cats.set(k, { name: k, parts: 0, units: 0, low: 0, empty: 0 }); const c = cats.get(k); c.parts++; c.units += p.quantity; if (p.low) c.low++; if (!p.quantity) c.empty++; }
   const recent = db.all(`SELECT s.*, p.name, p.urn FROM maint_stock s JOIN maint_parts p ON p.id = s.part_id ORDER BY s.created_at DESC, s.id DESC LIMIT 12`);
-  res.json({ items, lists, categories: [...cats.values()], recent, reasons: INV_REASONS,
+  res.json({ items, lists, categories: [...cats.values()], recent, reasons: INV_REASONS, abc: abc.summary, crit: invAbc.CRIT,
     totals: { parts: items.length, units: items.reduce((t, p) => t + p.quantity, 0), low: items.filter((p) => p.low).length, empty: items.filter((p) => !p.quantity).length } });
 }));
 router.put('/maint/inv/lists', h((req, res) => {
@@ -1193,6 +1217,88 @@ const invRepName = (r, ext) => `Maintenance stock ${r.from === r.to ? r.from : `
 router.get('/maint/inv/report', h((req, res) => res.json(invReport(req.query))));
 router.get('/maint/inv/report.pdf', h(async (req, res) => { const r = invReport(req.query); sendFile(res, await invRep.onePager(r, { stamp: capexStamp() }), 'application/pdf', invRepName(r, 'pdf')); }));
 router.get('/maint/inv/report.xlsx', h((req, res) => { const r = invReport(req.query); sendFile(res, invRep.workbook(r, { stamp: capexStamp() }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', invRepName(r, 'xlsx')); }));
+// 📊 ABC settings: the cut-offs (A up to a% of the spend, B up to b%) and the months of use counted
+router.put('/maint/inv/abc', h((req, res) => {
+  const cfg = invAbc.abcConfig(req.body || {}); setSetting('maint_abc', JSON.stringify(cfg));
+  const parts = db.all('SELECT * FROM maint_parts ORDER BY lower(name), id'); const r = invAbcRun(parts);
+  res.json({ abc: r.summary, items: parts.map((p) => invWithAbc(p, r)) });
+}));
+// 💶 the price sheet: every part, keyed by its number, with its price and criticality now and two yellow columns to fill
+// in (New price, New criticality); brought back with the import below. A hidden sheet marks it as SITHUB's own, so only
+// this sheet is taken, and only its yellow columns are read: anything else changed in it is ignored.
+const PRICE_SHEET = { marker: 'SITHUB maintenance price sheet', version: 1, head: ['Number', 'Part', 'Category', 'Machine group', 'From', 'Their part number', 'Kept', 'In stock', 'Current price', 'New price', 'Current criticality', 'New criticality'], first: 5 };
+router.get('/maint/inv/prices.xlsx', h((req, res) => {
+  const { sheet, buildBook, howSheet } = require('./xlsxbook');
+  const parts = db.all('SELECT * FROM maint_parts ORDER BY urn'); const at = nowIso();
+  const sh = sheet('Prices'); const H = PRICE_SHEET.head; const R = PRICE_SHEET.first;
+  [12, 34, 16, 14, 16, 18, 12, 9, 13, 13, 12, 13].forEach((w, i) => sh.width(i + 1, w));
+  sh.set(1, 1, 'Spare part prices', 'title');
+  sh.set(2, 1, `Exported from SITHUB ${at.slice(0, 16).replace('T', ' ')} · ${parts.length} part${parts.length === 1 ? '' : 's'} · fill in the yellow columns only (New price, New criticality), then import this file in Maintenance › Inventory › ABC.`, 'note');
+  H.forEach((h, i) => sh.set(R - 1, i + 1, h, 'header'));
+  parts.forEach((p, i) => {
+    const r = R + i;
+    [p.urn, p.name, p.category, p.machine_group, p.source, p.supplier_ref, p.location].forEach((v, k) => sh.set(r, k + 1, v ?? '', 'text'));
+    sh.set(r, 8, p.quantity, 'int'); sh.set(r, 9, p.unit_cost ?? '', 'money'); sh.set(r, 10, null, 'inputMoney');
+    sh.set(r, 11, p.criticality || '', 'text'); sh.set(r, 12, null, 'inputText');
+  });
+  const last = Math.max(R, R + parts.length - 1);
+  sh.freeze = { row: R, col: 3 };
+  sh.dv.push({ ref: `J${R}:J${last}`, min: 0, error: 'A price: a number, 0 or more. Leave it empty to keep the current price; type clear in it to remove the price.' });
+  sh.dv.push({ ref: `L${R}:L${last}`, list: ['V', 'E', 'D', 'clear'], error: 'V (vital), E (essential), D (desirable), or clear to remove it; empty keeps it as it is.' });
+  const how = howSheet('Spare part prices', 'Every spare part in SITHUB\'s maintenance inventory, with its price and criticality now. Fill in the new ones, then import the file back into SITHUB: its ABC analysis uses the prices.', [
+    ['Prices', 'One row per part, by its number (INV-…). Only the two yellow columns are read back: New price and New criticality. Anything else changed in the sheet is ignored, and rows added by hand are refused.'],
+    ['New price', 'The price of one unit. Empty: the current price stays. A number (0 or more): the new price. clear: the price is removed.'],
+    ['New criticality', 'V vital (a machine stops without it), E essential, D desirable. Empty: it stays as it is; clear: removed.'],
+    ['Importing', 'Maintenance › Inventory › ABC › Import price sheet. SITHUB shows every change first, and any row it can\'t read, before anything is saved.'],
+  ], { inputs: false });
+  const mark = sheet('SITHUB'); mark.hidden = true; mark.set(1, 1, PRICE_SHEET.marker); mark.set(2, 1, PRICE_SHEET.version); mark.set(3, 1, at);
+  sendFile(res, buildBook([sh, how, mark]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `Spare part prices ${at.slice(0, 10)}.xlsx`);
+}));
+// ⬆ the price sheet back: what it would change (and what it can't read); ?apply=1 saves it, only when it can read all of it
+router.post('/maint/inv/prices/import', express.raw({ type: () => true, limit: '20mb' }), h((req, res) => {
+  if (!req.body?.length) throw new HttpError(400, 'Choose the price sheet');
+  let book; try { book = require('./xlsxread').readBook(req.body); } catch { throw new HttpError(400, 'That isn\'t an Excel workbook (.xlsx)'); }
+  const notOurs = new HttpError(400, 'That isn\'t SITHUB\'s price sheet: export it from Maintenance › Inventory › ABC (Export price sheet), fill in the yellow columns and import that file');
+  const cell = (x, r, c) => { const v = x.cells.get(`${String.fromCharCode(64 + c)}${r}`) ?? [...x.cells.values()].find((y) => y.row === r && y.col === c); return v ? v.v : null; };
+  const mark = book.sheet('SITHUB'); const sh = book.sheet('Prices');
+  if (!mark || !sh || String(cell(mark, 1, 1) || '') !== PRICE_SHEET.marker) throw notOurs;
+  const norm = (v) => String(v ?? '').trim().toLowerCase();
+  if (PRICE_SHEET.head.some((h, i) => norm(cell(sh, PRICE_SHEET.first - 1, i + 1)) !== h.toLowerCase())) throw new HttpError(400, 'The price sheet\'s headings were changed: export a fresh one and fill that in');
+  const exportedAt = String(cell(mark, 3, 1) || '') || null;
+  const parts = db.all('SELECT * FROM maint_parts'); const byUrn = new Map(parts.map((p) => [String(p.urn).toUpperCase(), p]));
+  const changes = []; const errors = []; const skipped = []; const seen = new Set(); let rows = 0; let unchanged = 0;
+  const CLEAR = ['clear', 'none', '-'];
+  for (let r = PRICE_SHEET.first; r <= sh.maxRow; r++) {
+    const urn = String(cell(sh, r, 1) ?? '').trim(); const np = cell(sh, r, 10); const nc = cell(sh, r, 12);
+    const blank = (v) => v === null || v === undefined || String(v).trim() === '';
+    if (!urn) { if (!blank(np) || !blank(nc)) errors.push({ row: r, msg: 'A new price or criticality on a row with no part number' }); continue; }
+    rows++;
+    const p = byUrn.get(urn.toUpperCase());
+    if (!p) { if (!blank(np) || !blank(nc)) skipped.push({ row: r, urn, msg: 'Not in SITHUB any more (deleted since the export?): left out' }); continue; }
+    if (seen.has(p.id)) { errors.push({ row: r, urn, msg: 'This part is on the sheet twice' }); continue; }
+    seen.add(p.id);
+    const ch = { id: p.id, urn: p.urn, name: p.name };
+    if (!blank(np)) {
+      if (CLEAR.includes(norm(np))) { if (p.unit_cost !== null) ch.price = { from: p.unit_cost, to: null }; }
+      else { try { const v = invPrice(np, 'The new price'); if (v !== p.unit_cost) ch.price = { from: p.unit_cost, to: v }; } catch (err) { errors.push({ row: r, urn, msg: `${err.message} (it says “${String(np).slice(0, 40)}”)` }); continue; } }
+    }
+    if (!blank(nc)) {
+      if (CLEAR.includes(norm(nc))) { if (p.criticality) ch.crit = { from: p.criticality, to: null }; }
+      else { try { const v = invCrit(nc, 'The new criticality'); if (v !== p.criticality) ch.crit = { from: p.criticality, to: v }; } catch (err) { errors.push({ row: r, urn, msg: `${err.message} (it says “${String(nc).slice(0, 40)}”)` }); continue; } }
+    }
+    if (ch.price || ch.crit) changes.push(ch); else unchanged++;
+  }
+  const out = { exported_at: exportedAt, rows, changes, errors, skipped, unchanged, missing: parts.filter((p) => !seen.has(p.id)).length };
+  if (String(req.query.apply || '') !== '1') return res.json(out);
+  if (errors.length) throw new HttpError(400, `${errors.length} row${errors.length === 1 ? '' : 's'} can't be read: put ${errors.length === 1 ? 'it' : 'them'} right in the sheet and import it again (nothing was saved)`);
+  const at = nowIso();
+  db.tx(() => { for (const c of changes) {
+    if (c.price) db.run('UPDATE maint_parts SET unit_cost = ?, price_at = ? WHERE id = ?', [c.price.to, at, c.id]);
+    if (c.crit) db.run('UPDATE maint_parts SET criticality = ? WHERE id = ?', [c.crit.to, c.id]);
+  } });
+  log.info('Maintenance price sheet imported', { by: whoIs(req), prices: changes.filter((c) => c.price).length, criticality: changes.filter((c) => c.crit).length });
+  res.json({ ...out, applied: changes.length });
+}));
 // labels printed: what they show is now up to date
 router.post('/maint/inv/printed', h((req, res) => {
   const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(Number.isInteger).slice(0, 2000);
@@ -1202,7 +1308,7 @@ router.post('/maint/inv/printed', h((req, res) => {
 // one part (by its id or its label's number) with its stock changes
 router.get('/maint/inv/:key', h((req, res) => {
   const p = invFind(req.params.key);
-  res.json({ ...invOut(p), moves: db.all('SELECT * FROM maint_stock WHERE part_id = ? ORDER BY created_at DESC, id DESC LIMIT 200', [p.id]) });
+  res.json({ ...invWithAbc(p, invAbcRun()), moves: db.all('SELECT * FROM maint_stock WHERE part_id = ? ORDER BY created_at DESC, id DESC LIMIT 200', [p.id]) });
 }));
 router.post('/maint/inv', h((req, res) => {
   const b = req.body || {}; const qty = invInt(b.quantity, 'Quantity') || 0;
@@ -1214,8 +1320,12 @@ router.patch('/maint/inv/:id', h((req, res) => {
   const p = invFind(req.params.id); const f = invPartFields(req.body || {}, false);
   // only what actually differs: Save details pressed with nothing changed leaves the part (and its label) as it was
   for (const k of Object.keys(f)) if ((f[k] ?? null) === (p[k] ?? null)) delete f[k];
+  // a price or criticality isn't on the label: changed alone, the label stays as printed (updated_at not touched)
+  const quiet = {}; for (const k of ['unit_cost', 'criticality']) if (k in f) { quiet[k] = f[k]; delete f[k]; }
+  if ('unit_cost' in quiet) quiet.price_at = nowIso();
+  if (Object.keys(quiet).length) db.run(`UPDATE maint_parts SET ${Object.keys(quiet).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, [...Object.values(quiet), p.id]);
   if (Object.keys(f).length) updateRow('maint_parts', p.id, { ...f, updated_at: nowIso() });
-  res.json(invOut(invFind(p.id)));
+  res.json(invWithAbc(invFind(p.id), invAbcRun()));
 }));
 router.post('/maint/inv/:id/stock', h((req, res) => {
   const p = invFind(req.params.id); const b = req.body || {};

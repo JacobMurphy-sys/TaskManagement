@@ -46,6 +46,9 @@ window.TIMELINE = {
   // brought (by id) and smaller changes in a line each. SITHUB shows them under ⋯ › What's new (with the text for
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
+    { version: '1.4.2', date: '2026-12-21', summary: 'Calendars of your own, shared with colleagues or teams; boards that fill the window and move by grabbing anywhere; and in the Notebook, subpages that fold away and bigger buttons on its rows.',
+      pins: ['shared-calendars', 'boards-fill-window', 'nb-fold-subpages', 'nb-row-buttons'],
+      also: [] },
     { version: '1.4.1', date: '2026-12-17', summary: 'Capacity planning gets CPM Weekly: this week and next from recent daily production and the renewals actually waiting, with day-by-day charts per technology. Remakes now show which perso order, machine and operator they came from, and SITHUB no longer needs a PC restart after an update.',
       pins: ['cpm-weekly', 'consumption-per-orders', 'no-stuck-restarts', 'task-window-fixes'],
       also: [] },
@@ -69,6 +72,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'abc-inventory', date: '2026-12-21', area: 'production', title: 'ABC analysis of the spare parts',
+    text: 'Each spare part now has a price and a criticality, and SITHUB sorts the parts into A, B and C by what their use costs, so the few that make up most of the spend stand out, beside how critical each is.',
+    points: ['Worked out by itself from the last year of use; the cut-offs can be changed', 'A class by criticality grid, a Pareto chart and the parts not used', 'Prices for many parts at once through a controlled price sheet: export it, fill in the yellow column, import it, see every change before it is saved'] },
   { id: 'shared-calendars', date: '2026-12-21', area: 'projects', title: 'Your own calendars, shared with people or teams',
     text: 'Make a calendar of your own, an audit calendar for example, in its own colour, and share it with people or a whole team: to see it, or to add to it and change it. Its entries show in their Calendar.',
     points: ['A team is everyone in that department, as it changes, and they\'re told by message', 'Shared to see, an entry opens to read and can\'t be moved', 'Tick each calendar on or off in the Calendar', 'Entries can be all day, over several days, and dragged to another day in the month'] },
