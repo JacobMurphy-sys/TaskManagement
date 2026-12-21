@@ -69,6 +69,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'shared-calendars', date: '2026-12-21', area: 'projects', title: 'Your own calendars, shared with people or teams',
+    text: 'Make a calendar of your own, an audit calendar for example, in its own colour, and share it with people or a whole team: to see it, or to add to it and change it. Its entries show in their Calendar.',
+    points: ['A team is everyone in that department, as it changes, and they\'re told by message', 'Shared to see, an entry opens to read and can\'t be moved', 'Tick each calendar on or off in the Calendar', 'Entries can be all day, over several days, and dragged to another day in the month'] },
   { id: 'nb-row-buttons', date: '2026-12-21', area: 'knowledge', title: 'Bigger buttons on Notebook sections',
     text: 'The + (a new page) and the ... (rename, colour, share, delete) on a notebook or section are now proper buttons, easy to hit, without making the list any taller.',
     points: ['The ... also shows when you reach the row with the keyboard, and always on a touch screen'] },
@@ -563,6 +566,7 @@ window.TIMELINE = {
 
   // 🎬 The blooper reel: the hidden easter egg (click the logo five times, type "oops", or find the 🐞)
   BLOOPERS: [
+  { date: '2026-12-21', title: 'The form that said nothing', text: 'The new All day option came with a Last day box, hidden while All day is off. The hidden box kept the date limit from the entry before, so the browser quietly refused to send the next ordinary meeting: no message, no error, the Create button simply did nothing.', lesson: 'A field you hide is still checked. Switch it off, not just out of sight.' },
   { date: '2026-12-17', title: 'Looking up every remake, one by one', text: 'The new link from remakes to machines and operators looked each remake up in the production report on its own. With a whole year of remakes and over 170,000 production rows, opening Production took so long that the watchdog stepped in and restarted the app, which at least showed the watchdog works.', lesson: 'Test new lookups at the size of the real data, not the size of the sample.' },
   { date: '2026-12-17', title: 'The app that wouldn\'t leave the party', text: 'Every time SITHUB was asked to stop, it said goodbye, switched off the lights, and then waited by the door for a debugger, still holding the keys to the database. We went looking for whoever had invited the debugger, checked the PC\'s settings, and found it was SITHUB\'s own watchdog, standing right behind it.', lesson: 'Before blaming the guest list, check who you brought along yourself.' },
   { date: '2026-12-17', title: 'The test that peeked at the real thing', text: 'The checks behind every change ran against their own practice database, except for one corner that quietly opened your real one. It only showed itself on a brand-new computer, where the real one was still empty.', lesson: 'Practice data stays in the practice room. Run the tests on a clean machine now and then.' },
