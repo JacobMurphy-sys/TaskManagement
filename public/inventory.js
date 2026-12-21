@@ -472,17 +472,18 @@ function invPrintSheet(parts) {
     <div class="bl-l">Number<i></i>Group<i></i></div></div></div>
     <table class="days"><tr>${INV_DAYS.map((d) => `<th>${d}</th>`).join('')}</tr><tr>${INV_DAYS.map((x, i) => (i ? '<td></td>' : '<td class="start"><span>In stock</span></td>')).join('')}</tr></table></div>`;
   // the bins' label slot: 85 × 40 mm (a double-width bin takes the same card, with room either side); 2 across and
-  // 6 down on A4, each with its own border to cut along
+  // 6 down on A4, each with its own border to cut along. What's on it keeps about 3 to 4.5 mm in from the edge, where
+  // the holder's lip covers the card
   const css = `
     .sheet { display: grid; grid-template-columns: repeat(2, 85mm); grid-auto-rows: 40mm; gap: 3mm 4mm; }
-    .sc { width: 85mm; height: 40mm; box-sizing: border-box; border: 0.3mm solid #000; padding: 1.8mm 2.2mm; display: flex; flex-direction: column; gap: 1mm; overflow: hidden; break-inside: avoid; }
+    .sc { width: 85mm; height: 40mm; box-sizing: border-box; border: 0.3mm solid #000; padding: 3.2mm 4.5mm 2.8mm; display: flex; flex-direction: column; gap: 1mm; overflow: hidden; break-inside: avoid; }
     .nm { font-weight: 700; font-size: 8.5pt; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sc-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 1.5mm; height: 15.5mm; flex: none; }
     .sc-id { min-width: 0; flex: 1; } .sc-id .nm { margin-bottom: .6mm; } .loc { font-weight: 700; font-size: 14pt; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .meta { font-size: 6pt; color: #222; margin-top: .5mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .urn-s { font: 700 7.5pt 'Courier New', monospace; color: #000; }
-    .qr { flex: none; margin: -.5mm -.6mm 0 0; } .qr svg { display: block; }
+    .qr { flex: none; } .qr svg { display: block; }
     .days { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: auto; } .days th { font-size: 6pt; font-weight: 700; border: 0.25mm solid #000; padding: .2mm 0; background: #eee; line-height: 1.2; }
-    .days td { height: 14mm; border: 0.25mm solid #000; vertical-align: top; } .days td.start { padding: .5mm .7mm; } .start span { display: block; font-size: 5pt; color: #444; line-height: 1.1; } .start b { font-size: 9pt; }
+    .days td { height: 12.2mm; border: 0.25mm solid #000; vertical-align: top; } .days td.start { padding: .5mm .7mm; } .start span { display: block; font-size: 5pt; color: #444; line-height: 1.1; } .start b { font-size: 9pt; }
     .bl .sc-id { display: flex; flex-direction: column; justify-content: space-between; height: 100%; }
     .bl-l { display: flex; align-items: flex-end; gap: 1.2mm; font-size: 6pt; color: #333; white-space: nowrap; } .bl-l i { flex: 1; border-bottom: 0.25mm solid #000; height: 4mm; }
     .bl-loc { font-size: 7pt; font-weight: 700; color: #000; } .bl-loc i { height: 5.5mm; }`;
