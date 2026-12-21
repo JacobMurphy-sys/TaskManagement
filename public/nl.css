@@ -35,7 +35,7 @@ body.nl .nl-nav > * { flex-shrink: 0; }
 /* nothing in the sidebar may wrap onto a second line while it slides open (it starts narrow): fixed heights and
    one-line labels, so no row grows for a moment and pushes the icons below it down */
 body.nl #nl-side kbd { white-space: nowrap; flex: none; }
-body.nl #nl-side .nl-search { height: 38px; }
+body.nl #nl-side .nl-search { height: 36px; min-height: 36px; } /* as tall as the page rows below it */
 body.nl #nl-side :is(.nl-nav a, .nl-row, #bell, #mail-btn, #notices-btn, #menu-btn) { height: 36px; white-space: nowrap; }
 /* a list too tall for the window scrolls up and down only, with a slim bar that doesn't take the icons' room
    (none at all while collapsed: the wheel still scrolls it) */

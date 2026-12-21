@@ -769,3 +769,4 @@ now has one box in both states, the word only hidden when folded: measured, no r
 The round fold button on the sidebar's edge went back to 28 px (it had grown to 36 px in the accessibility pass and
 touched the bigger logo when folded); its invisible target stays 36 px, so it's as easy to hit.
 It also came down 3 px, its middle level with the logo's (the logo row grew taller with the logo), open and folded.
+The search box in the sidebar is 36 px tall, as the page rows below it (was 38 px), open and folded.
