@@ -1125,6 +1125,8 @@ const TABLES = {
     unit_cost     REAL CHECK (unit_cost IS NULL OR unit_cost >= 0), -- one unit's price (ABC analysis: src/invabc.js); not on the label
     criticality   TEXT CHECK (criticality IS NULL OR criticality IN ('V', 'E', 'D')), -- V vital (a machine stops without it), E essential, D desirable
     price_at      TEXT,     -- when its price was last set (by hand or from the price sheet)
+    part_code     TEXT,     -- the stores system's own number for it (the stock list's Part code): how an import finds it again
+    condition     TEXT,     -- as the stock list has it (new, repaired…)
     created_by    INTEGER,
     created_at    TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at    TEXT    NOT NULL DEFAULT (${NOW})`,
@@ -1250,6 +1252,7 @@ const INDEXES = `
   CREATE INDEX IF NOT EXISTS nb_shares_idx ON nb_shares(kind, ref_id);
   CREATE INDEX IF NOT EXISTS cal_shares_idx ON cal_shares(calendar_id);
   CREATE INDEX IF NOT EXISTS meetings_cal_idx ON meetings(calendar_id);
+  CREATE INDEX IF NOT EXISTS maint_parts_code_idx ON maint_parts(part_code);
   CREATE INDEX IF NOT EXISTS outlook_events_idx ON outlook_events(owner, starts_at);
   CREATE INDEX IF NOT EXISTS tasks_parent_idx  ON tasks(parent_id);
   CREATE INDEX IF NOT EXISTS tasks_due_idx     ON tasks(due_at);
