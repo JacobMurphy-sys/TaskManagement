@@ -36,7 +36,10 @@ function nlPageRowUp(tools, head, primary) {
   const words = left.filter((el) => el.matches('span, p, small') && !el.querySelector('input, select, button, a'));
   const ctl = left.filter((el) => !words.includes(el));
   const w = ctl.reduce((n, el) => n + (el.offsetParent !== null ? el.getBoundingClientRect().width : 200), 0);
-  if (ctl.length > 3 || w > NL_ROW_UP) return;
+  // up to three controls; up to five when they're all plain buttons (Maintenance's Blank cards, Lists, ABC, Report), which
+  // take less room than a box or a list
+  const plain = ctl.every((el) => el.matches('button, a.button, label.button'));
+  if (ctl.length > (plain ? 5 : 3) || w > NL_ROW_UP) return;
   const ctx = $('.nl-pg-ctx', head); const hr = $('.nl-head-r', head);
   for (const el of words) {
     if (el.textContent.trim().length <= 90) { el.classList.add('nl-pg-note'); el.title = el.textContent.trim(); ctx.append(el); continue; }
