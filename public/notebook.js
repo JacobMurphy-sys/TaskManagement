@@ -363,7 +363,7 @@ function nbEditor(n, categories) {
       <button type="button" class="small nb-quiet nb-pinbtn ${n.pinned ? 'on' : ''}" id="nb-pin" title="${n.pinned ? 'Pinned to the top of the list — click to unpin' : 'Pin it to the top of the list'}">${n.pinned ? 'Pinned' : 'Pin'}</button>
       <button type="button" class="small nb-soft" id="nb-sub" title="A new page under this one">＋ Subpage</button>
       ${n.can_delete === false ? '' : '<button type="button" class="small nb-quiet" id="nb-move" title="Move it to another section or notebook, or under another page (or drag it in the list)">Move</button>'}
-      <button type="button" class="small nb-quiet" id="nb-copy" title="Copy it as text (for an email)">Copy</button>
+      <button type="button" class="small nb-quiet" id="nb-copy" title="Copy the page, formatted, to paste into an email or a document (Outlook, Word…)">Copy for email</button>
       ${n.can_delete === false ? '' : '<button type="button" class="small nb-quiet" id="nb-del" title="Delete this page (the tasks made from it stay; its subpages become pages)">Delete</button>'}</div>
     <input type="text" id="nb-title" class="nb-title" value="${esc(n.title)}" placeholder="Untitled page" aria-label="Title">
     <div class="row nb-meta small">
@@ -414,7 +414,7 @@ function nbConflict(n, msg) {
 function nbWire(n) {
   // read only (shared that way): nothing to change
   if (n.can_edit === false) { $$('.nb-ed.nb-ro input, .nb-ed.nb-ro select, .nb-ed.nb-ro textarea, .nb-ed.nb-ro button').forEach((x) => { if (x.id !== 'nb-copy') x.disabled = true; }); $$('.nb-ed.nb-ro [contenteditable]').forEach((x) => x.setAttribute('contenteditable', 'false'));
-    $('#nb-copy').onclick = async () => { try { await navigator.clipboard.writeText(`${n.title}\n\n${n.body || ''}`); toast('Copied as text'); } catch { toast('Couldn\'t copy here', 'error'); } }; return; }
+    $('#nb-copy').onclick = () => nbCopyForEmail(n); return; }
   const tpl = nbTpl(n.template);
   const flag = () => { const s = $('#nb-saved'); if (!s) return; s.classList.add('show'); clearTimeout(s._t); s._t = setTimeout(() => s.classList.remove('show'), 1500); };
   // 🤝 each save says which version it changes (base): someone else's change in between isn't saved over
@@ -445,7 +445,7 @@ function nbWire(n) {
   $('#nb-proj-f').onchange = (e) => save({ project_ref: e.target.value ? Number(e.target.value) : null }, true);
   ownerPicker($('#nb-person-f'), { value: n.person || '', groups: NB_PEOPLE || [], placeholder: 'Who it\'s about…', bookTitle: 'Who is this note about?', single: true, onChange: (v) => save({ person: v || null }, true) });
   if ($('#nb-del')) $('#nb-del').onclick = async () => { if (!confirm(`Delete “${n.title}”? The tasks made from it stay in your Tasks list.`)) return; try { await api.del(`/notebook/${n.id}`); toast('Page deleted'); location.hash = '#/notebook'; } catch (err) { toast(err.message, 'error'); } };
-  $('#nb-copy').onclick = async () => { await flush(); try { await navigator.clipboard.writeText(`${n.title}\n\n${n.body || ''}`); toast('Copied as text'); } catch { toast('Couldn\'t copy here', 'error'); } };
+  $('#nb-copy').onclick = async () => { await flush(); nbCopyForEmail({ ...n, answers: { ...n.answers, ...nbAnswersNow(tpl) } }); };
   // the form: saved as you type; rows added, removed, ticked
   const form = $('#nb-form');
   const ribbon = $('#nb-ribbon'); if (ribbon) rtRibbon(ribbon);
@@ -480,6 +480,44 @@ function nbWire(n) {
 }
 
 // ＋ New note: a template (its form), made at once and opened
+// Copy for email: the page as formatted text (pastes into Outlook or Word, like a meeting's Copy minutes), with a
+// plain-text fallback. Every part of its template that has something in it, under its heading; empty parts left out.
+async function nbCopyForEmail(n) {
+  const tpl = nbTpl(n.template); const a = n.answers || {};
+  const asText = (html) => { const tmp = document.createElement('div'); tmp.innerHTML = html || '';
+    $$('li', tmp).forEach((li) => li.prepend(li.parentElement?.tagName === 'OL' ? `${[...li.parentElement.children].indexOf(li) + 1}. ` : '- '));
+    $$('ul, ol', tmp).forEach((list) => list.before('\n')); $$('br', tmp).forEach((br) => br.replaceWith('\n'));
+    $$('li, p, div, tr, h1, h2, h3, h4', tmp).forEach((el) => el.append('\n')); $$('td, th', tmp).forEach((el) => el.append('\t'));
+    return tmp.textContent.replace(/\n{3,}/g, '\n\n').trim(); };
+  const parts = []; // [{ label, html, text, line }]
+  for (const fd of tpl.fields) {
+    const v = a[fd.key];
+    if (fd.kind === 'rich') { const t = asText(v); if (t) parts.push({ label: fd.label, html: v, text: t }); continue; }
+    if (fd.kind === 'checklist') {
+      const items = (v || []).filter((x) => String(x.text || '').trim()).map((x) => `${x.text.trim()}${x.done ? ' (done)' : ''}`);
+      if (items.length) parts.push({ label: fd.label, html: `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`, text: items.map((i) => `- ${i}`).join('\n') });
+      continue; }
+    if (fd.kind === 'schedule') {
+      const rows = (v || []).filter((x) => String(x.what || '').trim()).map((x) => `${x.time ? `${x.time} ` : ''}${x.what.trim()}`);
+      if (rows.length) parts.push({ label: fd.label, html: rows.map(esc).join('<br>'), text: rows.join('\n') });
+      continue; }
+    const t = fd.kind === 'people' ? String(v || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean).join(', ')
+      : fd.kind === 'date' ? (v ? fmtDate(v) : '') : fd.kind === 'datetime' ? (v ? fmtDateTime(v) : '') : String(v || '').trim();
+    if (t) parts.push({ label: fd.label, line: true, html: esc(t), text: t });
+  }
+  // short ones (date, attendees, purpose) as "Label: value" lines under the title; the rest under their headings
+  const lines = parts.filter((x) => x.line); const blocks = parts.filter((x) => !x.line);
+  const title = n.title || 'Untitled page';
+  const html = `<h3>${esc(title)}</h3>${lines.length ? `<p>${lines.map((x) => `<b>${esc(x.label)}:</b> ${x.html}`).join('<br>')}</p>` : ''}`
+    + blocks.map((x) => `<p><b>${esc(x.label)}</b></p>${x.html}`).join('');
+  const text = [title, ...lines.map((x) => `${x.label}: ${x.text}`), ...blocks.flatMap((x) => ['', x.label, x.text])].join('\n');
+  try {
+    try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]); }
+    catch { await navigator.clipboard.writeText(text); }
+    toast('Page copied: paste it into an email or a document');
+  } catch { toast('Couldn\'t copy here', 'error'); }
+}
+
 // Export: pick one or more notes, PDF or Word — in SITHUB's export style, each note on its own page (src/nbexport.js)
 function nbExportDialog(notes, ticked = []) {
   if (!notes.length) { toast('No notes to export yet', 'error'); return; }

@@ -72,6 +72,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'nb-copy-email', date: '2026-12-21', area: 'knowledge', title: 'Copy a Notebook page for an email',
+    text: 'Every Notebook page has Copy for email: the page copied with its formatting, each part under its heading, ready to paste into an email or a document, as a meeting\'s Copy minutes does.',
+    points: ['Works for every template, so meeting notes written straight in the Notebook can be sent too', 'Empty parts are left out; ticked checklist items are marked done'] },
   { id: 'nb-linked-delete', date: '2026-12-21', area: 'knowledge', title: 'Linked notes can be deleted again',
     text: 'With accounts on, deleting a Notebook page that was linked to a meeting, a task or another page stopped with an error. It now deletes, and its links go with it.' },
   { id: 'inv-basket', date: '2026-12-21', area: 'production', title: 'A basket for taking parts out',
