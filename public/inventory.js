@@ -2,7 +2,8 @@
 // 🔧 Maintenance › Inventory: the spare parts kept for the machines (src/api.js › /maint/inv). Each part has a permanent
 // number (INV-0012) printed on its shelf card as a QR code (qr.js); scanning it anywhere in SITHUB opens the part, to take
 // some out or put some in. Parts are shown by category; a new one is added in a few clicks, from buttons for the
-// machine group, where it comes from and its category (Maintenance › Inventory › Lists).
+// machine group, where it comes from and its category (Maintenance › Inventory › Config).
+// Blank cards and Config carry data-nl-more: the new layout puts them in its page head's ⋯ menu (less used).
 // ABC: each part's class from its use and price (A: the parts making up most of the spend), beside its criticality
 // (V vital, E essential, D desirable); prices come in through a controlled price sheet (src/api.js › /maint/inv/prices).
 
@@ -20,18 +21,18 @@ async function renderInventory(sub) {
   INV = d;
   const f = { cat: store.get('invCat', ''), group: store.get('invGroup', ''), source: store.get('invSource', ''), low: store.get('invLow', false), abc: store.get('invAbc', ''), crit: store.get('invCrit', ''), price: store.get('invPrice', '') };
   const n = (v) => Number(v || 0).toLocaleString('en-GB');
-  const maxUnits = Math.max(1, ...d.categories.map((c) => c.units));
-  const catCard = (c) => `<button type="button" class="inv-cat ${f.cat === c.name ? 'on' : ''} ${c.parts ? '' : 'empty'}" data-inv-cat="${esc(c.name)}" title="${esc(c.name)}: only these parts">
-      <span class="inv-cat-top"><span class="inv-cat-name">${esc(c.name)}</span>${c.low ? `<span class="inv-low-tag">${c.low} low</span>` : ''}${c.empty ? `<span class="inv-low-tag inv-tag-none">${c.empty} empty</span>` : ''}</span><span class="inv-cat-n"><b>${n(c.parts)}</b> part${c.parts === 1 ? '' : 's'} · ${n(c.units)} on the shelf</span>
-      <span class="inv-cat-bar"><i style="width:${Math.round((c.units / maxUnits) * 100)}%"></i></span></button>`;
+  // a category: a compact chip (its name, how many parts, low and empty ones); what's on the shelves in its tooltip
+  const catCard = (c) => `<button type="button" class="inv-cat ${f.cat === c.name ? 'on' : ''} ${c.parts ? '' : 'empty'}" data-inv-cat="${esc(c.name)}" aria-pressed="${f.cat === c.name}"
+      title="${esc(c.name)}: ${n(c.parts)} part${c.parts === 1 ? '' : 's'}, ${n(c.units)} on the shelves${c.low ? `, ${c.low} low` : ''}${c.empty ? `, ${c.empty} empty` : ''} · only these parts">
+      <span class="inv-cat-name">${esc(c.name)}</span><span class="inv-cat-n">${n(c.parts)}</span>${c.low ? `<span class="inv-low-tag" aria-label="${c.low} low">${c.low} low</span>` : ''}${c.empty ? `<span class="inv-low-tag inv-tag-none">${c.empty} empty</span>` : ''}</button>`;
   // list: values, or [value, label, title]
   const chips = (key, list, label) => `<div class="inv-filter"><span class="small muted">${label}</span><div class="seg">${['', ...list].map((x) => { const [v, l, t] = Array.isArray(x) ? x : [x, x];
     return `<button type="button" data-inv-f="${key}" data-v="${esc(v)}" class="${f[key] === v ? 'on' : ''}"${t ? ` title="${esc(t)}"` : ''}>${esc(l || v || 'All')}</button>`; }).join('')}</div></div>`;
   const reason = (r) => esc(d.reasons[r] || r);
   main().innerHTML = `
     <div class="kanban-tools"><h1 style="margin:0">Maintenance</h1>${mtTabsHtml('inventory')}<div class="spacer"></div>
-      <button type="button" class="small" id="inv-blank" title="Shelf cards with nothing on them, to fill in by hand: e.g. the first set, to get going before the parts are in SITHUB">Blank cards</button>
-      <button type="button" class="small" id="inv-lists" title="The machine groups, companies and categories offered as buttons">Lists</button>
+      <button type="button" class="small" id="inv-blank" data-nl-more="Blank shelf cards" title="Shelf cards with nothing on them, to fill in by hand: e.g. the first set, to get going before the parts are in SITHUB">Blank cards</button>
+      <button type="button" class="small" id="inv-lists" data-nl-more="Config: groups, companies and categories" title="The machine groups, companies and categories offered as buttons when adding a part">Config</button>
       <button type="button" class="small" id="inv-import" title="Bring in the stores system's stock list (Excel): new parts added, the ones already here found by their part code; you see what it does first">Import</button>
       <button type="button" class="small" id="inv-abc" title="ABC analysis: which parts make up most of the spend, beside how critical each is; the price sheet; parts not used">ABC</button>
       <button type="button" class="small" id="inv-report" title="Stock changes between any two days, one category or all: on screen, as a one-page PDF or in Excel">Report</button>
@@ -52,7 +53,7 @@ async function renderInventory(sub) {
           <button type="button" class="${cards ? '' : 'primary'} inv-week-btn" id="inv-week" title="The shelf cards back from the week: scan each one and type what was taken out each day · ${cards ? `${cards} entered for this week` : 'none entered yet'}"><span class="inv-step">1</span>Change stock<small>${cards ? `${cards} entered` : 'none entered yet'}</small></button>
           <span class="inv-week-arrow" aria-hidden="true">→</span>
           <button type="button" class="${cards ? 'primary' : ''} inv-week-btn" id="inv-review" title="The week's stock changes, as a one-page PDF or in Excel, then new shelf cards for what changed"><span class="inv-step">2</span>Review week<small>export, print cards</small></button></div></div>`; })()}
-    <div class="inv-cats"><button type="button" class="inv-cat inv-cat-all ${f.cat ? '' : 'on'}" data-inv-cat=""><span class="inv-cat-name">All categories</span><span class="inv-cat-n"><b>${n(d.totals.parts)}</b> parts</span></button>
+    <div class="inv-cats" role="group" aria-label="Categories"><button type="button" class="inv-cat inv-cat-all ${f.cat ? '' : 'on'}" data-inv-cat="" aria-pressed="${!f.cat}" title="Every category"><span class="inv-cat-name">All categories</span><span class="inv-cat-n">${n(d.totals.parts)}</span></button>
       ${d.categories.map(catCard).join('')}</div>
     <div class="inv-filters">${chips('group', d.lists.groups, 'Machine group')}${chips('source', d.lists.sources, 'From')}
       ${chips('abc', [['A', 'A', `A: the parts making up the first ${d.abc.cfg.a}% of the spend`], ['B', 'B', `B: up to ${d.abc.cfg.b}%`], ['C', 'C', 'C: the rest, and parts not used']], 'Class')}
@@ -393,7 +394,7 @@ function invAddDialog(keep = {}) {
 function invListsDialog() {
   const L = INV?.lists || { groups: [], sources: [], categories: [] };
   const box = (k, label, hint) => `<label class="f full">${label}<textarea name="${k}" rows="${Math.min(10, Math.max(3, L[k].length + 1))}" placeholder="${hint}">${esc(L[k].join('\n'))}</textarea></label>`;
-  openModal(`<div class="modal-head"><h2 style="margin:0">Inventory lists</h2><button class="icon" data-action="close-modal">✕</button></div>
+  openModal(`<div class="modal-head"><h2 style="margin:0">Inventory config</h2><button class="icon" data-action="close-modal">✕</button></div>
     <p class="small muted" style="margin-top:0">What's offered as buttons when adding a part, one per line. Taking one out of a list leaves the parts that have it as they are.</p>
     <form id="inv-lf" class="form-grid">${box('groups', 'Machine groups', 'MX')}${box('sources', 'Where parts come from', 'Entrust')}${box('categories', 'Categories', 'Bearings & bushes')}
       <div class="full row" style="justify-content:flex-end"><button type="submit" class="primary">Save</button></div></form>`, { wide: true });

@@ -1077,7 +1077,7 @@ function maintTellOwner(x, req, before = null) {
     `${req.account?.person || 'Someone'} gave you ${x.ref}${x.machine ? ` on ${x.machine}` : ''}: ${String(x.description).split('\n')[0].slice(0, 200)}`, req.account?.person || 'SITHUB', `maint-${x.id}`, `#/maint/${x.id}`]); } catch (err) { log.warn('🔧 message', err.message); }
 }
 // ---- 🔧 Maintenance › Inventory: the spare parts, their stock and its changes, labels to print and scan --------------
-// The lists offered as buttons when adding a part (Maintenance › Inventory › Lists): machine groups, where parts come
+// The lists offered as buttons when adding a part (Maintenance › Inventory › Config): machine groups, where parts come
 // from, categories. Kept for everyone; anyone with Maintenance can change them.
 const INV_LISTS_DEFAULT = { groups: ['MX', 'Otto'], sources: ['Entrust', 'Otto Künnecke'],
   categories: ['Belts & pulleys', 'Bearings & bushes', 'Sensors', 'Print heads & ribbons', 'Electrical', 'Pneumatics', 'Mechanical', 'Consumables', 'Other'] };
