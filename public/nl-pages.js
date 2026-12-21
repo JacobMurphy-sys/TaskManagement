@@ -96,6 +96,8 @@ function nlPageAfter(view) {
   const exports = kids.filter((el) => el.matches('a[download], a.button[href^="api/"]'));
   // the page's less-used buttons (data-nl-more="its label in the menu": Inventory's Blank cards and Config) go in ⋯ too
   const menuBtns = dd ? [] : kids.filter((el) => el.matches('[data-nl-more]'));
+  // a button marked data-nl-tabs-end (Inventory's basket) goes at the right end of the tabs row, under the head's actions
+  const tabEnd = kids.filter((el) => el.matches('[data-nl-tabs-end]'));
   const tabsEl = kids.find((el) => el.matches('.page-tabs, .pl-halves'));
   const tabLinks = tabsEl ? $$('a', tabsEl) : [];
   const cfgLink = tabLinks.find((a) => /^(config|settings)$/i.test(a.textContent.trim()));
@@ -108,6 +110,12 @@ function nlPageAfter(view) {
   k.wire(head);
   if (cfgLink && (cfgLink.closest('.on') || cfgLink.classList.contains('on'))) $('.nl-head-r .nl-icon[aria-label$="(Config)"]', head)?.setAttribute('aria-pressed', 'true');
   const hr = $('.nl-head-r', head);
+  if (tabEnd.length) {
+    const row = $('.nl-tabs-row', head);
+    if (row) { let r = $(':scope > .nl-tabs-r', row); if (!r) { r = document.createElement('div'); r.className = 'nl-tabs-r'; row.append(r); } r.append(...tabEnd); }
+    else hr.append(...tabEnd);
+    tabEnd.forEach((b) => b.classList.add('nl-tab-end'));
+  }
   if (primary) { primary.classList.add('nl-btn', 'nl-primary'); hr.insertBefore(primary, hr.firstChild); }
   if (dd) {
     dd.classList.add('nl-kpi-more'); const panel = $('.dd-panel', dd);

@@ -211,6 +211,7 @@ body.nl .nl-tabs button:hover { color: var(--text); }
 body.nl .nl-tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
 body.nl .nl-tab-n { color: var(--muted); font-weight: 500; }
 body.nl .nl-tabs-r { padding-bottom: 6px; }
+body.nl .nl-tabs-r .nl-tab-end { min-height: 36px; min-width: 40px; }
 body.nl .nl-scan { display: flex; align-items: center; gap: 6px; min-width: 300px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--nl-r-ctl); background: var(--panel); }
 body.nl .nl-scan input { border: 0 !important; outline: 0 !important; background: transparent !important; min-height: 34px; padding: 0; }
 body.nl .nl-scan kbd, body.nl .nl-page kbd { font: 600 11px/1 inherit; padding: 3px 6px; border-radius: 5px; border: 1px solid var(--border); color: var(--muted); }
