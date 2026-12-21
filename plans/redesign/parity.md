@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-21 | Euros as SITHUB's default currency (f020bd5) | works as is | A setting default; the new layout reads the same setting. No £ written into the nl files. |
 | 2026-12-21 | Spare part prices keep their own currency; SITHUB's shown for reference (3711fc7) | works as is | Shared windows. Checked in the new layout: the import shows €38.90 with about £33.45 under it, a new rate changes only the reference; the part window has the price with a currency beside it and about £35.01 under; set to £ by hand it saves with no reference. |
 | 2026-12-21 | Stock list import: EUR, USD and GBP prices converted to SITHUB's currency (50ecbc3) | works as is | The import window is shared. Checked in the new layout: one EUR rate shown at the starting rate, each price in £ with the list's € under it, a new rate re-works the preview. |
 | 2026-12-21 | Inventory: categories with no parts not shown, unless picked | works as is | Shared code. Checked in the new layout: one row of chips, the list starting higher still. |
