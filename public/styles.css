@@ -3502,6 +3502,8 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 
 /* 🔧 inventory: printing, shelf cards back, labels to print again */
 .inv-wk-scan { font-size: 17px; padding: 9px 12px; }
+.inv-bk-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 32px; padding: 4px 8px; }
+.inv-bk-count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .modal-head .inv-modes { margin: 0 auto 0 14px; }
 .inv-modes { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .inv-modes button { border: 0; border-radius: 0; background: none; padding: 6px 14px; min-height: 34px; }

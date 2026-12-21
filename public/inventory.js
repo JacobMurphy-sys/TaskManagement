@@ -33,6 +33,7 @@ async function renderInventory(sub) {
     <div class="kanban-tools"><h1 style="margin:0">Maintenance</h1>${mtTabsHtml('inventory')}<div class="spacer"></div>
       <button type="button" class="small" id="inv-blank" data-nl-more="Blank shelf cards" title="Shelf cards with nothing on them, to fill in by hand: e.g. the first set, to get going before the parts are in SITHUB">Blank cards</button>
       <button type="button" class="small" id="inv-lists" data-nl-more="Config: groups, companies and categories" title="The machine groups, companies and categories offered as buttons when adding a part">Config</button>
+      <button type="button" class="small inv-bk-btn" id="inv-basket" data-nl-tabs-end title="The basket: scan parts as you take them, then take them all out" aria-label="Basket${invBasketCount() ? `, ${invBasketCount()} in it` : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h18l-2 10.2a1.5 1.5 0 0 1-1.5 1.3h-11A1.5 1.5 0 0 1 5 19.2Z"/><path d="m8 9 3-5M16 9l-3-5"/><path d="M9 13v4M12 13v4M15 13v4"/></svg><span class="inv-bk-count" id="inv-bk-count" ${invBasketCount() ? '' : 'hidden'}>${invBasketCount()}</span></button>
       <button type="button" class="small" id="inv-import" title="Bring in the stores system's stock list (Excel): new parts added, the ones already here found by their part code; you see what it does first">Import</button>
       <button type="button" class="small" id="inv-abc" title="ABC analysis: which parts make up most of the spend, beside how critical each is; the price sheet; parts not used">ABC</button>
       <button type="button" class="small" id="inv-report" title="Stock changes between any two days, one category or all: on screen, as a one-page PDF or in Excel">Report</button>
@@ -90,6 +91,7 @@ async function renderInventory(sub) {
   $('#inv-report').onclick = () => invReportDialog('range');
   $('#inv-abc').onclick = () => invAbcDialog();
   $('#inv-import').onclick = () => invImportPick();
+  $('#inv-basket').onclick = () => { store.set('invChangeMode', 'basket'); invBasketDialog(); };
   $('#inv-week').onclick = () => (store.get('invChangeMode', 'cards') === 'basket' ? invBasketDialog() : invWeekDialog());
   if (sub) invOpen(sub);
 }
@@ -512,8 +514,11 @@ const invBasket = () => { const b = store.get('invBasket', null); const B = b &&
   const today = invYmd(new Date()); B.next = B.next || { machine: B.machine || '', on: '', note: B.note || '' };
   for (const l of B.lines) { if (l.machine === undefined) l.machine = B.machine || ''; if (l.on === undefined) l.on = today; if (l.note === undefined) l.note = B.note || ''; }
   return B; };
-const invBasketBadge = () => { const n = invBasket().lines.reduce((t, l) => t + l.n, 0); return n ? ` · basket ${n}` : ''; };
-const invBasketSave = (b) => { store.set('invBasket', b); const el = document.getElementById('inv-bk-badge'); if (el) el.textContent = invBasketBadge(); }; // (Change stock shows it)
+const invBasketCount = () => invBasket().lines.reduce((t, l) => t + l.n, 0);
+const invBasketBadge = () => { const n = invBasketCount(); return n ? ` · basket ${n}` : ''; };
+// (Change stock and the basket button show how many are in it)
+const invBasketSave = (b) => { store.set('invBasket', b); const el = document.getElementById('inv-bk-badge'); if (el) el.textContent = invBasketBadge();
+  const n = invBasketCount(); const c = document.getElementById('inv-bk-count'); if (c) { c.textContent = n; c.hidden = !n; c.closest('button')?.setAttribute('aria-label', `Basket${n ? `, ${n} in it` : ''}`); } };
 const invBasketEmpty = () => ({ lines: [], next: { machine: '', on: '', note: '' } });
 async function invBasketDialog() {
   if (!invMachines) { try { invMachines = (await api.get('/prod/maint')).machines || []; } catch { invMachines = []; } }
