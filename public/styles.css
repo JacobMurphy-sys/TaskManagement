@@ -3809,7 +3809,13 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 button.nb-soft { font-size: 12px; padding: 2px 9px; line-height: 1.5; background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); color: var(--accent); font-weight: 600; }
 button.nb-soft:hover { background: color-mix(in srgb, var(--accent) 22%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); color: var(--accent); }
 .nb-tadd.nb-soft { margin: 4px 0 2px 24px; padding: 1px 8px; border-radius: 6px; font-size: 12px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); }
-button.icon.nb-plus { flex: none; width: 17px; height: 17px; padding: 0; border-radius: 50%; background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); color: var(--accent); font-size: 11px; font-weight: 700; line-height: 15px; text-align: center; }
+button.icon.nb-plus { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; min-height: 0; margin: -3px 0; padding: 0; border-radius: 50%; background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); color: var(--accent); font-size: 15px; font-weight: 700; line-height: 1; }
+/* the notebook's ... on a notebook or section row: a real target (it was the bare character with 4 px either side); the
+   negative margins let the + and ... use the row's own padding, so the rows stay as tall as they were */
+.nb-book button.icon.nb-more, .nb-tsec button.icon.nb-more { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 0; margin: -4px 0; padding: 0; border-radius: 8px; font-size: 18px; line-height: 1; letter-spacing: 0; }
+.nb-book button.icon.nb-more:hover, .nb-tsec button.icon.nb-more:hover { opacity: 1; background: color-mix(in srgb, var(--text) 10%, transparent); }
+.nb-book:focus-within .nb-more, .nb-tsec:focus-within .nb-more { opacity: .75; }
+@media (hover: none) { .nb-book .nb-more, .nb-tsec .nb-more { opacity: .75; } } /* a touch screen has no hover to show it */
 button.icon.nb-plus:hover { background: color-mix(in srgb, var(--accent) 26%, var(--panel)); color: var(--accent); }
 /* CPM Weekly: this week and next side by side, next week (Week+1) marked */
 .cpmw-weeks { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 14px; }
