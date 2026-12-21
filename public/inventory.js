@@ -50,7 +50,7 @@ async function renderInventory(sub) {
             ${fig(n(T.low), 'low', T.low ? 'warn' : '', T.low ? 'data-inv-lowonly title="List the parts that are low or empty"' : '')}${fig(n(T.empty), 'empty', T.empty ? 'warn' : '', T.empty ? 'data-inv-lowonly title="List the parts that are low or empty"' : '')}
             ${fig(n(T.no_price), 'no price', T.no_price ? 'warn' : '', T.no_price ? 'data-inv-f="price" data-v="none" title="List the parts with no price yet"' : '')}</div></div>
         <div class="inv-week-steps">
-          <button type="button" class="${cards ? '' : 'primary'} inv-week-btn" id="inv-week" title="The shelf cards back from the week: scan each one and type what was taken out each day · ${cards ? `${cards} entered for this week` : 'none entered yet'}"><span class="inv-step">1</span>Change stock<small>${cards ? `${cards} entered` : 'none entered yet'}</small></button>
+          <button type="button" class="${cards ? '' : 'primary'} inv-week-btn" id="inv-week" title="The shelf cards back from the week: scan each one and type what was taken out each day · ${cards ? `${cards} entered for this week` : 'none entered yet'}"><span class="inv-step">1</span>Change stock<small>${cards ? `${cards} entered` : 'none entered yet'}<span id="inv-bk-badge">${invBasketBadge()}</span></small></button>
           <span class="inv-week-arrow" aria-hidden="true">→</span>
           <button type="button" class="${cards ? 'primary' : ''} inv-week-btn" id="inv-review" title="The week's stock changes, as a one-page PDF or in Excel, then new shelf cards for what changed"><span class="inv-step">2</span>Review week<small>export, print cards</small></button></div></div>`; })()}
     <div class="inv-cats" role="group" aria-label="Categories"><button type="button" class="inv-cat inv-cat-all ${f.cat ? '' : 'on'}" data-inv-cat="" aria-pressed="${!f.cat}" title="Every category"><span class="inv-cat-name">All categories</span><span class="inv-cat-n">${n(d.totals.parts)}</span></button>
@@ -90,7 +90,7 @@ async function renderInventory(sub) {
   $('#inv-report').onclick = () => invReportDialog('range');
   $('#inv-abc').onclick = () => invAbcDialog();
   $('#inv-import').onclick = () => invImportPick();
-  $('#inv-week').onclick = () => invWeekDialog();
+  $('#inv-week').onclick = () => (store.get('invChangeMode', 'cards') === 'basket' ? invBasketDialog() : invWeekDialog());
   if (sub) invOpen(sub);
 }
 // a part as read off its label (INV-0012, inv-12)
@@ -492,13 +492,100 @@ function invPrintSheet(parts) {
   setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } finally { setTimeout(() => f.remove(), 60000); } }, 250);
 }
 
+// ---- Change stock's two ways: the shelf cards (a week's tallies) or a basket (scan as you go) ----------------------
+function invModeSwitch(on) {
+  const b = (k, l, t) => `<button type="button" class="${on === k ? 'on' : ''}" data-inv-mode="${k}" aria-pressed="${on === k}" title="${t}">${l}</button>`;
+  return `<div class="inv-modes seg" role="group" aria-label="How">${b('cards', 'Shelf cards', 'The shelf cards back from the week: what was taken out each day')}${b('basket', 'Basket', 'Go round with the scanner: each scan takes one more of that part out')}</div>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-inv-mode]'); if (!b || b.classList.contains('on')) return;
+  const f = document.getElementById('inv-wk'); // a shelf card on screen, typed in but not saved: ask first
+  if (f && [...f.querySelectorAll('input')].some((i) => i.type === 'number' && i.value !== '') && !confirm('The card on screen isn\'t saved yet. Leave it?')) return;
+  store.set('invChangeMode', b.dataset.invMode); modalFormDirty = false; closeModal();
+  if (b.dataset.invMode === 'basket') invBasketDialog(); else invWeekDialog();
+});
+
+// ---- the basket: each part scanned is one more of it to take out; all taken out together, for one machine -------
+// Kept in this browser until taken out or emptied, so a walk round can be left and picked up again.
+const invBasket = () => { const b = store.get('invBasket', null); return b && Array.isArray(b.lines) ? b : { lines: [], machine: '', note: '' }; };
+const invBasketBadge = () => { const n = invBasket().lines.reduce((t, l) => t + l.n, 0); return n ? ` · basket ${n}` : ''; };
+const invBasketSave = (b) => { store.set('invBasket', b); const el = document.getElementById('inv-bk-badge'); if (el) el.textContent = invBasketBadge(); }; // (Change stock shows it)
+async function invBasketDialog() {
+  if (!invMachines) { try { invMachines = (await api.get('/prod/maint')).machines || []; } catch { invMachines = []; } }
+  const B = invBasket(); const today = invYmd(new Date());
+  openModal(`<div class="modal-head"><h2 style="margin:0">Change stock</h2>${invModeSwitch('basket')}<button class="icon" data-action="close-modal">✕</button></div>
+    <p class="small muted" style="margin-top:0">Go round with the scanner: each label scanned puts one of that part in the basket, and scanning it again adds another. Then say which machine they were for and take them all out together.</p>
+    <label class="f" style="margin:0">Scan a label<input type="search" id="inv-bk-scan" class="inv-wk-scan" placeholder="Scan the barcode, or type its INV number or part code" autocomplete="off" spellcheck="false"></label>
+    <div id="inv-bk-lines" class="inv-bk-lines"></div>
+    <form id="inv-bk-form" class="inv-bk-form">
+      <label class="f">Machine<input type="text" name="machine" list="inv-bk-mlist" value="${esc(B.machine || '')}" placeholder="Which machine they were for" autocomplete="off" required><datalist id="inv-bk-mlist">${(invMachines || []).map((m) => `<option value="${esc(m)}">`).join('')}</datalist></label>
+      <label class="f">Date<input type="date" name="on" value="${today}" max="${today}"></label>
+      <label class="f inv-bk-note">Note<input type="text" name="note" value="${esc(B.note || '')}" placeholder="Optional: the job, the ticket…"></label></form>
+    <div class="section row"><button type="button" class="small danger" id="inv-bk-empty">Empty the basket</button><div class="spacer"></div>
+      <button type="button" data-action="close-modal" title="The basket is kept: carry on later">Close</button><button type="button" class="primary" id="inv-bk-go"></button></div>`, { wide: true });
+  const scan = $('#inv-bk-scan'); const form = $('#inv-bk-form');
+  const draw = (hit) => {
+    const b = invBasket(); const units = b.lines.reduce((t, l) => t + l.n, 0); const over = b.lines.filter((l) => l.n > l.qty);
+    $('#inv-bk-lines').innerHTML = b.lines.length ? `<table class="log inv-bk-t"><thead><tr><th>Part</th><th class="num">In stock</th><th class="num">Taking</th><th></th></tr></thead><tbody>
+      ${b.lines.map((l, i) => `<tr class="${l.id === hit ? 'inv-bk-hit' : ''} ${l.n > l.qty ? 'inv-bk-over' : ''}"><td><span class="inv-urn">${esc(l.urn)}</span> <b>${esc(l.name)}</b>${l.location ? `<div class="small muted">Kept at ${esc(l.location)}</div>` : ''}</td>
+        <td class="num">${l.qty}${l.n > l.qty ? '<div class="small inv-fx-check">not enough</div>' : ''}</td>
+        <td class="num nowrap"><div class="inv-bk-n"><button type="button" class="small" data-bk="${i}" data-d="-1" aria-label="One fewer ${esc(l.name)}">−</button><input type="number" min="1" step="1" value="${l.n}" data-bk-n="${i}" aria-label="How many ${esc(l.name)}"><button type="button" class="small" data-bk="${i}" data-d="1" aria-label="One more ${esc(l.name)}">+</button></div></td>
+        <td><button type="button" class="icon small" data-bk-del="${i}" title="Take it out of the basket" aria-label="Take ${esc(l.name)} out of the basket">✕</button></td></tr>`).join('')}</tbody></table>`
+      : '<p class="muted inv-bk-none">The basket is empty: scan a part\'s label to put one in.</p>';
+    const go = $('#inv-bk-go'); go.textContent = units ? `Take out ${units} (${b.lines.length} part${b.lines.length === 1 ? '' : 's'})` : 'Take out'; go.disabled = !units || over.length > 0;
+    go.title = over.length ? 'More in the basket than in stock: lower it first' : '';
+    $('#inv-bk-empty').hidden = !b.lines.length;
+    modalFormDirty = false; // (the basket is kept, so closing loses nothing)
+    if (hit) $('#inv-bk-lines .inv-bk-hit')?.scrollIntoView({ block: 'nearest' });
+  };
+  const change = (fn) => { const b = invBasket(); fn(b); b.lines = b.lines.filter((l) => l.n > 0); invBasketSave(b); return b; };
+  const find = async (v) => {
+    const k = v.trim().toUpperCase(); const m = k.match(/^INV-?0*(\d+)$/);
+    const local = (INV?.items || []).find((p) => String(p.urn).toUpperCase() === k || (m && p.id === Number(m[1])) || (p.part_code && String(p.part_code).toUpperCase() === k));
+    return local || api.get(`/maint/inv/${encodeURIComponent(v.trim())}`);
+  };
+  scan.addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter') return; e.preventDefault(); const v = scan.value.trim(); if (!v) return;
+    let p; try { p = await find(v); } catch (err) { toast(err.message, 'error'); scan.select(); return; }
+    change((b) => { const i = b.lines.findIndex((l) => l.id === p.id);
+      if (i >= 0) { const [l] = b.lines.splice(i, 1); l.n++; l.qty = p.quantity; b.lines.unshift(l); } // (the last scanned on top)
+      else b.lines.unshift({ id: p.id, urn: p.urn, name: p.name, location: p.location || '', qty: p.quantity, n: 1 }); });
+    scan.value = ''; draw(p.id); scan.focus();
+  });
+  $('#inv-bk-lines').addEventListener('click', (e) => {
+    const t = e.target.closest('[data-bk], [data-bk-del]'); if (!t) return;
+    change((b) => { if (t.dataset.bkDel !== undefined) b.lines.splice(Number(t.dataset.bkDel), 1); else b.lines[Number(t.dataset.bk)].n += Number(t.dataset.d); }); draw();
+  });
+  $('#inv-bk-lines').addEventListener('change', (e) => {
+    const t = e.target.closest('[data-bk-n]'); if (!t) return; const n = Math.max(0, Math.round(Number(t.value) || 0));
+    change((b) => { b.lines[Number(t.dataset.bkN)].n = n; }); draw();
+  });
+  // a label scanned while in a box (a count, the note): it goes to the scan box, not into the box
+  $('#inv-bk-lines').addEventListener('keydown', (e) => { if (e.target.type === 'number' && e.key.length === 1 && /[a-z]/i.test(e.key) && !e.ctrlKey && !e.metaKey) { e.preventDefault(); scan.value = e.key; scan.focus(); } });
+  form.addEventListener('input', () => { const f = Object.fromEntries(new FormData(form)); change((b) => { b.machine = f.machine; b.note = f.note; }); setTimeout(() => { modalFormDirty = false; }); }); // (kept: nothing to lose)
+  form.addEventListener('submit', (e) => e.preventDefault());
+  $('#inv-bk-empty').onclick = () => { if (!confirm('Empty the basket? Nothing is taken out.')) return; invBasketSave({ lines: [], machine: '', note: '' }); form.machine.value = ''; form.note.value = ''; draw(); scan.focus(); };
+  $('#inv-bk-go').onclick = async (e) => {
+    const b = invBasket(); const f = Object.fromEntries(new FormData(form));
+    if (!f.machine.trim()) { toast('Which machine were they for?', 'error'); form.machine.focus(); return; }
+    e.target.disabled = true;
+    try {
+      const r = await api.post('/maint/inv/basket', { lines: b.lines.map((l) => ({ id: l.id, n: l.n })), machine: f.machine, note: f.note, on: f.on });
+      invBasketSave({ lines: [], machine: '', note: '' }); closeModal();
+      toast(`Taken out for ${r.machine}: ${r.taken.reduce((t, x) => t + x.n, 0)} of ${r.taken.length} part${r.taken.length === 1 ? '' : 's'}`);
+      await renderInventory();
+    } catch (err) { toast(err.message, 'error'); e.target.disabled = false; }
+  };
+  draw(); scan.focus();
+}
+
 // ---- shelf cards back in the office: scan each card, type what's written on it ---------------------------------
 // part: start on this part (from its window); otherwise scan the first card
 function invWeekDialog(part) {
   const done = [];
   const draw = (p) => {
     const wk = $('#inv-wk-week')?.value || store.get('invWeekEntry', '') || invEntryWeek();
-    openModal(`<div class="modal-head"><h2 style="margin:0">Change stock from the shelf cards</h2><button class="icon" data-action="close-modal">✕</button></div>
+    openModal(`<div class="modal-head"><h2 style="margin:0">Change stock</h2>${invModeSwitch('cards')}<button class="icon" data-action="close-modal">✕</button></div>
       <p class="small muted" style="margin-top:0">Scan each part's card (or type its number), then type how many were taken out each day and, if any came in, how many were put in. Scanning the next card saves the one on screen.</p>
       <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
         <label class="f" style="margin:0">The cards' week (from Monday)<input type="date" id="inv-wk-week" value="${esc(wk)}"></label>
@@ -616,7 +703,7 @@ async function invReportDialog(mode = 'range', o = {}) {
       // a search box (pages put the cursor in one): a scan there is a scan, its code taken back out of the box. Other
       // boxes keep what's scanned into them (Change stock's scan box and Planning's search handle their own)
       if (inBox) {
-        if (!inBox.matches('input[type=search]') || inBox.id === 'inv-wk-scan' || inBox.closest('#pf-bar')) return;
+        if (!inBox.matches('input[type=search]') || inBox.id === 'inv-wk-scan' || inBox.id === 'inv-bk-scan' || inBox.closest('#pf-bar')) return;
         if (!/^INV-?\d+$/i.test(v) && !(v.length >= 6 && (typeof modOk !== 'function' || modOk('planning')))) return;
         const val = inBox.value; if (val.toUpperCase().endsWith(v.toUpperCase())) { inBox.value = val.slice(0, val.length - v.length); inBox.dispatchEvent(new Event('input', { bubbles: true })); }
         e.stopImmediatePropagation();
@@ -625,7 +712,7 @@ async function invReportDialog(mode = 'range', o = {}) {
       if (/^INV-?\d+$/i.test(v)) {
         if (!may('maint')) return;
         // shelf cards being entered: the scan goes to their scan box, so the card on screen is saved, not lost
-        const wk = document.getElementById('inv-wk-scan');
+        const wk = document.getElementById('inv-wk-scan') || document.getElementById('inv-bk-scan'); // (or the basket's)
         if (wk) { e.preventDefault(); wk.value = v; wk.focus(); wk.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return; }
         e.preventDefault(); location.hash = `#/maintenance/inventory/${v.toUpperCase()}`; if (location.hash === `#/maintenance/inventory/${v.toUpperCase()}`) invOpen(v);
         return;
