@@ -72,6 +72,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'inv-basket', date: '2026-12-21', area: 'production', title: 'A basket for taking parts out',
+    text: 'Change stock has a second way in beside the shelf cards: a basket. Go round with the scanner and each scan adds one of that part; scan it again for another. Then say which machine they were for and take them all out at once.',
+    points: ['Counts can be changed with minus and plus, or typed', 'A part with more in the basket than in stock is marked, and nothing is taken out until it is put right', 'The basket is kept until it is taken out or emptied, so a round can be finished later'] },
   { id: 'euro-default', date: '2026-12-21', area: 'platform', title: 'Euros by default',
     text: 'SITHUB\'s currency is now the euro unless one is picked in Settings. An install that has already picked one keeps it.' },
   { id: 'stock-list-import', date: '2026-12-21', area: 'production', title: 'Import the stores stock list',
