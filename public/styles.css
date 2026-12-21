@@ -3451,6 +3451,21 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 
 /* 🔧 inventory: printing, shelf cards back, labels to print again */
 .inv-wk-scan { font-size: 17px; padding: 9px 12px; }
+.modal-head .inv-modes { margin: 0 auto 0 14px; }
+.inv-modes { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.inv-modes button { border: 0; border-radius: 0; background: none; padding: 6px 14px; min-height: 34px; }
+.inv-modes button.on { background: var(--accent); color: #fff; }
+.inv-bk-lines { margin: 10px 0; max-height: 46vh; overflow: auto; }
+.inv-bk-none { padding: 18px 0; text-align: center; }
+.inv-bk-t td { vertical-align: middle; }
+.inv-bk-n { display: inline-flex; gap: 4px; align-items: center; }
+.inv-bk-n input { width: 64px; text-align: right; }
+.inv-bk-n button { min-width: 34px; min-height: 34px; }
+.inv-bk-hit td { animation: inv-bk-flash 1.2s ease-out; }
+@keyframes inv-bk-flash { from { background: color-mix(in srgb, var(--accent) 30%, transparent); } to { background: transparent; } }
+.inv-bk-over td { background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.inv-bk-form { display: grid; grid-template-columns: 2fr 1fr 3fr; gap: 10px; }
+@media (max-width: 640px) { .inv-bk-form { grid-template-columns: 1fr; } }
 .inv-wk { margin-top: 12px; } .inv-wk .inv-loc { display: inline; margin-left: 10px; }
 .inv-wk-list { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
 .inv-wk-row { display: grid; grid-template-columns: 90px 90px minmax(120px, 1fr) minmax(160px, 2fr); gap: 8px; align-items: center; }

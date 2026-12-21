@@ -1060,6 +1060,16 @@ async function waitForServer() {
           for (const c of ['0390001', '0390002', '0390003', '0390004']) await call('DELETE', `/maint/inv/${byCode(c).id}`);
           await call('PATCH', '/settings', { currency: was.currency, fx_rates: was.fx_rates || '{}' }); }
         for (const c of ['0300001', '0300002', '0300003']) await call('DELETE', `/maint/inv/${byCode(c).id}`); }
+      // a basket: parts scanned going round, taken out together for one machine; all or none
+      { const b1 = await call('POST', '/maint/inv', { name: 'Basket fuse', quantity: 5 }); const b2 = await call('POST', '/maint/inv', { name: 'Basket belt', quantity: 2 });
+        await assert.rejects(call('POST', '/maint/inv/basket', { lines: [{ id: b1.id, n: 1 }] }), /Which machine/);
+        await assert.rejects(call('POST', '/maint/inv/basket', { lines: [] , machine: 'Press 1' }), /empty/);
+        await assert.rejects(call('POST', '/maint/inv/basket', { lines: [{ id: b1.id, n: 2 }, { id: b2.urn, n: 3 }], machine: 'Press 1' }), /Not enough in stock, nothing taken out: .*Basket belt \(2 in stock, 3/);
+        assert.equal((await call('GET', `/maint/inv/${b1.id}`)).quantity, 5, 'all or none: nothing taken');
+        const bk = await call('POST', '/maint/inv/basket', { lines: [{ id: b1.id, n: 2 }, { id: b2.urn, n: 2 }, { id: b1.id, n: 1 }], machine: 'Press 1', note: 'Round one' });
+        assert.deepEqual(bk.taken.map((x) => [x.name, x.n, x.left]), [['Basket fuse', 3, 2], ['Basket belt', 2, 0]], 'the same part twice: added up');
+        const mv = (await call('GET', `/maint/inv/${b1.id}`)).moves[0]; assert.deepEqual([mv.change, mv.reason, mv.machine, mv.note], [-3, 'used', 'Press 1', 'Round one'], 'one use, on the machine');
+        for (const x of [b1, b2]) await call('DELETE', `/maint/inv/${x.id}`); }
       // 📊 the stock report: what changed between two days, by category; as a PDF and in Excel
       { const rp = await call('POST', '/maint/inv', { name: 'Report fuse', category: 'Electrical', quantity: 10 });
         await call('POST', `/maint/inv/${rp.id}/week`, { week: '2020-01-06', days: [2, 0, 1] });
