@@ -3464,7 +3464,13 @@ dialog.acct-block::backdrop { background: rgba(20, 10, 30, .82); }
 .inv-bk-hit td { animation: inv-bk-flash 1.2s ease-out; }
 @keyframes inv-bk-flash { from { background: color-mix(in srgb, var(--accent) 30%, transparent); } to { background: transparent; } }
 .inv-bk-over td { background: color-mix(in srgb, var(--warn) 10%, transparent); }
-.inv-bk-form { display: grid; grid-template-columns: 2fr 1fr 3fr; gap: 10px; }
+.inv-bk-form { display: grid; grid-template-columns: 2fr 1fr 3fr; gap: 8px; }
+.inv-bk-t tbody.inv-bk-line tr:first-child td { border-bottom: 0; padding-bottom: 2px; }
+.inv-bk-why td { padding-top: 0; }
+.inv-bk-why input { font-size: 13px; padding: 5px 8px; }
+.inv-bk-next { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px 10px; }
+.inv-bk-next-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.inv-need { border-color: var(--warn) !important; }
 @media (max-width: 640px) { .inv-bk-form { grid-template-columns: 1fr; } }
 .inv-wk { margin-top: 12px; } .inv-wk .inv-loc { display: inline; margin-left: 10px; }
 .inv-wk-list { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }

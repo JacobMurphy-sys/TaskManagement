@@ -1449,30 +1449,35 @@ router.post('/maint/inv/:id/stock', h((req, res) => {
   invMove(p, { ...b, used_on: invOn(b.on) || undefined, week_of: undefined }, req);
   const n = invFind(p.id); res.json({ ...invOut(n), moves: db.all('SELECT * FROM maint_stock WHERE part_id = ? ORDER BY created_at DESC, id DESC LIMIT 200', [n.id]) });
 }));
-// a basket: the parts scanned while going round (each scan one more), taken out together for one machine. All or none:
-// nothing is taken if any part hasn't enough in stock. { lines: [{ id (or INV number), n }], machine, note, on }
+// a basket: the parts scanned while going round (each scan one more), taken out together. Each line has its own day,
+// machine and note (the basket's own, if given, fill in what a line leaves out). All or none: nothing is taken if a
+// line has no machine or a part hasn't enough in stock for all its lines.
+// { lines: [{ id (or INV number), n, machine, on, note }], machine, on, note }
 router.post('/maint/inv/basket', h((req, res) => {
-  const b = req.body || {}; const machine = invText(b.machine, 80);
+  const b = req.body || {};
   const lines = Array.isArray(b.lines) ? b.lines : [];
   if (!lines.length) throw new HttpError(400, 'The basket is empty');
   if (lines.length > 300) throw new HttpError(400, 'Too many lines in one basket (300 at most)');
-  if (!machine) throw new HttpError(400, 'Which machine were they used on?');
-  const want = new Map();
+  const parts = new Map(); const moves = [];
   for (const l of lines) {
     const p = invFind(l?.id); const n = Number(l?.n);
     if (!Number.isInteger(n) || n < 1 || n > 1e5) throw new HttpError(400, `${p.urn} ${p.name}: how many? (a whole number, 1 or more)`);
-    want.set(p.id, { p, n: (want.get(p.id)?.n || 0) + n });
+    const machine = invText(l?.machine, 80) || invText(b.machine, 80);
+    if (!machine) throw new HttpError(400, `${p.urn} ${p.name}: which machine was it used on?`);
+    const on = l?.on ? invOn(l.on) : b.on ? invOn(b.on) : null;
+    moves.push({ p, n, machine, on, note: invText(l?.note, 500) || invText(b.note, 500) });
+    parts.set(p.id, { p, n: (parts.get(p.id)?.n || 0) + n });
   }
-  const short = [...want.values()].filter((w) => w.n > w.p.quantity);
+  const short = [...parts.values()].filter((w) => w.n > w.p.quantity);
   if (short.length) throw new HttpError(400, `Not enough in stock, nothing taken out: ${short.map((w) => `${w.p.urn} ${w.p.name} (${w.p.quantity} in stock, ${w.n} in the basket)`).join('; ')}`);
-  const usedOn = invOn(b.on); const note = invText(b.note, 500); const who = whoIs(req); const at = nowIso();
-  db.tx(() => { for (const w of want.values()) {
-    const left = w.p.quantity - w.n;
-    db.run('UPDATE maint_parts SET quantity = ?, updated_at = ? WHERE id = ?', [left, at, w.p.id]);
-    insertRow('maint_stock', { part_id: w.p.id, change: -w.n, qty_after: left, reason: 'used', machine, note, by_person: who, used_on: usedOn });
+  const who = whoIs(req); const at = nowIso(); const left = new Map([...parts.values()].map((w) => [w.p.id, w.p.quantity]));
+  db.tx(() => { for (const m of moves) {
+    const q = left.get(m.p.id) - m.n; left.set(m.p.id, q);
+    db.run('UPDATE maint_parts SET quantity = ?, updated_at = ? WHERE id = ?', [q, at, m.p.id]);
+    insertRow('maint_stock', { part_id: m.p.id, change: -m.n, qty_after: q, reason: 'used', machine: m.machine, note: m.note, by_person: who, used_on: m.on });
   } });
-  log.info('Maintenance basket taken out', { by: who, machine, parts: want.size, units: [...want.values()].reduce((t, w) => t + w.n, 0) });
-  res.json({ machine, taken: [...want.values()].map((w) => ({ id: w.p.id, urn: w.p.urn, name: w.p.name, n: w.n, left: w.p.quantity - w.n })) });
+  log.info('Maintenance basket taken out', { by: who, lines: moves.length, parts: parts.size, units: moves.reduce((t, m) => t + m.n, 0) });
+  res.json({ lines: moves.length, machines: [...new Set(moves.map((m) => m.machine))], taken: [...parts.values()].map((w) => ({ id: w.p.id, urn: w.p.urn, name: w.p.name, n: w.n, left: left.get(w.p.id) })) });
 }));
 // a shelf card brought back: how many were taken out each day of its week (Monday first), one change per day
 const ymd = (dt) => dt.toISOString().slice(0, 10);
