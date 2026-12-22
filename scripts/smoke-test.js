@@ -541,6 +541,10 @@ async function waitForServer() {
             assert.deepEqual(await olToday(), ['Holiday', 'Line walk'], 'moved in Outlook (a one-off): still gone');
             body = body.replace(`DTSTART:${z(loc(10, 0))}`, `DTSTART:${z(loc(11, 0))}`);
             await call('POST', '/meetings', { title: 'Someone else', held_at: loc(9, 0).toISOString(), outlook_ev: 'o999999' }).then((m) => call('DELETE', `/meetings/${m.id}`)); // (not theirs: no link)
+            // a busy-only feed: new UIDs on every read; the slot it was made from still names it
+            body = body.replace('UID:t1', 'UID:t1-renewed'); await call('POST', '/me/outlook/sync');
+            assert.deepEqual(await olToday(), ['Holiday', 'Line walk'], 'its UID changed in Outlook: still gone (by its start and end)');
+            body = body.replace('UID:t1-renewed', 'UID:t1');
             await call('DELETE', `/meetings/${mk.id}`); await call('POST', '/me/outlook/sync');
             // a meeting of one's own at exactly its start and end, another title (not linked: made by hand, or before): the same one
             const byHand = await call('POST', '/meetings', { title: 'SIM2', held_at: loc(11, 0).toISOString(), duration_min: 30 });

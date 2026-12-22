@@ -357,7 +357,8 @@ const TABLES = {
     all_day     INTEGER NOT NULL DEFAULT 0, -- 1: a whole day or days (held_at: the first day's start, local), to end_day
     end_day     TEXT,    -- an all-day entry's last day (YYYY-MM-DD, local, included)
     outlook_uid   TEXT,  -- made from an Outlook event (Make it a SITHUB meeting): its UID and the start it had, so that
-    outlook_start TEXT   -- event isn't shown beside it any more, whatever the meeting's title or time becomes`,
+    outlook_start TEXT,  -- event isn't shown beside it any more, whatever the meeting's title or time becomes
+    outlook_end   TEXT   -- (and its end: a busy-only calendar's events have no lasting UID, so its start and end name it)`,
 
   // a calendar of someone's own making (Audits, Training…): its entries are meetings with calendar_id. Its owner shares
   // it (cal_shares) with an account or a department (everyone in it, as it changes), to read or to add and change entries.
