@@ -1119,6 +1119,16 @@ async function waitForServer() {
         const pg = await call('GET', '/prod/maint/form/pages');
         assert.ok(pg.pages[0].cells.some((c) => c[2] === 'MACHINE TICKET' && c[5] === 4) && pg.pages[1].cells.some((c) => c[2] === 'ROOT CAUSE'), 'drawn: values, merges');
         const raw = await fetch(`${BASE}/prod/maint/form`, { headers: { 'X-Requested-With': 'TaskManager' } }); assert.ok(!/spreadsheet|octet/.test(raw.headers.get('content-type') || ''), 'the workbook itself is never sent');
+        // pages set by cells (one sheet holding both sides): each range its own page; wrong cells refused; none: as the workbook has them
+        const lay = await call('PUT', '/prod/maint/form/layout', { layout: [{ sheet: 'Front', ref: 'a1:d2' }, { sheet: 'Front', ref: '$A$3:$D$3' }] });
+        assert.deepEqual([lay.pages, lay.sides, lay.layout.map((x) => x.ref)], [2, ['Front', 'Front'], ['A1:D2', 'A3:D3']]);
+        const pg2 = await call('GET', '/prod/maint/form/pages');
+        assert.deepEqual(pg2.pages.map((x) => [x.ref, x.rows.length]), [['A1:D2', 2], ['A3:D3', 1]], 'the pages are the ranges');
+        assert.deepEqual(pg2.sheets.map((x) => x.name), ['Front', 'Back'], 'the admin sees the sheets to pick from');
+        await assert.rejects(call('PUT', '/prod/maint/form/layout', { layout: [{ ref: 'A1' }] }), /like A1:K45/);
+        await assert.rejects(call('PUT', '/prod/maint/form/layout', { layout: [{ sheet: 'Lists', ref: 'A1:A1' }] }), /no sheet .Lists./);
+        assert.equal((await up(fBook([fFront, fBack, fHid]), 'Ticket form v4.xlsx')).j.layout.length, 2, 'a new upload keeps the pages set, when they fit');
+        assert.deepEqual((await call('PUT', '/prod/maint/form/layout', { layout: null })).sides, ['Front', 'Back'], 'cleared: the sheets again');
         await call('DELETE', '/prod/maint/form'); assert.equal((await call('GET', '/prod/maint')).form, null, 'removed');
         await assert.rejects(call('GET', '/prod/maint/form/pages'), /No ticket form/); }
       // a basket: parts scanned going round, taken out together for one machine; all or none
