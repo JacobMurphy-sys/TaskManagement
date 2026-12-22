@@ -1356,7 +1356,8 @@ body.nomod-projects [data-action="new-project"] { display: none !important; }
 .ba-h { font-size: 14px; margin: 16px 0 4px; }
 #ba-back { border-top: 1px solid var(--line, #ddd); margin-top: 14px; }
 .ba-copies td { vertical-align: top; }
-.ba-copies td.ba-nums, .ba-copies th { white-space: nowrap; }
+.ba-copies td.ba-nums { white-space: nowrap; }
+.ba-copies { width: 100%; }
 .ba-copies code { word-break: break-all; }
 .ba-tiles { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .ba-tile { display: flex; flex-direction: column; min-width: 92px; padding: 6px 10px; border-radius: 8px; background: var(--accent-soft); }
