@@ -46,6 +46,9 @@ window.TIMELINE = {
   // brought (by id) and smaller changes in a line each. SITHUB shows them under ⋯ › What's new (with the text for
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
+    { version: '1.4.3', date: '2026-12-22', summary: 'Maintenance gets ticket reports and the paper ticket form printed from SITHUB; the spare parts get an ABC analysis, the stores stock list import, prices in their own currency (euros by default) and a basket for taking parts out. Outlook meetings no longer show twice, and the Notebook copies a page for an email.',
+      pins: ['maint-ticket-reports', 'maint-ticket-form', 'abc-inventory', 'stock-list-import', 'euro-default', 'inv-basket', 'shelf-card-margin', 'outlook-made-meeting', 'nb-copy-email', 'home-meet-fold', 'nb-linked-delete'],
+      also: [] },
     { version: '1.4.2', date: '2026-12-21', summary: 'Calendars of your own, shared with colleagues or teams; boards that fill the window and move by grabbing anywhere; and in the Notebook, subpages that fold away and bigger buttons on its rows.',
       pins: ['shared-calendars', 'boards-fill-window', 'nb-fold-subpages', 'nb-row-buttons'],
       also: [] },
@@ -87,6 +90,8 @@ window.TIMELINE = {
     points: ['Each sheet is a page, so a front and a back print as the form\'s two sides', 'Print areas and page breaks are kept', 'Or the admin sets each page by its cells, so a form with both sides on one sheet prints on two pages', 'The admin sees the pages as they will print, and can replace or remove the form'] },
   { id: 'shelf-card-margin', date: '2026-12-21', area: 'production', title: 'Shelf cards printed further in from the edge',
     text: 'What is on a shelf card now sits a little further in from its edges, so the lip of the bin\'s label holder no longer covers the name, the place or the code.' },
+  { id: 'inv-bin-labels', date: '2026-12-22', area: 'production', title: 'Bin labels for the spare parts',
+    text: 'Beside the weekly shelf cards, a bin label: no day boxes, just the part\'s name, where it\'s kept in large print and a big QR code, the same size. Print one from a part, or a sheet for the parts shown.' },
   { id: 'inv-basket', date: '2026-12-21', area: 'production', title: 'A basket for taking parts out',
     text: 'Change stock has a second way in beside the shelf cards: a basket. Go round with the scanner and each scan adds one of that part; scan it again for another. Then take them all out at once.',
     points: ['Each line has its own date, machine and note, so one round can cover several jobs', 'Counts can be changed with minus and plus, or typed', 'A part with more in the basket than in stock is marked, and nothing is taken out until it is put right', 'The basket is kept until it is taken out or emptied, so a round can be finished later', 'A basket button at the top of the Inventory opens it and shows how many are in it'] },
