@@ -1183,7 +1183,9 @@ body.nl .nl-cap-more:hover { color: var(--text); }
 body.nl .a3ed-layout.nl-a3-side { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 25%, 460px); gap: 12px; align-items: start; }
 body.nl .a3ed-layout.nl-a3-side.closed { grid-template-columns: minmax(0, 1fr) 40px; }
 body.nl .nl-a3-side > .kpi-sheet-wrap { order: 1; min-width: 0; }
-body.nl .nl-a3-side > .a3ed { order: 2; position: sticky; top: 0; max-height: calc(100vh - 190px); overflow: auto; width: auto; max-width: none; }
+body.nl .nl-a3-side > .a3ed { order: 2; position: static; height: var(--nl-a3-h, calc(100vh - 300px)); max-height: none; overflow: auto; width: auto; max-width: none; box-sizing: border-box; }
+body.nl .nl-a3-side > .kpi-sheet-wrap { height: var(--nl-a3-h, calc(100vh - 300px)); overflow: auto; box-sizing: border-box; }
+body.nl .nl-a3-side.closed > .a3ed { height: auto; }
 body.nl .nl-a3-side .a3ed-colhead, body.nl .nl-a3-side .a3ed-fold { display: none; }
 body.nl .nl-a3-off { display: none !important; }
 body.nl .nl-a3-side.closed > .a3ed { padding: 0; overflow: hidden; background: none; border: 0; box-shadow: none; }

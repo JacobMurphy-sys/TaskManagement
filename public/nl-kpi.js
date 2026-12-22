@@ -22,9 +22,19 @@ const nlA3Open = () => !!store.get('nlA3Side', false);
 function nlA3Side(open) {
   store.set('nlA3Side', open); nlA3Tabs();
 }
+// the A3 and the sidebar fill the screen from where they start down to its bottom, each scrolling in its own box: nothing
+// slides under the page's head, and the sidebar stays whole beside the A3 however far it's scrolled
+function nlA3Fit(lay = $('.a3ed-layout.nl-a3-side')) {
+  const m = main(); if (!lay || !m || !lay.isConnected) return;
+  const at = lay.getBoundingClientRect().top + m.scrollTop; // (its top on the screen with the page scrolled to the top)
+  lay.style.setProperty('--nl-a3-h', `${Math.max(420, Math.round(window.innerHeight - at - 16))}px`);
+}
+window.addEventListener('resize', () => nlA3Fit());
 function nlA3Tabs() {
   const host = $('#a3ed'); if (!host || !nlKpiOn()) return;
   const lay = host.closest('.a3ed-layout'); const was = lay?.className;
+  // (the page's head, as tall as it is: the sidebar fits in the screen under it)
+  nlA3Fit(lay); requestAnimationFrame(() => nlA3Fit()); // (again once the page has its head and bars)
   lay?.classList.add('nl-a3-side'); lay?.classList.toggle('closed', !nlA3Open());
   if (lay && lay.className !== was && typeof window.onresize === 'function') setTimeout(() => window.onresize()); // (the A3 fitted to its new width)
   $('.nl-a3bar', host)?.remove(); $('.nl-a3rail', host)?.remove();
@@ -277,5 +287,6 @@ async function nlKpiAfter(arg, sub, a3) {
       else if (s === 'save') { const sv = $('[data-kpi="save"]'); if (sv && !sv.disabled) sv.click(); else toast('Set the folder the A3 is saved in on Config first', 'error'); }
     };
   }
+  requestAnimationFrame(() => nlA3Fit()); setTimeout(() => nlA3Fit(), 300); // (the A3 and the sidebar fitted to the screen as drawn now)
   head.hidden = false;
 }
