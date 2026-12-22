@@ -52,7 +52,7 @@ async function renderInventory(sub) {
             ${fig(n(T.low), 'low', T.low ? 'warn' : '', T.low ? 'data-inv-lowonly title="List the parts that are low or empty"' : '')}${fig(n(T.empty), 'empty', T.empty ? 'warn' : '', T.empty ? 'data-inv-lowonly title="List the parts that are low or empty"' : '')}
             ${fig(n(T.no_price), 'no price', T.no_price ? 'warn' : '', T.no_price ? 'data-inv-f="price" data-v="none" title="List the parts with no price yet"' : '')}</div></div>
         <div class="inv-week-steps">
-          <button type="button" class="${cards ? '' : 'primary'} inv-week-btn" id="inv-week" title="The shelf cards back from the week: scan each one and type what was taken out each day · ${cards ? `${cards} entered for this week` : 'none entered yet'}"><span class="inv-step">1</span>Change stock<small>${cards ? `${cards} entered` : 'none entered yet'}<span id="inv-bk-badge">${invBasketBadge()}</span></small></button>
+          <button type="button" class="${cards ? '' : 'primary'} inv-week-btn" id="inv-week" title="Take parts out with the basket (scan each one as you take it), or enter the week's shelf cards: the switch at the top of the window"><span class="inv-step">1</span>Change stock<small>${cards ? `${cards} entered` : 'none entered yet'}<span id="inv-bk-badge">${invBasketBadge()}</span></small></button>
           <span class="inv-week-arrow" aria-hidden="true">→</span>
           <button type="button" class="${cards ? 'primary' : ''} inv-week-btn" id="inv-review" title="The week's stock changes, as a one-page PDF or in Excel, then new shelf cards for what changed"><span class="inv-step">2</span>Review week<small>export, print cards</small></button></div></div>`; })()}
     <div class="inv-cats" role="group" aria-label="Categories"><button type="button" class="inv-cat inv-cat-all ${f.cat ? '' : 'on'}" data-inv-cat="" aria-pressed="${!f.cat}" title="Every category"><span class="inv-cat-name">All categories</span><span class="inv-cat-n">${n(d.totals.parts)}</span></button>
@@ -94,7 +94,8 @@ async function renderInventory(sub) {
   $('#inv-abc').onclick = () => invAbcDialog();
   $('#inv-import').onclick = () => invImportPick();
   $('#inv-basket').onclick = () => { store.set('invChangeMode', 'basket'); invBasketDialog(); };
-  $('#inv-week').onclick = () => (store.get('invChangeMode', 'cards') === 'basket' ? invBasketDialog() : invWeekDialog());
+  // (the basket first, unless the shelf cards were the way used last)
+  $('#inv-week').onclick = () => (store.get('invChangeMode', 'basket') === 'cards' ? invWeekDialog() : invBasketDialog());
   if (sub) invOpen(sub);
 }
 // a part as read off its label (INV-0012, inv-12)
@@ -531,7 +532,7 @@ function invPrintSheet(parts, { kind = 'card' } = {}) {
 // ---- Change stock's two ways: the shelf cards (a week's tallies) or a basket (scan as you go) ----------------------
 function invModeSwitch(on) {
   const b = (k, l, t) => `<button type="button" class="${on === k ? 'on' : ''}" data-inv-mode="${k}" aria-pressed="${on === k}" title="${t}">${l}</button>`;
-  return `<div class="inv-modes seg" role="group" aria-label="How">${b('cards', 'Shelf cards', 'The shelf cards back from the week: what was taken out each day')}${b('basket', 'Basket', 'Go round with the scanner: each scan takes one more of that part out')}</div>`;
+  return `<div class="inv-modes seg" role="group" aria-label="How">${b('basket', 'Basket', 'Go round with the scanner: each scan takes one more of that part out')}${b('cards', 'Shelf cards', 'The shelf cards back from the week: what was taken out each day')}</div>`;
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest?.('[data-inv-mode]'); if (!b || b.classList.contains('on')) return;
