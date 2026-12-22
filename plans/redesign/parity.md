@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-22 | Bin labels: the whole name always fits, sized to it | works as is | The printed label is the same in both layouts. |
 | 2026-12-22 | Change stock opens on the basket | works as is | The same window in both layouts. Checked in the new layout: Basket first and open, shelf cards remembered once chosen. |
 | 2026-12-22 | Bin labels: kept in from the edges, text up to the QR code | works as is | The printed label is the same in both layouts. |
 | 2026-12-22 | Bin labels: no letters clipped; long names smaller on three lines | works as is | The printed label is the same in both layouts. |
