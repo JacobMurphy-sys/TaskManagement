@@ -311,7 +311,7 @@ const durationOptions = (current = 60) => options({ ...(DURATIONS[current] ? {} 
 
 // From a project or task, or from the calendar ({ at, duration, pickProject }), where the
 // project can be chosen (or none).
-function newMeetingDialog({ projectId, taskId, at, duration = 60, pickProject = false, title = '', location = '', calendarId = null, day = false }) {
+function newMeetingDialog({ projectId, taskId, at, duration = 60, pickProject = false, title = '', location = '', calendarId = null, day = false, outlookEv = null }) {
   const now = at ? new Date(at) : new Date();
   if (!at) now.setMinutes(Math.floor(now.getMinutes() / 15) * 15, 0, 0);
   const projects = state.projects.filter((p) => p.status === 'active' || p.status === 'on_hold');
@@ -350,7 +350,7 @@ function newMeetingDialog({ projectId, taskId, at, duration = 60, pickProject = 
     try {
       const m = await api.post('/meetings', { ...f, held_at: allDay ? localMidnight(form.querySelector('.when-date').value) : fromLocalInput(f.held_at), duration_min: allDay ? 1440 : Number(f.duration_min),
         all_day: allDay ? 1 : 0, end_day: allDay ? f.end_day : null, calendar_id: Number(f.calendar_id) || null,
-        project_id: (pickProject ? Number(f.project_id) : projectId) || null, task_id: taskId || null });
+        project_id: (pickProject ? Number(f.project_id) : projectId) || null, task_id: taskId || null, ...(outlookEv ? { outlook_ev: outlookEv } : {}) });
       state.modalDirty = true;
       await meetingEditor(m.id, { returnTask: taskId || null });
     } catch (err) { toast(err.message, 'error'); }

@@ -530,6 +530,19 @@ async function waitForServer() {
             dash = await call('GET', '/dashboard');
             assert.deepEqual(dash.outlook_day.map((e) => e.title).sort(), ['Holiday', 'Supplier call'], 'shown once, as the SITHUB meeting');
             await call('DELETE', `/meetings/${mt.id}`);
+            // made from the event (Make it a SITHUB meeting) with another title and time: linked, so the Outlook copy still goes;
+            // read again (new rows), still gone; the SITHUB meeting deleted, it's back
+            const sup = evs.find((e) => e.title === 'Supplier call');
+            const mk = await call('POST', '/meetings', { title: 'Supplier review', held_at: loc(16, 0).toISOString(), duration_min: 45, outlook_ev: sup.id });
+            const olToday = async () => (await call('GET', '/dashboard')).outlook_day.map((e) => e.title).sort();
+            assert.deepEqual(await olToday(), ['Holiday', 'Line walk'], 'made from it, renamed and moved: the Outlook copy goes');
+            await call('POST', '/me/outlook/sync'); assert.deepEqual(await olToday(), ['Holiday', 'Line walk'], 'read again: still gone');
+            body = body.replace(`DTSTART:${z(loc(11, 0))}`, `DTSTART:${z(loc(10, 0))}`); await call('POST', '/me/outlook/sync');
+            assert.deepEqual(await olToday(), ['Holiday', 'Line walk'], 'moved in Outlook (a one-off): still gone');
+            body = body.replace(`DTSTART:${z(loc(10, 0))}`, `DTSTART:${z(loc(11, 0))}`);
+            await call('POST', '/meetings', { title: 'Someone else', held_at: loc(9, 0).toISOString(), outlook_ev: 'o999999' }).then((m) => call('DELETE', `/meetings/${m.id}`)); // (not theirs: no link)
+            await call('DELETE', `/meetings/${mk.id}`); await call('POST', '/me/outlook/sync');
+            assert.deepEqual(await olToday(), ['Holiday', 'Line walk', 'Supplier call'], 'the SITHUB meeting deleted: the Outlook one is back');
             // changed in Outlook: read again, the change follows
             body = body.replace('SUMMARY:Supplier call', 'SUMMARY:Supplier call (moved)');
             assert.equal((await call('POST', '/me/outlook/sync')).events, 3);
