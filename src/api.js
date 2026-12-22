@@ -1524,15 +1524,26 @@ const maintFormMeta = () => { const m = parseJson(getSetting('maint_form')); ret
 router.get('/prod/maint/form/pages', h((req, res) => {
   const m = maintFormMeta(); if (!m) throw new HttpError(404, 'No ticket form has been uploaded yet');
   res.set('Cache-Control', 'no-store');
-  res.json({ ...m, pages: maintForm.pages(fs.readFileSync(MAINT_FORM)) });
+  const buf = fs.readFileSync(MAINT_FORM);
+  res.json({ ...m, pages: maintForm.pages(buf, m.layout || null), ...(orgCanEdit(req) ? { sheets: maintForm.sheets(buf) } : {}) });
+}));
+// the admin's pages: which cells make each page ({ layout: [{ sheet, ref: 'A1:K45' }] }; empty: the sheets as they are)
+router.put('/prod/maint/form/layout', h((req, res) => {
+  if (!orgCanEdit(req)) throw new HttpError(403, 'Only an admin can change the ticket form');
+  const m = maintFormMeta(); if (!m) throw new HttpError(404, 'No ticket form has been uploaded yet');
+  let layout; let pages; try { layout = maintForm.cleanLayout(req.body?.layout); pages = maintForm.check(fs.readFileSync(MAINT_FORM), layout); } catch (err) { throw new HttpError(400, err.message); }
+  const meta = { ...m, layout, pages: pages.length, sides: pages.map((p) => p.sheet) };
+  setSetting('maint_form', JSON.stringify(meta)); res.json(meta);
 }));
 router.post('/prod/maint/form', express.raw({ type: () => true, limit: '20mb' }), h((req, res) => {
   if (!orgCanEdit(req)) throw new HttpError(403, 'Only an admin can change the ticket form');
   if (!req.body?.length) throw new HttpError(400, 'Choose the form (an Excel workbook)');
   let pages; try { pages = maintForm.check(req.body); } catch (err) { throw new HttpError(400, err.message); }
+  // (the pages set for the last one kept, when they still fit this one)
+  let layout = maintFormMeta()?.layout || null; if (layout) { try { pages = maintForm.check(req.body, layout); } catch { layout = null; } }
   fs.mkdirSync(path.dirname(MAINT_FORM), { recursive: true }); fs.writeFileSync(MAINT_FORM, req.body);
   const name = String(req.query.name || 'Ticket form.xlsx').replace(/[\\/]/g, ' ').trim().slice(0, 120) || 'Ticket form.xlsx';
-  const meta = { name, uploaded_at: nowIso(), by: whoIs(req), pages: pages.length, sides: pages.map((p) => p.sheet) };
+  const meta = { name, uploaded_at: nowIso(), by: whoIs(req), pages: pages.length, sides: pages.map((p) => p.sheet), layout };
   setSetting('maint_form', JSON.stringify(meta));
   log.info('Maintenance ticket form uploaded', { by: meta.by, pages: meta.pages });
   res.json(meta);

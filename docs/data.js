@@ -81,7 +81,7 @@ window.TIMELINE = {
     text: 'With accounts on, deleting a Notebook page that was linked to a meeting, a task or another page stopped with an error. It now deletes, and its links go with it.' },
   { id: 'maint-ticket-form', date: '2026-12-21', area: 'production', title: 'The paper ticket form, printed from SITHUB',
     text: 'An admin uploads the machine ticket form as an Excel workbook, and everyone prints it from Machine tickets with Print form. The workbook stays on the server: it can be printed, not opened or changed.',
-    points: ['Each sheet is a page, so a front and a back print as the form\'s two sides', 'Print areas and page breaks are kept', 'The admin sees the pages as they will print, and can replace or remove the form'] },
+    points: ['Each sheet is a page, so a front and a back print as the form\'s two sides', 'Print areas and page breaks are kept', 'Or the admin sets each page by its cells, so a form with both sides on one sheet prints on two pages', 'The admin sees the pages as they will print, and can replace or remove the form'] },
   { id: 'shelf-card-margin', date: '2026-12-21', area: 'production', title: 'Shelf cards printed further in from the edge',
     text: 'What is on a shelf card now sits a little further in from its edges, so the lip of the bin\'s label holder no longer covers the name, the place or the code.' },
   { id: 'inv-basket', date: '2026-12-21', area: 'production', title: 'A basket for taking parts out',
