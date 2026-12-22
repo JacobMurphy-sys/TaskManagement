@@ -1353,6 +1353,22 @@ body.nomod-projects [data-action="new-project"] { display: none !important; }
 .ba-form .mod-ticks { margin-top: 4px; }
 .mod-ticks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .mod-ticks label { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.ba-h { font-size: 14px; margin: 16px 0 4px; }
+#ba-back { border-top: 1px solid var(--line, #ddd); margin-top: 14px; }
+.ba-copies td { vertical-align: top; }
+.ba-copies td.ba-nums, .ba-copies th { white-space: nowrap; }
+.ba-copies code { word-break: break-all; }
+.ba-tiles { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.ba-tile { display: flex; flex-direction: column; min-width: 92px; padding: 6px 10px; border-radius: 8px; background: var(--accent-soft); }
+.ba-tile b { font-size: 18px; }
+.ba-tile span { font-size: 12px; opacity: .8; }
+.ba-tile.warn, .ba-blk.warn { background: color-mix(in srgb, #e8a400 22%, transparent); }
+.ba-blk { padding: 6px 10px; border-radius: 8px; background: var(--accent-soft); margin: 4px 0; font-size: 13px; }
+.ba-blk.out { background: color-mix(in srgb, #d33 14%, transparent); }
+.ba-result h4 { margin: 12px 0 4px; font-size: 13px; }
+.ba-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.5; max-height: 260px; overflow: auto; }
+.ba-both { border-left: 3px solid #e8a400; padding: 2px 0 4px 10px; margin: 8px 0; }
+.ba-note { margin: 2px 0 8px; }
 .acct-mods { flex-basis: 100%; }
 .acct-mods > span { display: block; margin-bottom: 4px; }
 .acct-table select[name=role] { min-width: 86px; }

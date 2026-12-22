@@ -1,6 +1,6 @@
 # Plan: Breakaway — a portable copy of chosen modules
 
-**Status: the one-way breakaway is built (on dev, 22 December 2026); Maintenance's way back is not.** Agreed 22 December 2026. Replaces `maintenance-copy.md` (kept for its background).
+**Status: the one-way breakaway and Maintenance's way back are built (on dev, 22 December 2026).** Agreed 22 December 2026. Replaces `maintenance-copy.md` (kept for its background).
 
 ## What's wanted
 
@@ -61,9 +61,8 @@ Decisions made while building (open to change):
 - The Library and everyone's own work (projects, tasks, notes, meetings, messages, the Notebook, calendars, Home panels)
   are left out; sessions too.
 
-Still open from this part: **sign-in on the laptop** (accounts are copied as they are, so a copy from a server with
-accounts asks for the same usernames and passwords; nothing else decided); a zip download instead of a folder on the
-server; mapping the other modules.
+Still open from this part: a zip download instead of a folder on the server; mapping the other modules. (Sign-in on
+the laptop: decided and built, below.)
 
 ## Maintenance's way back (proposed)
 
@@ -77,20 +76,60 @@ server; mapping the other modules.
 - **The import shows a preview first** (new, updated, unchanged, and anything also changed on the server since) and
   writes nothing until confirmed. Importing the same file twice changes nothing.
 
+## Decided for Maintenance's way back (22 December 2026)
+
+- **Numbers: a block set aside.** At breakaway the server reserves a block of MNT- and INV- numbers for the copy
+  (e.g. MNT-5000 to MNT-5099); the laptop numbers new tickets and parts from its block, so what's printed on the laptop
+  (shelf cards, paper forms) keeps its number for good. The server never gives out a number from a reserved block.
+- **Changed on both sides: the laptop wins, and it's listed.** The import applies the laptop's change and lists every
+  record that had also changed on the server since the breakaway (or the last import), for someone to look at.
+- **Sign-in: only Maintenance people.** A copy brings only the accounts that have the Maintenance module (with their
+  passwords); nobody else can sign in on the laptop. (The built breakaway still copies every account: to change.)
+
+## Built: Maintenance's way back (dev, 22 Dec 2026)
+
+Code: `src/wayback.js` (the block, the export, the import), the uid columns and their triggers in `src/schema.js`
+(`maint_issues.uid`, `maint_parts.uid`, `maint_stock.uid`, tables `breakaway_gone`, `breakaway_base`, `breakaway_copies`,
+`breakaway_seen`), the block check in `src/api.js` (`insertRow`), the reserve and the accounts filter in `src/breakaway.js`
+and `src/accounts.js` (`breakawayAccounts`, routes `/server/breakaway/import`, `/breakaway/copy`, `/breakaway/export`),
+the cards in `public/accounts.js` (`breakawayCopyDraw`, `breakawayBackDraw`). Tested in `scripts/smoke-test.js` (the
+Breakaway block, and the accounts that come along in the accounts block). All of it dev-only with Breakaway.
+
+Decisions made while building (open to change):
+- **Block size:** 200 ticket and 200 part numbers by default, typed at breakaway (10 to 5000). The server takes the next
+  numbers after its last one and carries on after the block (its counter moves past it), so it can never give one out.
+- **Near the end of a block:** Settings on the copy shows used and left; with a tenth (at least 5) left it says it's
+  running low; used up, a new ticket or part is refused with: export the changes, have them brought in, take a fresh copy.
+- **Breaking away again** while an older copy hasn't been brought in: allowed, with a question and a note on the card;
+  the old copy keeps its block, and its file can still be brought in later (each copy is known by its own id).
+- **Sign-in:** a copy brings the accounts that have one of its modules (ticked, or no modules set, which means all) with
+  their passwords, and the account that made it. Other admins (who have every module) stay on the server: someone who
+  manages the copy is the one who made it. Accounts off on the server: none (the copy has none either).
+- **Who exports:** anyone on the copy (it only has Maintenance people); the copy's card is shown to all of them.
+- **What the copy knows:** at breakaway its database keeps each ticket and part as it was (`breakaway_base`) and its own
+  record (settings `breakaway_copy`: its id, the server's id, its blocks, the last stock change it started with).
+  The export holds every ticket and part that differs from that (or is new), every stock change made on the copy,
+  deletions (`breakaway_gone`, filled by triggers), the pick lists and the machine list. Each export holds everything
+  since breakaway: simplest, and the import is idempotent.
+- **The import (server):** the file must name this server (`install_id`) and a copy it made. Field by field: a field the
+  copy changed (against the record as the last import of that copy brought it, `breakaway_seen`, else as it was at
+  breakaway) goes in; where the server had changed the same field too, the copy wins and it's listed with the value it
+  replaced; the server's changes to other fields stay (listed as changed on both, nothing replaced). A ticket or part
+  deleted on the server but changed on the copy comes back (listed); deleted on the copy, it's deleted on the server
+  (listed if the server had changed it). A new ticket or part keeps its number (from the block); if that number were
+  taken it would get a new one, listed. Stock changes are added by uid, once; the part's stock moves by each change
+  (never below 0); one whose part was deleted on the server is left out (counted). Pick lists: the copy's additions are
+  added (nothing removed). The machine list isn't changed (it's Planning's, and the copy can't edit it). A ticket's
+  improvement project stays the server's. The preview is the same work in a transaction that's rolled back. The import
+  is logged in the activity log and the app log.
+- **The file:** JSON (`SITHUB Maintenance changes - <copy> - <date time>.json`); the ticket form and other files don't
+  travel (the copy can't change the form: it's an admin's upload on the server).
+
 ## Still to decide
 
-- **New tickets and parts on the laptop: their numbers.** MNT- and INV- numbers come from one list for the site. A copy
-  can't take numbers from the server while it's away. Options: the laptop gives temporary numbers (e.g. `MNT-L-0001`)
-  and the server gives the real ones on import (printed shelf cards would then change); or the server sets aside a block
-  of numbers for the copy at breakaway (cards keep their numbers).
-- **A record changed on both sides** since the breakaway: does the laptop's change always win ("updating any data based
-  on the import"), or is it listed for someone to check?
-- **Can the copy be broken away again** from the server later (a fresh copy), and what happens to a laptop copy that
-  hasn't been imported yet?
-- **Sign-in on the laptop:** its own accounts (copied from the server, the people Maintenance names), or open to whoever
-  has the laptop.
 - **Which other modules make sense to break away:** Maintenance is fairly self-contained; Prod Management reads many
   network files and would be little use away from them.
+- **A new block for a copy without a fresh copy** (sent back with the import), if taking a fresh copy turns out to be a nuisance.
 
 ## Effort (estimated)
 

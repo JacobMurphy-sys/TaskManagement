@@ -137,6 +137,7 @@ function pick(body, keys) {
 
 // 🔢 universal numbers: from the site-wide id, given as the system (the trigger that gives them runs while the new row
 // isn't yet in its maker's list of what they can see, so it would be ignored for them)
+const wayback = require('./wayback');
 const REF_OF = { projects: ['project_code', 'PRJ-'], capex: ['ref', 'CAPEX-'], maint_issues: ['ref', 'MNT-'], maint_parts: ['urn', 'INV-'] };
 function stampRef(table, row) {
   const r = REF_OF[table]; if (!r || !row?.id) return row;
@@ -148,6 +149,7 @@ function insertRow(table, fields) {
   // 👤 a task made by someone signed in, given to no one: theirs
   if (table === 'tasks' && !String(fields.owner || '').trim() && db.viewer()?.person) fields = { ...fields, owner: db.viewer().person };
   if (REF_OF[table]) fields = { ...fields, [REF_OF[table][0]]: undefined }; // never typed: given below
+  if (table === 'maint_issues' || table === 'maint_parts') wayback.blockCheck(table); // 🧳 a Maintenance copy: only from its own block of numbers
   const keys = Object.keys(fields).filter((k) => fields[k] !== undefined); // unset -> column default
   return stampRef(table, db.get(
     `INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')}) RETURNING *`,
@@ -7405,6 +7407,7 @@ function fmtValue(field, v, currency = null) {
 // Turns an audit_log row into a human sentence (or null for noise).
 function describeAudit(e) {
   const d = e.new_data || e.old_data || {};
+  if (e.table_name === 'breakaway') return d.what || 'Maintenance changes brought in from a breakaway copy';
   const label = { projects: 'Project', tasks: d.parent_id ? 'Subtask' : 'Task', notes: 'Note', reminders: 'Reminder',
     ideas: `Idea${d.ref ? ` ${d.ref}` : ''}`, idea_notes: 'Idea note', areas: 'Area', settings: 'Setting',
     project_costs: 'Cost', task_links: 'Dependency', project_team: 'Team member', project_kpis: 'KPI',

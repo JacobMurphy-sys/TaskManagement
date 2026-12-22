@@ -474,14 +474,63 @@ router.post('/server/restart', h((req, res) => {
 router.get('/server/breakaway', h((req, res) => {
   needServer(req);
   const ba = require('./breakaway');
-  res.json({ offered: COPY_KEYS ? [] : ba.offered(MODULES), job: ba.status(), copy: !!COPY_KEYS, platform: process.platform });
+  res.json({ offered: COPY_KEYS ? [] : ba.offered(MODULES), job: ba.status(), copy: !!COPY_KEYS, platform: process.platform, block: ba.BLOCK,
+    copies: COPY_KEYS ? [] : require('./wayback').copies(), accounts: enabled() });
 }));
+// 🧳 who can sign in on a copy: the accounts with one of its modules (an account with no modules set has them all), and
+// whoever makes it; other admins (who have every module) stay on the server. Accounts off: null (no sign-in at all).
+function breakawayAccounts(keys, by) {
+  if (!enabled()) return null;
+  const want = keysOf(keys);
+  return db.all('SELECT id, username, role, owner, modules, training FROM accounts').filter((a) => {
+    if (by && String(a.username).toLowerCase() === String(by).toLowerCase()) return true;
+    if (a.training || a.role === 'admin' || a.owner) return false;
+    return a.modules === null || a.modules === undefined || [...keysOf(a.modules)].some((k) => want.has(k));
+  }).map((a) => a.id);
+}
 router.post('/server/breakaway', h((req, res) => {
   needServer(req);
   if (COPY_KEYS) throw bad('This is a copy broken away already: break away from the server\'s SITHUB instead');
   const b = req.body || {};
-  try { res.json(require('./breakaway').start({ modules: b.modules, folder: b.folder, name: b.name, port: b.port, by: req.account?.username || null, allModules: MODULES })); }
+  const by = req.account?.username || null;
+  const keys = (Array.isArray(b.modules) ? b.modules : String(b.modules || '').split(',')).map((k) => String(k).trim()).filter(Boolean);
+  try { res.json(require('./breakaway').start({ modules: keys, folder: b.folder, name: b.name, port: b.port, block: b.block, by, allModules: MODULES, accountIds: breakawayAccounts(keys, by) })); }
   catch (err) { throw bad(err.message, err.status || 400); }
+}));
+// 🧳 Maintenance's way back (src/wayback.js). On the server: a copy's changes file, previewed (nothing written) or imported.
+router.post('/server/breakaway/import', express.raw({ type: () => true, limit: '60mb' }), h((req, res) => {
+  needServer(req);
+  if (COPY_KEYS) throw bad('This is a copy: bring its changes into the server\'s SITHUB');
+  let file;
+  try { file = Buffer.isBuffer(req.body) ? JSON.parse(req.body.toString('utf8').replace(/^\uFEFF/, '')) : req.body; } catch { throw bad('That file can\'t be read: pick the .json file the copy\'s Export changes made'); }
+  const out = require('./wayback').importChanges(file, { apply: req.query.apply === '1', by: req.account?.person || req.account?.username || null });
+  if (out.applied) log.info(out.what);
+  res.json(out);
+}));
+// On a copy: where it stands (its numbers), and its changes as a file: downloaded, or saved into a folder (a shared drive)
+const needCopyMaint = (req) => {
+  if (!COPY_KEYS || !COPY_KEYS.has('maintenance')) throw bad('Only on a Maintenance copy broken away from the server', 404);
+  if (!canUse(req, 'maint')) throw bad('Your account doesn\'t include Maintenance', 403);
+};
+router.get('/breakaway/copy', h((req, res) => { needCopyMaint(req); res.json(require('./wayback').copyStatus()); }));
+router.get('/breakaway/export', h((req, res) => {
+  needCopyMaint(req);
+  const { file, name } = require('./wayback').exportChanges({ by: req.account?.person || null });
+  res.set('Content-Disposition', `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`);
+  res.type('application/json').send(JSON.stringify(file));
+}));
+router.post('/breakaway/export', h((req, res) => {
+  needCopyMaint(req);
+  const fs = require('fs'); const path = require('path');
+  const dir = String(req.body?.folder || '').trim();
+  if (!dir || !path.isAbsolute(dir)) throw bad('Type the whole path of the folder, e.g. S:\\Maintenance or \\\\server\\share\\Maintenance');
+  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw bad('That folder can\'t be found from this computer');
+  const { file, name, summary } = require('./wayback').exportChanges({ by: req.account?.person || null });
+  const to = path.join(dir, name);
+  try { fs.writeFileSync(to, JSON.stringify(file)); } catch (err) { throw bad(`Couldn't save it there (${err.code || err.message})`); }
+  try { db.run("INSERT INTO settings (key, value) VALUES ('breakaway_export_folder', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [dir]); } catch { /* not kept */ }
+  log.info(`Maintenance changes exported to ${to}`);
+  res.json({ file: to, ...summary });
 }));
 
 // ---- 🔑 the server PC's Windows password -----------------------------------------------------------

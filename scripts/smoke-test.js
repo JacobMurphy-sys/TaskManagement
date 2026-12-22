@@ -1210,12 +1210,19 @@ async function waitForServer() {
       await assert.rejects(call('POST', '/server/breakaway', { modules: ['maintenance'], folder: dest }), /isn't empty/);
       fs.rmSync(path.join(dest, 'in-the-way.txt'));
       const COPY_PORT = PORT - 2;
-      const j0 = await call('POST', '/server/breakaway', { modules: ['maintenance'], folder: dest, port: COPY_PORT });
+      const goneIssue = await call('POST', '/prod/maint', { description: 'Breakaway: to be deleted on the copy', machine: 'MX2' });
+      await assert.rejects(call('POST', '/server/breakaway', { modules: ['maintenance'], folder: dest, block: 3 }), /block of numbers/);
+      const j0 = await call('POST', '/server/breakaway', { modules: ['maintenance'], folder: dest, port: COPY_PORT, block: 10 });
       assert.equal(j0.status, 'working');
       let j = j0;
       for (let i = 0; i < 600 && j.status === 'working'; i++) { await new Promise((r) => setTimeout(r, 200)); j = (await call('GET', '/server/breakaway')).job; }
       assert.equal(j.status, 'done', `the breakaway finished (${j.error || j.step})`);
       assert.equal(j.name, 'SITHUB Maintenance');
+      // 🔢 its block of numbers: set aside on the server, which carries on after it
+      const [mntFrom, mntTo] = j.blocks.maint_issues; const [invFrom] = j.blocks.maint_parts;
+      assert.ok(mntFrom > goneIssue.id && mntTo === mntFrom + 9, 'ten ticket numbers set aside, after the last one given');
+      const srvAfter = await call('POST', '/prod/maint', { description: 'Breakaway: made on the server after the copy', machine: 'MX9' });
+      assert.ok(srvAfter.id > mntTo, `the server never gives out a number from the block (${srvAfter.ref})`);
       const env = fs.readFileSync(path.join(dest, '.env'), 'utf8');
       assert.ok(/^ONLY_MODULES=maintenance\r?$/m.test(env) && /^DATA_DIR=data\r?$/m.test(env) && new RegExp(`^PORT=${COPY_PORT}\\r?$`, 'm').test(env) && /^BROKEN_AWAY_AT=/m.test(env), 'its .env limits it to Maintenance, with the data beside it');
       assert.ok(fs.existsSync(path.join(dest, 'src', 'server.js')) && fs.existsSync(path.join(dest, 'Start SITHUB.bat')) && fs.existsSync(path.join(dest, 'node_modules', 'express')), 'the app, its packages and a start file');
@@ -1231,6 +1238,9 @@ async function waitForServer() {
           for (const t of ['projects', 'tasks', 'notes', 'meetings', 'tickets', 'messages', 'ideas', 'sessions', 'notebook']) assert.equal(n(`SELECT count(*) AS n FROM ${t}`), 0, `${t} left out`);
           assert.equal(n("SELECT count(*) AS n FROM audit_log WHERE table_name NOT LIKE 'maint_%'"), 0, 'only the Maintenance history');
           assert.equal(n("SELECT count(*) AS n FROM settings WHERE key = 'install_id'"), 0, 'it gets its own install id');
+          assert.equal(c.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'maint_issues'").get().seq, mntFrom - 1, 'the copy numbers from its block');
+          assert.ok(n('SELECT count(*) AS n FROM breakaway_base') >= 2 && JSON.parse(c.prepare("SELECT value FROM settings WHERE key = 'breakaway_copy'").get().value).copy_id, 'it knows what it started from, and which copy it is');
+          assert.equal(n('SELECT count(*) AS n FROM maint_issues WHERE uid IS NULL'), 0, 'every ticket has its uid');
         } finally { c.close(); }
         if (idea) assert.ok(idea.id, 'an idea on the server, left out above');
       }
@@ -1255,6 +1265,59 @@ async function waitForServer() {
         assert.equal((await get('/ideas')).status, 403, 'Ideas too');
         assert.deepEqual((await get('/projects')).data, [], 'no projects');
         assert.equal((await get('/server/breakaway')).data.offered.length, 0, 'a copy doesn\'t break away again');
+        // ↩ Maintenance's way back: work on the copy, and on the server meanwhile
+        const cc = async (method, u, body) => { const r = await fetch(CB + u, { method, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TaskManager' }, body: body ? JSON.stringify(body) : undefined });
+          const data = r.status === 204 ? null : await r.json(); if (!r.ok) throw new Error(`${method} ${u} -> ${r.status} ${JSON.stringify(data)}`); return data; };
+        const lapNew = await cc('POST', '/prod/maint', { description: 'Breakaway: guard loose (made on the laptop)', machine: 'MX9', owner: 'Riley Owner' });
+        assert.equal(lapNew.ref, `MNT-${String(mntFrom).padStart(4, '0')}`, 'a new ticket on the copy takes the first number of its block');
+        const lapPart = await cc('POST', '/maint/inv', { name: 'Breakaway guard bolt (laptop)', category: 'Mechanical', quantity: 5 });
+        assert.equal(lapPart.urn, `INV-${String(invFrom).padStart(4, '0')}`, 'and a new part too');
+        await cc('PATCH', `/prod/maint/${keepIssue.id}`, { owner: 'Laptop Owner', root_cause: 'Worn belt' });
+        await cc('POST', `/maint/inv/${keepPart.id}/stock`, { change: -1, machine: 'MX9' });
+        await cc('DELETE', `/prod/maint/${goneIssue.id}`);
+        const lists0 = (await cc('GET', '/maint/inv')).lists;
+        await cc('PUT', '/maint/inv/lists', { groups: [...lists0.groups, 'Laptop group'] });
+        for (let i = 2; i <= 10; i++) await cc('POST', '/prod/maint', { description: `Breakaway: laptop ticket ${i}`, machine: 'MX9' });
+        await assert.rejects(cc('POST', '/prod/maint', { description: 'one too many' }), /used all its ticket numbers/);
+        const cst = await cc('GET', '/breakaway/copy');
+        assert.ok(cst.blocks.maint_issues.left === 0 && cst.blocks.maint_parts.used === 1 && cst.copy.name === 'SITHUB Maintenance', 'where its numbers stand');
+        await call('PATCH', `/prod/maint/${keepIssue.id}`, { owner: 'Server Owner', priority: 4 });
+        await call('POST', `/maint/inv/${keepPart.id}/stock`, { change: -1, machine: 'MX4' });
+        const file = await cc('GET', '/breakaway/export');
+        assert.ok(file.kind === 'sithub-maintenance-changes' && file.tables.maint_issues.length === 11 && file.tables.maint_parts.length === 1 && file.stock.length === 2 && file.gone.length === 1, 'the export: what changed on the copy');
+        const shareDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sithub-share-'));
+        try {
+          const saved = await cc('POST', '/breakaway/export', { folder: shareDir });
+          assert.ok(fs.existsSync(saved.file) && saved.tickets === 11, 'saved into a folder (a shared drive)');
+          await assert.rejects(cc('POST', '/breakaway/export', { folder: path.join(shareDir, 'nope') }), /can't be found/);
+        } finally { fs.rmSync(shareDir, { recursive: true, force: true }); }
+        const send = async (f, apply) => { const r = await fetch(`${BASE}/server/breakaway/import${apply ? '?apply=1' : ''}`, { method: 'POST', body: JSON.stringify(f), headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } });
+          const data = await r.json(); if (!r.ok) throw new Error(data.error); return data; };
+        const pre = await send(file, false);
+        assert.deepEqual([pre.counts.new, pre.counts.updated, pre.counts.deleted, pre.counts.stock], [11, 1, 1, 2], 'the preview: new, updated, deleted, stock changes to add');
+        const both = pre.both.find((x) => x.num === keepIssue.ref);
+        assert.ok(both && both.replaced.some((f) => f.field === 'Owner' && f.server === 'Server Owner' && f.copy === 'Laptop Owner') && both.kept.includes('Priority'), 'the ticket changed on both sides is listed');
+        assert.equal((await call('GET', '/prod/maint')).items.find((x) => x.id === keepIssue.id).owner, 'Server Owner', 'the preview writes nothing');
+        const done = await send(file, true);
+        assert.ok(done.applied && done.counts.new === 11, 'brought in');
+        const items = (await call('GET', '/prod/maint')).items;
+        const k = items.find((x) => x.id === keepIssue.id);
+        assert.deepEqual([k.owner, k.priority, k.root_cause], ['Laptop Owner', 4, 'Worn belt'], 'the laptop wins on the field changed on both sides; the server keeps its own other change');
+        assert.ok(items.some((x) => x.ref === lapNew.ref && x.description === lapNew.description), 'the laptop\'s new ticket keeps its number');
+        assert.ok(!items.some((x) => x.id === goneIssue.id), 'deleted on the copy: deleted here too');
+        const part = await call('GET', `/maint/inv/${keepPart.id}`);
+        assert.equal(part.quantity, 2, 'stock: the takings on both sides count (4, one taken on each)');
+        assert.equal((await call('GET', `/maint/inv/${lapPart.urn}`)).quantity, 5, 'the laptop\'s new part, with its stock');
+        assert.ok((await call('GET', '/maint/inv')).lists.groups.includes('Laptop group'), 'what the copy added to the pick lists');
+        assert.ok((await call('GET', '/audit')).some((e) => e.table_name === 'breakaway' && /brought in from SITHUB Maintenance/.test(e.summary)), 'in the activity log');
+        const again = await send(file, true);
+        assert.ok(again.nothing && !again.applied && again.counts.unchanged === 12 && again.counts.stock_seen === 2, 'the same file again changes nothing');
+        assert.equal((await call('GET', `/maint/inv/${keepPart.id}`)).quantity, 2);
+        await assert.rejects(send({ ...file, server_id: 'another-server' }, false), /another SITHUB/);
+        await assert.rejects(send({ kind: 'something else' }, false), /isn't a Maintenance changes file/);
+        const srvLater = await call('POST', '/prod/maint', { description: 'Breakaway: made on the server after the import' });
+        assert.ok(srvLater.id > mntTo, 'still never from the block');
+        assert.equal((await call('GET', '/server/breakaway')).copies.find((x) => x.name === 'SITHUB Maintenance').imports, 1, 'the copy, its import counted');
         const ed = await (await fetch(`http://127.0.0.1:${COPY_PORT}/edition.js`)).text();
         assert.ok(ed.includes('"name":"SITHUB Maintenance"') && ed.includes('"tag":"Portable"'), 'it names itself');
         await fetch(`${CB}/shutdown`, { method: 'POST', headers: { 'X-Requested-With': 'TaskManager' } });
@@ -4967,6 +5030,23 @@ async function waitForServer() {
       r = await admin('POST', '/accounts', { username: 'mgr', person: 'Max Manager', password: 'mgr-pass-1', modules: ['projects', 'kpi', 'report'] });
       assert.deepEqual([r.data.modules, r.data.areas], [['basic', 'management', 'production', 'archive'], ['projects', 'team', 'capex', 'planning', 'cpm', 'kpi', 'sim', 'report']],
         'modules from the start; the old ones (projects, kpi, report) carried over — Reporting\'s A3 is Prod Management\'s now');
+      { // 🧳 a Maintenance copy brings only the accounts with Maintenance (and whoever made it): nobody else signs in on the laptop
+        await admin('POST', '/accounts', { username: 'fixer', person: 'Fran Fixer', password: 'fixer-pass-1', modules: ['maintenance'] });
+        const dest = fs.mkdtempSync(path.join(os.tmpdir(), 'sithub-breakaway-acc-'));
+        try {
+          let j = (await admin('POST', '/server/breakaway', { modules: ['maintenance'], folder: dest, port: PORT - 3 })).data;
+          for (let i = 0; i < 600 && j.status === 'working'; i++) { await new Promise((res) => setTimeout(res, 200)); j = (await admin('GET', '/server/breakaway')).data.job; }
+          assert.equal(j.status, 'done', `the breakaway finished (${j.error || j.step})`);
+          const { DatabaseSync } = require('node:sqlite');
+          const c = new DatabaseSync(path.join(dest, 'data', 'taskmgr.db'));
+          try {
+            const users = c.prepare('SELECT username, password_hash FROM accounts ORDER BY username').all();
+            assert.deepEqual(users.map((u) => u.username), ['boss', 'fixer'], 'only the Maintenance people (and the admin who made it) came along');
+            assert.ok(users.every((u) => /^scrypt\$/.test(u.password_hash)), 'with their passwords');
+          } finally { c.close(); }
+          assert.equal(j.accounts, 2);
+        } finally { fs.rmSync(dest, { recursive: true, force: true }); }
+      }
       // 🔒 the setup is for admins; your own appearance is yours
       assert.equal((await sam('PATCH', '/settings', { currency: '$' })).status, 403, 'settings are for admins');
       assert.equal((await sam('PATCH', '/settings', { report_last_sent: new Date().toISOString() })).status, 200, 'but the report can be marked sent');
