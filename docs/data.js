@@ -91,7 +91,8 @@ window.TIMELINE = {
   { id: 'shelf-card-margin', date: '2026-12-21', area: 'production', title: 'Shelf cards printed further in from the edge',
     text: 'What is on a shelf card now sits a little further in from its edges, so the lip of the bin\'s label holder no longer covers the name, the place or the code.' },
   { id: 'inv-bin-labels', date: '2026-12-22', area: 'production', title: 'Bin labels for the spare parts',
-    text: 'Beside the weekly shelf cards, a bin label: no day boxes, just where it\'s kept, the part\'s name in large print and a big QR code, the same size. Print one from a part, or a sheet for the parts shown.' },
+    text: 'Beside the weekly shelf cards, a bin label: no day boxes, just where it\'s kept, the part\'s name in large print and a big QR code, the same size. Print one from a part, or a sheet for the parts shown.',
+    points: ['Letters that drop below the line (g, p, y) are never cut off; a long name prints a little smaller, on three lines'] },
   { id: 'inv-basket', date: '2026-12-21', area: 'production', title: 'A basket for taking parts out',
     text: 'Change stock has a second way in beside the shelf cards: a basket. Go round with the scanner and each scan adds one of that part; scan it again for another. Then take them all out at once.',
     points: ['Each line has its own date, machine and note, so one round can cover several jobs', 'Counts can be changed with minus and plus, or typed', 'A part with more in the basket than in stock is marked, and nothing is taken out until it is put right', 'The basket is kept until it is taken out or emptied, so a round can be finished later', 'A basket button at the top of the Inventory opens it and shows how many are in it'] },
@@ -603,6 +604,7 @@ window.TIMELINE = {
 
   // 🎬 The blooper reel: the hidden easter egg (click the logo five times, type "oops", or find the 🐞)
   BLOOPERS: [
+  { date: '2026-12-22', title: 'The bearing that lost its tail', text: 'The new bin labels packed the part\'s name so tightly that every g, p and y had the bottom of its tail trimmed off. A Roller Bearing came out as a Roller Bearin-something.', lesson: 'Big type still needs room below the line.' },
   { date: '2026-12-21', title: 'The form that said nothing', text: 'The new All day option came with a Last day box, hidden while All day is off. The hidden box kept the date limit from the entry before, so the browser quietly refused to send the next ordinary meeting: no message, no error, the Create button simply did nothing.', lesson: 'A field you hide is still checked. Switch it off, not just out of sight.' },
   { date: '2026-12-17', title: 'Looking up every remake, one by one', text: 'The new link from remakes to machines and operators looked each remake up in the production report on its own. With a whole year of remakes and over 170,000 production rows, opening Production took so long that the watchdog stepped in and restarted the app, which at least showed the watchdog works.', lesson: 'Test new lookups at the size of the real data, not the size of the sample.' },
   { date: '2026-12-17', title: 'The app that wouldn\'t leave the party', text: 'Every time SITHUB was asked to stop, it said goodbye, switched off the lights, and then waited by the door for a debugger, still holding the keys to the database. We went looking for whoever had invited the debugger, checked the PC\'s settings, and found it was SITHUB\'s own watchdog, standing right behind it.', lesson: 'Before blaming the guest list, check who you brought along yourself.' },
