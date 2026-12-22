@@ -77,18 +77,21 @@ server; mapping the other modules.
 - **The import shows a preview first** (new, updated, unchanged, and anything also changed on the server since) and
   writes nothing until confirmed. Importing the same file twice changes nothing.
 
+## Decided for Maintenance's way back (22 December 2026)
+
+- **Numbers: a block set aside.** At breakaway the server reserves a block of MNT- and INV- numbers for the copy
+  (e.g. MNT-5000 to MNT-5099); the laptop numbers new tickets and parts from its block, so what's printed on the laptop
+  (shelf cards, paper forms) keeps its number for good. The server never gives out a number from a reserved block.
+- **Changed on both sides: the laptop wins, and it's listed.** The import applies the laptop's change and lists every
+  record that had also changed on the server since the breakaway (or the last import), for someone to look at.
+- **Sign-in: only Maintenance people.** A copy brings only the accounts that have the Maintenance module (with their
+  passwords); nobody else can sign in on the laptop. (The built breakaway still copies every account: to change.)
+
 ## Still to decide
 
-- **New tickets and parts on the laptop: their numbers.** MNT- and INV- numbers come from one list for the site. A copy
-  can't take numbers from the server while it's away. Options: the laptop gives temporary numbers (e.g. `MNT-L-0001`)
-  and the server gives the real ones on import (printed shelf cards would then change); or the server sets aside a block
-  of numbers for the copy at breakaway (cards keep their numbers).
-- **A record changed on both sides** since the breakaway: does the laptop's change always win ("updating any data based
-  on the import"), or is it listed for someone to check?
 - **Can the copy be broken away again** from the server later (a fresh copy), and what happens to a laptop copy that
   hasn't been imported yet?
-- **Sign-in on the laptop:** its own accounts (copied from the server, the people Maintenance names), or open to whoever
-  has the laptop.
+- **A block running out:** how big a block, and what the laptop does when it's used up (a new block needs the server).
 - **Which other modules make sense to break away:** Maintenance is fairly self-contained; Prod Management reads many
   network files and would be little use away from them.
 
