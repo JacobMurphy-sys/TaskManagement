@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-22 | Breakaway: a portable copy of chosen modules, from Settings › Server (71113d6) | adapted | nl-settings.js moves the page's Breakaway card (or, on a copy, its *This copy* card) out of the hidden leftovers into the System tab as a card of its own (moved, not copied, so it works as before). nl.css: a broken-away copy's longer name (SITHUB Maintenance, Portable) goes onto two lines in the sidebar instead of being cut off. Checked at 1440: a Maintenance copy made from System, the copy started: sidebar shows Home, Tasks, Calendar, Notebook and Maintenance only, System shows where it came from; no page errors. |
 | 2026-12-22 | Inventory: Import, ABC, bin labels, blank cards and Config in a ⋯ menu (d1fa010) | works as is | The row's details.dd becomes the head's ⋯ (nl-pages adopts a dd); checked: the corner keeps Report and + Add a part, each menu item opens its window. The nl-built Copy link and Print items no longer show on this page. |
 | 2026-12-22 | Bin labels: the whole name always fits, sized to it | works as is | The printed label is the same in both layouts. |
 | 2026-12-22 | Change stock opens on the basket | works as is | The same window in both layouts. Checked in the new layout: Basket first and open, shelf cards remembered once chosen. |

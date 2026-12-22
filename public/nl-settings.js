@@ -6,7 +6,8 @@
 //                categories, policy deployment, one at a time) | Sidebar pages (grouped as the sidebar, with ↑ ↓)
 //   Accounts     the accounts as a table; the one picked opens beside it (role, modules with presets, extra rights,
 //                password, deactivate, remove); "+ Add account" opens the add form there
-//   System       the shared server (log, restart), the server PC's password, backups, the activity log, Stop server
+//   System       the shared server (log, restart), the server PC's password, Breakaway (or this copy's details),
+//                backups, the activity log, Stop server
 // The team pack is in the ⋯ menu. The account menu loses what moved here (dark mode, desktop alerts, change
 // password, activity log, backups, stop server: nl.css); the trial's own switch stays there too. The same endpoints and rules as the old page: nothing new is saved.
 
@@ -72,7 +73,7 @@ async function nlSettingsAfter() {
 
   wrap.innerHTML = tabs.map(([k]) => `<div class="nl-set-pane nl-set-${k}" data-nl-pane="${k}" ${k === tab ? '' : 'hidden'}></div>`).join('');
   nlSetPrefs($('[data-nl-pane="prefs"]', wrap), hold);
-  nlSetSystem($('[data-nl-pane="system"]', wrap), has.server);
+  nlSetSystem($('[data-nl-pane="system"]', wrap), has.server, hold);
   nlSetHead(tabs, tab, hold);
   wrap.addEventListener('click', nlSetClick); wrap.addEventListener('change', nlSetChange);
   wrap.addEventListener('keydown', (e) => { const r = e.target.closest?.('tr[data-nls="acct-pick"]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); r.click(); } });
@@ -363,7 +364,17 @@ async function nlSetAcctSave(body, msg, again) {
 }
 
 // ---- Server -----------------------------------------------------------------------------------------
-function nlSetSystem(pane, server) {
+// Breakaway (accounts.js breakawayCardHtml): the card the page drew, moved (not copied) into a System card of its own
+function nlSetBreakaway(hold) {
+  const card = [...(hold?.querySelectorAll('.card') || [])].find((c) => /^Server: (Breakaway|this copy)/.test(c.querySelector(':scope > h2')?.textContent || ''));
+  if (!card) return '';
+  const title = /this copy/.test(card.querySelector(':scope > h2').textContent) ? 'This copy' : 'Breakaway';
+  card.querySelector(':scope > h2').remove();
+  nlSetBreakaway.parts = [...card.childNodes];
+  return `<section class="card nl-scard nl-set-ba"><div class="nl-scard-h"><h2>${title}</h2></div><div id="nl-set-ba"></div></section>`;
+}
+function nlSetSystem(pane, server, hold) {
+  const ba = nlSetBreakaway(hold);
   const backups = !!$('#top-menu a[data-nav="backups"]') && !$('#top-menu a[data-nav="backups"]').hidden;
   const stop = !!$('#top-menu .stop-server');
   pane.innerHTML = `<div class="nl-srv"><div class="nl-set-col">
@@ -375,10 +386,12 @@ function nlSetSystem(pane, server) {
       <div class="nl-set-row"><span class="small muted">Every change made, when and by whom (the latest 500).</span><a class="nl-btn" href="#/log">Open the log</a></div></section>
     </div><div class="nl-set-col">
     ${server ? '<section class="card nl-scard"><div id="srv-pw"></div></section>' : ''}
+    ${ba}
     ${stop ? `<section class="card nl-scard nl-set-stop"><div class="nl-scard-h"><h2>Stop SITHUB</h2></div>
       <div class="nl-set-row"><span class="small muted">Shuts SITHUB down on this PC. Reminders won't pop up until it's started again (start-hidden.vbs or start.bat in the app folder).</span>
       <button type="button" class="nl-btn nl-warn" data-action="stop-server">Stop server</button></div></section>` : ''}
     </div></div>`;
+  if (ba) $('#nl-set-ba', pane)?.append(...nlSetBreakaway.parts);
   if (backups) nlSetBackups();
 }
 async function nlSetBackups() {

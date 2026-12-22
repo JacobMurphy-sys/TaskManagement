@@ -1163,6 +1163,9 @@ body.nl #nl-side .nl-rail-btn .nl-ico { width: 16px; height: 16px; }
 body.nl #nl-side :is(.nl-nav a, .nl-bottom .nl-row, .nl-bottom #bell, .nl-bottom #mail-btn, .nl-bottom #notices-btn, .nl-bottom #menu-btn) { padding-left: 9px; }
 body.nl #nl-side .nl-search { padding-left: 8px; }
 body.nl #nl-side .nl-brand { padding-left: 6px; }
+/* a longer name (a broken-away copy: SITHUB Maintenance, Portable) goes onto two lines rather than being cut off */
+html[data-edition="offline"] body.nl #nl-side .nl-brand:has(.edition-tag) { height: auto; min-height: 46px; }
+html[data-edition="offline"] body.nl #nl-side .nl-brand:has(.edition-tag) .brand-name { white-space: normal; line-height: 1.2; min-width: 0; font-size: .95rem; }
 
 /* Capacity: the technologies' tiles as chips at the right of the tabs row (nl-cpm.js) */
 body.nl .nl-cap-r { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-bottom: 4px; }
