@@ -722,11 +722,17 @@ const outlookState = (link) => (link ? { connected: true, hint: outlookHint(link
 // an account's Outlook events touching [from, to): those already in SITHUB as a meeting (same start, same title) left out
 function outlookFor(owner, from, to) {
   const fromDay = from.slice(0, 10); const toDay = to.slice(0, 10);
-  const rows = db.all(`SELECT id, starts_at, ends_at, all_day, title, location, private FROM outlook_events WHERE owner = ?
+  const rows = db.all(`SELECT id, uid, starts_at, ends_at, all_day, title, location, private FROM outlook_events WHERE owner = ?
     AND ((all_day = 0 AND ends_at > ? AND starts_at < ?) OR (all_day = 1 AND ends_at > ? AND starts_at <= ?)) ORDER BY starts_at`, [owner, from, to, fromDay, toDay]);
   if (!rows.length) return [];
   const ours = new Set(db.all('SELECT held_at, title FROM meetings WHERE held_at >= ? AND held_at < ?', [from, to]).map((m) => `${new Date(m.held_at).toISOString().slice(0, 16)}|${String(m.title).trim().toLowerCase()}`));
-  return rows.filter((e) => e.all_day || !ours.has(`${e.starts_at.slice(0, 16)}|${String(e.title).trim().toLowerCase()}`))
+  // made into a SITHUB meeting: that event (its UID and start; or its UID alone when it's a one-off, so it stays hidden
+  // when it's moved in Outlook) isn't shown any more
+  const linked = db.all('SELECT outlook_uid AS uid, outlook_start AS start FROM meetings WHERE outlook_start IS NOT NULL');
+  const linkKeys = new Set(linked.map((l) => `${l.uid || ''}|${l.start}`)); const linkUids = new Set(linked.map((l) => l.uid).filter(Boolean));
+  const once = linkUids.size ? new Set(db.all("SELECT uid FROM outlook_events WHERE owner = ? AND uid IS NOT NULL AND uid <> '' GROUP BY uid HAVING COUNT(*) = 1", [owner]).map((r) => r.uid)) : new Set();
+  const made = (e) => linkKeys.has(`${e.uid || ''}|${e.starts_at}`) || (e.uid && linkUids.has(e.uid) && once.has(e.uid));
+  return rows.filter((e) => !made(e) && (e.all_day || !ours.has(`${e.starts_at.slice(0, 16)}|${String(e.title).trim().toLowerCase()}`)))
     .map((e) => ({ id: `o${e.id}`, outlook: true, all_day: !!e.all_day, held_at: e.all_day ? e.starts_at : e.starts_at, ends_at: e.ends_at,
       duration_min: e.all_day ? 0 : Math.max(5, Math.round((new Date(e.ends_at) - new Date(e.starts_at)) / 60000)), title: e.title, location: e.location || '', private: !!e.private }));
 }
@@ -2307,7 +2313,10 @@ router.post('/meetings', h((req, res) => {
   if (projectId && !db.get('SELECT 1 FROM projects WHERE id = ?', [projectId])) throw notFound('Project');
   const calendarId = req.body.calendar_id ? calCanAdd(req, req.body.calendar_id) : null;
   meetingSpan(req.body, fields, fields.held_at);
-  const m = insertRow('meetings', { ...fields, title: String(fields.title).trim(), project_id: projectId, task_id: taskId, calendar_id: calendarId });
+  // made from one of the person's Outlook events ('o12'): linked to it, so the Outlook copy goes from the calendar
+  const ol = /^o\d+$/.test(String(req.body.outlook_ev || '')) ? db.get('SELECT uid, starts_at FROM outlook_events WHERE id = ? AND owner = ?', [Number(String(req.body.outlook_ev).slice(1)), nbOwner(req)]) : null;
+  const m = insertRow('meetings', { ...fields, title: String(fields.title).trim(), project_id: projectId, task_id: taskId, calendar_id: calendarId,
+    ...(ol ? { outlook_uid: ol.uid || null, outlook_start: ol.starts_at } : {}) });
   res.status(201).json(getMeeting(m.id));
 }));
 

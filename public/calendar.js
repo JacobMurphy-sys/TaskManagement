@@ -463,10 +463,10 @@ function outlookEventDialog(e) {
   openModal(`<div class="modal-head"><h2 style="margin:0">${esc(e.title)}</h2><button class="icon" data-action="close-modal">✕</button></div>
     <p style="margin:0 0 4px"><b>${esc(olWhen(e))}</b></p>${e.location ? `<p class="muted" style="margin:0 0 4px">${esc(e.location)}</p>` : ''}
     <p class="small muted" style="margin:10px 0">From your Outlook calendar${e.private ? ' (marked private there, so only shown as busy)' : ''}. It's read-only here: change or cancel it in Outlook, and SITHUB follows within 15 minutes.</p>
-    ${e.all_day || e.private ? '' : `<p class="small" style="margin:0 0 10px">To keep notes and actions for it in SITHUB, make it a SITHUB meeting: it then shows as that instead of the Outlook copy.</p>`}
+    ${e.all_day || e.private ? '' : `<p class="small" style="margin:0 0 10px">To keep notes and actions for it in SITHUB, make it a SITHUB meeting: it then shows as that, and the Outlook copy goes from the calendar (even if you change its title or time). Delete the SITHUB meeting and the Outlook one comes back.</p>`}
     <div class="row" style="justify-content:flex-end;gap:6px"><button type="button" data-action="close-modal">Close</button>
       ${e.all_day || e.private ? '' : '<button type="button" class="primary" id="ol-make">Make it a SITHUB meeting</button>'}</div>`);
-  $('#ol-make')?.addEventListener('click', () => newMeetingDialog({ at: e.held_at, duration: e.duration_min || 60, title: e.title, location: e.location, pickProject: true }));
+  $('#ol-make')?.addEventListener('click', () => newMeetingDialog({ at: e.held_at, duration: e.duration_min || 60, title: e.title, location: e.location, pickProject: true, outlookEv: e.id }));
 }
 // linking a published Outlook calendar (its ICS link), reading it now, or unlinking it
 async function outlookDialog() {
