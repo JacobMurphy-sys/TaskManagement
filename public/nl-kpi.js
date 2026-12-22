@@ -10,43 +10,126 @@
 
 const nlKpiOn = () => typeof nlOn === 'function' && nlOn();
 
-// ---- the commentary across the top, in tabs: a column at a time (Volume story, Compliance, Executive Summary), and in
-// it a section at a time, its topics side by side; it stays at the top while the A3 (full width under it) scrolls, and
-// folds down to its tabs. a3edit.js draws it as before: this sorts what it drew into the tabs after each drawing.
+// ---- the weekly report: the A3 takes the page; a box clicked on it opens a small editor for that topic beside it (the
+// quick way); the whole commentary is a sidebar on the right (a quarter of the width, folding to a thin rail) with a
+// tab per column and per section, for the order of topics and the suggestions. a3edit.js draws the commentary as
+// before: this sorts it into tabs after each drawing, and the quick editor is a copy of a topic whose every change is
+// passed to the topic itself, so it's saved, fitted and drawn on the A3 exactly as when written in the sidebar.
 const nlA3ColName = (c) => $('.a3ed-colhead h3', c)?.textContent.trim() || '';
 const nlA3SecName = (d) => $('summary b', d)?.textContent.trim() || '';
 const nlA3Secs = (c) => $$(':scope > details.a3ed-sec', c).filter((d) => !d.classList.contains('kept'));
+const nlA3Open = () => !!store.get('nlA3Side', false);
+function nlA3Side(open) {
+  store.set('nlA3Side', open); nlA3Tabs();
+}
 function nlA3Tabs() {
   const host = $('#a3ed'); if (!host || !nlKpiOn()) return;
-  host.closest('.a3ed-layout')?.classList.add('nl-a3-top');
-  const cols = $$(':scope > section.a3ed-col', host); $('.nl-a3bar', host)?.remove(); if (!cols.length) return;
+  const lay = host.closest('.a3ed-layout'); const was = lay?.className;
+  lay?.classList.add('nl-a3-side'); lay?.classList.toggle('closed', !nlA3Open());
+  if (lay && lay.className !== was && typeof window.onresize === 'function') setTimeout(() => window.onresize()); // (the A3 fitted to its new width)
+  $('.nl-a3bar', host)?.remove(); $('.nl-a3rail', host)?.remove();
+  const rail = document.createElement('button'); rail.type = 'button'; rail.className = 'nl-a3rail'; rail.title = 'Open the commentary: every topic, their order and the suggestions';
+  rail.innerHTML = '<span aria-hidden="true">‹</span><span class="nl-a3rail-t">Commentary</span>'; rail.onclick = () => nlA3Side(true);
+  host.prepend(rail);
+  const cols = $$(':scope > section.a3ed-col', host); if (!cols.length) { nlA3PopFill(); return; }
   const col = cols.find((c) => nlA3ColName(c) === store.get('nlA3Col', '')) || cols[0]; const colName = nlA3ColName(col);
   const secs = nlA3Secs(col); const sec = secs.find((d) => nlA3SecName(d) === store.get(`nlA3Sec:${colName}`, '')) || secs[0];
-  const folded = !!store.get('nlA3Fold', false);
   const bar = document.createElement('div'); bar.className = 'nl-a3bar';
   bar.innerHTML = `<div class="nl-a3cols" role="tablist" aria-label="Commentary columns">${cols.map((c, i) => { const meter = $('.a3ed-meter', c);
-      return `<button type="button" role="tab" aria-selected="${c === col}" data-nl-a3col="${i}" class="${meter?.classList.contains('over') ? 'bad' : ''}">${esc(nlA3ColName(c))}<span class="nl-a3meter">${esc(meter?.textContent.trim().replace(/ rows used/, '') || '')}</span></button>`; }).join('')}
-      <span class="spacer"></span><button type="button" class="nl-a3fold" data-nl-a3fold aria-expanded="${!folded}" title="${folded ? 'Open the commentary' : 'Fold the commentary down to its tabs (more room for the A3)'}">${folded ? 'Open ▾' : 'Fold ▴'}</button></div>
+      return `<button type="button" role="tab" aria-selected="${c === col}" data-nl-a3col="${i}" class="${meter?.classList.contains('over') ? 'bad' : ''}" title="${esc(`${nlA3ColName(c)}: ${meter?.textContent.trim() || ''}`)}">${esc(nlA3ColName(c))}<span class="nl-a3meter">${esc(meter?.textContent.trim().replace(/ rows used.*/, '') || '')}</span></button>`; }).join('')}
+      <span class="spacer"></span><button type="button" class="nl-a3fold" data-nl-a3close title="Fold the commentary away (the A3 takes the width; click a box on it to write)" aria-label="Fold the commentary away">›</button></div>
     <div class="nl-a3secs" role="tablist" aria-label="${esc(colName)}: sections">${secs.map((d, i) => { const bad = $('summary .chip.overdue', d); const n = $('summary .small.muted', d)?.textContent.trim() || '';
       return `<button type="button" role="tab" aria-selected="${d === sec}" data-nl-a3sec="${i}" class="${bad ? 'bad' : ''}" title="${esc(`${nlA3SecName(d)}${n ? ` · ${n}` : ''}${bad ? ` · ${bad.textContent.trim()}` : ''}`)}">${esc(nlA3SecName(d))}${bad ? ' <span class="nl-a3bad" aria-hidden="true">!</span>' : ''}</button>`; }).join('')}</div>`;
   host.insertBefore(bar, cols[0]);
-  host.classList.toggle('nl-a3-folded', folded);
   cols.forEach((c) => c.classList.toggle('nl-a3-off', c !== col));
   for (const c of cols) for (const d of $$(':scope > details.a3ed-sec', c)) { const on = d === sec; d.classList.toggle('nl-a3-off', !on); if (on && !d.open) d.open = true; }
   bar.onclick = (e) => {
     const cb = e.target.closest('[data-nl-a3col]'); const sb = e.target.closest('[data-nl-a3sec]');
-    if (e.target.closest('[data-nl-a3fold]')) store.set('nlA3Fold', !folded);
-    else if (cb) { store.set('nlA3Col', nlA3ColName(cols[Number(cb.dataset.nlA3col)])); store.set('nlA3Fold', false); }
-    else if (sb) { store.set(`nlA3Sec:${colName}`, nlA3SecName(secs[Number(sb.dataset.nlA3sec)])); store.set('nlA3Fold', false); }
+    if (e.target.closest('[data-nl-a3close]')) { nlA3Side(false); return; }
+    if (cb) store.set('nlA3Col', nlA3ColName(cols[Number(cb.dataset.nlA3col)]));
+    else if (sb) store.set(`nlA3Sec:${colName}`, nlA3SecName(secs[Number(sb.dataset.nlA3sec)]));
     else return;
     nlA3Tabs(); $('[aria-selected="true"]', cb ? $('.nl-a3cols', host) : $('.nl-a3secs', host))?.focus();
   };
+  nlA3PopFill();
 }
-// a topic chosen on the A3 (or focused): its column and section shown, it brought into view in the commentary
+// a topic in the sidebar: its column and section shown, it brought into view (only while the sidebar is open)
 function nlA3Reveal(el) {
-  const c = el?.closest('section.a3ed-col'); if (!c) return;
+  const c = el?.closest('section.a3ed-col'); if (!c || !nlA3Open()) return;
   const d = el.closest('details.a3ed-sec'); store.set('nlA3Col', nlA3ColName(c)); if (d && !d.classList.contains('kept')) store.set(`nlA3Sec:${nlA3ColName(c)}`, nlA3SecName(d));
-  store.set('nlA3Fold', false); nlA3Tabs(); el.scrollIntoView({ block: 'nearest' });
+  nlA3Tabs(); el.scrollIntoView({ block: 'nearest' });
+}
+
+// ---- the quick editor: the topic clicked on the A3, beside its box
+const nlA3Pop = () => $('#nl-a3pop');
+function nlA3PopClose() { const p = nlA3Pop(); if (p) { p.hidden = true; p.dataset.sel = ''; } }
+function nlA3PopOpen(sel, anchor) {
+  if (!$(`#a3ed ${sel}`)) return;
+  let pop = nlA3Pop();
+  if (!pop) {
+    pop = document.createElement('div'); pop.id = 'nl-a3pop'; pop.className = 'nl-a3pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Write this topic'); document.body.append(pop);
+    // what's typed or picked here goes to the topic itself (in the sidebar): saved, fitted and drawn as from there
+    pop.addEventListener('input', (e) => {
+      const t = e.target; const real = nlA3PopReal(t); if (!real) return;
+      real.value = t.value; real.dispatchEvent(new Event('input', { bubbles: true }));
+      const fit = real.closest('label')?.querySelector('.a3ed-fit'); const mine = t.closest('label'); mine?.querySelector('.a3ed-fit')?.remove(); if (fit && mine) mine.append(fit.cloneNode(true));
+      if (t.tagName === 'TEXTAREA') t.rows = Math.min(10, Math.max(3, t.value.split('\n').length + 1));
+    });
+    pop.addEventListener('click', (e) => {
+      if (e.target.closest('[data-pop-x]')) { nlA3PopClose(); return; }
+      if (e.target.closest('[data-pop-side]')) { const el = $(`#a3ed ${pop.dataset.sel}`); nlA3PopClose(); nlA3Side(true); nlA3Reveal(el); return; }
+      const b = e.target.closest('[data-a3]'); if (!b) return;
+      const real = nlA3PopReal(b); if (real && !real.disabled) real.click();
+    });
+    // Esc closes it, wherever the cursor is (after a button in it, it's no longer in it)
+    document.addEventListener('keydown', (e) => { const p = nlA3Pop(); if (e.key === 'Escape' && p && !p.hidden) { e.stopPropagation(); nlA3PopClose(); } }, true);
+    // a click anywhere else closes it (a box on the A3 opens that one instead)
+    document.addEventListener('mousedown', (e) => { const p = nlA3Pop(); if (p && !p.hidden && !p.contains(e.target) && !e.target.closest('#kpi-sheet')) nlA3PopClose(); }, true);
+    document.addEventListener('scroll', () => { const p = nlA3Pop(); if (p && !p.hidden) nlA3PopPlace(); }, true);
+    window.addEventListener('resize', () => { const p = nlA3Pop(); if (p && !p.hidden) nlA3PopPlace(); });
+  }
+  pop.dataset.sel = sel; pop._anchor = anchor; pop.hidden = false;
+  nlA3PopFill(true);
+  setTimeout(() => { const t = $('textarea, input:not([readonly])', pop); if (t) { t.focus({ preventScroll: true }); try { t.setSelectionRange(t.value.length, t.value.length); } catch { /* not text */ } } }, 30);
+}
+// the control in the topic itself that a control in the quick editor stands for
+function nlA3PopReal(el) {
+  const pop = nlA3Pop(); const item = pop && $(`#a3ed ${pop.dataset.sel}`); if (!item) return null;
+  if (el.matches('[data-slot]')) return $(`[data-slot="${el.dataset.slot}"]`, item);
+  if (el.matches('[data-wu-text]')) return $('[data-wu-text]', item);
+  if (el.matches('[data-a3s]')) return $('[data-a3s]', item);
+  if (el.matches('[data-a3]')) return $$(`[data-a3="${el.dataset.a3}"]`, item).find((x) => (x.dataset.sid || '') === (el.dataset.sid || '') && (x.dataset.line || '') === (el.dataset.line || ''));
+  return null;
+}
+// (again after each drawing of the commentary: the topic as it is now, what's being typed kept as it is)
+function nlA3PopFill(first = false) {
+  const pop = nlA3Pop(); if (!pop || pop.hidden || !pop.dataset.sel) return;
+  const real = $(`#a3ed ${pop.dataset.sel}`); if (!real) { nlA3PopClose(); return; }
+  const act = pop.contains(document.activeElement) ? document.activeElement : null;
+  const keep = act && (act.dataset.slot !== undefined || act.matches('[data-wu-text]')) ? { slot: act.dataset.slot, wu: act.matches('[data-wu-text]'), v: act.value, a: act.selectionStart, b: act.selectionEnd } : null;
+  const col = real.closest('section.a3ed-col'); const sec = real.closest('details.a3ed-sec');
+  const copy = real.cloneNode(true); copy.removeAttribute('draggable'); copy.classList.remove('on');
+  copy.querySelectorAll('.a3ed-handle, [data-a3="up"], [data-a3="down"]').forEach((x) => x.remove());
+  // (a copy takes the text a box was drawn with, not what's in it now)
+  $$('[data-slot], [data-wu-text], [data-a3s]', real).forEach((x) => { const c = nlA3PopRealIn(copy, x); if (c) c.value = x.value; });
+  copy.querySelectorAll('textarea').forEach((t) => { t.rows = Math.min(10, Math.max(3, t.value.split('\n').length + 1)); });
+  pop.innerHTML = `<div class="nl-a3pop-h"><b>${esc(nlA3ColName(col))}${sec ? ` › ${esc(nlA3SecName(sec))}` : ''}</b><span class="spacer"></span>
+    <button type="button" class="nl-a3pop-side" data-pop-side title="Open the commentary beside the A3: move it up or down, the other topics, the suggestions">In the commentary ›</button>
+    <button type="button" class="nl-a3pop-x" data-pop-x aria-label="Close">✕</button></div>`;
+  pop.append(copy);
+  if (keep) { const t = keep.wu ? $('[data-wu-text]', pop) : $(`[data-slot="${keep.slot}"]`, pop); if (t) { t.value = keep.v; t.focus({ preventScroll: true }); try { t.setSelectionRange(keep.a, keep.b); } catch { /* not text */ } } }
+  nlA3PopPlace(first);
+}
+const nlA3PopRealIn = (box, x) => (x.matches('[data-slot]') ? $(`[data-slot="${x.dataset.slot}"]`, box) : x.matches('[data-wu-text]') ? $('[data-wu-text]', box) : $('[data-a3s]', box));
+// beside its box on the A3: under it, or above when there's no room under, kept on the screen
+function nlA3PopPlace() {
+  const pop = nlA3Pop(); if (!pop || pop.hidden) return;
+  const els = (pop._anchor || []).filter((x) => x.isConnected); if (!els.length) return;
+  const rs = els.map((x) => x.getBoundingClientRect()); const r = { left: Math.min(...rs.map((x) => x.left)), right: Math.max(...rs.map((x) => x.right)), top: Math.min(...rs.map((x) => x.top)), bottom: Math.max(...rs.map((x) => x.bottom)) };
+  const w = pop.offsetWidth; const h = pop.offsetHeight; const vw = window.innerWidth; const vh = window.innerHeight;
+  let top = r.bottom + 8; if (top + h > vh - 8) top = r.top - h - 8 >= 8 ? r.top - h - 8 : Math.max(8, vh - h - 8);
+  const left = Math.max(8, Math.min(vw - w - 8, r.left));
+  pop.style.left = `${Math.round(left)}px`; pop.style.top = `${Math.round(top)}px`;
 }
 if (typeof a3edRender === 'function') {
   const draw = a3edRender; const focus = a3edFocus; const fromSheet = a3edFromSheet;
@@ -54,8 +137,16 @@ if (typeof a3edRender === 'function') {
   a3edRender = function nlA3edRender(...a) { const r = draw(...a); if (nlKpiOn()) nlA3Tabs(); return r; };
   // eslint-disable-next-line no-global-assign
   a3edFocus = function nlA3edFocus(key, scroll = true) { const r = focus(key, scroll); if (nlKpiOn()) nlA3Reveal($(`#a3ed [data-key="${key}"]`)); return r; };
+  // a box on the A3: its topic in the quick editor beside it (and shown in the sidebar, when that's open)
   // eslint-disable-next-line no-global-assign
-  a3edFromSheet = function nlA3edFromSheet(row, col) { const r = fromSheet(row, col); if (nlKpiOn() && r) nlA3Reveal($('#a3ed .a3ed-item.on')); return r; };
+  a3edFromSheet = function nlA3edFromSheet(row, col) {
+    const r = fromSheet(row, col); if (!nlKpiOn() || !r) return r;
+    const on = $('#a3ed .a3ed-item.on'); if (!on) return r;
+    const sel = on.dataset.key ? `[data-key="${on.dataset.key}"]` : `[data-wu="${on.dataset.wu}"]`;
+    const anchor = on.dataset.key ? $$('#kpi-sheet .a3ed-on') : $$(`#kpi-sheet [data-cell="${row}:${col}"]`);
+    nlA3PopOpen(sel, anchor.length ? anchor : $$(`#kpi-sheet [data-cell="${row}:${col}"]`));
+    return r;
+  };
 }
 const NL_KPI_TABS = [['a3', 'Weekly report'], ['database', 'Data'], ['operations', 'Operations'], ['otd', 'OTD'], ['quality', 'Quality'], ['ehs', 'EHS']];
 
@@ -72,6 +163,7 @@ if (typeof renderKpi === 'function') {
 }
 
 async function nlKpiAfter(arg, sub, a3) {
+  nlA3PopClose();
   const m = main(); const k = nlParts();
   const tools = $(':scope > .kanban-tools', m) || $('.kanban-tools', m);
   const tabKey = kpiTabOf([arg, sub].filter((x) => x !== undefined));
@@ -124,7 +216,7 @@ async function nlKpiAfter(arg, sub, a3) {
   if (bar) {
     const keep = $$('button, a.button', bar);
     bar.className = 'nl-kpi-editbar small muted';
-    bar.innerHTML = '<span>Click a box on the A3 to write it above; a coloured figure or a trend arrow to set it by hand.</span>';
+    bar.innerHTML = '<span>Click a box on the A3 to write it there; a coloured figure or a trend arrow to set it by hand. The whole commentary is on the right.</span>';
     // the A3's ⓘ and zoom beside Back to Prepare; the line they were on goes (what it said is in the head, by Rebuild)
     const zoom = meta && $('.kpi-zoom', meta); const info = meta && $('details.kpi-info', meta);
     if (zoom || info) { const g = document.createElement('span'); g.className = 'nl-kpi-view'; if (info) g.append(info); if (zoom) g.append(zoom); bar.append(g); }
@@ -167,7 +259,7 @@ async function nlKpiAfter(arg, sub, a3) {
       const s = b.dataset.nlStep;
       if (s === 'read') location.hash = snap ? `#/kpi/prepare/${encodeURIComponent(snap.week)}` : '#/kpi/prepare';
       else if (s === 'check') ($('.kpi-action.notice', m) || $('#kpi-wrap', m))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      else if (s === 'write') { const ed = $('#a3ed', m); ed?.scrollIntoView({ behavior: 'smooth', block: 'start' }); ed?.querySelector('textarea, input, [contenteditable]')?.focus(); }
+      else if (s === 'write') { if (!nlA3Open()) nlA3Side(true); const ed = $('#a3ed', m); ed?.scrollIntoView({ behavior: 'smooth', block: 'start' }); ed?.querySelector('.a3ed-col:not(.nl-a3-off) textarea, .a3ed-col:not(.nl-a3-off) input')?.focus(); }
       else if (s === 'save') { const sv = $('[data-kpi="save"]'); if (sv && !sv.disabled) sv.click(); else toast('Set the folder the A3 is saved in on Config first', 'error'); }
     };
   }
