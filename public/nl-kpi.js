@@ -239,12 +239,22 @@ async function nlKpiAfter(arg, sub, a3) {
   const bar = $('.kpi-edit-bar', m);
   if (bar) {
     const keep = $$('button, a.button', bar);
-    bar.className = 'nl-kpi-editbar small muted';
-    bar.innerHTML = '<span>Click a box on the A3 to write it there; a coloured figure or a trend arrow to set it by hand. The whole commentary is on the right.</span>';
-    // the A3's ⓘ and zoom beside Back to Prepare; the line they were on goes (what it said is in the head, by Rebuild)
+    // no row of its own: the A3's ⓘ, its zoom and Back to Prepare in the tabs row of the head; how to write it is in the ⓘ
     const zoom = meta && $('.kpi-zoom', meta); const info = meta && $('details.kpi-info', meta);
-    if (zoom || info) { const g = document.createElement('span'); g.className = 'nl-kpi-view'; if (info) g.append(info); if (zoom) g.append(zoom); bar.append(g); }
-    keep.forEach((b) => bar.append(b));
+    const hint = 'Click a box on the A3 to write it there; a coloured figure or a trend arrow to set it by hand. The whole commentary is in the sidebar on the right.';
+    const row = $('.nl-tabs-row', head);
+    if (row) {
+      // (in the tabs row, between the tabs and the steps)
+      const g = document.createElement('div'); g.className = 'nl-tabs-r nl-a3tools'; g.setAttribute('role', 'toolbar'); g.setAttribute('aria-label', 'The A3');
+      if (info) { const pop = $('.kpi-info-pop', info); pop?.insertAdjacentHTML('afterbegin', `<div class="nl-a3hint">${esc(hint)}</div>`); $('summary', info)?.setAttribute('title', 'How to write it, and where this A3 came from'); g.append(info); }
+      if (zoom) g.append(zoom);
+      keep.forEach((x) => { x.classList.add('small'); if (/prepare/i.test(x.textContent)) { x.title = x.textContent.replace(/^\W+/, '').trim(); x.textContent = '‹ Prepare'; } g.append(x); });
+      row.append(g); bar.classList.add('nl-hid');
+    } else {
+      bar.className = 'nl-kpi-editbar small muted'; bar.innerHTML = `<span>${esc(hint)}</span>`;
+      if (zoom || info) { const g = document.createElement('span'); g.className = 'nl-kpi-view'; if (info) g.append(info); if (zoom) g.append(zoom); bar.append(g); }
+      keep.forEach((x) => bar.append(x));
+    }
     meta?.classList.add('nl-hid');
   }
   const below = $('.nl-kpi-below', head);
