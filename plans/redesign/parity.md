@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-22 | Outlook: the clicked event replaced on busy-only calendars too | works as is | Server side only. |
 | 2026-12-22 | Outlook: a meeting of one's own at the same start and end hides the Outlook copy (7c19ac5) | works as is | Server side only. |
 | 2026-12-22 | Outlook: a meeting made from an Outlook event hides it, title or time changed (426e9ab) | works as is | Server side plus the shared Outlook window and meeting window; the new layout has no copies of either. Checked: the window says so, and the meeting is sent linked. |
 | 2026-12-22 | Ticket form: pages set by cells (e58adeb) | works as is | The same window in both layouts. Checked in the new layout: a one-sheet form set to A1:F24 and A26:F42 shows two pages and prints two A4 pages; a wrong range is refused with how to write it. |
