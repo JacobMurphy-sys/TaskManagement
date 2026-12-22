@@ -731,7 +731,12 @@ function outlookFor(owner, from, to) {
   const linked = db.all('SELECT outlook_uid AS uid, outlook_start AS start FROM meetings WHERE outlook_start IS NOT NULL');
   const linkKeys = new Set(linked.map((l) => `${l.uid || ''}|${l.start}`)); const linkUids = new Set(linked.map((l) => l.uid).filter(Boolean));
   const once = linkUids.size ? new Set(db.all("SELECT uid FROM outlook_events WHERE owner = ? AND uid IS NOT NULL AND uid <> '' GROUP BY uid HAVING COUNT(*) = 1", [owner]).map((r) => r.uid)) : new Set();
-  const made = (e) => linkKeys.has(`${e.uid || ''}|${e.starts_at}`) || (e.uid && linkUids.has(e.uid) && once.has(e.uid));
+  // and a meeting of the person's own at exactly the same start and end (made before meetings were linked, or by hand;
+  // a calendar published busy-only has no titles to go by): the same meeting
+  const mins = (iso) => new Date(iso).toISOString().slice(0, 16);
+  const same = new Set(db.all('SELECT held_at, duration_min FROM meetings WHERE all_day = 0 AND held_at >= ? AND held_at < ? AND (created_by = ? OR ? = 0)', [from, to, owner, owner])
+    .map((m) => `${mins(m.held_at)}|${mins(new Date(new Date(m.held_at).getTime() + m.duration_min * 60000).toISOString())}`));
+  const made = (e) => linkKeys.has(`${e.uid || ''}|${e.starts_at}`) || (e.uid && linkUids.has(e.uid) && once.has(e.uid)) || (!e.all_day && same.has(`${mins(e.starts_at)}|${mins(e.ends_at)}`));
   return rows.filter((e) => !made(e) && (e.all_day || !ours.has(`${e.starts_at.slice(0, 16)}|${String(e.title).trim().toLowerCase()}`)))
     .map((e) => ({ id: `o${e.id}`, outlook: true, all_day: !!e.all_day, held_at: e.all_day ? e.starts_at : e.starts_at, ends_at: e.ends_at,
       duration_min: e.all_day ? 0 : Math.max(5, Math.round((new Date(e.ends_at) - new Date(e.starts_at)) / 60000)), title: e.title, location: e.location || '', private: !!e.private }));
