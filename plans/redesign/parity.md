@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-22 | Bin labels: no letters clipped; long names smaller on three lines | works as is | The printed label is the same in both layouts. |
 | 2026-12-22 | Bin labels: the location on top, the name in large print | works as is | The printed label is the same in both layouts. |
 | 2026-12-22 | Inventory: bin labels (name, location, QR code; no day boxes) (74be563) | works as is | The page's Bin labels button is marked for the ⋯ menu (data-nl-more): it's there as "Bin labels: the parts shown" and opens its window; the part window's Print bin label is the shared window. Checked: one from a part, the parts shown, every part, each fits 85 × 40 mm. |
 | 2026-12-22 | Outlook: the clicked event replaced on busy-only calendars too | works as is | Server side only. |
