@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-22 | Inventory: bin labels (name, location, QR code; no day boxes) (74be563) | works as is | The page's Bin labels button is marked for the ⋯ menu (data-nl-more): it's there as "Bin labels: the parts shown" and opens its window; the part window's Print bin label is the shared window. Checked: one from a part, the parts shown, every part, each fits 85 × 40 mm. |
 | 2026-12-22 | Outlook: the clicked event replaced on busy-only calendars too | works as is | Server side only. |
 | 2026-12-22 | Outlook: a meeting of one's own at the same start and end hides the Outlook copy (7c19ac5) | works as is | Server side only. |
 | 2026-12-22 | Outlook: a meeting made from an Outlook event hides it, title or time changed (426e9ab) | works as is | Server side plus the shared Outlook window and meeting window; the new layout has no copies of either. Checked: the window says so, and the meeting is sent linked. |
