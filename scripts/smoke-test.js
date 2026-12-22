@@ -542,6 +542,11 @@ async function waitForServer() {
             body = body.replace(`DTSTART:${z(loc(10, 0))}`, `DTSTART:${z(loc(11, 0))}`);
             await call('POST', '/meetings', { title: 'Someone else', held_at: loc(9, 0).toISOString(), outlook_ev: 'o999999' }).then((m) => call('DELETE', `/meetings/${m.id}`)); // (not theirs: no link)
             await call('DELETE', `/meetings/${mk.id}`); await call('POST', '/me/outlook/sync');
+            // a meeting of one's own at exactly its start and end, another title (not linked: made by hand, or before): the same one
+            const byHand = await call('POST', '/meetings', { title: 'SIM2', held_at: loc(11, 0).toISOString(), duration_min: 30 });
+            assert.deepEqual(await olToday(), ['Holiday', 'Line walk'], 'same start and end: shown once');
+            await call('PATCH', `/meetings/${byHand.id}`, { duration_min: 45 }); assert.ok((await olToday()).includes('Supplier call'), 'another end: both');
+            await call('DELETE', `/meetings/${byHand.id}`);
             assert.deepEqual(await olToday(), ['Holiday', 'Line walk', 'Supplier call'], 'the SITHUB meeting deleted: the Outlook one is back');
             // changed in Outlook: read again, the change follows
             body = body.replace('SUMMARY:Supplier call', 'SUMMARY:Supplier call (moved)');
