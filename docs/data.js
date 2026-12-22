@@ -91,7 +91,7 @@ window.TIMELINE = {
   { id: 'shelf-card-margin', date: '2026-12-21', area: 'production', title: 'Shelf cards printed further in from the edge',
     text: 'What is on a shelf card now sits a little further in from its edges, so the lip of the bin\'s label holder no longer covers the name, the place or the code.' },
   { id: 'inv-bin-labels', date: '2026-12-22', area: 'production', title: 'Bin labels for the spare parts',
-    text: 'Beside the weekly shelf cards, a bin label: no day boxes, just the part\'s name, where it\'s kept in large print and a big QR code, the same size. Print one from a part, or a sheet for the parts shown.' },
+    text: 'Beside the weekly shelf cards, a bin label: no day boxes, just where it\'s kept, the part\'s name in large print and a big QR code, the same size. Print one from a part, or a sheet for the parts shown.' },
   { id: 'inv-basket', date: '2026-12-21', area: 'production', title: 'A basket for taking parts out',
     text: 'Change stock has a second way in beside the shelf cards: a basket. Go round with the scanner and each scan adds one of that part; scan it again for another. Then take them all out at once.',
     points: ['Each line has its own date, machine and note, so one round can cover several jobs', 'Counts can be changed with minus and plus, or typed', 'A part with more in the basket than in stock is marked, and nothing is taken out until it is put right', 'The basket is kept until it is taken out or emptied, so a round can be finished later', 'A basket button at the top of the Inventory opens it and shows how many are in it'] },
