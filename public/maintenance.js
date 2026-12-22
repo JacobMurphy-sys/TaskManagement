@@ -96,11 +96,22 @@ async function mtFormPrint() {
   toast(d.pages.length === 2 ? 'Ticket form sent to print: choose print on both sides for its two sides' : `Ticket form sent to print (${d.pages.length} page${d.pages.length === 1 ? '' : 's'})`);
   setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } finally { setTimeout(() => f.remove(), 60000); } }, 400);
 }
+function mtFormRangeRow(x, i, sheets) {
+  const many = sheets.length > 1;
+  return `<div class="mtf-range"><span class="mtf-range-n">${i === 0 ? 'Front' : i === 1 ? 'Back' : `Page ${i + 1}`}</span>
+    ${many ? `<select name="sheet" aria-label="Page ${i + 1}: sheet">${sheets.map((s) => `<option ${s.name === x.sheet ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : ''}
+    <input type="text" name="ref" value="${esc(x.ref || '')}" placeholder="e.g. A1:K45" aria-label="Page ${i + 1}: cells" autocomplete="off" spellcheck="false">
+    <button type="button" class="icon small" data-mtf-del="${i}" title="Take this page out" aria-label="Take page ${i + 1} out">✕</button></div>`;
+}
 async function mtFormDialog(d) {
   let p = null; if (d.form) { try { p = await api.get('/prod/maint/form/pages'); } catch { p = null; } }
   openModal(`<div class="modal-head"><h2 style="margin:0">Paper ticket form</h2><button class="icon" data-action="close-modal">✕</button></div>
-    <p class="small muted" style="margin-top:0">The form people print from Machine tickets (Print form). Upload it as an Excel workbook: each visible sheet is a page (its print area, if it has one, and split at its page breaks), so a front and a back sheet print as the form's two sides. The workbook stays on the server: people can print it but not open or change it.</p>
-    ${p ? `<div class="mtf-meta"><b>${esc(p.name)}</b> · ${p.pages.length} page${p.pages.length === 1 ? '' : 's'}${p.pages.length ? ` (${p.pages.map((x) => esc(x.sheet)).join(', ')})` : ''} · uploaded ${esc(fmtDateTime(p.uploaded_at))}${p.by ? ` by ${esc(p.by)}` : ''}</div>
+    <p class="small muted" style="margin-top:0">The form people print from Machine tickets (Print form). Upload it as an Excel workbook: each visible sheet is a page (its print area, if it has one, and split at its page breaks), so a front and a back sheet print as the form's two sides. Or set the pages by cells below: each range prints on a page of its own. The workbook stays on the server: people can print it but not open or change it.</p>
+    ${p ? `<form class="mtf-layout" id="mtf-layout"><div class="mtf-layout-h"><b>Pages</b> <span class="small muted">${p.layout ? 'set by cells: each range prints on its own page' : 'as the workbook has them (each sheet, its print area and page breaks)'}${(p.sheets || []).length ? ` · ${p.sheets.map((s) => `${esc(s.name)} uses ${esc(s.ref || 'nothing')}`).join(' · ')}` : ''}</span></div>
+        <div id="mtf-rows">${(p.layout || p.pages.map((x) => ({ sheet: x.sheet, ref: x.ref }))).map((x, i) => mtFormRangeRow(x, i, p.sheets || [])).join('')}</div>
+        <div class="row" style="gap:6px;margin-top:6px"><button type="button" class="small" id="mtf-add">+ Add a page</button>${p.layout ? '<button type="button" class="small" id="mtf-auto" title="Forget the ranges: each sheet prints as the workbook has it">Use the workbook\'s pages</button>' : ''}<span class="spacer"></span>
+          <button type="submit" class="small primary">Save pages</button></div></form>
+      <div class="mtf-meta"><b>${esc(p.name)}</b> · ${p.pages.length} page${p.pages.length === 1 ? '' : 's'}${p.pages.length ? ` (${p.pages.map((x) => esc(new Set(p.pages.map((y) => y.sheet)).size > 1 ? `${x.sheet} ${x.ref}` : x.ref)).join(', ')})` : ''} · uploaded ${esc(fmtDateTime(p.uploaded_at))}${p.by ? ` by ${esc(p.by)}` : ''}</div>
       <div class="mtf-prev">${p.pages.map((pg, i) => `<figure><figcaption class="small muted">${(() => { const l = p.pages.length === 2 ? (i ? 'Back' : 'Front') : `Page ${i + 1}`; return l.toLowerCase() === String(pg.sheet).toLowerCase() ? l : `${l} · ${esc(pg.sheet)}`; })()}</figcaption>${mtFormPageHtml(pg, `p${i}`, 0.42)}</figure>`).join('')}</div>`
     : '<p class="muted">No form uploaded yet.</p>'}
     <div class="section row"><button type="button" class="small danger" id="mtf-del" ${p ? '' : 'hidden'}>Remove the form</button><div class="spacer"></div>
@@ -115,6 +126,17 @@ async function mtFormDialog(d) {
     i.click();
   };
   if ($('#mtf-print')) $('#mtf-print').onclick = () => mtFormPrint();
+  // the pages by cells: a range per page (and its sheet, when there's more than one)
+  const lf = $('#mtf-layout');
+  if (lf) {
+    const rows = () => [...$$('.mtf-range', lf)].map((r) => ({ sheet: r.querySelector('[name=sheet]')?.value || null, ref: r.querySelector('[name=ref]').value }));
+    const redraw = (list) => { $('#mtf-rows').innerHTML = list.map((x, i) => mtFormRangeRow(x, i, p.sheets || [])).join(''); };
+    $('#mtf-add').onclick = () => { const list = rows(); list.push({ sheet: list[list.length - 1]?.sheet || null, ref: '' }); redraw(list); $$('.mtf-range [name=ref]', lf).pop().focus(); };
+    lf.addEventListener('click', (e) => { const x = e.target.closest('[data-mtf-del]'); if (!x) return; const list = rows(); list.splice(Number(x.dataset.mtfDel), 1); redraw(list); });
+    const save = async (layout) => { try { await api.put('/prod/maint/form/layout', { layout }); toast(layout ? `Pages set: ${layout.length}` : 'Pages: as the workbook has them'); modalFormDirty = false; await again(); } catch (err) { toast(err.message, 'error'); } };
+    lf.onsubmit = (e) => { e.preventDefault(); const list = rows().filter((x) => x.ref.trim()); if (!list.length) { toast('Give each page its cells, like A1:K45', 'error'); return; } save(list); };
+    if ($('#mtf-auto')) $('#mtf-auto').onclick = () => save(null);
+  }
   $('#mtf-del').onclick = async () => { if (!confirm('Remove the ticket form? Nobody can print it until a new one is uploaded.')) return;
     try { await api.del('/prod/maint/form'); toast('Ticket form removed'); await again(); } catch (err) { toast(err.message, 'error'); } };
 }
