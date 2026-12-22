@@ -62,7 +62,11 @@ function nlA3Reveal(el) {
 
 // ---- the quick editor: the topic clicked on the A3, beside its box
 const nlA3Pop = () => $('#nl-a3pop');
-function nlA3PopClose() { const p = nlA3Pop(); if (p) { p.hidden = true; p.dataset.sel = ''; } }
+function nlA3PopClose() {
+  const p = nlA3Pop(); if (!p || p.hidden) return;
+  p.hidden = true; p.dataset.sel = '';
+  if (typeof a3ed !== 'undefined' && a3ed.dirty) a3edSave(0); // (closing saves what was written, straight away)
+}
 function nlA3PopOpen(sel, anchor) {
   if (!$(`#a3ed ${sel}`)) return;
   let pop = nlA3Pop();
@@ -79,16 +83,22 @@ function nlA3PopOpen(sel, anchor) {
       if (e.target.closest('[data-pop-x]')) { nlA3PopClose(); return; }
       if (e.target.closest('[data-pop-side]')) { const el = $(`#a3ed ${pop.dataset.sel}`); nlA3PopClose(); nlA3Side(true); nlA3Reveal(el); return; }
       const b = e.target.closest('[data-a3]'); if (!b) return;
-      const real = nlA3PopReal(b); if (real && !real.disabled) real.click();
+      const real = nlA3PopReal(b); if (!real || real.disabled) return;
+      real.click();
+      // a topic or a blank row added: the editor goes to it (a topic: ready to type)
+      if (['add', 'gap'].includes(b.dataset.a3) && a3ed.focus) {
+        pop.dataset.sel = `[data-key="${a3ed.focus}"]`; pop._key = a3ed.focus; nlA3PopFill();
+        setTimeout(() => { const t = $('textarea, input:not([readonly])', pop); t?.focus({ preventScroll: true }); nlA3PopPlace(); }, 60);
+      }
     });
     // Esc closes it, wherever the cursor is (after a button in it, it's no longer in it)
     document.addEventListener('keydown', (e) => { const p = nlA3Pop(); if (e.key === 'Escape' && p && !p.hidden) { e.stopPropagation(); nlA3PopClose(); } }, true);
-    // a click anywhere else closes it (a box on the A3 opens that one instead)
-    document.addEventListener('mousedown', (e) => { const p = nlA3Pop(); if (p && !p.hidden && !p.contains(e.target) && !e.target.closest('#kpi-sheet')) nlA3PopClose(); }, true);
+    // a click anywhere else saves and closes it (a commentary box on the A3 then opens that one)
+    document.addEventListener('mousedown', (e) => { const p = nlA3Pop(); if (p && !p.hidden && !p.contains(e.target)) nlA3PopClose(); }, true);
     document.addEventListener('scroll', () => { const p = nlA3Pop(); if (p && !p.hidden) nlA3PopPlace(); }, true);
     window.addEventListener('resize', () => { const p = nlA3Pop(); if (p && !p.hidden) nlA3PopPlace(); });
   }
-  pop.dataset.sel = sel; pop._anchor = anchor; pop.hidden = false;
+  pop.dataset.sel = sel; pop._anchor = anchor; pop._key = sel.startsWith('[data-key=') ? sel.slice(11, -2) : null; pop.hidden = false;
   nlA3PopFill(true);
   setTimeout(() => { const t = $('textarea, input:not([readonly])', pop); if (t) { t.focus({ preventScroll: true }); try { t.setSelectionRange(t.value.length, t.value.length); } catch { /* not text */ } } }, 30);
 }
@@ -98,6 +108,7 @@ function nlA3PopReal(el) {
   if (el.matches('[data-slot]')) return $(`[data-slot="${el.dataset.slot}"]`, item);
   if (el.matches('[data-wu-text]')) return $('[data-wu-text]', item);
   if (el.matches('[data-a3s]')) return $('[data-a3s]', item);
+  if (el.matches('[data-pop-add]')) return $$(`#a3ed .a3ed-add [data-a3="${el.dataset.a3}"]`).find((x) => x.dataset.sec === el.dataset.sec && (x.dataset.label || '') === (el.dataset.label || ''));
   if (el.matches('[data-a3]')) return $$(`[data-a3="${el.dataset.a3}"]`, item).find((x) => (x.dataset.sid || '') === (el.dataset.sid || '') && (x.dataset.line || '') === (el.dataset.line || ''));
   return null;
 }
@@ -117,6 +128,8 @@ function nlA3PopFill(first = false) {
     <button type="button" class="nl-a3pop-side" data-pop-side title="Open the commentary beside the A3: move it up or down, the other topics, the suggestions">In the commentary ›</button>
     <button type="button" class="nl-a3pop-x" data-pop-x aria-label="Close">✕</button></div>`;
   pop.append(copy);
+  const adds = sec && $(':scope > .a3ed-add', sec);
+  if (adds) { const f = adds.cloneNode(true); f.className = 'nl-a3pop-add'; $$('[data-a3]', f).forEach((b) => b.setAttribute('data-pop-add', '')); pop.append(f); }
   if (keep) { const t = keep.wu ? $('[data-wu-text]', pop) : $(`[data-slot="${keep.slot}"]`, pop); if (t) { t.value = keep.v; t.focus({ preventScroll: true }); try { t.setSelectionRange(keep.a, keep.b); } catch { /* not text */ } } }
   nlA3PopPlace(first);
 }
@@ -124,7 +137,8 @@ const nlA3PopRealIn = (box, x) => (x.matches('[data-slot]') ? $(`[data-slot="${x
 // beside its box on the A3: under it, or above when there's no room under, kept on the screen
 function nlA3PopPlace() {
   const pop = nlA3Pop(); if (!pop || pop.hidden) return;
-  const els = (pop._anchor || []).filter((x) => x.isConnected); if (!els.length) return;
+  let els = pop._key && typeof a3edBoxes === 'function' ? a3edBoxes(pop._key).map((b) => $(`#kpi-sheet [data-cell="${b.row}:${b.col}"]`)).filter(Boolean) : [];
+  if (!els.length) els = (pop._anchor || []).filter((x) => x.isConnected); if (!els.length) return;
   const rs = els.map((x) => x.getBoundingClientRect()); const r = { left: Math.min(...rs.map((x) => x.left)), right: Math.max(...rs.map((x) => x.right)), top: Math.min(...rs.map((x) => x.top)), bottom: Math.max(...rs.map((x) => x.bottom)) };
   const w = pop.offsetWidth; const h = pop.offsetHeight; const vw = window.innerWidth; const vh = window.innerHeight;
   let top = r.bottom + 8; if (top + h > vh - 8) top = r.top - h - 8 >= 8 ? r.top - h - 8 : Math.max(8, vh - h - 8);

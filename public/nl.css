@@ -1222,3 +1222,5 @@ body.nl .nl-kpi-view .kpi-info-pop { right: 0; left: auto; }
 body.nl .nl-kpi-editbar > span:first-child { flex: 0 1 auto; }
 body.nl .nl-kpi-editbar > .nl-kpi-view { flex: 0 0 auto; margin-left: auto; }
 body.nl .nl-kpi-editbar > .nl-kpi-view ~ * { margin-left: 0; }
+body.nl .nl-a3pop-add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+body.nl .nl-a3pop-add button { min-height: 32px; }
