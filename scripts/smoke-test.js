@@ -530,6 +530,28 @@ async function waitForServer() {
             dash = await call('GET', '/dashboard');
             assert.deepEqual(dash.outlook_day.map((e) => e.title).sort(), ['Holiday', 'Supplier call'], 'shown once, as the SITHUB meeting');
             await call('DELETE', `/meetings/${mt.id}`);
+            // made from the event (Make it a SITHUB meeting) with another title and time: linked, so the Outlook copy still goes;
+            // read again (new rows), still gone; the SITHUB meeting deleted, it's back
+            const sup = evs.find((e) => e.title === 'Supplier call');
+            const mk = await call('POST', '/meetings', { title: 'Supplier review', held_at: loc(16, 0).toISOString(), duration_min: 45, outlook_ev: sup.id });
+            const olToday = async () => (await call('GET', '/dashboard')).outlook_day.map((e) => e.title).sort();
+            assert.deepEqual(await olToday(), ['Holiday', 'Line walk'], 'made from it, renamed and moved: the Outlook copy goes');
+            await call('POST', '/me/outlook/sync'); assert.deepEqual(await olToday(), ['Holiday', 'Line walk'], 'read again: still gone');
+            body = body.replace(`DTSTART:${z(loc(11, 0))}`, `DTSTART:${z(loc(10, 0))}`); await call('POST', '/me/outlook/sync');
+            assert.deepEqual(await olToday(), ['Holiday', 'Line walk'], 'moved in Outlook (a one-off): still gone');
+            body = body.replace(`DTSTART:${z(loc(10, 0))}`, `DTSTART:${z(loc(11, 0))}`);
+            await call('POST', '/meetings', { title: 'Someone else', held_at: loc(9, 0).toISOString(), outlook_ev: 'o999999' }).then((m) => call('DELETE', `/meetings/${m.id}`)); // (not theirs: no link)
+            // a busy-only feed: new UIDs on every read; the slot it was made from still names it
+            body = body.replace('UID:t1', 'UID:t1-renewed'); await call('POST', '/me/outlook/sync');
+            assert.deepEqual(await olToday(), ['Holiday', 'Line walk'], 'its UID changed in Outlook: still gone (by its start and end)');
+            body = body.replace('UID:t1-renewed', 'UID:t1');
+            await call('DELETE', `/meetings/${mk.id}`); await call('POST', '/me/outlook/sync');
+            // a meeting of one's own at exactly its start and end, another title (not linked: made by hand, or before): the same one
+            const byHand = await call('POST', '/meetings', { title: 'SIM2', held_at: loc(11, 0).toISOString(), duration_min: 30 });
+            assert.deepEqual(await olToday(), ['Holiday', 'Line walk'], 'same start and end: shown once');
+            await call('PATCH', `/meetings/${byHand.id}`, { duration_min: 45 }); assert.ok((await olToday()).includes('Supplier call'), 'another end: both');
+            await call('DELETE', `/meetings/${byHand.id}`);
+            assert.deepEqual(await olToday(), ['Holiday', 'Line walk', 'Supplier call'], 'the SITHUB meeting deleted: the Outlook one is back');
             // changed in Outlook: read again, the change follows
             body = body.replace('SUMMARY:Supplier call', 'SUMMARY:Supplier call (moved)');
             assert.equal((await call('POST', '/me/outlook/sync')).events, 3);
@@ -613,7 +635,8 @@ async function waitForServer() {
       const k5 = await call('GET', '/cpm/headcount?year=2031&flex=0&live=1');
       assert.ok(!k5.generated, 'live: worked out, not kept');
       await call('GET', '/cpm/headcount?year=2031&flex=0&regen=1');
-      await call('PATCH', '/settings', { currency: '€' }); // (an app setting changing marks them too)
+      assert.equal((await call('GET', '/settings')).currency, '€', 'euros unless set');
+      await call('PATCH', '/settings', { currency: '£' }); // (an app setting changing marks them too)
       assert.ok((await call('GET', '/cpm/headcount?year=2031&flex=0')).generated.stale, 'a setting changed: out of date');
       await call('PATCH', '/settings', { currency: '£' });
       await call('PUT', '/cpm/headcount/config', { day_hours: 7.5 });
@@ -882,6 +905,30 @@ async function waitForServer() {
       }
       const L = await call('GET', '/prod/maint');
       assert.ok(L.items.length === 2 && L.machines.includes('MX1') && L.stages.verify && L.priorities[4] === 'Critical', 'the register, machines and choices');
+      { // 📊 Ticket reports: downtime read as hours, the period's figures, the trend, Paretos, repeats, a machine's history, Excel
+        const R = require('../src/maintreport');
+        assert.deepEqual(['4 h', '45 min', '1h30', 'a shift', '2 days', 'none', 'most of the morning'].map(R.downtimeHours), [4, 0.8, 1.5, 8, 48, 0, null], 'downtime as hours, or not read');
+        const d0 = new Date(); const ago = (n) => { const d = new Date(d0); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+        assert.ok(L.fault_types.includes('Mechanical'), 'the fault types offered');
+        const r1 = await call('POST', '/prod/maint', { description: 'Report: jam', machine: 'RPT-M', area: 'Feed', fault_type: 'Mechanical', reported_date: ago(40), restored_date: ago(39), downtime: '2 h', status: 'closed', completion_date: ago(30), root_cause: 'Guide loose' });
+        const r2 = await call('POST', '/prod/maint', { description: 'Report: jam again', machine: 'RPT-M', area: 'Feed', fault_type: 'Mechanical', reported_date: ago(20), downtime: 'a shift' });
+        const r3 = await call('POST', '/prod/maint', { description: 'Report: sensor', machine: 'RPT-N', fault_type: 'Electrical', reported_date: ago(5), downtime: 'ages' });
+        assert.equal(r1.fault_type, 'Mechanical', 'a ticket keeps its fault type');
+        const rep = await call('GET', '/prod/maint/report?months=3');
+        const mr = rep.machines.find((x) => x.machine === 'RPT-M');
+        assert.deepEqual([mr.raised, mr.open, mr.days_to_close, mr.downtime_h, mr.repeats], [2, 1, 10, 10, 1], 'a machine: raised, open, days to close, downtime, the repeat');
+        assert.ok(rep.unread.some((x) => x.id === r3.id), 'downtime it can\'t read: listed, not guessed');
+        const pm = rep.pareto.fault_type.downtime.rows.find((x) => x.name === 'Mechanical');
+        assert.ok(pm && pm.value >= 10 && rep.pareto.machine.tickets.rows.length >= 2, 'Paretos by fault type in hours, by machine in tickets');
+        assert.ok(rep.trend.length >= 3 && rep.trend.some((x) => x.closed >= 1), 'the trend, month by month');
+        const only = await call('GET', '/prod/maint/report?months=3&machine=rpt-n');
+        assert.deepEqual([only.kpis.raised, only.machines.map((x) => x.machine)], [1, ['RPT-N']], 'one machine (any case)');
+        const hist = await call('GET', '/prod/maint/history?machine=RPT-M');
+        assert.deepEqual([hist.kpis.tickets, hist.tickets[0].id, hist.tickets[0].repeat_of, hist.tickets[1].root_cause], [2, r2.id, r1.ref, 'Guide loose'], 'a machine\'s history, newest first, with the repeat');
+        const rx = await fetch(`${BASE}/prod/maint/report.xlsx?months=3`); const rb = require('../src/xlsxread').readBook(Buffer.from(await rx.arrayBuffer()));
+        assert.ok(['Summary', 'Trend', 'Pareto', 'Machines', 'Tickets'].every((n) => rb.sheet(n)) && [...rb.sheet('Tickets').cells.values()].some((c) => c.v === 'Report: jam again'), 'the report in Excel');
+        for (const x of [r1, r2, r3]) await call('DELETE', `/prod/maint/${x.id}`);
+      }
       assert.ok(L.items.find((x) => x.id === m2.id).age_days > 30, 'its age in calendar days');
       const xr = await fetch(`${BASE}/prod/maint/export.xlsx?status=all`, { headers: { 'X-Requested-With': 'TaskManager' } }); const xb = Buffer.from(await xr.arrayBuffer());
       const { readBook } = require('../src/xlsxread'); const mb = readBook(xb);
@@ -946,6 +993,136 @@ async function waitForServer() {
       await call('POST', '/maint/inv/printed', { ids: [ip.id] }); await new Promise((r) => setTimeout(r, 5));
       await call('POST', `/maint/inv/${ip.id}/week`, { week: '2026-12-07', days: [1] });
       assert.ok((await relabel()).includes(ip.id), 'a card entered: a fresh one replaces it');
+      // 📊 ABC: a part's price and criticality (not on its label), its class from use × price, the cut-offs, the price sheet
+      { await call('POST', '/maint/inv/printed', { ids: [ip.id] }); await new Promise((r) => setTimeout(r, 5));
+        const pr = await call('PATCH', `/maint/inv/${ip.id}`, { unit_cost: '€ 12,50', criticality: 'Vital' });
+        assert.deepEqual([pr.unit_cost, pr.criticality], [12.5, 'V'], 'a price (a currency sign and a decimal comma read) and criticality');
+        assert.ok(!(await relabel()).includes(ip.id), 'a price or criticality isn\'t on the label: no new one wanted');
+        await assert.rejects(call('PATCH', `/maint/inv/${ip.id}`, { unit_cost: 'cheap' }), /a number/);
+        await assert.rejects(call('PATCH', `/maint/inv/${ip.id}`, { criticality: 'X' }), /V \(vital\)/);
+        const big = await call('POST', '/maint/inv', { name: 'ABC print head', category: 'Print', quantity: 5 });
+        const small = await call('POST', '/maint/inv', { name: 'ABC fuse', category: 'Electrical', quantity: 50 });
+        const idle = await call('POST', '/maint/inv', { name: 'ABC idle spare', category: 'Electrical', quantity: 2 });
+        await call('PATCH', `/maint/inv/${big.id}`, { unit_cost: 1000 }); await call('PATCH', `/maint/inv/${small.id}`, { unit_cost: 0.5 }); await call('PATCH', `/maint/inv/${idle.id}`, { unit_cost: 40 });
+        await call('POST', `/maint/inv/${big.id}/stock`, { change: -3, machine: 'MX1' }); await call('POST', `/maint/inv/${small.id}/stock`, { change: -20, machine: 'MX1' });
+        let iv = await call('GET', '/maint/inv'); const of = (id) => iv.items.find((x) => x.id === id);
+        assert.deepEqual([of(big.id).abc, of(big.id).abc_basis, of(big.id).abc_value], ['A', 'value', 3000], 'the biggest spend: A');
+        assert.deepEqual([of(small.id).abc, of(idle.id).abc, of(idle.id).abc_basis], ['C', 'C', 'none'], 'a small spend C; not used, C');
+        assert.ok(iv.abc.dead.some((x) => x.id === idle.id && x.stock_value === 80), 'not used: on the dead-stock list, with what it\'s worth');
+        assert.equal(iv.abc.grid.A.V + iv.abc.grid.A.E + iv.abc.grid.A.D + iv.abc.grid.A['-'], iv.abc.classes.A.parts, 'the grid adds up');
+        const cfg = await call('PUT', '/maint/inv/abc', { a: 60, b: 99, months: 6 });
+        assert.deepEqual([cfg.abc.cfg.a, cfg.abc.cfg.b, cfg.abc.cfg.months], [60, 99, 6], 'cut-offs saved');
+        assert.ok((await call('PUT', '/maint/inv/abc', { a: 99, b: 50 })).abc.cfg.b > 95, 'B kept above A');
+        await call('PUT', '/maint/inv/abc', { a: 80, b: 95, months: 12 });
+        // the price sheet: exported, its yellow columns filled (as Excel would), brought back
+        const { readZip, zip } = require('../src/xlsx');
+        const xr = await fetch(`${BASE}/maint/inv/prices.xlsx`); assert.equal(xr.status, 200);
+        const files = readZip(Buffer.from(await xr.arrayBuffer())); let sx = files['xl/worksheets/sheet1.xml'].toString();
+        assert.ok(/name="SITHUB"[^>]*state="hidden"/.test(files['xl/workbook.xml'].toString()), 'a hidden sheet marks it as SITHUB\'s');
+        const rowOf = (urn) => Number((sx.match(new RegExp(`<c r="A(\\d+)"[^>]*><is><t[^>]*>${urn}<`)) || [])[1]);
+        const put = (xml, ref, v) => xml.replace(new RegExp(`<c r="${ref}" s="(\\d+)"/>`), (m, st) => (typeof v === 'number' ? `<c r="${ref}" s="${st}"><v>${v}</v></c>` : `<c r="${ref}" s="${st}" t="inlineStr"><is><t>${v}</t></is></c>`));
+        sx = put(put(sx, `J${rowOf(small.urn)}`, 0.75), `L${rowOf(small.urn)}`, 'D'); sx = put(sx, `J${rowOf(idle.urn)}`, 'clear');
+        const send = (x, apply) => fetch(`${BASE}/maint/inv/prices/import${apply ? '?apply=1' : ''}`, { method: 'POST', body: zip({ ...files, 'xl/worksheets/sheet1.xml': x }), headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } }).then(async (r) => ({ s: r.status, j: await r.json() }));
+        const badX = put(sx, `J${rowOf(big.urn)}`, 'lots');
+        let im = await send(badX, false);
+        assert.deepEqual([im.s, im.j.errors.length, im.j.changes.length], [200, 1, 2], 'the preview: two changes, one cell it can\'t read');
+        im = await send(badX, true); assert.equal(im.s, 400, 'a cell it can\'t read: nothing saved');
+        assert.equal((await call('GET', `/maint/inv/${small.id}`)).unit_cost, 0.5, 'unchanged');
+        im = await send(sx, true); assert.deepEqual([im.s, im.j.applied], [200, 2], 'clean: saved');
+        iv = await call('GET', '/maint/inv');
+        assert.deepEqual([of(small.id).unit_cost, of(small.id).criticality, of(idle.id).unit_cost], [0.75, 'D', null], 'new price, criticality, a price cleared');
+        const notOurs = await fetch(`${BASE}/maint/inv/prices/import`, { method: 'POST', body: zip({ ...files, 'xl/workbook.xml': files['xl/workbook.xml'].toString().replace('name="SITHUB"', 'name="Mine"') }), headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } });
+        assert.equal(notOurs.status, 400, 'another workbook: refused');
+        for (const x of [big, small, idle]) await call('DELETE', `/maint/inv/${x.id}`); }
+      // ⬆ the stores system's stock list: its columns found by name, empty rows skipped, a part code in two bins added up,
+      // a price of 0 as no price, a part already here found by its name; nothing saved while a row can't be read
+      { const { sheet, buildBook } = require('../src/xlsxbook');
+        const HEAD = ['Store Org.', 'Bin code', 'Part code', 'Part desc.', 'Condition', 'Qty.', 'UOM', 'Average price', 'Currency'];
+        const list = (rows) => { const sh = sheet('Sheet1'); HEAD.forEach((h, i) => sh.set(1, i + 1, h, 'bold'));
+          rows.forEach((r, i) => ['S1', ...r.slice(0, 4), r[4], 'EA', r[5], 'EUR'].forEach((v, c) => sh.set(2 + i, c + 1, v, typeof v === 'number' ? 'dec' : 'text')));
+          for (let k = 0; k < 20; k++) for (let c = 1; c <= 9; c++) sh.set(2 + rows.length + k, c, null, 'wrap');
+          return buildBook([sh]); };
+        const imp = (buf, q = '') => fetch(`${BASE}/maint/inv/import${q}`, { method: 'POST', body: buf, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } }).then(async (r) => ({ s: r.status, j: await r.json() }));
+        const named = await call('POST', '/maint/inv', { name: 'Stock list roller', quantity: 4 });
+        const rows = [['K1', '0300001', 'Stock list pad', 'New', 10, 4.5], ['K2', '0300001', 'Stock list pad', 'New', 2, 4.5], ['K3', '0300002', 'Stock list switch', '', 3, 0],
+          ['K4', '0300003', 'Stock list roller', '', 9, '12,5'], ['K5', '0300004', 'Stock list odd', '', 'many', 1]];
+        let r = await imp(list(rows));
+        assert.deepEqual([r.s, r.j.rows, r.j.errors.length, r.j.new.length, r.j.update.length], [200, 5, 1, 2, 1], 'the stock list read: 5 rows, one it can\'t, 2 new, 1 found by name');
+        const pad = r.j.new.find((x) => x.code === '0300001');
+        assert.deepEqual([pad.qty, pad.bin, pad.price, pad.condition], [12, 'K1, K2', 4.5, 'New'], 'two bins added up');
+        assert.equal(r.j.new.find((x) => x.code === '0300002').price, null, 'a price of 0: no price yet');
+        const rl = r.j.update[0]; assert.deepEqual([rl.id, rl.changes.unit_cost[1], rl.changes.part_code[1], rl.changes.quantity], [named.id, 12.5, '0300003', undefined], 'found by name: its code and price, not its stock');
+        assert.equal((await imp(list(rows), '?apply=1')).s, 400, 'a row it can\'t read: nothing saved');
+        r = await imp(list(rows.slice(0, 4)), '?apply=1'); assert.deepEqual([r.s, r.j.applied.added, r.j.applied.updated], [200, 2, 1], 'saved');
+        let iv = await call('GET', '/maint/inv'); const byCode = (c) => iv.items.find((x) => x.part_code === c);
+        assert.deepEqual([byCode('0300001').quantity, byCode('0300001').location, byCode('0300003').id, byCode('0300003').quantity, byCode('0300003').unit_cost], [12, 'K1, K2', named.id, 4, 12.5], 'stock, bins; the part found by name kept its stock');
+        assert.ok(iv.totals.no_price >= 1 && byCode('0300002').unit_cost === null, 'parts with no price counted');
+        r = await imp(list(rows.slice(0, 4).map((x) => [...x.slice(0, 4), Number(x[4]) + 5, x[1] === '0300001' ? 5 : x[5]])));
+        assert.ok(!r.j.new.length && r.j.update.every((u) => !u.changes.quantity && !u.changes.unit_cost), 'again: nothing new, stock and prices left as they are');
+        r = await imp(list(rows.slice(0, 4).map((x) => [...x.slice(0, 4), Number(x[4]) + 5, x[1] === '0300001' ? 5 : x[5]])), '?stock=all&prices=overwrite&apply=1');
+        iv = await call('GET', '/maint/inv'); assert.deepEqual([byCode('0300001').quantity, byCode('0300001').unit_cost], [22, 5], 'asked: counted to the list, its price taken');
+        const ms = await fetch(`${BASE}/maint/inv/prices.xlsx?missing=1`); const mz = require('../src/xlsxread').readBook(Buffer.from(await ms.arrayBuffer()));
+        const urns = [...mz.sheet('Prices').cells.values()].filter((c) => c.col === 1 && /^INV-/.test(String(c.v))).map((c) => c.v);
+        assert.ok(urns.includes(byCode('0300002').urn) && !urns.includes(byCode('0300001').urn), 'the price sheet of only the parts with no price');
+        assert.ok((await call('GET', `/search?q=0300002`)).maint_parts.some((x) => x.part_code === undefined || x.id === byCode('0300002').id), 'search finds a part by its part code');
+        // prices kept in the list's currency; EUR / USD / GBP also shown in SITHUB's (£ here) at the rate in Settings or one given, kept on import
+        { const cl = (rows2) => { const sh = sheet('Sheet1'); ['Part code', 'Part desc.', 'Qty.', 'Average price', 'Currency'].forEach((h, i) => sh.set(1, i + 1, h, 'bold'));
+            rows2.forEach((x, i) => x.forEach((v, c) => sh.set(2 + i, c + 1, v, typeof v === 'number' ? 'dec' : 'text'))); return buildBook([sh]); };
+          const was = await call('GET', '/settings'); await call('PATCH', '/settings', { currency: '£', fx_rates: JSON.stringify({ '€': 0.5 }) });
+          const F = cl([['0390001', 'FX euro', 1, 10, 'EUR'], ['0390002', 'FX pound', 1, 10, 'GBP'], ['0390003', 'FX franc', 1, 10, 'CHF'], ['0390004', 'FX dollar', 1, 10, 'USD']]);
+          let fr = await imp(F); const pr = (c) => fr.j.new.find((x) => x.code === c);
+          assert.deepEqual([pr('0390001').price, pr('0390001').cur, pr('0390001').app, pr('0390002').cur, pr('0390003').cur, pr('0390003').app], [10, '€', 5, null, 'CHF', null], '€10 kept in €, about £5 at the Settings rate 0.5; £ is SITHUB\'s; CHF kept, not converted');
+          assert.ok(fr.j.warnings.some((w) => /CHF/.test(w)) && fr.j.fx.find((x) => x.code === 'USD').source === 'start', 'CHF warned; USD at a starting rate, to check');
+          fr = await imp(F, '?rate_USD=0.8&apply=1'); assert.equal(fr.s, 200);
+          iv = await call('GET', '/maint/inv');
+          assert.deepEqual([byCode('0390001').unit_cost, byCode('0390001').currency, byCode('0390001').cost_app, byCode('0390004').currency, byCode('0390004').cost_app, byCode('0390002').currency], [10, '€', 5, '$', 8, null], 'saved in their own currency; SITHUB\'s shown beside');
+          const pe = await call('PATCH', `/maint/inv/${byCode('0390002').id}`, { currency: 'USD' }); assert.deepEqual([pe.currency, pe.cost_app], ['$', 8], 'a part\'s currency set by hand (USD → $)');
+          assert.equal((await call('PATCH', `/maint/inv/${pe.id}`, { currency: 'GBP' })).currency, null, 'SITHUB\'s own currency: kept empty');
+          assert.equal(JSON.parse((await call('GET', '/settings')).fx_rates).$, 0.8, 'the USD rate used kept in Settings');
+          for (const c of ['0390001', '0390002', '0390003', '0390004']) await call('DELETE', `/maint/inv/${byCode(c).id}`);
+          await call('PATCH', '/settings', { currency: was.currency, fx_rates: was.fx_rates || '{}' }); }
+        for (const c of ['0300001', '0300002', '0300003']) await call('DELETE', `/maint/inv/${byCode(c).id}`); }
+      // the paper ticket form: an admin uploads the workbook; only its pages go out (to print), never the file
+      { const { sheet: fSheet, buildBook: fBook } = require('../src/xlsxbook'); const up = (buf, name = 'Form.xlsx') => fetch(`${BASE}/prod/maint/form?name=${encodeURIComponent(name)}`, { method: 'POST', body: buf, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } }).then(async (r) => ({ s: r.status, j: await r.json() }));
+        assert.equal((await call('GET', '/prod/maint')).form, null, 'no form yet');
+        assert.equal((await up(Buffer.from('not a workbook'))).s, 400);
+        const fFront = fSheet('Front'); fFront.set(1, 1, 'MACHINE TICKET', 'title'); fFront.merges.push('A1:D1'); fFront.set(3, 1, 'Machine', 'header'); fFront.set(3, 2, null, 'inputText');
+        const fBack = fSheet('Back'); fBack.set(1, 1, 'ROOT CAUSE', 'title'); const fHid = fSheet('Lists'); fHid.hidden = true; fHid.set(1, 1, 'x');
+        const u = await up(fBook([fFront, fBack, fHid]), 'Ticket form v3.xlsx'); assert.equal(u.s, 200);
+        assert.deepEqual([u.j.name, u.j.pages, u.j.sides], ['Ticket form v3.xlsx', 2, ['Front', 'Back']], 'two sides: the visible sheets');
+        const fm = await call('GET', '/prod/maint'); assert.deepEqual([fm.form.pages, fm.form_admin], [2, true]);
+        const pg = await call('GET', '/prod/maint/form/pages');
+        assert.ok(pg.pages[0].cells.some((c) => c[2] === 'MACHINE TICKET' && c[5] === 4) && pg.pages[1].cells.some((c) => c[2] === 'ROOT CAUSE'), 'drawn: values, merges');
+        const raw = await fetch(`${BASE}/prod/maint/form`, { headers: { 'X-Requested-With': 'TaskManager' } }); assert.ok(!/spreadsheet|octet/.test(raw.headers.get('content-type') || ''), 'the workbook itself is never sent');
+        // pages set by cells (one sheet holding both sides): each range its own page; wrong cells refused; none: as the workbook has them
+        const lay = await call('PUT', '/prod/maint/form/layout', { layout: [{ sheet: 'Front', ref: 'a1:d2' }, { sheet: 'Front', ref: '$A$3:$D$3' }] });
+        assert.deepEqual([lay.pages, lay.sides, lay.layout.map((x) => x.ref)], [2, ['Front', 'Front'], ['A1:D2', 'A3:D3']]);
+        const pg2 = await call('GET', '/prod/maint/form/pages');
+        assert.deepEqual(pg2.pages.map((x) => [x.ref, x.rows.length]), [['A1:D2', 2], ['A3:D3', 1]], 'the pages are the ranges');
+        assert.deepEqual(pg2.sheets.map((x) => x.name), ['Front', 'Back'], 'the admin sees the sheets to pick from');
+        await assert.rejects(call('PUT', '/prod/maint/form/layout', { layout: [{ ref: 'A1' }] }), /like A1:K45/);
+        await assert.rejects(call('PUT', '/prod/maint/form/layout', { layout: [{ sheet: 'Lists', ref: 'A1:A1' }] }), /no sheet .Lists./);
+        assert.equal((await up(fBook([fFront, fBack, fHid]), 'Ticket form v4.xlsx')).j.layout.length, 2, 'a new upload keeps the pages set, when they fit');
+        assert.deepEqual((await call('PUT', '/prod/maint/form/layout', { layout: null })).sides, ['Front', 'Back'], 'cleared: the sheets again');
+        await call('DELETE', '/prod/maint/form'); assert.equal((await call('GET', '/prod/maint')).form, null, 'removed');
+        await assert.rejects(call('GET', '/prod/maint/form/pages'), /No ticket form/); }
+      // a basket: parts scanned going round, taken out together for one machine; all or none
+      { const b1 = await call('POST', '/maint/inv', { name: 'Basket fuse', quantity: 5 }); const b2 = await call('POST', '/maint/inv', { name: 'Basket belt', quantity: 2 });
+        await assert.rejects(call('POST', '/maint/inv/basket', { lines: [{ id: b1.id, n: 1 }] }), /which machine/i);
+        await assert.rejects(call('POST', '/maint/inv/basket', { lines: [] , machine: 'Press 1' }), /empty/);
+        await assert.rejects(call('POST', '/maint/inv/basket', { lines: [{ id: b1.id, n: 2 }, { id: b2.urn, n: 3 }], machine: 'Press 1' }), /Not enough in stock, nothing taken out: .*Basket belt \(2 in stock, 3/);
+        assert.equal((await call('GET', `/maint/inv/${b1.id}`)).quantity, 5, 'all or none: nothing taken');
+        const bk = await call('POST', '/maint/inv/basket', { lines: [{ id: b1.id, n: 2 }, { id: b2.urn, n: 2 }, { id: b1.id, n: 1 }], machine: 'Press 1', note: 'Round one' });
+        assert.deepEqual(bk.taken.map((x) => [x.name, x.n, x.left]), [['Basket fuse', 3, 2], ['Basket belt', 2, 0]], 'the same part twice: added up');
+        const mv = (await call('GET', `/maint/inv/${b1.id}`)).moves.slice(0, 2); assert.deepEqual(mv.map((m) => [m.change, m.reason, m.machine, m.note]).sort(), [[-1, 'used', 'Press 1', 'Round one'], [-2, 'used', 'Press 1', 'Round one']], 'a use per line, on the basket\'s machine');
+        // each line its own day, machine and note; one part on two lines: their sum against its stock
+        await assert.rejects(call('POST', '/maint/inv/basket', { lines: [{ id: b1.id, n: 1, machine: 'Press 2' }, { id: b1.id, n: 2 }] }), /which machine/i);
+        await assert.rejects(call('POST', '/maint/inv/basket', { lines: [{ id: b1.id, n: 1, machine: 'Press 2' }, { id: b1.id, n: 2, machine: 'Press 3' }] }), /2 in stock, 3 in the basket/);
+        const bl = await call('POST', '/maint/inv/basket', { lines: [{ id: b1.id, n: 1, machine: 'Press 2', on: '2026-01-05', note: 'Line A' }, { id: b1.id, n: 1, machine: 'Press 3', note: 'Line B' }] });
+        assert.deepEqual([bl.lines, bl.machines, bl.taken[0].left], [2, ['Press 2', 'Press 3'], 0]);
+        const mv2 = (await call('GET', `/maint/inv/${b1.id}`)).moves.slice(0, 2).map((m) => [m.change, m.machine, m.note, m.used_on, m.qty_after]).sort((x, y) => x[1].localeCompare(y[1]));
+        assert.deepEqual(mv2, [[-1, 'Press 2', 'Line A', '2026-01-05', 1], [-1, 'Press 3', 'Line B', null, 0]], 'a move per line, its own machine, note and day');
+        for (const x of [b1, b2]) await call('DELETE', `/maint/inv/${x.id}`); }
       // 📊 the stock report: what changed between two days, by category; as a PDF and in Excel
       { const rp = await call('POST', '/maint/inv', { name: 'Report fuse', category: 'Electrical', quantity: 10 });
         await call('POST', `/maint/inv/${rp.id}/week`, { week: '2020-01-06', days: [2, 0, 1] });

@@ -355,7 +355,10 @@ const TABLES = {
     created_by  INTEGER, -- 🔒 the account that made it: seen by it, its attendees and whoever sees its task or project
     calendar_id INTEGER REFERENCES calendars(id) ON DELETE SET NULL, -- on a calendar of someone's (an audit calendar…): seen by whoever it's shared with
     all_day     INTEGER NOT NULL DEFAULT 0, -- 1: a whole day or days (held_at: the first day's start, local), to end_day
-    end_day     TEXT     -- an all-day entry's last day (YYYY-MM-DD, local, included)`,
+    end_day     TEXT,    -- an all-day entry's last day (YYYY-MM-DD, local, included)
+    outlook_uid   TEXT,  -- made from an Outlook event (Make it a SITHUB meeting): its UID and the start it had, so that
+    outlook_start TEXT,  -- event isn't shown beside it any more, whatever the meeting's title or time becomes
+    outlook_end   TEXT   -- (and its end: a busy-only calendar's events have no lasting UID, so its start and end name it)`,
 
   // a calendar of someone's own making (Audits, Training…): its entries are meetings with calendar_id. Its owner shares
   // it (cal_shares) with an account or a department (everyone in it, as it changes), to read or to add and change entries.
@@ -1103,6 +1106,12 @@ const TABLES = {
     location      TEXT,     -- where it's kept: shelf, bin…
     notes         TEXT,
     label_printed_at TEXT,  -- when its label was last printed: changed after (updated_at), it wants a new one
+    unit_cost     REAL CHECK (unit_cost IS NULL OR unit_cost >= 0), -- one unit's price (ABC analysis: src/invabc.js); not on the label
+    criticality   TEXT CHECK (criticality IS NULL OR criticality IN ('V', 'E', 'D')), -- V vital (a machine stops without it), E essential, D desirable
+    price_at      TEXT,     -- when its price was last set (by hand or from the price sheet)
+    part_code     TEXT,     -- the stores system's own number for it (the stock list's Part code): how an import finds it again
+    condition     TEXT,     -- as the stock list has it (new, repaired…)
+    currency      TEXT,     -- unit_cost's currency (€, $, £…) as it was given; empty: SITHUB's. The ABC and reports convert it (Settings › exchange rates)
     created_by    INTEGER,
     created_at    TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at    TEXT    NOT NULL DEFAULT (${NOW})`,
@@ -1130,6 +1139,7 @@ const TABLES = {
     description      TEXT    NOT NULL,
     machine          TEXT,
     area             TEXT,     -- the area or module of the machine
+    fault_type       TEXT,     -- what kind of fault: Mechanical, Electrical… (Ticket reports' Pareto; picked from a list or typed)
     reported_date    TEXT    NOT NULL ${dateCheck('reported_date')},
     reported_by      TEXT,
     priority         INTEGER NOT NULL DEFAULT 2 CHECK (priority BETWEEN 1 AND 4),
@@ -1227,6 +1237,7 @@ const INDEXES = `
   CREATE INDEX IF NOT EXISTS nb_shares_idx ON nb_shares(kind, ref_id);
   CREATE INDEX IF NOT EXISTS cal_shares_idx ON cal_shares(calendar_id);
   CREATE INDEX IF NOT EXISTS meetings_cal_idx ON meetings(calendar_id);
+  CREATE INDEX IF NOT EXISTS maint_parts_code_idx ON maint_parts(part_code);
   CREATE INDEX IF NOT EXISTS outlook_events_idx ON outlook_events(owner, starts_at);
   CREATE INDEX IF NOT EXISTS tasks_parent_idx  ON tasks(parent_id);
   CREATE INDEX IF NOT EXISTS tasks_due_idx     ON tasks(due_at);

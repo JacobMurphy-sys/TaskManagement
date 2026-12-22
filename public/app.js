@@ -421,7 +421,7 @@ function linkList(text) {
 // State, routing & sidebar
 // ======================================================================
 
-const state = { projects: [], view: null, project: null, settings: { currency: '£' }, areas: [] };
+const state = { projects: [], view: null, project: null, settings: { currency: '€' }, areas: [] };
 const main = () => $('#main');
 
 async function loadProjects() {
@@ -699,7 +699,7 @@ async function renderDashboard() {
         <form class="fx-new" data-fx-new="${k}" data-period="${k === 'day' ? dayP : weekP}" hidden><input type="text" maxlength="300" placeholder="What ${k === 'day' ? `needs doing ${isToday ? 'today' : 'that day'}` : `matters ${isThisWeek ? 'this week' : 'that week'}`}? (Enter · Esc)" autocomplete="off"></form>
         <ul class="fx-list">${items.length ? items.map(fxItem).join('') : `<li class="fx-none">${emptyMsg}</li>`}</ul>
         ${sugg(k, suggItems)}
-        <div class="fx-meet"><h4>${meetTitle} <span class="ck-n">${meets.length}</span></h4>${meets.length ? `<ul class="fx-mlist">${meets.map((m) => meetRow(m, withDay)).join('')}</ul>` : '<div class="ck-empty">No meetings planned.</div>'}</div>
+        <details class="fx-meet" data-fx-meet="${k}" ${store.get(`fxMeet:${k}`, true) ? 'open' : ''}><summary title="Show or hide the meetings (remembered)"><h4>${meetTitle} <span class="ck-n">${meets.length}</span></h4></summary>${meets.length ? `<ul class="fx-mlist">${meets.map((m) => meetRow(m, withDay)).join('')}</ul>` : '<div class="ck-empty">No meetings planned.</div>'}</details>
       </div></div>`;
   const focusPanel = `<section class="ck-panel ck-focus2" id="ck-focus">
       ${(() => { const dl = new Date(`${dayP}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); const dd = dayDiff(dayP);
@@ -778,6 +778,8 @@ async function renderDashboard() {
   $$('[data-fx-del]').forEach((b) => { b.onclick = () => fxDo(() => api.del(`/focus-items/${b.dataset.fxDel}`)); });
   $$('[data-fx-pick]').forEach((b) => { b.onclick = () => fxDo(() => api.post('/focus-items', { scope: b.dataset.fxPick, [b.dataset.kind === 'project' ? 'project_id' : 'task_id']: Number(b.dataset.id), person: fxPerson })); });
   $$('[data-fx-sugg]').forEach((x) => { x.ontoggle = () => store.set(`fxSugg:${x.dataset.fxSugg}`, x.open); });
+  // the meetings under each (today, this week) fold away, each remembered
+  $$('[data-fx-meet]').forEach((x) => { x.ontoggle = () => store.set(`fxMeet:${x.dataset.fxMeet}`, x.open); });
   // another day or week: ◀ ▶, the calendar, or back to today (this week)
   const fxGo = (k, iso) => { HOME_FX[k] = iso && iso !== (k === 'day' ? todayKey : fi.monday) ? iso : null; route(); };
   const weekToMonday = (v) => { const m = String(v).match(/^(\d{4})-W(\d{2})$/); if (!m) return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
@@ -1852,7 +1854,7 @@ const projCur = (p) => (p && p.currency) || state.settings.currency;
 // exchange rates from Settings: what one of each currency is in the app's ({ '€': 0.86 }); the app's own is 1
 const fxRates = () => { let o = {}; try { o = JSON.parse(state.settings.fx_rates || '{}') || {}; } catch { /* none */ } o = Object.fromEntries(Object.entries(o).map(([k, v]) => [k.trim(), v])); o[state.settings.currency.trim()] = 1; return o; };
 const fxConvert = (amount, from, to) => { const r = fxRates(); from = String(from).trim(); to = String(to).trim(); return r[from] > 0 && r[to] > 0 ? Math.round(((Number(amount) * r[from]) / r[to]) * 100) / 100 : null; };
-const CURRENCIES = ['£', '€', '$', 'CHF', 'kr', 'zł', '¥'];
+const CURRENCIES = ['€', '£', '$', 'CHF', 'kr', 'zł', '¥'];
 const fxRow = (c, v) => `<div class="row fx-row" style="gap:6px;align-items:center;margin-top:4px">1 <input type="text" class="fx-c" maxlength="5" list="fx-curs" value="${esc(c)}" placeholder="€" style="max-width:80px">${curList('fx-curs')} = <input type="number" class="fx-v" min="0" step="0.0001" value="${esc(String(v))}" style="max-width:120px"> ${esc(state.settings.currency)} <button type="button" class="icon fx-rm" title="Remove">✕</button></div>`;
 const curList = (id) => `<datalist id="${id}">${[...new Set([...CURRENCIES, ...Object.keys(fxRates())])].map((c) => `<option value="${esc(c)}">`).join('')}</datalist>`;
 const curSym = (c) => { const x = String(c || '').trim(); return /[A-Za-z.]$/.test(x) ? `${x} ` : x; }; // CHF 10.00, €10.00
@@ -2252,7 +2254,7 @@ async function renderSettings() {
   const fxWire = () => { $$('.fx-row input').forEach((i) => { i.onchange = () => fxSave().catch((err) => toast(err.message, 'error')); }); $$('.fx-rm').forEach((b) => { b.onclick = () => { b.closest('.fx-row').remove(); fxSave().catch((err) => toast(err.message, 'error')); }; }); };
   fxWire(); $('#fx-add').onclick = () => { $('#fx-rows').insertAdjacentHTML('beforeend', fxRow('', '')); fxWire(); $$('.fx-c').pop().focus(); };
   $('#currency').addEventListener('change', async (e) => {
-    state.settings = await api.patch('/settings', { currency: e.target.value || '£' });
+    state.settings = await api.patch('/settings', { currency: e.target.value || '€' });
     toast('Currency saved');
   });
   const extra = document.createElement('div');

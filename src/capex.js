@@ -20,7 +20,7 @@ const quarter = (d) => (d ? `${String(d).slice(0, 4)} Q${Math.floor((Number(Stri
 const payback = (x) => (x.payback_months ?? (x.annual_saving > 0 ? Math.round((x.amount / x.annual_saving) * 12 * 10) / 10 : null));
 
 // ---- Excel: the register (every field, editable) and a summary of formulas over it
-function workbook(items, { currency = '£', stamp = '' } = {}) {
+function workbook(items, { currency = '€', stamp = '' } = {}) {
   const reg = sheet('Register');
   const cols = [['Ref', 'ref', 11, 'text'], ['Title', 'title', 34, 'inputText'], ['Status', 'status', 11, 'inputText'], ['Category', 'category', 18, 'inputText'], ['Priority', 'priority', 9, 'inputText'],
     ['Requested by', 'owner', 16, 'inputText'], ['Sponsor', 'sponsor', 16, 'inputText'], ['Department', 'department', 14, 'inputText'], ['Estimated cost', 'amount', 14, 'inputMoney'], ['Currency', 'currency', 8, 'inputText'],
@@ -116,7 +116,7 @@ function foot(doc, stamp) {
 }
 
 // one investment on a page
-async function onePager(x, { currency = '£', stamp = '' } = {}) {
+async function onePager(x, { currency = '€', stamp = '' } = {}) {
   const cur = x.currency || currency;
   const { doc, done } = pdfDoc(`${x.ref} ${x.title}`);
   const W = doc.page.width; const L = 36; const R = W - 36;
@@ -164,7 +164,7 @@ async function onePager(x, { currency = '£', stamp = '' } = {}) {
 }
 
 // the plan on a page: totals by status, what's planned by quarter, and the open investments
-async function overview(items, { currency = '£', stamp = '', title = 'CAPEX plan' } = {}) {
+async function overview(items, { currency = '€', stamp = '', title = 'CAPEX plan' } = {}) {
   const { doc, done } = pdfDoc(title, true);
   const W = doc.page.width; const L = 36; const R = W - 36;
   const main = (() => { const m = new Map(); for (const x of items) m.set(x.currency || currency, (m.get(x.currency || currency) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1])[0]?.[0] || currency; })();

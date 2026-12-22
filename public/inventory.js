@@ -2,7 +2,10 @@
 // 🔧 Maintenance › Inventory: the spare parts kept for the machines (src/api.js › /maint/inv). Each part has a permanent
 // number (INV-0012) printed on its shelf card as a QR code (qr.js); scanning it anywhere in SITHUB opens the part, to take
 // some out or put some in. Parts are shown by category; a new one is added in a few clicks, from buttons for the
-// machine group, where it comes from and its category (Maintenance › Inventory › Lists).
+// machine group, where it comes from and its category (Maintenance › Inventory › Config).
+// Blank cards and Config carry data-nl-more: the new layout puts them in its page head's ⋯ menu (less used).
+// ABC: each part's class from its use and price (A: the parts making up most of the spend), beside its criticality
+// (V vital, E essential, D desirable); prices come in through a controlled price sheet (src/api.js › /maint/inv/prices).
 
 let INV = null; // the last list read, for the search box and the scanner
 let invMachines = null; // machine names offered when taking a part out (from the machine tickets' list)
@@ -16,35 +19,47 @@ async function renderInventory(sub) {
   let d; let wk; const wkFrom = invEntryWeek();
   try { [d, wk] = await Promise.all([api.get('/maint/inv'), api.get(`/maint/inv/report?from=${wkFrom}&to=${invYmd(invDay(wkFrom, 6))}`).catch(() => null)]); } catch (err) { main().innerHTML = `<div class="card">${esc(err.message)}</div>`; return; }
   INV = d;
-  const f = { cat: store.get('invCat', ''), group: store.get('invGroup', ''), source: store.get('invSource', ''), low: store.get('invLow', false) };
+  const f = { cat: store.get('invCat', ''), group: store.get('invGroup', ''), source: store.get('invSource', ''), low: store.get('invLow', false), abc: store.get('invAbc', ''), crit: store.get('invCrit', ''), price: store.get('invPrice', '') };
   const n = (v) => Number(v || 0).toLocaleString('en-GB');
-  const tile = (l, v, s = '', cls = '') => `<div class="q-tile ${cls}"><div class="q-tile-l">${l}</div><div class="q-tile-v">${v}</div>${s ? `<div class="q-tile-s">${s}</div>` : ''}</div>`;
-  const maxUnits = Math.max(1, ...d.categories.map((c) => c.units));
-  const catCard = (c) => `<button type="button" class="inv-cat ${f.cat === c.name ? 'on' : ''} ${c.parts ? '' : 'empty'}" data-inv-cat="${esc(c.name)}" title="${esc(c.name)}: only these parts">
-      <span class="inv-cat-top"><span class="inv-cat-name">${esc(c.name)}</span>${c.low ? `<span class="inv-low-tag">${c.low} low</span>` : ''}${c.empty ? `<span class="inv-low-tag inv-tag-none">${c.empty} empty</span>` : ''}</span><span class="inv-cat-n"><b>${n(c.parts)}</b> part${c.parts === 1 ? '' : 's'} · ${n(c.units)} on the shelf</span>
-      <span class="inv-cat-bar"><i style="width:${Math.round((c.units / maxUnits) * 100)}%"></i></span></button>`;
-  const chips = (key, list, label) => `<div class="inv-filter"><span class="small muted">${label}</span><div class="seg">${['', ...list].map((v) => `<button type="button" data-inv-f="${key}" data-v="${esc(v)}" class="${f[key] === v ? 'on' : ''}">${esc(v || 'All')}</button>`).join('')}</div></div>`;
+  // a category: a compact chip (its name, how many parts, low and empty ones); what's on the shelves in its tooltip
+  const catCard = (c) => `<button type="button" class="inv-cat ${f.cat === c.name ? 'on' : ''} ${c.parts ? '' : 'empty'}" data-inv-cat="${esc(c.name)}" aria-pressed="${f.cat === c.name}"
+      title="${esc(c.name)}: ${n(c.parts)} part${c.parts === 1 ? '' : 's'}, ${n(c.units)} on the shelves${c.low ? `, ${c.low} low` : ''}${c.empty ? `, ${c.empty} empty` : ''} · only these parts">
+      <span class="inv-cat-name">${esc(c.name)}</span><span class="inv-cat-n">${n(c.parts)}</span>${c.low ? `<span class="inv-low-tag" aria-label="${c.low} low">${c.low} low</span>` : ''}${c.empty ? `<span class="inv-low-tag inv-tag-none">${c.empty} empty</span>` : ''}</button>`;
+  // list: values, or [value, label, title]
+  const chips = (key, list, label) => `<div class="inv-filter"><span class="small muted">${label}</span><div class="seg">${['', ...list].map((x) => { const [v, l, t] = Array.isArray(x) ? x : [x, x];
+    return `<button type="button" data-inv-f="${key}" data-v="${esc(v)}" class="${f[key] === v ? 'on' : ''}"${t ? ` title="${esc(t)}"` : ''}>${esc(l || v || 'All')}</button>`; }).join('')}</div></div>`;
   const reason = (r) => esc(d.reasons[r] || r);
   main().innerHTML = `
     <div class="kanban-tools"><h1 style="margin:0">Maintenance</h1>${mtTabsHtml('inventory')}<div class="spacer"></div>
-      <button type="button" class="small" id="inv-blank" title="Shelf cards with nothing on them, to fill in by hand: e.g. the first set, to get going before the parts are in SITHUB">Blank cards</button>
-      <button type="button" class="small" id="inv-lists" title="The machine groups, companies and categories offered as buttons">Lists</button>
+      <button type="button" class="small" id="inv-blank" data-nl-more="Blank shelf cards" title="Shelf cards with nothing on them, to fill in by hand: e.g. the first set, to get going before the parts are in SITHUB">Blank cards</button>
+      <button type="button" class="small" id="inv-lists" data-nl-more="Config: groups, companies and categories" title="The machine groups, companies and categories offered as buttons when adding a part">Config</button>
+      <button type="button" class="small inv-bk-btn" id="inv-basket" data-nl-tabs-end title="The basket: scan parts as you take them, then take them all out" aria-label="Basket${invBasketCount() ? `, ${invBasketCount()} in it` : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h18l-2 10.2a1.5 1.5 0 0 1-1.5 1.3h-11A1.5 1.5 0 0 1 5 19.2Z"/><path d="m8 9 3-5M16 9l-3-5"/><path d="M9 13v4M12 13v4M15 13v4"/></svg><span class="inv-bk-count" id="inv-bk-count" ${invBasketCount() ? '' : 'hidden'}>${invBasketCount()}</span></button>
+      <button type="button" class="small" id="inv-import" title="Bring in the stores system's stock list (Excel): new parts added, the ones already here found by their part code; you see what it does first">Import</button>
+      <button type="button" class="small" id="inv-abc" title="ABC analysis: which parts make up most of the spend, beside how critical each is; the price sheet; parts not used">ABC</button>
       <button type="button" class="small" id="inv-report" title="Stock changes between any two days, one category or all: on screen, as a one-page PDF or in Excel">Report</button>
       <button type="button" class="primary" id="inv-add" title="A new part: its number is given and its label can be printed">+ Add a part</button></div>
     <div class="inv-scan"><input type="search" id="inv-q" placeholder="Scan a label, or search by name, number, machine group, company or where it's kept…" autocomplete="off" spellcheck="false" value="${esc(store.get('invQ', ''))}">
       <span class="small muted">A scanned label opens its part, here or anywhere in SITHUB.</span></div>
     ${(() => { const rl = d.items.filter(invNeedsLabel).length; const t = wk?.totals; const cards = new Set((wk?.moves || []).filter((m) => m.week_of === wkFrom).map((m) => m.part_id)).size; const wd = (x) => invDay(x).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-      return `<div class="inv-week card"><div class="inv-week-txt"><div class="small muted">${[1, 2].includes(new Date().getDay()) ? 'Last week' : 'This week'} · ${esc(wd(wkFrom))} to ${esc(wd(invYmd(invDay(wkFrom, 6))))}</div>
-        <div class="inv-week-figs">${t ? `<span><b>${t.out}</b> taken out</span><span><b>${t.in}</b> put in</span><span><b>${t.parts}</b> part${t.parts === 1 ? '' : 's'} changed</span>${t.low + t.empty ? `<span class="warn"><b>${t.low + t.empty}</b> low or empty</span>` : ''}` : '<span class="muted">No figures</span>'}<span class="${rl ? 'warn' : ''}"><b id="inv-relabel-n">${rl}</b> shelf card${rl === 1 ? '' : 's'} to print</span></div></div>
+      // one slim band: the week (its figures and its two steps) and the stock now; low, empty and no price list those parts
+      const T = d.totals; const fig = (v, l, cls = '', go = '') => (go ? `<button type="button" class="inv-fig ${cls}" ${go}><b>${v}</b> ${l}</button>` : `<span class="inv-fig ${cls}"><b>${v}</b> ${l}</span>`);
+      return `<div class="inv-band card">
+        <div class="inv-band-part"><div class="inv-band-l">${[1, 2].includes(new Date().getDay()) ? 'Last week' : 'This week'} · ${esc(wd(wkFrom))} to ${esc(wd(invYmd(invDay(wkFrom, 6))))}</div>
+          <div class="inv-band-figs">${t ? `${fig(t.out, 'taken out')}${fig(t.in, 'put in')}${fig(t.parts, `part${t.parts === 1 ? '' : 's'} changed`)}` : '<span class="muted small">No figures</span>'}<span class="inv-fig ${rl ? 'warn' : ''}"><b id="inv-relabel-n">${rl}</b> shelf card${rl === 1 ? '' : 's'} to print</span></div></div>
+        <div class="inv-band-part inv-band-stock"><div class="inv-band-l">Stock now</div>
+          <div class="inv-band-figs">${fig(n(T.parts), `part${T.parts === 1 ? '' : 's'}`)}${fig(n(T.units), 'on the shelves')}
+            ${fig(n(T.low), 'low', T.low ? 'warn' : '', T.low ? 'data-inv-lowonly title="List the parts that are low or empty"' : '')}${fig(n(T.empty), 'empty', T.empty ? 'warn' : '', T.empty ? 'data-inv-lowonly title="List the parts that are low or empty"' : '')}
+            ${fig(n(T.no_price), 'no price', T.no_price ? 'warn' : '', T.no_price ? 'data-inv-f="price" data-v="none" title="List the parts with no price yet"' : '')}</div></div>
         <div class="inv-week-steps">
-          <button type="button" class="${cards ? '' : 'primary'} inv-week-btn" id="inv-week" title="The shelf cards back from the week: scan each one and type what was taken out each day"><span class="inv-step">1</span>Change stock<small>from the shelf cards · ${cards ? `${cards} entered for this week` : 'none entered yet'}</small></button>
+          <button type="button" class="${cards ? '' : 'primary'} inv-week-btn" id="inv-week" title="The shelf cards back from the week: scan each one and type what was taken out each day · ${cards ? `${cards} entered for this week` : 'none entered yet'}"><span class="inv-step">1</span>Change stock<small>${cards ? `${cards} entered` : 'none entered yet'}<span id="inv-bk-badge">${invBasketBadge()}</span></small></button>
           <span class="inv-week-arrow" aria-hidden="true">→</span>
-          <button type="button" class="${cards ? 'primary' : ''} inv-week-btn" id="inv-review" title="The week's stock changes, as a one-page PDF or in Excel, then new shelf cards for what changed"><span class="inv-step">2</span>Review week<small>export, then print new cards</small></button></div></div>`; })()}
-    <div class="q-tiles inv-tiles">${tile('Parts', n(d.totals.parts))}${tile('On the shelves', n(d.totals.units), 'units in all')}
-      ${tile('Low', n(d.totals.low), 'at or under their reorder level', d.totals.low ? 'warn' : '')}${tile('Empty', n(d.totals.empty), 'none left', d.totals.empty ? 'warn' : '')}</div>
-    <div class="inv-cats"><button type="button" class="inv-cat inv-cat-all ${f.cat ? '' : 'on'}" data-inv-cat=""><span class="inv-cat-name">All categories</span><span class="inv-cat-n"><b>${n(d.totals.parts)}</b> parts</span></button>
-      ${d.categories.map(catCard).join('')}</div>
+          <button type="button" class="${cards ? 'primary' : ''} inv-week-btn" id="inv-review" title="The week's stock changes, as a one-page PDF or in Excel, then new shelf cards for what changed"><span class="inv-step">2</span>Review week<small>export, print cards</small></button></div></div>`; })()}
+    <div class="inv-cats" role="group" aria-label="Categories"><button type="button" class="inv-cat inv-cat-all ${f.cat ? '' : 'on'}" data-inv-cat="" aria-pressed="${!f.cat}" title="Every category"><span class="inv-cat-name">All categories</span><span class="inv-cat-n">${n(d.totals.parts)}</span></button>
+      ${d.categories.filter((c) => c.parts || f.cat === c.name).map(catCard).join('')}</div>
     <div class="inv-filters">${chips('group', d.lists.groups, 'Machine group')}${chips('source', d.lists.sources, 'From')}
+      ${chips('abc', [['A', 'A', `A: the parts making up the first ${d.abc.cfg.a}% of the spend`], ['B', 'B', `B: up to ${d.abc.cfg.b}%`], ['C', 'C', 'C: the rest, and parts not used']], 'Class')}
+      ${chips('crit', [['V', 'Vital', 'A machine stops without it'], ['E', 'Essential'], ['D', 'Desirable'], ['-', 'Not set']], 'Criticality')}
+      ${chips('price', [['none', `No price${d.totals.no_price ? ` (${n(d.totals.no_price)})` : ''}`, 'The parts with no unit price yet: to fill in (ABC › Export price sheet, the ones with no price)']], 'Price')}
       <label class="small muted row" style="gap:4px"><input type="checkbox" id="inv-low" ${f.low ? 'checked' : ''}> low or empty only</label></div>
     <div class="inv-body">
       <section class="card inv-list"><div id="inv-table"></div></section>
@@ -63,7 +78,8 @@ async function renderInventory(sub) {
   });
   main().onclick = (e) => {
     const c = e.target.closest('[data-inv-cat]'); if (c) { store.set('invCat', c.dataset.invCat); renderInventory(); return; }
-    const fb = e.target.closest('[data-inv-f]'); if (fb) { store.set(fb.dataset.invF === 'group' ? 'invGroup' : 'invSource', fb.dataset.v); renderInventory(); return; }
+    if (e.target.closest('[data-inv-lowonly]')) { store.set('invLow', true); renderInventory(); return; }
+    const fb = e.target.closest('[data-inv-f]'); if (fb) { store.set({ group: 'invGroup', source: 'invSource', abc: 'invAbc', crit: 'invCrit', price: 'invPrice' }[fb.dataset.invF], fb.dataset.v); renderInventory(); return; }
     const row = e.target.closest('[data-inv-open]'); if (row && !e.target.closest('[data-inv-q]')) { invOpen(row.dataset.invOpen); return; }
     const qb = e.target.closest('[data-inv-q]'); if (qb) { e.stopPropagation(); invOpen(qb.dataset.invQ, { change: Number(qb.dataset.n) }); }
   };
@@ -73,22 +89,26 @@ async function renderInventory(sub) {
   $('#inv-blank').onclick = () => invBlankDialog();
   $('#inv-review').onclick = () => invReportDialog('week');
   $('#inv-report').onclick = () => invReportDialog('range');
-  $('#inv-week').onclick = () => invWeekDialog();
+  $('#inv-abc').onclick = () => invAbcDialog();
+  $('#inv-import').onclick = () => invImportPick();
+  $('#inv-basket').onclick = () => { store.set('invChangeMode', 'basket'); invBasketDialog(); };
+  $('#inv-week').onclick = () => (store.get('invChangeMode', 'cards') === 'basket' ? invBasketDialog() : invWeekDialog());
   if (sub) invOpen(sub);
 }
 // a part as read off its label (INV-0012, inv-12)
 const invByLabel = (v) => { const m = String(v).trim().match(/^INV-?0*(\d+)$/i); return m && INV ? INV.items.find((p) => p.id === Number(m[1])) || { urn: v } : null; };
 function invShown() {
   if (!INV) return [];
-  const f = { cat: store.get('invCat', ''), group: store.get('invGroup', ''), source: store.get('invSource', ''), low: store.get('invLow', false), q: String(store.get('invQ', '')).trim().toLowerCase() };
+  const f = { cat: store.get('invCat', ''), group: store.get('invGroup', ''), source: store.get('invSource', ''), low: store.get('invLow', false), q: String(store.get('invQ', '')).trim().toLowerCase(), abc: store.get('invAbc', ''), crit: store.get('invCrit', ''), price: store.get('invPrice', '') };
   return INV.items.filter((p) => (!f.cat || (p.category || 'Not sorted') === f.cat) && (!f.group || p.machine_group === f.group) && (!f.source || p.source === f.source)
-    && (!f.low || p.low || !p.quantity) && (!f.q || [p.urn, p.name, p.category, p.machine_group, p.source, p.location, p.supplier_ref].some((v) => String(v || '').toLowerCase().includes(f.q))));
+    && (!f.abc || p.abc === f.abc) && (!f.crit || (p.criticality || '-') === f.crit) && (f.price !== 'none' || p.unit_cost === null || p.unit_cost === undefined)
+    && (!f.low || p.low || !p.quantity) && (!f.q || [p.urn, p.name, p.category, p.machine_group, p.source, p.location, p.supplier_ref, p.part_code].some((v) => String(v || '').toLowerCase().includes(f.q))));
 }
 function invDrawTable() {
   const list = invShown(); const box = $('#inv-table'); if (!box) return;
   const state = (p) => (!p.quantity ? '<span class="pill inv-empty">Empty</span>' : p.low ? '<span class="pill inv-lowpill">Low</span>' : '');
-  box.innerHTML = list.length ? `<div class="kdb-scroll"><table class="log inv-t"><thead><tr><th>Number</th><th>Part</th><th>Category</th><th>Machines</th><th>From</th><th>Kept</th><th class="num">In stock</th><th></th></tr></thead><tbody>
-    ${list.map((p) => `<tr data-inv-open="${esc(p.urn)}" class="${!p.quantity ? 'inv-row-empty' : p.low ? 'inv-row-low' : ''}"><td class="nowrap"><b class="inv-urn">${esc(p.urn)}</b></td><td><b>${esc(p.name)}</b>${p.supplier_ref ? `<div class="small muted">${esc(p.supplier_ref)}</div>` : ''}</td>
+  box.innerHTML = list.length ? `<div class="kdb-scroll"><table class="log inv-t"><thead><tr><th>Number</th><th title="ABC class and criticality">Class</th><th>Part</th><th>Category</th><th>Machines</th><th>From</th><th>Kept</th><th class="num">In stock</th><th></th></tr></thead><tbody>
+    ${list.map((p) => `<tr data-inv-open="${esc(p.urn)}" class="${!p.quantity ? 'inv-row-empty' : p.low ? 'inv-row-low' : ''}"><td class="nowrap"><b class="inv-urn">${esc(p.urn)}</b></td><td class="nowrap">${invAbcBadges(p)}</td><td><b>${esc(p.name)}</b>${p.part_code || p.supplier_ref ? `<div class="small muted">${[p.part_code && `Code ${p.part_code}`, p.supplier_ref].filter(Boolean).map(esc).join(' · ')}</div>` : ''}</td>
       <td class="small">${esc(p.category || '')}</td><td class="small">${esc(p.machine_group || '')}</td><td class="small">${esc(p.source || '')}</td><td class="small">${esc(p.location || '')}</td>
       <td class="num nowrap"><b class="inv-qty-n">${p.quantity}</b>${p.min_qty !== null && p.min_qty !== undefined ? `<div class="small muted">reorder at ${p.min_qty}</div>` : ''}</td>
       <td class="nowrap">${state(p)} <button type="button" class="small inv-q" data-inv-q="${esc(p.urn)}" data-n="-1" title="Take one out: opens it, ready to save" ${p.quantity ? '' : 'disabled'}>−1</button><button type="button" class="small inv-q" data-inv-q="${esc(p.urn)}" data-n="1" title="Put one in: opens it, ready to save">+1</button></td></tr>`).join('')}
@@ -108,6 +128,7 @@ async function invOpen(key, pending = null) {
     <div class="inv-item">
       <div class="inv-stock card">
         <div class="inv-big"><span id="inv-qty">${p.quantity}</span><span class="inv-to" id="inv-to" hidden></span><span class="small muted">in stock${p.min_qty !== null && p.min_qty !== undefined ? ` · reorder at ${p.min_qty}` : ''}</span>${!p.quantity ? '<span class="pill inv-empty">Empty</span>' : p.low ? '<span class="pill inv-lowpill">Low</span>' : ''}</div>
+        <div class="small inv-abc-line">${invAbcBadges(p)} ${esc(invAbcWhy(p))}</div>
         <div class="inv-presets"><span class="small muted">Take out</span>${[1, 2, 5].map((k) => `<button type="button" class="inv-pre out" data-inv-chg="${-k}">−${k}</button>`).join('')}
           <span class="small muted" style="margin-left:8px">Put in</span>${[1, 5, 10].map((k) => `<button type="button" class="inv-pre in" data-inv-chg="${k}">+${k}</button>`).join('')}</div>
         <div class="row inv-custom"><input type="number" id="inv-n" min="0" step="1" placeholder="How many" style="width:110px">
@@ -125,8 +146,13 @@ async function invOpen(key, pending = null) {
           <label class="f">Machine group<select name="machine_group">${opt(L.groups, p.machine_group)}</select></label>
           <label class="f">From<select name="source">${opt(L.sources, p.source)}</select></label>
           <label class="f">Their part number<input type="text" name="supplier_ref" value="${esc(p.supplier_ref || '')}"></label>
+          <label class="f" title="The stores system's own number for it: how the stock list import finds it again">Part code<input type="text" name="part_code" value="${esc(p.part_code || '')}"></label>
+          <label class="f">Condition<input type="text" name="condition" value="${esc(p.condition || '')}" placeholder="—"></label>
           <label class="f">Kept where<input type="text" name="location" value="${esc(p.location || '')}" placeholder="Shelf, bin…"></label>
           <label class="f">Reorder at<input type="number" name="min_qty" min="0" step="1" value="${p.min_qty ?? ''}" placeholder="—"></label>
+          <div class="f inv-cost-f"><label for="inv-cost">Unit price</label><div class="inv-cost"><input type="text" id="inv-cost" name="unit_cost" inputmode="decimal" value="${p.unit_cost ?? ''}" placeholder="—" title="The price of one: for the ABC analysis (not on the label)">${invCurSelect(p.currency)}</div>
+            ${p.cost_app !== undefined && p.cost_app !== null ? `<div class="small muted" title="At the rate in Settings › exchange rates: the ABC counts it so">about ${esc(money(p.cost_app))}</div>` : ''}</div>
+          <label class="f">Criticality<select name="criticality" title="How much it matters if there's none: V vital, a machine stops without it"><option value="">—</option>${Object.entries(INV?.crit || { V: 'Vital', E: 'Essential', D: 'Desirable' }).map(([k, l]) => `<option value="${k}" ${p.criticality === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
           <label class="f full">Notes<textarea name="notes" rows="2">${esc(p.notes || '')}</textarea></label>
         </div>
         <div class="row" style="margin-top:6px"><button type="button" class="small danger" id="inv-del">Delete the part</button><button type="submit" hidden tabindex="-1"></button></div>
@@ -196,6 +222,141 @@ async function invOpen(key, pending = null) {
   $('#inv-weekcard').onclick = () => invWeekDialog(p);
 }
 
+// ---- ABC: the class and criticality badges, the ABC window, the price sheet ---------------------------------
+const invCritName = (k) => ({ V: 'Vital', E: 'Essential', D: 'Desirable' }[k] || '');
+const invMonths = () => INV?.abc?.cfg?.months || 12;
+// why a part is in its class, in words
+function invAbcWhy(p) {
+  const m = invMonths(); const c = INV?.abc?.cfg || { a: 80, b: 95 };
+  if (!p.abc) return '';
+  if (p.abc_basis === 'none') return `${p.abc}: not used in the last ${m} months`;
+  const used = `${p.abc_used} used in the last ${m} months`;
+  const band = p.abc === 'A' ? `in the first ${c.a}%` : p.abc === 'B' ? `between ${c.a}% and ${c.b}%` : `after ${c.b}%`;
+  return p.abc_basis === 'value' ? `${p.abc}: ${used}, ${money(p.abc_value)} spent: ${band} of the spend` : `${p.abc} by how many are used (no price yet): ${used}, ${band} of the use`;
+}
+const invAbcBadges = (p) => `${p.abc ? `<span class="abc-b abc-${p.abc} ${p.abc_basis === 'use' ? 'by-use' : ''}" title="${esc(invAbcWhy(p))}">${p.abc}</span>` : ''}${p.criticality ? `<span class="crit-b crit-${p.criticality}" title="${esc(invCritName(p.criticality))}">${p.criticality}</span>` : ''}`;
+
+async function invAbcDialog() {
+  if (!INV) return; const A = INV.abc; const by = new Map(INV.items.map((p) => [p.id, p]));
+  const pct = (x) => `${Math.round(x * 100)}%`;
+  const total = A.classes.A.value + A.classes.B.value + A.classes.C.value;
+  const tile = (k) => `<div class="abc-tile abc-t-${k}"><div class="abc-tile-k">${k}</div><div><b>${A.classes[k].parts}</b> part${A.classes[k].parts === 1 ? '' : 's'}</div>
+    <div class="small muted">${total ? `${money(A.classes[k].value)} · ${pct(A.classes[k].value / total)} of the spend` : 'no spend priced yet'}</div></div>`;
+  const cell = (a, c) => { const v = A.grid[a][c]; return `<td class="num"><button type="button" class="abc-cell ${v ? '' : 'zero'} ${a === 'A' && c === 'V' ? 'hot' : ''}" data-abc-go="${a}|${c}" ${v ? '' : 'disabled'} title="${v ? `Show these ${v} part${v === 1 ? '' : 's'}` : 'None'}">${v}</button></td>`; };
+  // the Pareto chart: each part with a price that was used, biggest spend first; bars its share, the line the running total
+  const curve = A.curve; const W = 640; const Hh = 180; const bw = curve.length ? Math.max(2, Math.min(28, (W - 40) / curve.length - 2)) : 0;
+  const x0 = 34; const y = (v) => 10 + (1 - v) * (Hh - 30); const maxShare = Math.max(0.01, ...curve.map((c) => c.share));
+  const chart = curve.length ? `<svg class="abc-pareto" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Pareto chart: the spend per part, biggest first, and the running total">
+      ${[0, 0.5, 1].map((v) => `<line x1="${x0}" x2="${W - 4}" y1="${y(v)}" y2="${y(v)}" class="abc-grid"/><text x="${x0 - 4}" y="${y(v) + 4}" class="abc-ax" text-anchor="end">${v * 100}%</text>`).join('')}
+      ${[A.cfg.a, A.cfg.b].map((v, i) => `<line x1="${x0}" x2="${W - 4}" y1="${y(v / 100)}" y2="${y(v / 100)}" class="abc-cut"/><text x="${W - 6}" y="${y(v / 100) - 3}" class="abc-ax" text-anchor="end">${i ? 'B' : 'A'} to ${v}%</text>`).join('')}
+      ${curve.map((c, i) => { const bx = x0 + 4 + i * (bw + 2); const h = (c.share / maxShare) * (Hh - 40); return `<rect x="${bx}" y="${Hh - 20 - h}" width="${bw}" height="${h}" class="abc-bar abc-bar-${c.abc}"><title>${esc(by.get(c.id)?.name || '')}: ${pct(c.share)} of the spend</title></rect>`; }).join('')}
+      <polyline class="abc-line" fill="none" points="${curve.map((c, i) => `${x0 + 4 + i * (bw + 2) + bw / 2},${y(c.cum)}`).join(' ')}"/>
+    </svg><div class="small muted">Each part with a price that was used, biggest spend first. Bars: its share of the spend (to scale with the largest); the line: the running total.</div>`
+    : '<p class="small muted">No part with a price has been used in the period yet: once prices are in (the price sheet, below), the chart shows here.</p>';
+  openModal(`<div class="modal-head"><h2 style="margin:0">ABC analysis</h2><span class="small muted">Use since ${esc(fmtDate(`${A.from}T12:00:00`))} (the last ${A.cfg.months} months)</span><button class="icon" data-action="close-modal">✕</button></div>
+    <div class="abc-tiles">${['A', 'B', 'C'].map(tile).join('')}
+      <div class="abc-tile"><div class="small muted">On the shelves</div><div><b>${money(A.stock_value)}</b></div><div class="small muted">${A.no_price ? `${A.no_price} part${A.no_price === 1 ? '' : 's'} with no price yet` : 'every part priced'}</div></div></div>
+    ${A.used_unpriced ? `<p class="small abc-note">${A.used_unpriced} part${A.used_unpriced === 1 ? ' that was' : 's that were'} used ${A.used_unpriced === 1 ? 'has' : 'have'} no price yet: classed by how many are used instead (shown with a dashed edge). Bring the prices in with the price sheet.</p>` : ''}
+    <div class="abc-two">
+      <section><h3>Class × criticality</h3>
+        <table class="log abc-grid-t"><thead><tr><th></th><th class="num" title="A machine stops without it">Vital</th><th class="num">Essential</th><th class="num">Desirable</th><th class="num">Not set</th></tr></thead>
+          <tbody>${['A', 'B', 'C'].map((a) => `<tr><th><span class="abc-b abc-${a}">${a}</span></th>${['V', 'E', 'D', '-'].map((c) => cell(a, c)).join('')}</tr>`).join('')}</tbody></table>
+        <p class="small muted">Click a number to list those parts. A and Vital: the parts to watch most closely. ${A.no_crit ? `${A.no_crit} part${A.no_crit === 1 ? ' has' : 's have'} no criticality set.` : ''}</p></section>
+      <section><h3>Spend by part</h3>${chart}</section>
+    </div>
+    <div class="abc-two">
+      <section><h3>Prices</h3>
+        <p class="small" style="margin:0 0 8px">Prices come in through SITHUB's own price sheet: export it, fill in the yellow <b>New price</b> (and <b>New criticality</b>) columns, then import it. You see every change before it's saved.</p>
+        <div class="row" style="gap:6px;flex-wrap:wrap"><a class="button" href="api/maint/inv/prices.xlsx" download>Export price sheet</a>
+          ${A.no_price ? `<a class="button" href="api/maint/inv/prices.xlsx?missing=1" download title="Only the ${A.no_price} part${A.no_price === 1 ? '' : 's'} with no price yet: the ones to fill in">Only the ${A.no_price} with no price</a>` : ''}
+          <label class="button abc-imp">Import price sheet<input type="file" id="abc-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label></div>
+        <h3 style="margin-top:14px">Cut-offs</h3>
+        <form id="abc-cfg" class="row abc-cfg"><label>A up to <input type="number" name="a" min="50" max="98" value="${A.cfg.a}" required>%</label><label>B up to <input type="number" name="b" min="51" max="99" value="${A.cfg.b}" required>%</label>
+          <label>over <input type="number" name="months" min="1" max="36" value="${A.cfg.months}" required> months</label><button type="submit">Save</button></form>
+        <p class="small muted" style="margin:4px 0 0">A: the parts making up the first share of the spend; B: up to the second; C: the rest, and parts not used.</p></section>
+      <section><h3>Not used in ${A.cfg.months} months <span class="small muted">${A.dead.length}${A.dead_value ? ` · ${money(A.dead_value)} on the shelf` : ''}</span></h3>
+        ${A.dead.length ? `<ul class="abc-dead">${A.dead.slice(0, 12).map((x) => `<li><a href="#/maintenance/inventory/${esc(x.urn)}" data-action="close-modal-go">${esc(x.urn)}</a> ${esc(x.name)} <span class="small muted">${x.quantity} on the shelf${x.stock_value ? ` · ${money(x.stock_value)}` : ''}${x.criticality ? ` · ${esc(invCritName(x.criticality))}` : ''}</span></li>`).join('')}</ul>${A.dead.length > 12 ? `<div class="small muted">and ${A.dead.length - 12} more</div>` : ''}`
+    : '<p class="small muted">Every part in stock was used.</p>'}
+        <p class="small muted">Candidates to use up or clear from the shelves, unless they're kept for a breakdown (Vital).</p></section>
+    </div>`, { wide: true });
+  $$('[data-abc-go]').forEach((b) => b.addEventListener('click', () => { const [a, c] = b.dataset.abcGo.split('|');
+    store.set('invAbc', a); store.set('invCrit', c); store.set('invCat', ''); closeModal(); renderInventory(); }));
+  $('#abc-cfg').addEventListener('submit', async (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+    if (Number(f.b) <= Number(f.a)) { toast('B\'s cut-off has to be above A\'s', 'error'); return; }
+    try { await api.put('/maint/inv/abc', { a: Number(f.a), b: Number(f.b), months: Number(f.months) }); toast('Cut-offs saved: the classes are worked out again'); await renderInventory(); invAbcDialog(); } catch (err) { toast(err.message, 'error'); } });
+  $('#abc-file').addEventListener('change', (e) => { const file = e.target.files[0]; if (file) invPriceImport(file); });
+}
+
+// a price's currency: SITHUB's (kept empty), €, $ or £, or the one it has
+function invCurSelect(cur) {
+  const ours = String(state.settings.currency || '').trim(); const list = ['€', '$', '£'].filter((c) => c !== ours);
+  if (cur && !list.includes(cur)) list.push(cur);
+  return `<select name="currency" aria-label="Currency" title="The currency of this price: the ABC shows it in ${esc(ours)} at the rate in Settings"><option value="">${esc(ours)}</option>${list.map((c) => `<option ${c === cur ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
+}
+// the price sheet back: what it would change first, then saved
+async function invPriceImport(file) {
+  const send = async (apply) => { const r = await fetch(`api/maint/inv/prices/import${apply ? '?apply=1' : ''}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `The sheet couldn't be read (${r.status})`); return j; };
+  let d; try { d = await send(false); } catch (err) { toast(err.message, 'error'); return; }
+  const v = (x) => (x === null || x === undefined ? '<span class="muted">none</span>' : esc(typeof x === 'number' ? money(x) : invCritName(x) || x));
+  openModal(`<div class="modal-head"><h2 style="margin:0">Price sheet: what it changes</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <p class="small muted" style="margin:0 0 8px">${esc(file.name)}${d.exported_at ? ` · exported ${esc(fmtDateTime(d.exported_at))}` : ''} · ${d.rows} part${d.rows === 1 ? '' : 's'} on it · ${d.changes.length} to change · ${d.unchanged} as they are${d.missing ? ` · ${d.missing} part${d.missing === 1 ? '' : 's'} added since, not on it` : ''}</p>
+    ${d.errors.length ? `<div class="abc-errs"><b>${d.errors.length} row${d.errors.length === 1 ? '' : 's'} can't be read: put ${d.errors.length === 1 ? 'it' : 'them'} right in the sheet and import it again. Nothing is saved until then.</b>
+      <ul>${d.errors.map((x) => `<li>Row ${x.row}${x.urn ? ` (${esc(x.urn)})` : ''}: ${esc(x.msg)}</li>`).join('')}</ul></div>` : ''}
+    ${d.skipped.length ? `<div class="small muted"><ul>${d.skipped.map((x) => `<li>Row ${x.row} (${esc(x.urn)}): ${esc(x.msg)}</li>`).join('')}</ul></div>` : ''}
+    ${d.changes.length ? `<div class="kdb-scroll abc-chg"><table class="log"><thead><tr><th>Number</th><th>Part</th><th>Price</th><th>Criticality</th></tr></thead><tbody>
+      ${d.changes.map((c) => `<tr><td class="nowrap"><b class="inv-urn">${esc(c.urn)}</b></td><td>${esc(c.name)}</td>
+        <td class="nowrap">${c.price ? `${c.price.from === null ? v(null) : esc(money(c.price.from, c.price.cur_from || undefined))} → <b>${c.price.to === null ? v(null) : esc(money(c.price.to, c.price.cur || undefined))}</b>` : '<span class="muted">as it is</span>'}</td><td class="nowrap">${c.crit ? `${v(c.crit.from)} → <b>${v(c.crit.to)}</b>` : '<span class="muted">as it is</span>'}</td></tr>`).join('')}</tbody></table></div>`
+    : `<p>${d.errors.length ? '' : 'Nothing to change: the sheet has the same prices and criticality as SITHUB (or the yellow columns are empty).'}</p>`}
+    <div class="section row"><div class="spacer"></div><button type="button" data-action="close-modal">${d.changes.length && !d.errors.length ? 'Cancel' : 'Close'}</button>
+      ${d.changes.length && !d.errors.length ? `<button type="button" class="primary" id="abc-apply">Save ${d.changes.length} change${d.changes.length === 1 ? '' : 's'}</button>` : ''}</div>`, { wide: true });
+  $('#abc-apply')?.addEventListener('click', async (e) => { e.target.disabled = true;
+    try { const r = await send(true); toast(`${r.applied} part${r.applied === 1 ? '' : 's'} updated from the price sheet`); closeModal(); await renderInventory(); invAbcDialog(); } catch (err) { toast(err.message, 'error'); e.target.disabled = false; } });
+}
+
+// ---- ⬆ the stores system's stock list: what it does first, then done (src/api.js › /maint/inv/import) ------------
+function invImportPick() {
+  const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  i.onchange = () => { if (i.files[0]) invImportDialog(i.files[0]); }; i.click();
+}
+async function invImportDialog(file, opts = { prices: 'fill', stock: 'new' }) {
+  const send = async (apply) => { const q = new URLSearchParams({ ...opts, ...(apply ? { apply: 1 } : {}) }); // (opts.rate_EUR…: the rates as checked)
+    const r = await fetch(`api/maint/inv/import?${q}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `The list couldn't be read (${r.status})`); return j; };
+  let d; try { d = await send(false); } catch (err) { toast(err.message, 'error'); return; }
+  const pr = (v, cur) => (v === null || v === undefined ? '<span class="muted">none</span>' : esc(money(v, cur || undefined)));
+  const chg = { location: 'Kept', condition: 'Condition', unit_cost: 'Price', quantity: 'Stock', part_code: 'Part code' };
+  const can = !d.errors.length && (d.new.length || d.update.length);
+  openModal(`<div class="modal-head"><h2 style="margin:0">Stock list: what it does</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <p class="small muted" style="margin:0 0 8px">${esc(file.name)} · ${d.rows} row${d.rows === 1 ? '' : 's'} read (${esc(d.sheet)}) · ${d.parts} part${d.parts === 1 ? '' : 's'} · columns: ${esc(d.columns.join(', '))}</p>
+    <div class="q-tiles inv-imp-tiles"><div class="q-tile"><div class="q-tile-l">New</div><div class="q-tile-v">${d.new.length}</div><div class="q-tile-s">${d.no_price_new ? `${d.no_price_new} with no price` : 'all priced'}</div></div>
+      <div class="q-tile"><div class="q-tile-l">Already here, to update</div><div class="q-tile-v">${d.update.length}</div><div class="q-tile-s">${d.unchanged} as they are</div></div>
+      <div class="q-tile ${d.no_price_after ? 'warn' : ''}"><div class="q-tile-l">With no price after</div><div class="q-tile-v">${d.no_price_after}</div><div class="q-tile-s">to fill in later (Price › No price)</div></div></div>
+    <form class="inv-imp-opts" id="imp-opts">
+      <fieldset><legend class="small muted">Prices of parts already here</legend><label><input type="radio" name="prices" value="fill" ${opts.prices === 'fill' ? 'checked' : ''}> only where SITHUB has none</label><label><input type="radio" name="prices" value="overwrite" ${opts.prices === 'overwrite' ? 'checked' : ''}> the list's price wherever it has one</label></fieldset>
+      <fieldset><legend class="small muted">Stock of parts already here</legend><label><input type="radio" name="stock" value="new" ${opts.stock === 'new' ? 'checked' : ''}> leave it (only new parts take the list's)</label><label><input type="radio" name="stock" value="all" ${opts.stock === 'all' ? 'checked' : ''}> count them to the list (a stock count)</label></fieldset></form>
+    ${d.fx?.length ? `<form class="inv-imp-fx" id="imp-fx"><span class="small muted">Prices are kept in their own currency; shown in ${esc(state.settings.currency)} at</span>${d.fx.map((x) => `<label title="${x.source === 'settings' ? 'The rate in Settings' : x.source === 'given' ? 'As you set it here' : 'A starting rate: check it'}">1 ${x.code} = <input type="number" name="rate_${x.code}" step="0.0001" min="0" value="${x.rate}" inputmode="decimal"> ${esc(state.settings.currency)}
+      <span class="small ${x.source === 'start' ? 'inv-fx-check' : 'muted'}">${x.source === 'settings' ? 'from Settings' : x.source === 'given' ? 'as set here' : 'a starting rate: check it'} · ${x.rows} row${x.rows === 1 ? '' : 's'}</span></label>`).join('')}
+      <span class="small muted">The rates are kept in Settings › exchange rates when you import: the ABC uses them.</span></form>` : ''}
+    ${d.errors.length ? `<div class="abc-errs"><b>${d.errors.length} row${d.errors.length === 1 ? '' : 's'} can't be read: put ${d.errors.length === 1 ? 'it' : 'them'} right in the list and import it again. Nothing is saved until then.</b><ul>${d.errors.slice(0, 30).map((x) => `<li>Row ${x.row}${x.code ? ` (${esc(x.code)})` : ''}: ${esc(x.msg)}</li>`).join('')}</ul></div>` : ''}
+    ${d.warnings.length ? `<ul class="small abc-note inv-imp-warn">${d.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+    ${d.update.length ? `<h3>Already here <span class="small muted">${d.update.length}</span></h3><div class="kdb-scroll abc-chg"><table class="log small"><thead><tr><th>Number</th><th>Part</th><th>What changes</th></tr></thead><tbody>
+      ${d.update.map((u) => `<tr><td class="nowrap"><b class="inv-urn">${esc(u.urn)}</b></td><td>${esc(u.name)}${u.code ? `<div class="muted">Code ${esc(u.code)}</div>` : ''}</td><td>${Object.entries(u.changes).filter(([k]) => k !== 'currency').map(([k, [a, b]]) => `${chg[k] || k}: ${k === 'unit_cost' ? `${pr(a, u.changes.currency?.[0])} → <b>${pr(b, u.changes.currency?.[1])}</b>` : `${a === null || a === undefined || a === '' ? '<span class="muted">none</span>' : esc(a)} → <b>${esc(b)}</b>`}`).join('<br>')}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${d.new.length ? `<h3>New <span class="small muted">${d.new.length}${d.new.length > 60 ? ', the first 60 shown' : ''}</span></h3><div class="kdb-scroll abc-chg"><table class="log small"><thead><tr><th>Part code</th><th>Part</th><th>Bin</th><th class="num">Stock</th><th class="num">Price</th><th>Condition</th></tr></thead><tbody>
+      ${d.new.slice(0, 60).map((x) => `<tr><td class="nowrap">${esc(x.code || '')}</td><td>${esc(x.name)}</td><td>${esc(x.bin || '')}</td><td class="num">${x.qty}</td><td class="num">${pr(x.price, x.cur)}${x.app !== null && x.app !== undefined ? `<div class="muted small" title="In ${esc(state.settings.currency)}, at the rate above: for reference">about ${esc(money(x.app))}</div>` : ''}</td><td>${esc(x.condition || '')}</td></tr>`).join('')}</tbody></table></div>
+      <p class="small muted">New parts get their INV number and go under <i>Not sorted</i>: give them a category, machine group and where they come from in the Inventory, and print their shelf cards.</p>` : ''}
+    ${!d.new.length && !d.update.length && !d.errors.length ? '<p>Nothing to change: every part on the list is here already, as it is.</p>' : ''}
+    <div class="section row"><div class="spacer"></div><button type="button" data-action="close-modal">${can ? 'Cancel' : 'Close'}</button>
+      ${can ? `<button type="button" class="primary" id="imp-apply">Import: ${[d.new.length && `add ${d.new.length}`, d.update.length && `update ${d.update.length}`].filter(Boolean).join(', ')}</button>` : ''}</div>`, { wide: true });
+  const rates = () => Object.fromEntries([...new FormData($('#imp-fx') || document.createElement('form'))].filter(([, v]) => Number(v) > 0));
+  $('#imp-opts').addEventListener('change', () => { const f = Object.fromEntries(new FormData($('#imp-opts'))); invImportDialog(file, { ...rates(), prices: f.prices, stock: f.stock }); });
+  $('#imp-fx')?.addEventListener('change', () => invImportDialog(file, { ...opts, ...rates() })); // a rate changed: the prices again at it
+  $('#imp-fx')?.addEventListener('submit', (e) => e.preventDefault());
+  $('#imp-apply')?.addEventListener('click', async (e) => { e.target.disabled = true;
+    try { const r = await send(true); toast(`Stock list in: ${r.applied.added} added, ${r.applied.updated} updated`); closeModal(); if (r.no_price_after) store.set('invPrice', 'none'); renderInventory(); }
+    catch (err) { toast(err.message, 'error'); e.target.disabled = false; } });
+}
+
 // ---- adding a part: buttons for what's usual, a name, how many ----------------------------------------------
 function invAddDialog(keep = {}) {
   const L = INV?.lists || { groups: [], sources: [], categories: [] };
@@ -248,7 +409,7 @@ function invAddDialog(keep = {}) {
 function invListsDialog() {
   const L = INV?.lists || { groups: [], sources: [], categories: [] };
   const box = (k, label, hint) => `<label class="f full">${label}<textarea name="${k}" rows="${Math.min(10, Math.max(3, L[k].length + 1))}" placeholder="${hint}">${esc(L[k].join('\n'))}</textarea></label>`;
-  openModal(`<div class="modal-head"><h2 style="margin:0">Inventory lists</h2><button class="icon" data-action="close-modal">✕</button></div>
+  openModal(`<div class="modal-head"><h2 style="margin:0">Inventory config</h2><button class="icon" data-action="close-modal">✕</button></div>
     <p class="small muted" style="margin-top:0">What's offered as buttons when adding a part, one per line. Taking one out of a list leaves the parts that have it as they are.</p>
     <form id="inv-lf" class="form-grid">${box('groups', 'Machine groups', 'MX')}${box('sources', 'Where parts come from', 'Entrust')}${box('categories', 'Categories', 'Bearings & bushes')}
       <div class="full row" style="justify-content:flex-end"><button type="submit" class="primary">Save</button></div></form>`, { wide: true });
@@ -311,17 +472,18 @@ function invPrintSheet(parts) {
     <div class="bl-l">Number<i></i>Group<i></i></div></div></div>
     <table class="days"><tr>${INV_DAYS.map((d) => `<th>${d}</th>`).join('')}</tr><tr>${INV_DAYS.map((x, i) => (i ? '<td></td>' : '<td class="start"><span>In stock</span></td>')).join('')}</tr></table></div>`;
   // the bins' label slot: 85 × 40 mm (a double-width bin takes the same card, with room either side); 2 across and
-  // 6 down on A4, each with its own border to cut along
+  // 6 down on A4, each with its own border to cut along. What's on it keeps about 3 to 4.5 mm in from the edge, where
+  // the holder's lip covers the card
   const css = `
     .sheet { display: grid; grid-template-columns: repeat(2, 85mm); grid-auto-rows: 40mm; gap: 3mm 4mm; }
-    .sc { width: 85mm; height: 40mm; box-sizing: border-box; border: 0.3mm solid #000; padding: 1.8mm 2.2mm; display: flex; flex-direction: column; gap: 1mm; overflow: hidden; break-inside: avoid; }
+    .sc { width: 85mm; height: 40mm; box-sizing: border-box; border: 0.3mm solid #000; padding: 3.2mm 4.5mm 2.8mm; display: flex; flex-direction: column; gap: 1mm; overflow: hidden; break-inside: avoid; }
     .nm { font-weight: 700; font-size: 8.5pt; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sc-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 1.5mm; height: 15.5mm; flex: none; }
     .sc-id { min-width: 0; flex: 1; } .sc-id .nm { margin-bottom: .6mm; } .loc { font-weight: 700; font-size: 14pt; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .meta { font-size: 6pt; color: #222; margin-top: .5mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .urn-s { font: 700 7.5pt 'Courier New', monospace; color: #000; }
-    .qr { flex: none; margin: -.5mm -.6mm 0 0; } .qr svg { display: block; }
+    .qr { flex: none; } .qr svg { display: block; }
     .days { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: auto; } .days th { font-size: 6pt; font-weight: 700; border: 0.25mm solid #000; padding: .2mm 0; background: #eee; line-height: 1.2; }
-    .days td { height: 14mm; border: 0.25mm solid #000; vertical-align: top; } .days td.start { padding: .5mm .7mm; } .start span { display: block; font-size: 5pt; color: #444; line-height: 1.1; } .start b { font-size: 9pt; }
+    .days td { height: 12.2mm; border: 0.25mm solid #000; vertical-align: top; } .days td.start { padding: .5mm .7mm; } .start span { display: block; font-size: 5pt; color: #444; line-height: 1.1; } .start b { font-size: 9pt; }
     .bl .sc-id { display: flex; flex-direction: column; justify-content: space-between; height: 100%; }
     .bl-l { display: flex; align-items: flex-end; gap: 1.2mm; font-size: 6pt; color: #333; white-space: nowrap; } .bl-l i { flex: 1; border-bottom: 0.25mm solid #000; height: 4mm; }
     .bl-loc { font-size: 7pt; font-weight: 700; color: #000; } .bl-loc i { height: 5.5mm; }`;
@@ -333,13 +495,123 @@ function invPrintSheet(parts) {
   setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } finally { setTimeout(() => f.remove(), 60000); } }, 250);
 }
 
+// ---- Change stock's two ways: the shelf cards (a week's tallies) or a basket (scan as you go) ----------------------
+function invModeSwitch(on) {
+  const b = (k, l, t) => `<button type="button" class="${on === k ? 'on' : ''}" data-inv-mode="${k}" aria-pressed="${on === k}" title="${t}">${l}</button>`;
+  return `<div class="inv-modes seg" role="group" aria-label="How">${b('cards', 'Shelf cards', 'The shelf cards back from the week: what was taken out each day')}${b('basket', 'Basket', 'Go round with the scanner: each scan takes one more of that part out')}</div>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-inv-mode]'); if (!b || b.classList.contains('on')) return;
+  const f = document.getElementById('inv-wk'); // a shelf card on screen, typed in but not saved: ask first
+  if (f && [...f.querySelectorAll('input')].some((i) => i.type === 'number' && i.value !== '') && !confirm('The card on screen isn\'t saved yet. Leave it?')) return;
+  store.set('invChangeMode', b.dataset.invMode); modalFormDirty = false; closeModal();
+  if (b.dataset.invMode === 'basket') invBasketDialog(); else invWeekDialog();
+});
+
+// ---- the basket: each part scanned is one more of it to take out; each line with its own day, machine and note ----
+// Kept in this browser until taken out or emptied, so a walk round can be left and picked up again. The fields under
+// the list are what the next scans get (a scan of a part already in the basket for that machine and day adds one to it).
+const invBasket = () => { const b = store.get('invBasket', null); const B = b && Array.isArray(b.lines) ? b : { lines: [] };
+  const today = invYmd(new Date()); B.next = B.next || { machine: B.machine || '', on: '', note: B.note || '' };
+  for (const l of B.lines) { if (l.machine === undefined) l.machine = B.machine || ''; if (l.on === undefined) l.on = today; if (l.note === undefined) l.note = B.note || ''; }
+  return B; };
+const invBasketCount = () => invBasket().lines.reduce((t, l) => t + l.n, 0);
+const invBasketBadge = () => { const n = invBasketCount(); return n ? ` · basket ${n}` : ''; };
+// (Change stock and the basket button show how many are in it)
+const invBasketSave = (b) => { store.set('invBasket', b); const el = document.getElementById('inv-bk-badge'); if (el) el.textContent = invBasketBadge();
+  const n = invBasketCount(); const c = document.getElementById('inv-bk-count'); if (c) { c.textContent = n; c.hidden = !n; c.closest('button')?.setAttribute('aria-label', `Basket${n ? `, ${n} in it` : ''}`); } };
+const invBasketEmpty = () => ({ lines: [], next: { machine: '', on: '', note: '' } });
+async function invBasketDialog() {
+  if (!invMachines) { try { invMachines = (await api.get('/prod/maint')).machines || []; } catch { invMachines = []; } }
+  const B = invBasket(); const today = invYmd(new Date());
+  openModal(`<div class="modal-head"><h2 style="margin:0">Change stock</h2>${invModeSwitch('basket')}<button class="icon" data-action="close-modal">✕</button></div>
+    <p class="small muted" style="margin-top:0">Go round with the scanner: each label scanned puts one of that part in the basket, and scanning it again adds another. Each line has its own date, machine and note; the next scans get the ones set under the list. Then take them all out together.</p>
+    <label class="f" style="margin:0">Scan a label<input type="search" id="inv-bk-scan" class="inv-wk-scan" placeholder="Scan the barcode, or type its INV number or part code" autocomplete="off" spellcheck="false"></label>
+    <datalist id="inv-bk-mlist">${(invMachines || []).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
+    <div id="inv-bk-lines" class="inv-bk-lines"></div>
+    <form id="inv-bk-form" class="inv-bk-next"><div class="inv-bk-next-h"><b class="small">For the next scans</b>
+        <button type="button" class="small" id="inv-bk-all" title="Put this date, machine and note on every line in the basket (empty ones are left as they are)">Set on every line</button></div>
+      <div class="inv-bk-form">
+        <label class="f">Machine<input type="text" name="machine" list="inv-bk-mlist" value="${esc(B.next.machine || '')}" placeholder="Which machine they're for" autocomplete="off"></label>
+        <label class="f">Date<input type="date" name="on" value="${esc(B.next.on || today)}" max="${today}"></label>
+        <label class="f inv-bk-note">Note<input type="text" name="note" value="${esc(B.next.note || '')}" placeholder="Optional: the job, the ticket…"></label></div></form>
+    <div class="section row"><button type="button" class="small danger" id="inv-bk-empty">Empty the basket</button><div class="spacer"></div>
+      <button type="button" data-action="close-modal" title="The basket is kept: carry on later">Close</button><button type="button" class="primary" id="inv-bk-go"></button></div>`, { wide: true });
+  const scan = $('#inv-bk-scan'); const form = $('#inv-bk-form'); let tried = false;
+  const draw = (hit) => {
+    const b = invBasket(); const units = b.lines.reduce((t, l) => t + l.n, 0);
+    const per = new Map(); for (const l of b.lines) per.set(l.id, (per.get(l.id) || 0) + l.n); // (one part on several lines: their sum against its stock)
+    const isOver = (l) => per.get(l.id) > l.qty; const over = b.lines.filter(isOver); const noMachine = b.lines.filter((l) => !String(l.machine || '').trim());
+    $('#inv-bk-lines').innerHTML = b.lines.length ? `<table class="log inv-bk-t"><thead><tr><th>Part</th><th class="num">In stock</th><th class="num">Taking</th><th></th></tr></thead>
+      ${b.lines.map((l, i) => `<tbody class="inv-bk-line ${i === hit ? 'inv-bk-hit' : ''} ${isOver(l) ? 'inv-bk-over' : ''}"><tr><td><span class="inv-urn">${esc(l.urn)}</span> <b>${esc(l.name)}</b>${l.location ? `<span class="small muted"> · kept at ${esc(l.location)}</span>` : ''}</td>
+        <td class="num">${l.qty}${isOver(l) ? '<div class="small inv-fx-check">not enough</div>' : ''}</td>
+        <td class="num nowrap"><div class="inv-bk-n"><button type="button" class="small" data-bk="${i}" data-d="-1" aria-label="One fewer ${esc(l.name)}">−</button><input type="number" min="1" step="1" value="${l.n}" data-bk-f="n" data-i="${i}" aria-label="How many ${esc(l.name)}"><button type="button" class="small" data-bk="${i}" data-d="1" aria-label="One more ${esc(l.name)}">+</button></div></td>
+        <td><button type="button" class="icon small" data-bk-del="${i}" title="Take it out of the basket" aria-label="Take ${esc(l.name)} out of the basket">✕</button></td></tr>
+        <tr class="inv-bk-why"><td colspan="4"><div class="inv-bk-form">
+          <input type="text" list="inv-bk-mlist" value="${esc(l.machine || '')}" data-bk-f="machine" data-i="${i}" placeholder="Machine (needed)" aria-label="${esc(l.name)}: machine" autocomplete="off" class="${tried && !String(l.machine || '').trim() ? 'inv-need' : ''}">
+          <input type="date" value="${esc(l.on || today)}" max="${today}" data-bk-f="on" data-i="${i}" aria-label="${esc(l.name)}: date">
+          <input type="text" value="${esc(l.note || '')}" data-bk-f="note" data-i="${i}" placeholder="Note" aria-label="${esc(l.name)}: note"></div></td></tr></tbody>`).join('')}</table>`
+      : '<p class="muted inv-bk-none">The basket is empty: scan a part\'s label to put one in.</p>';
+    const go = $('#inv-bk-go'); go.textContent = units ? `Take out ${units} (${b.lines.length} line${b.lines.length === 1 ? '' : 's'})` : 'Take out'; go.disabled = !units || over.length > 0;
+    go.title = over.length ? 'More in the basket than in stock: lower it first' : noMachine.length ? `${noMachine.length} line${noMachine.length === 1 ? ' has' : 's have'} no machine yet` : '';
+    $('#inv-bk-empty').hidden = !b.lines.length;
+    setTimeout(() => { modalFormDirty = false; }); // (the basket is kept, so closing loses nothing)
+    if (hit !== undefined) $('#inv-bk-lines .inv-bk-hit')?.scrollIntoView({ block: 'nearest' });
+  };
+  const change = (fn) => { const b = invBasket(); fn(b); b.lines = b.lines.filter((l) => l.n > 0); invBasketSave(b); return b; };
+  const next = () => { const f = Object.fromEntries(new FormData(form)); return { machine: f.machine.trim(), on: f.on || today, note: f.note.trim() }; };
+  const find = async (v) => {
+    const k = v.trim().toUpperCase(); const m = k.match(/^INV-?0*(\d+)$/);
+    const local = (INV?.items || []).find((p) => String(p.urn).toUpperCase() === k || (m && p.id === Number(m[1])) || (p.part_code && String(p.part_code).toUpperCase() === k));
+    return local || api.get(`/maint/inv/${encodeURIComponent(v.trim())}`);
+  };
+  scan.addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter') return; e.preventDefault(); const v = scan.value.trim(); if (!v) return;
+    let p; try { p = await find(v); } catch (err) { toast(err.message, 'error'); scan.select(); return; }
+    const nx = next();
+    change((b) => { const i = b.lines.findIndex((l) => l.id === p.id && (l.machine || '') === nx.machine && (l.on || today) === nx.on); // the same part, for the same machine and day
+      if (i >= 0) { const [l] = b.lines.splice(i, 1); l.n++; l.qty = p.quantity; b.lines.unshift(l); } // (the last scanned on top)
+      else b.lines.unshift({ id: p.id, urn: p.urn, name: p.name, location: p.location || '', qty: p.quantity, n: 1, ...nx }); });
+    scan.value = ''; draw(0); scan.focus();
+  });
+  const lines = $('#inv-bk-lines');
+  lines.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-bk], [data-bk-del]'); if (!t) return;
+    change((b) => { if (t.dataset.bkDel !== undefined) b.lines.splice(Number(t.dataset.bkDel), 1); else b.lines[Number(t.dataset.bk)].n += Number(t.dataset.d); }); draw();
+  });
+  // a line's count, date, machine or note: kept as typed (redrawn only for the count, which can change the totals)
+  lines.addEventListener('input', (e) => { const t = e.target.closest('[data-bk-f]'); if (!t || t.dataset.bkF === 'n') return; change((b) => { b.lines[Number(t.dataset.i)][t.dataset.bkF] = t.value; }); if (t.value.trim()) t.classList.remove('inv-need'); setTimeout(() => { modalFormDirty = false; }); });
+  lines.addEventListener('change', (e) => {
+    const t = e.target.closest('[data-bk-f="n"]'); if (!t) return; const n = Math.max(0, Math.round(Number(t.value) || 0));
+    change((b) => { b.lines[Number(t.dataset.i)].n = n; }); draw();
+  });
+  // a label scanned while in a count box: it goes to the scan box (its letters can't go in a number)
+  lines.addEventListener('keydown', (e) => { if (e.target.type === 'number' && e.key.length === 1 && /[a-z]/i.test(e.key) && !e.ctrlKey && !e.metaKey) { e.preventDefault(); scan.value = e.key; scan.focus(); } });
+  form.addEventListener('input', () => { const nx = next(); change((b) => { b.next = nx; }); setTimeout(() => { modalFormDirty = false; }); });
+  form.addEventListener('submit', (e) => e.preventDefault());
+  $('#inv-bk-all').onclick = () => { const nx = next(); change((b) => { for (const l of b.lines) { if (nx.machine) l.machine = nx.machine; if (nx.on) l.on = nx.on; if (nx.note) l.note = nx.note; } }); draw(); };
+  $('#inv-bk-empty').onclick = () => { if (!confirm('Empty the basket? Nothing is taken out.')) return; invBasketSave(invBasketEmpty()); form.machine.value = ''; form.note.value = ''; form.on.value = today; draw(); scan.focus(); };
+  $('#inv-bk-go').onclick = async (e) => {
+    const b = invBasket(); const miss = b.lines.findIndex((l) => !String(l.machine || '').trim());
+    if (miss >= 0) { tried = true; draw(); toast('Which machine was each one used on? The lines marked have none yet.', 'error'); lines.querySelector(`[data-bk-f="machine"][data-i="${miss}"]`)?.focus(); return; }
+    e.target.disabled = true;
+    try {
+      const r = await api.post('/maint/inv/basket', { lines: b.lines.map((l) => ({ id: l.id, n: l.n, machine: l.machine, on: l.on, note: l.note })) });
+      invBasketSave(invBasketEmpty()); closeModal();
+      toast(`Taken out: ${r.taken.reduce((t, x) => t + x.n, 0)} of ${r.taken.length} part${r.taken.length === 1 ? '' : 's'}, for ${r.machines.join(', ')}`);
+      await renderInventory();
+    } catch (err) { toast(err.message, 'error'); e.target.disabled = false; }
+  };
+  draw(); scan.focus();
+}
+
 // ---- shelf cards back in the office: scan each card, type what's written on it ---------------------------------
 // part: start on this part (from its window); otherwise scan the first card
 function invWeekDialog(part) {
   const done = [];
   const draw = (p) => {
     const wk = $('#inv-wk-week')?.value || store.get('invWeekEntry', '') || invEntryWeek();
-    openModal(`<div class="modal-head"><h2 style="margin:0">Change stock from the shelf cards</h2><button class="icon" data-action="close-modal">✕</button></div>
+    openModal(`<div class="modal-head"><h2 style="margin:0">Change stock</h2>${invModeSwitch('cards')}<button class="icon" data-action="close-modal">✕</button></div>
       <p class="small muted" style="margin-top:0">Scan each part's card (or type its number), then type how many were taken out each day and, if any came in, how many were put in. Scanning the next card saves the one on screen.</p>
       <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
         <label class="f" style="margin:0">The cards' week (from Monday)<input type="date" id="inv-wk-week" value="${esc(wk)}"></label>
@@ -457,7 +729,7 @@ async function invReportDialog(mode = 'range', o = {}) {
       // a search box (pages put the cursor in one): a scan there is a scan, its code taken back out of the box. Other
       // boxes keep what's scanned into them (Change stock's scan box and Planning's search handle their own)
       if (inBox) {
-        if (!inBox.matches('input[type=search]') || inBox.id === 'inv-wk-scan' || inBox.closest('#pf-bar')) return;
+        if (!inBox.matches('input[type=search]') || inBox.id === 'inv-wk-scan' || inBox.id === 'inv-bk-scan' || inBox.closest('#pf-bar')) return;
         if (!/^INV-?\d+$/i.test(v) && !(v.length >= 6 && (typeof modOk !== 'function' || modOk('planning')))) return;
         const val = inBox.value; if (val.toUpperCase().endsWith(v.toUpperCase())) { inBox.value = val.slice(0, val.length - v.length); inBox.dispatchEvent(new Event('input', { bubbles: true })); }
         e.stopImmediatePropagation();
@@ -466,7 +738,7 @@ async function invReportDialog(mode = 'range', o = {}) {
       if (/^INV-?\d+$/i.test(v)) {
         if (!may('maint')) return;
         // shelf cards being entered: the scan goes to their scan box, so the card on screen is saved, not lost
-        const wk = document.getElementById('inv-wk-scan');
+        const wk = document.getElementById('inv-wk-scan') || document.getElementById('inv-bk-scan'); // (or the basket's)
         if (wk) { e.preventDefault(); wk.value = v; wk.focus(); wk.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return; }
         e.preventDefault(); location.hash = `#/maintenance/inventory/${v.toUpperCase()}`; if (location.hash === `#/maintenance/inventory/${v.toUpperCase()}`) invOpen(v);
         return;
