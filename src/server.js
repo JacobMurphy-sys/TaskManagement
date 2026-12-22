@@ -97,8 +97,9 @@ app.use('/api', (req, res, next) => {
   next();
 });
 // 📈 the forecast upload link: no account, no sign-in; its token is the key, and it can only send a forecast and
-// see what this browser sent before (forecasts.js). Before the sign-in gate, and always on the live data.
-if (config.mode !== 'planner') {
+// see what this browser sent before (forecasts.js). Before the sign-in gate, and always on the live data. (Not in a
+// broken-away copy without Forecast.)
+if (config.mode !== 'planner' && (!config.onlyModules.length || config.onlyModules.includes('forecast'))) {
   app.use('/api/fc-submit', require('./forecasts').publicRouter);
   app.get('/forecast-submit/:token', (req, res) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex', 'X-Frame-Options': 'DENY' });
@@ -214,14 +215,15 @@ async function sharedAtStart() {
     if (team?.error) log.warn(`Team pack: ${team.error}`);
     else if (team) log.info(`Team pack ${team.file}: added ${team.added.lists} lists, ${team.added.names} names (${team.added.filled} filled in), ${team.added.lookups} project list entries`);
   }
-  const sharedSetup = api.applySharedSetup();
+  // (a broken-away copy without Prod Management doesn't take Planning's shared setup)
+  const sharedSetup = accounts.copyHas('planning') ? api.applySharedSetup() : null;
   if (sharedSetup?.error) log.warn(`Planning: shared setup file: ${sharedSetup.error}`);
   else if (sharedSetup) log.info(`Planning: shared setup ${sharedSetup.file}: ${sharedSetup.setup ? 'setup applied' : 'setup kept (this install has its own)'}${sharedSetup.history ? `, history added (${sharedSetup.history.reads} exports, ${sharedSetup.history.jobs} jobs, ${sharedSetup.history.prod_runs} production runs)` : ''}`);
   const shared = api.applySharedDefaults();
   if (shared?.error) log.warn(`Shared defaults ${shared.file}: ${shared.error}`);
   else if (shared) log.info(`Shared defaults ${shared.file}: ${shared.changed.length ? `filled in ${shared.changed.join(', ')}` : 'nothing new'}${shared.kept.length ? ` (kept your own ${shared.kept.join(', ')})` : ''}`);
   const inside = (p) => !path.relative(config.ROOT, p).startsWith('..') && !path.isAbsolute(path.relative(config.ROOT, p));
-  if (inside(config.dbFile) || inside(config.backup.dir)) {
+  if (!config.copy && (inside(config.dbFile) || inside(config.backup.dir))) { // (a broken-away copy keeps its data beside the app on purpose)
     log.warn('Your database or backups are inside the app folder, where replacing or re-cloning the code could '
       + 'remove them. Remove DB_FILE / BACKUP_DIR / LOG_DIR from .env to use the default data folder.');
   }

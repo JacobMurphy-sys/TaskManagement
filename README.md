@@ -844,6 +844,29 @@ Importing the same file again, or a later export from the same copy, only adds r
 
 Not brought across: ideas, CAPEX, Reporting, Production and Capacity data, and the history of who changed what (it starts at the import).
 
+### Breakaway: a portable copy of chosen modules
+
+From the server, a copy of one or more modules can be made into a folder that runs on its own, for example Maintenance
+for a laptop on the floor. It's one way: what's done on the copy stays there (a way back for Maintenance, by a file, is
+planned).
+
+1. **Settings › Accounts & server › Server: Breakaway** (the Server right; with accounts off, only on the server itself):
+   tick the modules, type a new or empty folder on the server, and optionally a name and a port (3010 by default).
+   **Make the copy** carries on in the background while SITHUB keeps working, and says when it's done.
+2. Copy the whole folder onto the laptop and double-click **Start SITHUB.bat**. It uses the Node.js in its `runtime`
+   folder (brought along from the server), else one installed on the laptop.
+
+The folder holds the app with its packages, a `data` folder beside it, and an `.env` that names the copy and limits it
+to the chosen modules (and the basic pack) for everyone: the other modules' pages are hidden and their data refused.
+Its database is a copy of the server's with only what those modules need: their own records and history, the lists,
+contacts, machines and settings they use, and the accounts as they are. Everyone's own work (projects, tasks, notes,
+meetings, messages, the Notebook), sign-ins and the other modules' data are left out. Settings on the copy shows where
+and when it was broken away from.
+
+For now Maintenance and Continuous Improvement (Ideas) can be broken away; the others reach into everyone's own work
+or the network's files and come later. The copy is updated as a server is: the new app copied over it, its `data`
+folder and `.env` kept.
+
 ## 2a. The planner on its own (on a server)
 
 Planning can run as a separate app, **SITHUB Planner**, on one computer (a server) that everyone opens in their browser. Nobody else needs to install anything.
@@ -912,6 +935,9 @@ In DBeaver: *Database → New Database Connection → SQLite*, and pick `%LOCALA
 | `BACKUP_KEEP_ALL_HOURS` | all of `BACKUP_KEEP_DAYS` | Keep every backup from the last this many hours, then only the last one of each day (e.g. `48`: two-hourly for 2 days, then daily) |
 | `BACKUP_COMPRESS` | `1` | Compress backups (gzip); `0` keeps plain files |
 | `LOG_DIR` | `DATA_DIR\logs` | Daily log files |
+| `ONLY_MODULES` | (all) | e.g. `maintenance`: this copy has only these modules (and the basic pack), for everyone. Set by a breakaway |
+| `SITHUB_NAME` / `SITHUB_TAG` | (the edition's) | The name and tag shown at the top (a breakaway: e.g. `SITHUB Maintenance`, `Portable`) |
+| `BROKEN_AWAY_FROM` / `BROKEN_AWAY_AT` | | Where and when a breakaway was made from, shown in Settings |
 | `SITHUB_EDITION` | worked out | `server`, `offline` or `dev`: which SITHUB this copy shows itself as (its name and colours). See *Which SITHUB is this?* |
 
 ## 6. Project layout

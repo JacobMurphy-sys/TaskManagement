@@ -38,7 +38,11 @@ function detect({ env = process.env, shared = config.shared, onBranch = branch }
 
 let current = null;
 function edition() {
-  if (!current) { const id = detect(); current = { id, ...EDITIONS[id] }; }
+  // 🧳 a broken-away copy names itself (SITHUB_NAME, SITHUB_TAG in its .env: e.g. SITHUB Maintenance, Portable)
+  if (!current) {
+    const id = detect(); const n = String(process.env.SITHUB_NAME || '').trim(); const t = String(process.env.SITHUB_TAG || '').trim();
+    current = { id, ...EDITIONS[id], ...(n ? { name: n.slice(0, 60) } : {}), ...(t ? { tag: t.slice(0, 20) } : {}) };
+  }
   return current;
 }
 
