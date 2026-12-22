@@ -18,8 +18,8 @@ const MAPPED = {
   maintenance: { tables: ['maint_issues', 'maint_parts', 'maint_stock', 'plan_machines', 'plan_otto_machines'], dirs: ['maintenance'] },
   ci: { tables: ['ideas', 'idea_notes'], dirs: [] },
 };
-// Kept for every copy: the setup and the lists people pick from, and the accounts (as they are: sign-in on the
-// laptop is still to decide). Everything else, sign-ins included, is emptied.
+// Kept for every copy: the setup and the lists people pick from, and the accounts of the people who use its modules
+// (accountIds: see accounts.js). Everything else, sign-ins included, is emptied.
 const BASE = ['settings', 'lookups', 'name_lists', 'name_list_items', 'areas', 'accounts'];
 // a kept row pointing at an emptied table: the link is cleared
 const LINKS = [['maint_issues', 'project_id', 'projects'], ['ideas', 'project_id', 'projects']];
@@ -29,7 +29,8 @@ const OWN_SETTINGS = ['install_id', 'training_copied_at'];
 const SKIP_TOP = new Set(['.git', '.github', '.claude', '.env', 'data', 'backups', 'logs', 'plans', 'for-the-share', 'cimanager-defaults.json', 'READ ME - where things are.txt', 'READ ME - where things are.md']);
 
 // ---- the database, in the worker --------------------------------------------------------------------------------
-function buildDb({ source, target, keep }) {
+// wayback (a Maintenance copy): { copy: the copy's own record (settings 'breakaway_copy'), blocks: { table: [from, to] } }
+function buildDb({ source, target, keep, accountIds = null, wayback = null }) {
   const { DatabaseSync } = require('node:sqlite');
   const schema = require('./schema');
   const src = new DatabaseSync(source);
@@ -54,6 +55,27 @@ function buildDb({ source, target, keep }) {
     if (emptied.length) { try { c.exec(`DELETE FROM sqlite_sequence WHERE name IN (${emptied.map((t) => `'${t}'`).join(',')})`); } catch { /* none */ } }
     for (const [t, col, ref] of LINKS) if (kept.has(t) && emptied.includes(ref)) c.exec(`UPDATE ${t} SET ${col} = NULL WHERE ${col} IS NOT NULL`);
     c.exec(`DELETE FROM settings WHERE key IN (${OWN_SETTINGS.map((k) => `'${k}'`).join(',')})`);
+    // sign-in: only the people who use the copy's modules (and whoever made it)
+    if (Array.isArray(accountIds)) c.exec(accountIds.length ? `DELETE FROM accounts WHERE id NOT IN (${accountIds.map(Number).join(',')})` : 'DELETE FROM accounts');
+    if (wayback) {
+      // its numbers: the block the server set aside for it (the next new ticket or part takes the first)
+      for (const [t, [from]] of Object.entries(wayback.blocks)) {
+        if (c.prepare('SELECT 1 FROM sqlite_sequence WHERE name = ?').get(t)) c.prepare('UPDATE sqlite_sequence SET seq = ? WHERE name = ?').run(from - 1, t);
+        else c.prepare('INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)').run(t, from - 1);
+      }
+      // each ticket and part as it is now: what the copy changes is told from it when its changes are exported
+      c.exec('DELETE FROM breakaway_base; DELETE FROM breakaway_gone');
+      const fields = require('./wayback').FIELDS;
+      const ins = c.prepare('INSERT INTO breakaway_base (tbl, uid, data) VALUES (?, ?, ?)');
+      for (const [t, cols] of Object.entries(fields)) {
+        for (const r of c.prepare(`SELECT uid, ${cols.join(', ')} FROM ${t} WHERE uid IS NOT NULL`).all()) {
+          const { uid, ...data } = r; ins.run(t, uid, JSON.stringify(data));
+        }
+      }
+      const stockAfter = c.prepare('SELECT coalesce(max(id), 0) AS n FROM maint_stock').get().n;
+      c.prepare("INSERT INTO settings (key, value) VALUES ('breakaway_copy', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+        .run(JSON.stringify({ ...wayback.copy, blocks: wayback.blocks, stock_after: stockAfter }));
+    }
     c.exec(schema.triggersSql());
     c.exec('PRAGMA foreign_keys = ON');
     c.exec('VACUUM'); // the emptied rows are gone from the file too, not only hidden
@@ -69,6 +91,8 @@ if (!isMainThread && workerData?.breakaway) {
 const config = isMainThread ? require('./config') : null;
 const log = isMainThread ? require('./logger') : null;
 
+// a Maintenance copy's block of MNT- and INV- numbers, unless another size is asked for
+const BLOCK = 200;
 const offered = (modules) => modules.filter((m) => MAPPED[m.key]).map((m) => ({ key: m.key, label: m.label, what: m.what }));
 const nameFor = (labels) => `SITHUB ${labels.join(' and ')}`;
 const inside = (child, parent) => { const r = path.relative(parent, child); return !r || (!r.startsWith('..') && !path.isAbsolute(r)); };
@@ -87,7 +111,9 @@ const status = () => job && { ...job };
 
 // Checks what's asked and starts the breakaway (it carries on in the background; status() follows it).
 // modules: keys; folder: where the copy goes (made, or an empty folder); name, port: optional.
-function start({ modules, folder, name, port, by, allModules, dbFile = config.dbFile, dataDir = config.dataDir, root = config.ROOT }) {
+// block: how many MNT- and INV- numbers a Maintenance copy is given (BLOCK by default); accountIds: the accounts that
+// come along (null: all of them, e.g. accounts off)
+function start({ modules, folder, name, port, by, allModules, block, accountIds = null, dbFile = config.dbFile, dataDir = config.dataDir, root = config.ROOT }) {
   if (job && !['done', 'error'].includes(job.status)) throw Object.assign(new Error('A breakaway is already being made — wait for it to finish'), { status: 409 });
   const keys = [...new Set((Array.isArray(modules) ? modules : String(modules || '').split(',')).map((k) => String(k).trim()).filter((k) => MAPPED[k]))];
   if (!keys.length) throw Object.assign(new Error(`Tick at least one module (${Object.keys(MAPPED).map((k) => allModules.find((m) => m.key === k)?.label || k).join(' or ')})`), { status: 400 });
@@ -98,17 +124,27 @@ function start({ modules, folder, name, port, by, allModules, dbFile = config.db
   if (fs.existsSync(to) && (!fs.statSync(to).isDirectory() || fs.readdirSync(to).length)) throw Object.assign(new Error('That folder isn\'t empty: pick a new or empty one'), { status: 400 });
   const p = port === undefined || port === '' ? 3010 : Number(port);
   if (!Number.isInteger(p) || p < 1024 || p > 65535) throw Object.assign(new Error('The port is a whole number from 1024 to 65535'), { status: 400 });
+  const size = block === undefined || block === null || block === '' ? BLOCK : Number(block);
+  if (keys.includes('maintenance') && (!Number.isInteger(size) || size < 10 || size > 5000)) throw Object.assign(new Error('The block of numbers: a whole number from 10 to 5000'), { status: 400 });
   const labels = keys.map((k) => allModules.find((m) => m.key === k)?.label || k);
   const copyName = String(name || '').trim().slice(0, 60) || nameFor(labels);
-  job = { id: Date.now(), status: 'working', step: 'Copying the app', files: 0, folder: to, modules: keys, labels, name: copyName, port: p, by: by || null, started_at: new Date().toISOString(), finished_at: null, counts: null, error: null, node: null };
-  run(job, { dbFile, dataDir, root }).catch((err) => {
+  const at = new Date().toISOString();
+  job = { id: Date.now(), status: 'working', step: 'Copying the app', files: 0, folder: to, modules: keys, labels, name: copyName, port: p, by: by || null, started_at: at, finished_at: null, counts: null, error: null, node: null, accounts: Array.isArray(accountIds) ? accountIds.length : null, blocks: null };
+  // a Maintenance copy: its numbers set aside now, before anything else can take them (the server carries on after them)
+  let wayback = null;
+  if (keys.includes('maintenance')) {
+    wayback = require('./wayback').reserve({ name: copyName, modules: keys, folder: to, by, at, size });
+    job.blocks = wayback.blocks; job.copy_id = wayback.copy.copy_id;
+  }
+  run(job, { dbFile, dataDir, root, accountIds, wayback }).then(() => { if (wayback) require('./wayback').made(wayback.copy.copy_id, 'made'); }).catch((err) => {
     job.status = 'error'; job.error = err.message; job.finished_at = new Date().toISOString();
+    if (wayback) require('./wayback').made(wayback.copy.copy_id, 'failed');
     log.warn(`Breakaway to ${to}`, err.message);
   });
   return status();
 }
 
-async function run(j, { dbFile, dataDir, root }) {
+async function run(j, { dbFile, dataDir, root, accountIds, wayback }) {
   const to = j.folder;
   await fs.promises.mkdir(to, { recursive: true });
   // 1. the app: this one's own folder, without its history, settings and data
@@ -133,7 +169,7 @@ async function run(j, { dbFile, dataDir, root }) {
   const data = path.join(to, 'data');
   await fs.promises.mkdir(data, { recursive: true });
   const keep = [...new Set([...BASE, ...j.modules.flatMap((k) => MAPPED[k].tables)])];
-  j.counts = await dbInWorker({ source: dbFile, target: path.join(data, 'taskmgr.db'), keep });
+  j.counts = await dbInWorker({ source: dbFile, target: path.join(data, 'taskmgr.db'), keep, accountIds, wayback });
   // 3. the modules' own files in the data folder (Maintenance's ticket form)
   j.step = 'Copying the modules\' files';
   for (const d of j.modules.flatMap((k) => MAPPED[k].dirs)) {
@@ -142,9 +178,9 @@ async function run(j, { dbFile, dataDir, root }) {
   }
   // 4. its settings and the start file
   j.step = 'Writing the settings';
-  const at = new Date().toISOString();
+  const at = j.started_at;
   let fromId = null;
-  try { fromId = require('./db').get("SELECT value FROM settings WHERE key = 'install_id'")?.value || null; } catch { /* none */ }
+  try { fromId = require('./transfer').installId(require('./db')); } catch { /* none */ }
   const env = [
     `# SITHUB broken away from ${os.hostname()} on ${at.slice(0, 10)} (Settings, Server: Breakaway).`,
     '# It runs on its own: double-click "Start SITHUB.bat". Its data is in the data folder beside this file.',
@@ -184,4 +220,4 @@ const copyInfo = () => {
   return { modules: config.onlyModules, from: config.copy?.from || null, at: config.copy?.at || null };
 };
 
-module.exports = { MAPPED, BASE, offered, start, status, copyInfo, buildDb };
+module.exports = { MAPPED, BASE, BLOCK, offered, start, status, copyInfo, buildDb };

@@ -1133,7 +1133,8 @@ const TABLES = {
     currency      TEXT,     -- unit_cost's currency (€, $, £…) as it was given; empty: SITHUB's. The ABC and reports convert it (Settings › exchange rates)
     created_by    INTEGER,
     created_at    TEXT    NOT NULL DEFAULT (${NOW}),
-    updated_at    TEXT    NOT NULL DEFAULT (${NOW})`,
+    updated_at    TEXT    NOT NULL DEFAULT (${NOW}),
+    uid           TEXT    -- the same in every copy (given when it's made): how a breakaway copy's changes find it again`,
 
   // 🔧 Inventory: every stock change of a part — how many in (+) or out (−), how many after, why (added, used, received,
   // count), on which machine it went, and who.
@@ -1149,7 +1150,8 @@ const TABLES = {
     used_on     TEXT,     -- the day it was used, from a shelf card's week (YYYY-MM-DD); entered later, in the office
     week_of     TEXT,     -- that card's week (its Monday), so the same card isn't entered twice
     created_at  TEXT    NOT NULL DEFAULT (${NOW}),
-    updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    uid         TEXT      -- the same in every copy: a breakaway copy's stock change is added once`,
 
   // 🔧 Production › Maintenance: machine issues — restore production, find the root cause, correct and prevent, verify
   maint_issues: `
@@ -1182,7 +1184,48 @@ const TABLES = {
     progress_notes   TEXT,
     created_by       INTEGER,
     created_at       TEXT    NOT NULL DEFAULT (${NOW}),
-    updated_at       TEXT    NOT NULL DEFAULT (${NOW})`,
+    updated_at       TEXT    NOT NULL DEFAULT (${NOW}),
+    uid              TEXT      -- the same in every copy (given when it's made): how a breakaway copy's changes find it again`,
+
+  // 🧳 Breakaway (src/breakaway.js, src/wayback.js). On a copy: what was deleted there (so the server deletes it too), and
+  // each ticket and part as it was when the copy was made (what the copy changed is told from it).
+  breakaway_gone: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    tbl         TEXT    NOT NULL,
+    uid         TEXT    NOT NULL,
+    gone_at     TEXT    NOT NULL DEFAULT (${NOW})`,
+  breakaway_base: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    tbl         TEXT    NOT NULL,
+    uid         TEXT    NOT NULL,
+    data        TEXT    NOT NULL,
+    UNIQUE (tbl, uid)`,
+  // On the server: the copies made (a Maintenance copy's block of numbers, its imports), and each record as a copy's
+  // last import brought it (what the copy changed since is told from it).
+  breakaway_copies: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    copy_id     TEXT    NOT NULL UNIQUE,
+    name        TEXT    NOT NULL,
+    modules     TEXT    NOT NULL,
+    folder      TEXT,
+    made_by     TEXT,
+    made_at     TEXT    NOT NULL,
+    status      TEXT    NOT NULL DEFAULT 'making',
+    mnt_from    INTEGER,
+    mnt_to      INTEGER,
+    inv_from    INTEGER,
+    inv_to      INTEGER,
+    imports     INTEGER NOT NULL DEFAULT 0,
+    last_import_at TEXT,
+    last_import_by TEXT,
+    last_file_at   TEXT`,
+  breakaway_seen: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    copy_id     TEXT    NOT NULL,
+    tbl         TEXT    NOT NULL,
+    uid         TEXT    NOT NULL,
+    data        TEXT    NOT NULL,
+    UNIQUE (copy_id, tbl, uid)`,
 
   // 💶 CAPEX planner: pending investments and larger projects
   capex: `
@@ -1347,7 +1390,7 @@ const DONE = {
   project_phases: ['done', 'completed_at'],
   reminders: ['dismissed', 'dismissed_at'],
 };
-const AUTO_COLUMNS = ['id', 'ref', 'created_at', 'updated_at', 'completed_at', 'dismissed_at', 'waiting_since', 'next_task_id'];
+const AUTO_COLUMNS = ['id', 'uid', 'ref', 'created_at', 'updated_at', 'completed_at', 'dismissed_at', 'waiting_since', 'next_task_id'];
 const JSON_COLUMNS = ['baseline_snapshot'];
 
 // Column definitions of a table: [{ name, sql }] (sql is the single-line definition).
@@ -1401,8 +1444,22 @@ function triggerSql(table) {
 const DATA_TABLES = ['projects', 'tasks', 'notes', 'reminders', 'areas', 'ideas', 'idea_notes', 'settings',
   'task_links', 'project_costs', 'project_team', 'project_kpis', 'lookups', 'project_phases', 'meetings', 'name_lists', 'name_list_items', 'attachments', 'kpi_manual', 'kpi_overrides', 'kpi_rows_added', 'kpi_edits', 'kpi_notes', 'plan_speeds', 'plan_machines', 'plan_pins', 'plan_oee', 'plan_otto_machines', 'plan_otto_speeds', 'plan_modifiers', 'plan_mod_shifts', 'plan_card_tags', 'plan_disp_delays', 'plan_disp_delay_jobs', 'plan_volume_rules', 'plan_volume_ext', 'cpm_customers', 'cpm_scenarios', 'people_focus', 'capex', 'maint_issues', 'tickets', 'otd_entries', 'sim_reports'];
 
+// 🧳 Breakaway: every ticket, part and stock change has a uid, the same in every copy (given when it's made; older ones
+// get one here, without counting as a change), and a deletion is noted (a breakaway copy sends it to the server).
+const UID_TABLES = ['maint_issues', 'maint_parts', 'maint_stock'];
+const UID_FILL = `DROP TRIGGER IF EXISTS maint_issues_stamp;
+  ${UID_TABLES.map((t) => `UPDATE ${t} SET uid = lower(hex(randomblob(16))) WHERE uid IS NULL;`).join('\n  ')}`;
+const UID_SQL = UID_TABLES.map((t) => `
+  CREATE UNIQUE INDEX IF NOT EXISTS ${t}_uid_idx ON ${t}(uid);
+  DROP TRIGGER IF EXISTS ${t}_uid;
+  CREATE TRIGGER ${t}_uid AFTER INSERT ON ${t} WHEN NEW.uid IS NULL
+  BEGIN UPDATE ${t} SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id; END;
+  DROP TRIGGER IF EXISTS ${t}_gone;
+  CREATE TRIGGER ${t}_gone AFTER DELETE ON ${t} WHEN OLD.uid IS NOT NULL
+  BEGIN INSERT INTO breakaway_gone (tbl, uid) VALUES ('${t}', OLD.uid); END;`).join('\n');
+
 const tablesSql = () => Object.entries(TABLES).map(([t, body]) => `CREATE TABLE IF NOT EXISTS ${t} (${body}\n);`).join('\n');
-const triggersSql = () => [...DATA_TABLES.map(triggerSql), INDEXES].join('\n');
+const triggersSql = () => [UID_FILL, ...DATA_TABLES.map(triggerSql), INDEXES, UID_SQL].join('\n');
 
 // Tables whose existing NOT NULL constraints differ from the definition (SQLite can
 // only change those by rebuilding the table).
@@ -1431,7 +1488,8 @@ function addColumnsSql(existing) {
 function dropTriggersSql() {
   return DATA_TABLES.flatMap((t) => ['audit_insert', 'audit_update', 'audit_delete', 'stamp', 'stamp_insert']
     .map((s) => `DROP TRIGGER IF EXISTS ${t}_${s};`)).concat('DROP TRIGGER IF EXISTS ideas_ref;', 'DROP TRIGGER IF EXISTS projects_code;', 'DROP TRIGGER IF EXISTS projects_code_fixed;',
-    'DROP TRIGGER IF EXISTS capex_ref;', 'DROP TRIGGER IF EXISTS capex_ref_fixed;', 'DROP TRIGGER IF EXISTS maint_issues_ref;', 'DROP TRIGGER IF EXISTS maint_issues_ref_fixed;').join('\n');
+    'DROP TRIGGER IF EXISTS capex_ref;', 'DROP TRIGGER IF EXISTS capex_ref_fixed;', 'DROP TRIGGER IF EXISTS maint_issues_ref;', 'DROP TRIGGER IF EXISTS maint_issues_ref_fixed;',
+    ...UID_TABLES.flatMap((t) => [`DROP TRIGGER IF EXISTS ${t}_uid;`, `DROP TRIGGER IF EXISTS ${t}_gone;`])).join('\n');
 }
 
 module.exports = {

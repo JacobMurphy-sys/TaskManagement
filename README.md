@@ -847,11 +847,12 @@ Not brought across: ideas, CAPEX, Reporting, Production and Capacity data, and t
 ### Breakaway: a portable copy of chosen modules
 
 From the server, a copy of one or more modules can be made into a folder that runs on its own, for example Maintenance
-for a laptop on the floor. It's one way: what's done on the copy stays there (a way back for Maintenance, by a file, is
-planned).
+for a laptop on the floor. It's one way, except for Maintenance: a Maintenance copy sends its changes back to the
+server as a file (below).
 
 1. **Settings › Accounts & server › Server: Breakaway** (the Server right; with accounts off, only on the server itself):
-   tick the modules, type a new or empty folder on the server, and optionally a name and a port (3010 by default).
+   tick the modules, type a new or empty folder on the server, and optionally a name, a port (3010 by default) and, for
+   Maintenance, how many numbers to set aside for it (200 by default).
    **Make the copy** carries on in the background while SITHUB keeps working, and says when it's done.
 2. Copy the whole folder onto the laptop and double-click **Start SITHUB.bat**. It uses the Node.js in its `runtime`
    folder (brought along from the server), else one installed on the laptop.
@@ -859,13 +860,40 @@ planned).
 The folder holds the app with its packages, a `data` folder beside it, and an `.env` that names the copy and limits it
 to the chosen modules (and the basic pack) for everyone: the other modules' pages are hidden and their data refused.
 Its database is a copy of the server's with only what those modules need: their own records and history, the lists,
-contacts, machines and settings they use, and the accounts as they are. Everyone's own work (projects, tasks, notes,
+contacts, machines and settings they use, and the accounts of the people who use those modules (an account with
+Maintenance ticked, or with no modules set, which has them all) with their passwords, plus whoever made the copy; nobody
+else can sign in on it, and other admins stay on the server. Everyone's own work (projects, tasks, notes,
 meetings, messages, the Notebook), sign-ins and the other modules' data are left out. Settings on the copy shows where
 and when it was broken away from.
 
 For now Maintenance and Continuous Improvement (Ideas) can be broken away; the others reach into everyone's own work
 or the network's files and come later. The copy is updated as a server is: the new app copied over it, its `data`
 folder and `.env` kept.
+
+#### Maintenance's way back: Export changes, then bring them in on the server
+
+- **Its own numbers.** When a Maintenance copy is made, the server sets aside a block of ticket (`MNT-`) and part
+  (`INV-`) numbers for it (200 each unless another size is typed) and carries on after them. New tickets and parts on the
+  copy are numbered from its block only, so a number printed on the laptop (a shelf card, a paper form) keeps it on the
+  server. Settings on the copy shows how many are left; when few are left it says so, and once the block is used up
+  new tickets or parts are refused there: export the changes, bring them in, and take a fresh copy.
+- **On the copy:** Settings › *Server: this copy* › **Export changes** (anyone on the copy) saves everything changed there
+  since it was made into one file, in a folder you type (e.g. a shared drive), or **Download the file**. It holds the
+  tickets and parts made or changed, every stock change, what was deleted, the pick lists and the machine list, with
+  who made them and when. Exporting again is fine: each file holds everything since the copy was made.
+- **On the server:** Settings › Accounts & server › *Server: Breakaway* › **Bring in a copy's changes** (the Server
+  right) lists the Maintenance copies made (their numbers, and when their changes last came in). Pick the file: a
+  preview shows what's new, updated, unchanged and deleted, the stock changes to add, and every ticket or part that was
+  also changed on the server since. Nothing is written until **Import**; then the same list is shown as done, and the
+  import is in the activity log. Only a file from a copy made by this server is taken.
+- **How it decides:** a ticket or part is changed field by field, only where the copy changed it (since it was made, or
+  since its changes last came in). Where the same field was also changed on the server, the copy's change wins and the
+  record is listed with the server's value it replaced; the server's changes to other fields stay. Stock changes are
+  only ever added, each once, and the stock follows: what was taken on either side counts. Deleted on the copy: deleted
+  on the server too (listed if the server had changed it). What the copy added to the pick lists is added; the machine
+  list is Planning's and isn't changed by an import. The same file brought in twice changes nothing.
+- Breaking away again while an older copy is still in use is allowed (it's asked once): the old copy keeps its block
+  and its changes can still be brought in later.
 
 ## 2a. The planner on its own (on a server)
 

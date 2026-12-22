@@ -77,7 +77,11 @@ window.TIMELINE = {
   PINS: [
   { id: 'breakaway', date: '2026-12-22', area: 'platform', title: 'Breakaway: a portable copy of chosen modules',
     text: 'From the server, chosen modules can be copied into a folder that runs on its own, for example Maintenance on a laptop on the floor. The copy shows only those modules and holds only their data.',
-    points: ['Made from Settings, Server: Breakaway, while SITHUB keeps working', 'The folder carries the app, its own Node.js and a start file: copy it over and double-click', 'No one\'s own work comes along: no projects, tasks, notes or messages', 'One way for now; Maintenance and Ideas can be broken away so far'] },
+    points: ['Made from Settings, Server: Breakaway, while SITHUB keeps working', 'The folder carries the app, its own Node.js and a start file: copy it over and double-click', 'No one\'s own work comes along: no projects, tasks, notes or messages', 'Maintenance and Ideas can be broken away so far',
+      'Maintenance\'s way back: Export changes on the copy saves a file (on a shared drive, say); the server brings it in after a preview of what it changes',
+      'A Maintenance copy numbers its new tickets and parts from a block the server sets aside for it, so printed numbers keep',
+      'Changed on both sides: the copy\'s change wins and is listed to look over; stock taken on either side counts',
+      'Only the people who use the copy\'s modules can sign in on it'] },
   { id: 'home-meet-fold', date: '2026-12-21', area: 'projects', title: 'Fold away the meetings on Home',
     text: 'On Home, the meetings under Today and This week can be folded away by clicking their heading, to give the focus more room. Each stays as it was left.' },
   { id: 'nb-copy-email', date: '2026-12-21', area: 'knowledge', title: 'Copy a Notebook page for an email',

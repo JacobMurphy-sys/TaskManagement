@@ -437,33 +437,41 @@ new MutationObserver(() => { const box = document.getElementById('srv-pw'); if (
   .observe(document.documentElement, { childList: true, subtree: true });
 
 // ---- Breakaway: chosen modules copied into a folder that runs on its own (src/breakaway.js) -----------------------
-// On the server: tick the modules, type the folder, Make. On a copy that was broken away: what it is and where it came from.
+// On the server: tick the modules, type the folder, Make; and a Maintenance copy's changes brought back (src/wayback.js).
+// On a copy that was broken away: what it is, where it came from, its numbers, and Export changes (for everyone on it).
+const baDay = (iso) => (iso ? esc(new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })) : '');
 function breakawayCardHtml() {
-  if (!acctRight('server')) return '';
-  const day = (iso) => esc(new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
   if (ACCT.copy) {
     const mods = ACCT.modules.filter((m) => !m.always).map((m) => esc(m.label));
+    const maint = (ACCT.copy.modules || []).includes('maintenance');
     return `<div class="card"><h2>Server: this copy</h2>
-      <p>This SITHUB was broken away from ${ACCT.copy.from ? `<b>${esc(ACCT.copy.from)}</b>` : 'the server'}${ACCT.copy.at ? ` on <b>${day(ACCT.copy.at)}</b>` : ''}. It runs on its own: nothing goes back to the server from here.</p>
-      <p class="small muted">It has ${mods.length ? `<b>${mods.join('</b>, <b>')}</b> and the basic pack` : 'the basic pack'}; the other modules aren't part of it. Its data is in the data folder beside the app.</p></div>`;
+      <p>This SITHUB was broken away from ${ACCT.copy.from ? `<b>${esc(ACCT.copy.from)}</b>` : 'the server'}${ACCT.copy.at ? ` on <b>${baDay(ACCT.copy.at)}</b>` : ''}. It runs on its own${maint ? ': what\'s done here goes back to the server only through <b>Export changes</b> below' : ': nothing goes back to the server from here'}.</p>
+      <p class="small muted">It has ${mods.length ? `<b>${mods.join('</b>, <b>')}</b> and the basic pack` : 'the basic pack'}; the other modules aren't part of it. Its data is in the data folder beside the app.</p>
+      ${maint ? '<div id="ba-copy" class="ba-box"><p class="small muted">Loading…</p></div>' : ''}</div>`;
   }
+  if (!acctRight('server')) return '';
   return `<div class="card"><h2>Server: Breakaway</h2>
-    <p class="small muted">Copy chosen modules into a folder that runs on its own, e.g. Maintenance for a laptop on the floor. The folder holds the app, its own Node.js where there is one, and a database with only what those modules need (no one's own tasks, projects, notes or messages). Copy the whole folder onto the laptop and double-click <b>Start SITHUB.bat</b>. It's one way: what's done on the copy stays there.</p>
-    <div id="ba-box" class="ba-box"><p class="small muted">Loading…</p></div></div>`;
+    <p class="small muted">Copy chosen modules into a folder that runs on its own, e.g. Maintenance for a laptop on the floor. The folder holds the app, its own Node.js where there is one, and a database with only what those modules need (no one's own tasks, projects, notes or messages). Copy the whole folder onto the laptop and double-click <b>Start SITHUB.bat</b>. A Maintenance copy sends its changes back as a file (<b>Bring in a copy's changes</b> below); anything else done on a copy stays there.</p>
+    <div id="ba-box" class="ba-box"><p class="small muted">Loading…</p></div>
+    <div id="ba-back" class="ba-box"></div></div>`;
 }
 let baTimer = null;
 async function breakawayDraw(d) {
   const box = $('#ba-box'); if (!box) return;
   if (!d) { try { d = await api.get('/server/breakaway'); } catch (err) { box.innerHTML = `<p class="small muted">${esc(err.message)}</p>`; return; } }
   const j = d.job; const busy = j && j.status === 'working';
+  const blocks = j?.blocks ? ` <span class="small">Its numbers: tickets MNT-${String(j.blocks.maint_issues[0]).padStart(4, '0')} to MNT-${String(j.blocks.maint_issues[1]).padStart(4, '0')}, parts INV-${String(j.blocks.maint_parts[0]).padStart(4, '0')} to INV-${String(j.blocks.maint_parts[1]).padStart(4, '0')}.</span>` : '';
+  const who = j && j.accounts !== null && j.accounts !== undefined ? ` <span class="small">${j.accounts} account${j.accounts === 1 ? '' : 's'} came along (the people with ${esc(j.labels.join(' or '))}, and you).</span>` : '';
   const jobHtml = !j ? '' : j.status === 'working'
     ? `<div class="ba-job"><b>Working:</b> ${esc(j.step)} <span class="muted small">(${j.files} files so far)</span></div>`
     : j.status === 'error' ? `<div class="ba-job ba-err"><b>It didn't finish:</b> ${esc(j.error || '')}</div>`
       : `<div class="ba-job ba-done"><b>Done:</b> ${esc(j.labels.join(', '))} copied to <code>${esc(j.folder)}</code> <span class="muted small">(${j.files} files)</span>.
-        <span class="small">Copy that folder onto the laptop and double-click <b>Start SITHUB.bat</b>; it opens at <code>http://localhost:${j.port}</code>.${j.node ? '' : ' There was no Node.js to bring along, so the laptop needs Node.js installed.'}</span>
+        <span class="small">Copy that folder onto the laptop and double-click <b>Start SITHUB.bat</b>; it opens at <code>http://localhost:${j.port}</code>.${j.node ? '' : ' There was no Node.js to bring along, so the laptop needs Node.js installed.'}</span>${blocks}${who}
         ${j.counts ? `<div class="small muted">${Object.entries(j.counts).filter(([t]) => /^(maint_|idea)/.test(t)).map(([t, n]) => `${esc(t.replace(/_/g, ' '))}: ${n}`).join(' · ')}</div>` : ''}</div>`;
+  breakawayBackDraw(d);
   if (!d.offered.length) { box.innerHTML = `${jobHtml}<p class="small muted">${d.copy ? 'This is a copy already.' : 'No module can be broken away yet.'}</p>`; return; }
   const sep = d.platform === 'win32' ? '\\' : '/';
+  const older = (d.copies || []).length;
   box.innerHTML = `${jobHtml}
     <form id="ba-form" class="ba-form">
       <div class="f"><span>Modules <span class="muted small">— the basic pack always comes along</span></span>
@@ -472,22 +480,102 @@ async function breakawayDraw(d) {
         <input type="text" name="folder" required placeholder="${sep === '/' ? '/srv/breakaway/maintenance' : 'D:\\Breakaway\\Maintenance'}" autocomplete="off"></label>
       <div class="row" style="gap:10px;flex-wrap:wrap">
         <label class="f" style="flex:1 1 220px">Its name <span class="muted small">— shown at the top</span><input type="text" name="name" maxlength="60" placeholder="e.g. SITHUB Maintenance"></label>
-        <label class="f" style="flex:0 0 120px">Port<input type="number" name="port" min="1024" max="65535" value="3010"></label></div>
+        <label class="f" style="flex:0 0 120px">Port<input type="number" name="port" min="1024" max="65535" value="3010"></label>
+        <label class="f ba-block" style="flex:0 0 190px" title="A Maintenance copy numbers its new tickets and parts from a block the server sets aside for it, so a number printed on the laptop keeps for good">Numbers set aside <span class="muted small">— Maintenance</span><input type="number" name="block" min="10" max="5000" value="${d.block || 200}"></label></div>
+      <p class="small muted ba-note">${d.accounts ? 'Sign-in on the copy: only the people whose accounts have the chosen modules (with their passwords), and you. ' : ''}A Maintenance copy gets its own block of ticket (MNT-) and part (INV-) numbers; the server carries on after it.${older ? ` <b>${older} Maintenance cop${older === 1 ? 'y was' : 'ies were'} made before.</b> If one is still in use, bring its changes in first (below); a new copy doesn't stop it: it keeps its numbers and its changes can still come back later.` : ''}</p>
       <div class="row" style="gap:8px"><button class="primary" type="submit" ${busy ? 'disabled' : ''}>Make the copy</button>
         <span class="small muted">Only the modules listed here can be broken away so far.</span></div>
     </form>`;
+  const showBlock = () => { const f = $('#ba-form'); const on = !!f.querySelector('[name=ba-mod][value=maintenance]:checked'); f.querySelector('.ba-block').hidden = !on; };
+  showBlock(); $('#ba-form').addEventListener('change', showBlock);
   $('#ba-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target; const modules = [...f.querySelectorAll('[name=ba-mod]:checked')].map((x) => x.value);
-    try { await api.post('/server/breakaway', { modules, folder: f.elements.folder.value, name: f.elements.name.value, port: f.elements.port.value }); } catch (err) { toast(err.message, 'error'); return; }
+    if (older && modules.includes('maintenance') && !confirm(`${older} Maintenance cop${older === 1 ? 'y was' : 'ies were'} made before. A new copy doesn't replace ${older === 1 ? 'it' : 'them'}: ${older === 1 ? 'its' : 'their'} changes can still be brought in later. Make a new one?`)) return;
+    try { await api.post('/server/breakaway', { modules, folder: f.elements.folder.value, name: f.elements.name.value, port: f.elements.port.value, block: f.elements.block.value }); } catch (err) { toast(err.message, 'error'); return; }
     toast('Making the copy: it carries on while you work');
     breakawayDraw();
   });
   clearTimeout(baTimer);
   if (busy) baTimer = setTimeout(() => { if (document.getElementById('ba-box')) breakawayDraw(); }, 1500);
 }
-new MutationObserver(() => { const box = document.getElementById('ba-box'); if (box && !box.dataset.loaded) { box.dataset.loaded = '1'; breakawayDraw(); } })
-  .observe(document.documentElement, { childList: true, subtree: true });
+// ---- the way back, on the server: the Maintenance copies made, and a copy's changes file brought in (preview first)
+function breakawayBackDraw(d) {
+  const box = $('#ba-back'); if (!box || box.dataset.busy) return;
+  const cs = d.copies || [];
+  const num = (p, n) => `${p}-${String(n).padStart(4, '0')}`;
+  box.innerHTML = `<h3 class="ba-h">Bring in a copy's changes <span class="muted small">— Maintenance</span></h3>
+    ${cs.length ? `<table class="log ba-copies"><thead><tr><th>Copy</th><th>Made</th><th>Its numbers</th><th>Changes last brought in</th></tr></thead><tbody>${cs.map((c) => `<tr>
+      <td><b title="${esc(c.folder || '')}">${esc(c.name)}</b></td><td>${baDay(c.made_at)}${c.made_by ? `<div class="small muted">by ${esc(c.made_by)}</div>` : ''}</td>
+      <td class="small ba-nums">${num('MNT', c.mnt_from)} to ${num('MNT', c.mnt_to)}<br>${num('INV', c.inv_from)} to ${num('INV', c.inv_to)}</td>
+      <td class="small">${c.last_import_at ? `${baDay(c.last_import_at)}${c.last_import_by ? ` by ${esc(c.last_import_by)}` : ''}<div class="muted">${c.imports} time${c.imports === 1 ? '' : 's'}</div>` : '<span class="muted">Not yet</span>'}</td></tr>`).join('')}</tbody></table>` : '<p class="small muted">No Maintenance copy has been made yet.</p>'}
+    <p class="small muted">On the copy: Settings › <b>Export changes</b> saves a file (e.g. on a shared drive). Pick it here: you see what it would change before anything is written. Where a ticket or part was changed on both sides, the copy's change wins and it's listed for you to look at. Stock changes are added, so what was taken on either side counts. The same file brought in twice changes nothing.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><input type="file" id="ba-file" accept=".json,application/json" ${cs.length ? '' : 'disabled'}><span class="small muted" id="ba-file-note"></span></div>
+    <div id="ba-preview"></div>`;
+}
+function baList(rows, f) { return rows.length ? `<ul class="ba-list">${rows.slice(0, 200).map(f).join('')}${rows.length > 200 ? `<li class="muted">and ${rows.length - 200} more</li>` : ''}</ul>` : ''; }
+function baPreviewHtml(r, applied) {
+  const c = r.counts; const item = (x) => `<b>${esc(x.num || '')}</b> ${esc(x.title || '')}`;
+  const val = (v) => (v === null || v === undefined || v === '' ? '<span class="muted">(none)</span>' : esc(String(v).length > 80 ? `${String(v).slice(0, 77)}…` : String(v)));
+  const tiles = [['New', c.new], ['Updated', c.updated], ['Unchanged', c.unchanged], ['Stock changes', c.stock], ['Deleted', c.deleted], ['Changed on both sides', c.both]];
+  return `<div class="ba-result ${applied ? 'ba-done' : ''}">
+    <p>${applied ? '<b>Brought in.</b> ' : ''}From <b>${esc(r.copy.name)}</b>, exported ${baDay(r.file.exported_at)}${r.file.exported_by ? ` by ${esc(r.file.exported_by)}` : ''}${r.copy.last_import_at && !applied ? `; its changes were last brought in ${baDay(r.copy.last_import_at)}` : ''}.</p>
+    <div class="ba-tiles">${tiles.map(([l, n]) => `<div class="ba-tile ${l === 'Changed on both sides' && n ? 'warn' : ''}"><b>${n}</b><span>${l}</span></div>`).join('')}</div>
+    ${r.nothing ? `<p><b>Nothing new:</b> everything in this file is on the server already${r.counts.stock_seen ? ` (${r.counts.stock_seen} stock changes brought in before)` : ''}.</p>` : ''}
+    ${r.both.length ? `<div class="ba-both"><h4>Changed on both sides: ${applied ? 'the copy\'s change went in' : 'the copy\'s change goes in'}, look these over</h4>${baList(r.both, (x) => `<li>${x.kind} ${item(x)}: ${esc(x.what)}${x.replaced?.length ? `<div class="small">${x.replaced.map((f) => `${esc(f.field)}: server had ${val(f.server)}, now ${val(f.copy)}`).join('<br>')}</div>` : ''}${x.kept?.length ? `<div class="small muted">The server's own change kept: ${esc(x.kept.join(', '))}</div>` : ''}</li>`)}</div>` : ''}
+    ${r.new.length ? `<h4>New</h4>${baList(r.new, (x) => `<li>${x.kind} ${item(x)}</li>`)}` : ''}
+    ${r.renumbered.length ? `<p class="small">Numbered anew (their own number was taken): ${r.renumbered.map((x) => `${esc(x.was)} is now ${esc(x.num)}`).join(', ')}</p>` : ''}
+    ${r.updated.length ? `<h4>Updated</h4>${baList(r.updated, (x) => `<li>${x.kind} ${item(x)} <span class="small muted">${esc(x.fields.join(', '))}</span></li>`)}` : ''}
+    ${r.stock.length ? `<h4>Stock changes ${applied ? 'added' : 'to add'}</h4>${baList(r.stock, (x) => `<li><b>${esc(x.num)}</b> ${esc(x.name)}: ${x.change > 0 ? '+' : ''}${x.change} <span class="small muted">${esc([x.reason, x.machine, x.by, x.on].filter(Boolean).join(' · '))}; then ${x.now} in stock</span></li>`)}` : ''}
+    ${r.stock_left_out.length ? `<p class="small">Left out: ${r.stock_left_out.map((x) => `${x.n} stock change${x.n === 1 ? '' : 's'} (${esc(x.why)})`).join('; ')}</p>` : ''}
+    ${r.deleted.length ? `<h4>Deleted on the copy${applied ? ', and here' : ': deleted here too'}</h4>${baList(r.deleted, (x) => `<li>${x.kind} ${item(x)}</li>`)}` : ''}
+    ${r.lists.length ? `<p class="small">Added to the pick lists: ${r.lists.map((x) => esc(x.value)).join(', ')}</p>` : ''}
+    ${applied || r.nothing ? '' : '<div class="row" style="gap:8px;margin-top:8px"><button class="primary" id="ba-apply">Import</button><button id="ba-cancel">Cancel</button><span class="small muted">Nothing has been written yet.</span></div>'}
+  </div>`;
+}
+async function breakawayImport(file, apply) {
+  const box = $('#ba-preview'); const back = $('#ba-back');
+  const res = await fetch(`api/server/breakaway/import${apply ? '?apply=1' : ''}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } });
+  const r = await res.json().catch(() => ({}));
+  if (!res.ok) { box.innerHTML = `<div class="ba-job ba-err">${esc(r.error || res.statusText)}</div>`; return; }
+  box.innerHTML = baPreviewHtml(r, apply);
+  if (apply) { toast('Brought in'); delete back.dataset.busy; try { const d = await api.get('/server/breakaway'); const keep = box.innerHTML; breakawayBackDraw(d); $('#ba-preview').innerHTML = keep; } catch { /* the list as it was */ } return; }
+  back.dataset.busy = '1';
+  $('#ba-apply')?.addEventListener('click', async (e) => { e.target.disabled = true; await breakawayImport(file, true); });
+  $('#ba-cancel')?.addEventListener('click', () => { box.innerHTML = ''; delete back.dataset.busy; const inp = $('#ba-file'); if (inp) inp.value = ''; });
+}
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'ba-file' || !e.target.files?.[0]) return;
+  $('#ba-preview').innerHTML = '<p class="small muted">Reading the file…</p>';
+  breakawayImport(e.target.files[0], false).catch((err) => { $('#ba-preview').innerHTML = `<div class="ba-job ba-err">${esc(err.message)}</div>`; });
+});
+// ---- the way back, on a Maintenance copy: its numbers, and Export changes (into a folder, or downloaded)
+async function breakawayCopyDraw() {
+  const box = $('#ba-copy'); if (!box) return;
+  let d; try { d = await api.get('/breakaway/copy'); } catch (err) { box.innerHTML = `<p class="small muted">${esc(err.message)}</p>`; return; }
+  if (!d.copy) { box.innerHTML = '<p class="small muted">This copy was made before its changes could go back to the server: take a fresh copy from the server to have <b>Export changes</b>.</p>'; return; }
+  const b = d.blocks || {}; const blk = (x, what) => (x ? `<div class="ba-blk ${x.left ? (x.low ? 'warn' : '') : 'out'}"><b>${what}</b> ${esc(x.from)} to ${esc(x.to)}: ${x.used} used, <b>${x.left}</b> left${x.left ? (x.low ? '. Running low: export the changes and take a fresh copy soon' : '') : '. Used up: no more can be added here until a fresh copy is taken'}</div>` : '');
+  const le = d.last_export;
+  box.innerHTML = `<h3 class="ba-h">Its numbers</h3>
+    <p class="small muted">New tickets and parts made here are numbered from a block the server set aside for this copy, so a number printed here (a shelf card, a paper form) keeps it on the server too.</p>
+    ${blk(b.maint_issues, 'Tickets')}${blk(b.maint_parts, 'Parts')}
+    <h3 class="ba-h">Export changes</h3>
+    <p class="small muted">Everything changed here since the copy was made (tickets, parts, every stock change, deletions, the pick lists), as one file. Put it on a shared drive; on the server, Settings › Server: Breakaway › <b>Bring in a copy's changes</b> brings it in. Exporting again is fine: the server takes only what it hasn't had.</p>
+    <form id="ba-export" class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <label class="f" style="flex:1 1 260px;margin:0">Save into a folder <span class="muted small">— e.g. a shared drive</span><input type="text" name="folder" value="${esc(d.folder || '')}" placeholder="S:\\Maintenance\\SITHUB" autocomplete="off"></label>
+      <button class="primary" type="submit">Export changes</button><a class="btn" href="api/breakaway/export" download id="ba-download">Download the file</a></form>
+    <p class="small muted" id="ba-export-note">${le ? `Last exported ${baDay(le.at)}${le.by ? ` by ${esc(le.by)}` : ''}: ${le.tickets} ticket${le.tickets === 1 ? '' : 's'}, ${le.parts} part${le.parts === 1 ? '' : 's'}, ${le.stock} stock change${le.stock === 1 ? '' : 's'}, ${le.deleted} deleted.` : 'Not exported yet.'}</p>`;
+  $('#ba-export').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try { const r = await api.post('/breakaway/export', { folder: e.target.elements.folder.value }); toast('Exported'); $('#ba-export-note').innerHTML = `Saved as <code>${esc(r.file)}</code>: ${r.tickets} ticket${r.tickets === 1 ? '' : 's'}, ${r.parts} part${r.parts === 1 ? '' : 's'}, ${r.stock} stock change${r.stock === 1 ? '' : 's'}, ${r.deleted} deleted.`; }
+    catch (err) { toast(err.message, 'error'); }
+  });
+  $('#ba-download').addEventListener('click', () => setTimeout(() => breakawayCopyDraw(), 1500));
+}
+new MutationObserver(() => {
+  const box = document.getElementById('ba-box'); if (box && !box.dataset.loaded) { box.dataset.loaded = '1'; breakawayDraw(); }
+  const cb = document.getElementById('ba-copy'); if (cb && !cb.dataset.loaded) { cb.dataset.loaded = '1'; breakawayCopyDraw(); }
+}).observe(document.documentElement, { childList: true, subtree: true });
 
 // ---- 🎓 training: a banner on every page of the training copy; which department's view it shows; a fresh copy --------
 async function trainingBanner() {
