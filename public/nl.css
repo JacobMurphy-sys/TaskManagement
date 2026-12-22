@@ -1163,3 +1163,17 @@ body.nl #nl-side .nl-rail-btn .nl-ico { width: 16px; height: 16px; }
 body.nl #nl-side :is(.nl-nav a, .nl-bottom .nl-row, .nl-bottom #bell, .nl-bottom #mail-btn, .nl-bottom #notices-btn, .nl-bottom #menu-btn) { padding-left: 9px; }
 body.nl #nl-side .nl-search { padding-left: 8px; }
 body.nl #nl-side .nl-brand { padding-left: 6px; }
+
+/* Capacity: the technologies' tiles as chips at the right of the tabs row (nl-cpm.js) */
+body.nl .nl-cap-r { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-bottom: 4px; }
+body.nl .nl-cap-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+body.nl .nl-cap-chip:hover { border-color: var(--accent); }
+body.nl .nl-cap-chip i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
+body.nl .nl-cap-chip b { font-variant-numeric: tabular-nums; }
+body.nl .nl-cap-chip .nl-sym { width: 14px; height: 14px; }
+body.nl .nl-cap-chip.ok .nl-sym { color: var(--nl-good); }
+body.nl .nl-cap-chip.over, body.nl .nl-cap-chip.late { border-color: var(--nl-amber-line); background: var(--nl-amber-bg); }
+body.nl .nl-cap-over, body.nl .nl-cap-chip.late { color: var(--nl-amber); font-weight: 600; display: inline-flex; align-items: center; gap: 3px; }
+body.nl .nl-cap-time { cursor: default; color: var(--nl-good); font-weight: 600; }
+body.nl .nl-cap-more { min-height: 34px; padding: 4px 10px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+body.nl .nl-cap-more:hover { color: var(--text); }

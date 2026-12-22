@@ -91,5 +91,37 @@ function nlCpmAfter() {
       ok.classList.add('nl-hid');
     }
   }
+  nlCpmChips(head, body, tab);
   head.hidden = false;
+}
+// CPM Monthly and CPM Daily: the technologies' tiles as compact chips at the right of the tabs row (its colour, the share
+// of capacity needed, a tick or "over"), each one's whole tile in its tooltip; CPM Daily adds whether it's all on time.
+// The tiles themselves fold away behind Details (remembered), so the charts start higher.
+function nlCpmChips(head, body, tab) {
+  if (!['overview', 'day'].includes(tab)) return;
+  const tiles = $('.kdb-tiles.pl-tiles', body); const row = $('.nl-tabs-row', head); if (!tiles || !row) return;
+  const txt = (el) => (el?.innerText || el?.textContent || '').replace(/\s+/g, ' ').trim();
+  const chips = $$('.cpm-tile', tiles).map((t) => {
+    const name = txt($('.kdb-tile-l b', t)); const v = txt($('.kdb-tile-v', t)); const over = !!$('.kdb-tile-s .pl-late', t);
+    const full = [txt($('.kdb-tile-l', t)), v, txt($('.kdb-tile-s', t)), txt($('.cpm-sum', t))].filter(Boolean).join(' · ');
+    return `<button type="button" class="nl-cap-chip ${over ? 'over' : 'ok'}" data-nl-cap title="${esc(full)}" aria-label="${esc(full)}" style="--c:${esc(t.style.borderTopColor || 'var(--accent)')}">
+      <i aria-hidden="true"></i>${esc(name)} <b>${esc(v)}</b>${over ? `<span class="nl-cap-over">${nlSym('warn')}over</span>` : nlSym('ok')}</button>`;
+  });
+  let time = '';
+  if (tab === 'day') {
+    const late = $('.cpm-late-note', body); const ok = $('.nl-cpm-ok', body);
+    if (late) time = `<button type="button" class="nl-cap-chip late" data-nl-late title="Work pushed past a cut-off: see the details on the page">${nlSym('warn')}Past a cut-off</button>`;
+    else if (ok) { time = `<span class="nl-cap-chip ok nl-cap-time" title="Everything is done before its cut-off: the day worked in the order it comes in">${nlSym('ok')}On time</span>`; ok.classList.add('nl-hid'); }
+  }
+  const open = !!store.get('nlCpmTiles', false);
+  const box = document.createElement('div'); box.className = 'nl-tabs-r nl-cap-r';
+  box.innerHTML = `${time}${chips.join('')}<button type="button" class="nl-cap-more" data-nl-cap-more aria-expanded="${open}" title="${open ? 'Fold the tiles away' : 'Show the tiles with every figure'}">Details ${open ? '▴' : '▾'}</button>`;
+  row.append(box);
+  tiles.classList.toggle('nl-hid', !open);
+  box.onclick = (e) => {
+    if (e.target.closest('[data-nl-late]')) { $('.cpm-late-note', body)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    if (!e.target.closest('[data-nl-cap], [data-nl-cap-more]')) return;
+    const on = tiles.classList.contains('nl-hid'); tiles.classList.toggle('nl-hid', !on); store.set('nlCpmTiles', on);
+    const mb = $('[data-nl-cap-more]', box); mb.setAttribute('aria-expanded', String(on)); mb.textContent = `Details ${on ? '▴' : '▾'}`; mb.title = on ? 'Fold the tiles away' : 'Show the tiles with every figure';
+  };
 }
