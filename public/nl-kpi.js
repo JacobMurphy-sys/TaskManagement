@@ -3,7 +3,7 @@
 // exactly as before (kpi.js, a3edit.js, quality.js, otd.js); this file moves its controls into the page's head:
 //   header: Reporting · ‹ week › · built or loaded when · Rebuild · Prepare this week · ⚙ (Config) · ⋯ (Refresh first)
 //   tabs:   Weekly report · Data (Database, Legacy data) · Operations · OTD · Quality · EHS
-//   Weekly report: a strip of four steps (Read the source files, Check the figures, Write the commentary, Save the
+//   Weekly report: four steps, a compact tracker at the right of the tabs row (Read the source files, Check the figures, Write the commentary, Save the
 //   A3), each with its state worked out from what Reporting already knows; then the commentary and the A3 side by
 //   side, always (the A3 is open for editing as soon as you're on it: no separate edit mode).
 // Only while the trial is on.
@@ -100,11 +100,17 @@ async function nlKpiAfter(arg, sub, a3) {
       { k: 'write', t: 'Write the commentary', s: !snap ? 'todo' : com?.stored ? 'done' : 'todo', d: !snap ? '' : com?.stored ? 'written for this week' : snap.commentary ? 'not written yet' : 'this A3 has no commentary columns' },
       { k: 'save', t: 'Save the A3', s: snap?.exported_at ? 'done' : 'todo', d: snap?.exported_at ? `saved ${when(snap.exported_at)}` : 'not saved yet' },
     ];
-    const mark = { done: nlSym('ok'), check: nlSym('warn'), todo: '<span class="nl-step-dot" aria-hidden="true"></span>' };
     const word = { done: 'Done', check: 'Check', todo: 'To do' };
-    below.innerHTML = `<ol class="nl-steps" aria-label="This week's steps">${steps.map((x, i) => `<li><button type="button" class="nl-step ${x.s}" data-nl-step="${x.k}">
-        <span class="nl-step-n">${i + 1}</span><span class="nl-step-b"><b>${esc(x.t)}</b><span class="small">${mark[x.s]}${word[x.s]}${x.d ? ` · ${esc(x.d)}` : ''}</span></span></button></li>`).join('')}</ol>`;
-    below.onclick = (e) => {
+    // a compact tracker at the right end of the tabs row: a numbered dot each, its state in colour, a short word; the
+    // whole of it (what it is, its state and why) in its tooltip and for screen readers
+    const short = { read: 'Read', check: 'Check', write: 'Write', save: 'Save' };
+    const row = $('.nl-tabs-row', head); if (!row) return;
+    const box = document.createElement('div'); box.className = 'nl-tabs-r nl-steps-r';
+    box.innerHTML = `<ol class="nl-steps" aria-label="This week's steps">${steps.map((x, i) => { const full = `${i + 1}. ${x.t}: ${word[x.s]}${x.d ? ` · ${x.d}` : ''}`;
+      return `${i ? '<li class="nl-step-sep" aria-hidden="true"></li>' : ''}<li><button type="button" class="nl-step ${x.s}" data-nl-step="${x.k}" title="${esc(full)}" aria-label="${esc(full)}">
+        <span class="nl-step-n">${x.s === 'done' ? nlSym('ok') : x.s === 'check' ? '!' : i + 1}</span><span class="nl-step-w">${short[x.k]}</span></button></li>`; }).join('')}</ol>`;
+    row.append(box);
+    box.onclick = (e) => {
       const b = e.target.closest('[data-nl-step]'); if (!b) return;
       const s = b.dataset.nlStep;
       if (s === 'read') location.hash = snap ? `#/kpi/prepare/${encodeURIComponent(snap.week)}` : '#/kpi/prepare';
