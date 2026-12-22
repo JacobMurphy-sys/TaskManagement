@@ -46,6 +46,9 @@ window.TIMELINE = {
   // brought (by id) and smaller changes in a line each. SITHUB shows them under ⋯ › What's new (with the text for
   // an email), and `node scripts/changelog.js` prints that email. Add one with every release to the server branch.
   RELEASES: [
+    { version: '1.4.3', date: '2026-12-22', summary: 'Maintenance gets ticket reports and the paper ticket form printed from SITHUB; the spare parts get an ABC analysis, the stores stock list import, prices in their own currency (euros by default) and a basket for taking parts out. Outlook meetings no longer show twice, and the Notebook copies a page for an email.',
+      pins: ['maint-ticket-reports', 'maint-ticket-form', 'abc-inventory', 'stock-list-import', 'euro-default', 'inv-basket', 'shelf-card-margin', 'outlook-made-meeting', 'nb-copy-email', 'home-meet-fold', 'nb-linked-delete'],
+      also: [] },
     { version: '1.4.2', date: '2026-12-21', summary: 'Calendars of your own, shared with colleagues or teams; boards that fill the window and move by grabbing anywhere; and in the Notebook, subpages that fold away and bigger buttons on its rows.',
       pins: ['shared-calendars', 'boards-fill-window', 'nb-fold-subpages', 'nb-row-buttons'],
       also: [] },
