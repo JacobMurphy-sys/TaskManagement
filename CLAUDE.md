@@ -57,7 +57,11 @@ and leave these out, along with their parts of shared files (README rows, pins, 
 - **Panel Home (trial)**: `public/panels.js`, its README row ("Panel Home (trial)") and mentions ("the meetings panels").
 - **Breakaway** (a portable copy of chosen modules, `plans/breakaway.md`): `src/breakaway.js`, the copy-wide module
   limit (`ONLY_MODULES`, the copy's name and tag in `src/config.js`, `src/edition.js`, `src/accounts.js`), the Breakaway
-  card, its pin (`breakaway`) and README section; first commit 71113d6.
+  card, its pin (`breakaway`) and README section; first commit 71113d6. Its way back for Maintenance (export on a copy,
+  import on the server, number blocks; commits b81deb7, 40699e7) also reaches into shared files: `src/wayback.js`, the
+  `uid` columns and deletion triggers on the maintenance tables and the `breakaway_*` tables in `src/schema.js`, the
+  number-block check in `insertRow` (`src/api.js`), and the copy's accounts in `src/accounts.js` — leave those hunks
+  out of a release too (the list is in `plans/breakaway.md`, "Built: Maintenance's way back").
 
 A later commit that builds on one of these stays out with it. Say what was left out when reporting a release.
 
