@@ -65,7 +65,15 @@ const MODULE_API = [
   [/^\/people\/(overview|focus)(\/|$)/, ['team']], [/^\/capex(\/|$)/, ['capex']], [/^\/(ideas|idea-notes)(\/|$)/, ['ideas']],
   [/^\/(plan|prod)(\/|$)/, ['planning']], [/^\/cpm(\/|$)/, ['cpm']], [/^\/sim(\/|$)/, ['sim']], [/^\/forecasts(\/|$)/, ['forecast']], [/^\/report(\/|$)/, ['report']], [/^\/contacts(\/|$)/, ['contacts']],
 ];
-function modulesOf(a) {
+// 🧳 a broken-away copy (ONLY_MODULES in its .env, src/breakaway.js): only those modules and the basic pack, for everyone,
+// on top of what each account has; null: no limit
+const COPY_KEYS = (() => { const want = keysOf(require('./config').onlyModules); return want.size ? new Set(MODULE_KEYS.filter((k) => want.has(k) || MODULES.find((m) => m.key === k).always)) : null; })();
+const inCopy = (k) => !COPY_KEYS || COPY_KEYS.has(k);
+const COPY_AREAS = COPY_KEYS ? MODULES.filter((m) => COPY_KEYS.has(m.key)).flatMap((m) => m.areas) : null;
+// an area this copy has (an area no module owns: always)
+const copyHas = (area) => !COPY_AREAS || COPY_AREAS.includes(area) || !moduleOfArea(area);
+const modulesOf = (a) => accountModules(a).filter(inCopy);
+function accountModules(a) {
   // 🎓 a training account shows the department view picked for the session (none picked: everything)
   if (a?.training) return a.training_view === null || a.training_view === undefined ? [...MODULE_KEYS] : MODULE_KEYS.filter((k) => keysOf(a.training_view).has(k) || MODULES.find((m) => m.key === k).always);
   if (!a || a.role === 'admin' || a.owner || a.modules === null || a.modules === undefined) return [...MODULE_KEYS];
@@ -76,12 +84,14 @@ const areasOf = (a) => { const mods = modulesOf(a); return MODULES.filter((m) =>
 const cleanModules = (list) => { const set = keysOf(list); return MODULE_KEYS.filter((k) => set.has(k) || MODULES.find((m) => m.key === k).always).join(','); };
 const moduleOfArea = (area) => MODULES.find((m) => m.areas.includes(area));
 // with accounts on, can this request's account use the area (projects, kpi, ideas, planning, report, contacts)? (accounts off: everyone can)
-const canUse = (req, area) => !req.account || areasOf(req.account).includes(area);
+// (a broken-away copy: only its own modules, accounts on or off)
+const canUse = (req, area) => (!req.account ? copyHas(area) : areasOf(req.account).includes(area));
 function moduleGate(req, res, next) {
-  if (!req.account) return next();
+  if (!req.account && !COPY_AREAS) return next();
   const rule = MODULE_API.find(([re]) => re.test(req.path));
   if (rule && !rule[1].some((area) => canUse(req, area))) {
     const m = moduleOfArea(rule[1][0]);
+    if (!rule[1].some(copyHas)) return res.status(403).json({ error: `${m.label} isn't part of this copy of SITHUB`, module: m.key, copy: true });
     return res.status(403).json({ error: `Your account doesn't include ${m.label} — ask an admin`, module: m.key });
   }
   return next();
@@ -238,7 +248,9 @@ const router = express.Router();
 const h = (fn) => (req, res) => { try { const out = fn(req, res); if (out && out.catch) out.catch((err) => res.status(err.status || 500).json({ error: err.message })); } catch (err) { res.status(err.status || 500).json({ error: err.message }); } };
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 
-router.get('/auth/me', h((req, res) => res.json({ enabled: enabled(), account: publicAccount(req.account), modules: MODULES, areas: AREAS, rights: RIGHTS })));
+// (a broken-away copy: only its modules are offered, and copy says which areas it has and where it came from)
+router.get('/auth/me', h((req, res) => res.json({ enabled: enabled(), account: publicAccount(req.account), modules: MODULES.filter((m) => inCopy(m.key)), areas: AREAS, rights: RIGHTS,
+  copy: COPY_AREAS || require('./config').copy ? { areas: COPY_AREAS, modules: COPY_KEYS ? [...COPY_KEYS] : null, ...(require('./config').copy || {}) } : null })));
 
 // a few wrong passwords in a row from one address wait a minute
 const attempts = new Map();
@@ -458,6 +470,20 @@ router.post('/server/restart', h((req, res) => {
   setTimeout(() => process.exit(75), 300).unref();
 }));
 
+// ---- 🧳 Breakaway: chosen modules copied into a folder that runs on its own (src/breakaway.js) -----------------------
+router.get('/server/breakaway', h((req, res) => {
+  needServer(req);
+  const ba = require('./breakaway');
+  res.json({ offered: COPY_KEYS ? [] : ba.offered(MODULES), job: ba.status(), copy: !!COPY_KEYS, platform: process.platform });
+}));
+router.post('/server/breakaway', h((req, res) => {
+  needServer(req);
+  if (COPY_KEYS) throw bad('This is a copy broken away already: break away from the server\'s SITHUB instead');
+  const b = req.body || {};
+  try { res.json(require('./breakaway').start({ modules: b.modules, folder: b.folder, name: b.name, port: b.port, by: req.account?.username || null, allModules: MODULES })); }
+  catch (err) { throw bad(err.message, err.status || 400); }
+}));
+
 // ---- 🔑 the server PC's Windows password -----------------------------------------------------------
 // The shared server runs as a Windows account (the "SITHUB server" scheduled task keeps its password).
 // If that password expires or is changed, the task can't start SITHUB after the next restart and the
@@ -534,4 +560,4 @@ router.post('/server/password', h((req, res) => {
   res.json({ ...pwState(), people: serverPeople() });
 }));
 
-module.exports = { gate, router, moduleGate, setupGate, hasRight, rightsOf, peopleWithRight, RIGHTS, canUse, modulesOf, MODULES, hashPassword, checkPassword, enabled, accountOf, publicAccount };
+module.exports = { gate, router, moduleGate, copyHas, COPY_KEYS, setupGate, hasRight, rightsOf, peopleWithRight, RIGHTS, canUse, modulesOf, MODULES, hashPassword, checkPassword, enabled, accountOf, publicAccount };

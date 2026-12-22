@@ -1196,6 +1196,71 @@ async function waitForServer() {
       await assert.rejects(call('GET', `/maint/inv/${ip.urn}`), /No part/);
       assert.ok((await call('GET', '/audit')).some((e) => e.table_name === 'maint_issues' && e.action === 'DELETE' && /Maintenance issue MNT-/.test(e.summary)), 'in the activity log');
     }
+    { // ---- 🧳 Breakaway: Maintenance copied into a folder that runs on its own, with only its own data (src/breakaway.js)
+      const keepIssue = await call('POST', '/prod/maint', { description: 'Breakaway: belt slipping', machine: 'MX9', owner: 'Riley Owner' });
+      const keepPart = await call('POST', '/maint/inv', { name: 'Breakaway drive belt', category: 'Belts & pulleys', quantity: 4 });
+      const idea = await call('POST', '/ideas', { title: 'Breakaway: not for the Maintenance copy' }).catch(() => null);
+      const offer = await call('GET', '/server/breakaway');
+      assert.deepEqual(offer.offered.map((m) => m.key).sort(), ['ci', 'maintenance'], 'only the modules that are mapped are offered');
+      await assert.rejects(call('POST', '/server/breakaway', { modules: ['production'], folder: path.join(os.tmpdir(), 'x') }), /Tick at least one module/);
+      await assert.rejects(call('POST', '/server/breakaway', { modules: ['maintenance'], folder: 'relative/folder' }), /whole path/);
+      await assert.rejects(call('POST', '/server/breakaway', { modules: ['maintenance'], folder: path.join(tmp, 'copy') }), /outside SITHUB/);
+      const dest = fs.mkdtempSync(path.join(os.tmpdir(), 'sithub-breakaway-'));
+      fs.writeFileSync(path.join(dest, 'in-the-way.txt'), 'x');
+      await assert.rejects(call('POST', '/server/breakaway', { modules: ['maintenance'], folder: dest }), /isn't empty/);
+      fs.rmSync(path.join(dest, 'in-the-way.txt'));
+      const COPY_PORT = PORT - 2;
+      const j0 = await call('POST', '/server/breakaway', { modules: ['maintenance'], folder: dest, port: COPY_PORT });
+      assert.equal(j0.status, 'working');
+      let j = j0;
+      for (let i = 0; i < 600 && j.status === 'working'; i++) { await new Promise((r) => setTimeout(r, 200)); j = (await call('GET', '/server/breakaway')).job; }
+      assert.equal(j.status, 'done', `the breakaway finished (${j.error || j.step})`);
+      assert.equal(j.name, 'SITHUB Maintenance');
+      const env = fs.readFileSync(path.join(dest, '.env'), 'utf8');
+      assert.ok(/^ONLY_MODULES=maintenance\r?$/m.test(env) && /^DATA_DIR=data\r?$/m.test(env) && new RegExp(`^PORT=${COPY_PORT}\\r?$`, 'm').test(env) && /^BROKEN_AWAY_AT=/m.test(env), 'its .env limits it to Maintenance, with the data beside it');
+      assert.ok(fs.existsSync(path.join(dest, 'src', 'server.js')) && fs.existsSync(path.join(dest, 'Start SITHUB.bat')) && fs.existsSync(path.join(dest, 'node_modules', 'express')), 'the app, its packages and a start file');
+      assert.ok(!fs.existsSync(path.join(dest, '.git')) && !fs.existsSync(path.join(dest, 'plans')), 'not the app\'s history or plans');
+      { // the database: Maintenance's rows, and none of everyone's own work
+        const { DatabaseSync } = require('node:sqlite');
+        const c = new DatabaseSync(path.join(dest, 'data', 'taskmgr.db'));
+        const n = (sql, ...a) => c.prepare(sql).get(...a).n;
+        try {
+          assert.equal(n('SELECT count(*) AS n FROM maint_issues WHERE id = ?', keepIssue.id), 1, 'the tickets came along');
+          assert.equal(n('SELECT count(*) AS n FROM maint_parts WHERE id = ?', keepPart.id), 1, 'the parts came along');
+          assert.ok(n('SELECT count(*) AS n FROM maint_stock') > 0, 'and their stock changes');
+          for (const t of ['projects', 'tasks', 'notes', 'meetings', 'tickets', 'messages', 'ideas', 'sessions', 'notebook']) assert.equal(n(`SELECT count(*) AS n FROM ${t}`), 0, `${t} left out`);
+          assert.equal(n("SELECT count(*) AS n FROM audit_log WHERE table_name NOT LIKE 'maint_%'"), 0, 'only the Maintenance history');
+          assert.equal(n("SELECT count(*) AS n FROM settings WHERE key = 'install_id'"), 0, 'it gets its own install id');
+        } finally { c.close(); }
+        if (idea) assert.ok(idea.id, 'an idea on the server, left out above');
+      }
+      // started on its own: only Maintenance (and the basic pack), for everyone
+      const copyEnv = { ...process.env, BACKUP_INTERVAL_HOURS: '0', VAULT_AUTO: '0', OUTLOOK_SYNC: '0' };
+      for (const k of ['DATA_DIR', 'DB_FILE', 'BACKUP_DIR', 'LOG_DIR', 'DEFAULTS_FILE', 'PORT', 'ONLY_MODULES', 'SITHUB_NAME', 'SITHUB_TAG', 'SITHUB_EDITION']) delete copyEnv[k];
+      const copy = spawn(process.execPath, [path.join(dest, 'src', 'server.js')], { cwd: dest, env: copyEnv, stdio: 'ignore' });
+      try {
+        const CB = `http://127.0.0.1:${COPY_PORT}/api`;
+        const get = async (u) => { const r = await fetch(CB + u, { headers: { 'X-Requested-With': 'TaskManager' } }); return { status: r.status, data: await r.json().catch(() => null) }; };
+        let up = false;
+        for (let i = 0; i < 100 && !up; i++) { try { up = (await fetch(`${CB}/health`)).ok; } catch { await new Promise((r) => setTimeout(r, 200)); } }
+        assert.ok(up, 'the copy starts');
+        const me = await get('/auth/me');
+        assert.deepEqual(me.data.copy.areas, ['maint'], 'the copy has Maintenance only');
+        assert.deepEqual(me.data.modules.map((m) => m.key), ['basic', 'maintenance'], 'and offers only those modules');
+        assert.ok(me.data.copy.at, 'where it came from');
+        const tickets = await get('/prod/maint');
+        assert.ok(tickets.status === 200 && tickets.data.items.some((x) => x.id === keepIssue.id), 'its tickets answer');
+        const q = await get('/kpi/quality');
+        assert.ok(q.status === 403 && q.data.copy, 'another module is refused');
+        assert.equal((await get('/ideas')).status, 403, 'Ideas too');
+        assert.deepEqual((await get('/projects')).data, [], 'no projects');
+        assert.equal((await get('/server/breakaway')).data.offered.length, 0, 'a copy doesn\'t break away again');
+        const ed = await (await fetch(`http://127.0.0.1:${COPY_PORT}/edition.js`)).text();
+        assert.ok(ed.includes('"name":"SITHUB Maintenance"') && ed.includes('"tag":"Portable"'), 'it names itself');
+        await fetch(`${CB}/shutdown`, { method: 'POST', headers: { 'X-Requested-With': 'TaskManager' } });
+        await new Promise((r) => { const t = setTimeout(r, 5000); copy.once('exit', () => { clearTimeout(t); r(); }); });
+      } finally { if (copy.exitCode === null) copy.kill(); fs.rmSync(dest, { recursive: true, force: true }); }
+    }
     // ---- 📑 CAPEX IR pack: the corporate financial model and IR deck filled in from an investment (stand-in templates,
     // shaped as the real ones: those are company documents and aren't part of SITHUB)
     {

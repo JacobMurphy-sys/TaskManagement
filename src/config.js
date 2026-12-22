@@ -97,4 +97,8 @@ module.exports = {
   sharedDir: env.SHARED_DIR ? resolve(env.SHARED_DIR) : env.DEFAULTS_FILE ? path.dirname(resolve(env.DEFAULTS_FILE)) : path.join(ROOT, '..'),
   // Files attached to tasks and meetings (screenshots, documents…).
   attachDir: inData(env.ATTACH_DIR, 'attachments'),
+  // 🧳 a copy broken away from the server (src/breakaway.js): ONLY_MODULES=maintenance,ci limits the whole copy to
+  // those modules (and the basic pack), for everyone; where and when it was broken away from, shown in Settings
+  onlyModules: String(env.ONLY_MODULES || '').split(',').map((k) => k.trim().toLowerCase()).filter(Boolean),
+  copy: env.BROKEN_AWAY_AT ? { from: env.BROKEN_AWAY_FROM || null, at: env.BROKEN_AWAY_AT, id: env.BROKEN_AWAY_ID || null } : null,
 };

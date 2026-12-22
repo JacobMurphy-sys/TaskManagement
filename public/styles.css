@@ -1346,6 +1346,11 @@ body:has(#pf-bar:not([hidden])) #main { padding-bottom: 76px; } /* room to scrol
 /* without Management: the projects the account is on are still listed (none: no list), but no + New */
 body.nomod-projects.no-own-projects #sidebar .side-head, body.nomod-projects.no-own-projects #project-list, body.nomod-projects.no-own-projects #sidebar .show-archived { display: none; }
 body.nomod-projects [data-action="new-project"] { display: none !important; }
+/* Breakaway (Settings, Server): the copy being made, or made */
+.ba-job { padding: 8px 10px; border-radius: 8px; background: var(--accent-soft); margin: 4px 0 10px; line-height: 1.5; }
+.ba-job code { word-break: break-all; }
+.ba-job.ba-err { background: color-mix(in srgb, #d33 14%, transparent); }
+.ba-form .mod-ticks { margin-top: 4px; }
 .mod-ticks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .mod-ticks label { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; cursor: pointer; }
 .acct-mods { flex-basis: 100%; }

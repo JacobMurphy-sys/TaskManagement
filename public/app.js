@@ -2162,6 +2162,7 @@ async function renderMySettings() {
         <button data-action="change-password">🔑 Change password</button>
         <p class="small muted">${acctRight('accounts') || acctRight('server') ? 'The rest of the setup' : 'The setup'} — areas, project lists, the charter template, Planning's setup, KPI sources — is changed by an admin.</p></div>
       ${serverCardHtml()}
+      ${breakawayCardHtml()}
       ${await acctSettingsHtml()}
       ${transferCardHtml()}
     </div>`;
@@ -2210,6 +2211,7 @@ async function renderSettings() {
       </div>
       ${await acctSettingsHtml()}
       ${serverCardHtml()}
+      ${breakawayCardHtml()}
       ${transferCardHtml()}
       <div class="card">
         <h2>Team pack</h2>

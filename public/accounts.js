@@ -1,6 +1,6 @@
 // Accounts (src/accounts.js): sign-in when they're on, your password, My work, and the
 // admin's list of accounts in Settings. Off until the first account is made: nothing changes until then.
-const ACCT = { enabled: false, account: null, newCount: 0, modules: [], areas: [], rights: [] };
+const ACCT = { enabled: false, account: null, newCount: 0, modules: [], areas: [], rights: [], copy: null };
 
 // 👁 every password box gets an eye to show what's been typed (sign-in, changing your own, setting one for someone):
 // added to any that appears, now or later; it goes back to hidden when the form is sent or the box is left empty
@@ -29,7 +29,9 @@ document.addEventListener('DOMContentLoaded', () => pwEyes());
 // Modules: the parts of the app an account can see (admins and no-accounts: all of them).
 const MOD_OF_VIEW = { maintenance: 'maint', team: 'team', capex: 'capex', kanban: 'projects', project: 'projects', ideas: 'ideas', idea: 'ideas', planning: 'planning', cpm: 'cpm', sim: 'sim', cards: 'planning', forecast: 'forecast', report: 'report', contacts: 'contacts' };
 // areas (projects, kpi, ideas, planning, report, contacts), each part of a module (Management: projects and kpi)
-const modOk = (area) => !ACCT.account || (ACCT.account.areas || []).includes(area);
+// (a copy broken away from the server, src/breakaway.js: only its own modules, for everyone)
+const copyOk = (area) => !ACCT.copy?.areas || ACCT.copy.areas.includes(area) || !ACCT.areas.includes(area);
+const modOk = (area) => copyOk(area) && (!ACCT.account || (ACCT.account.areas || []).includes(area));
 // 🗂 projects: with Management, all of them (that the account sees); without it, still the ones it's on (leads, sponsors,
 // is on the team of, made or was invited to: the only projects it sees anyway), but not the board or making new ones
 const projOk = () => modOk('projects') || (typeof state !== 'undefined' && state.projects.length > 0);
@@ -57,8 +59,9 @@ function modApply() {
 async function acctInit() {
   let me0;
   try { me0 = await api.get('/auth/me'); } catch { return true; }
-  ACCT.enabled = !!me0.enabled; ACCT.account = me0.account; ACCT.modules = me0.modules || []; ACCT.areas = me0.areas || []; ACCT.rights = me0.rights || [];
+  ACCT.enabled = !!me0.enabled; ACCT.account = me0.account; ACCT.modules = me0.modules || []; ACCT.areas = me0.areas || []; ACCT.rights = me0.rights || []; ACCT.copy = me0.copy || null;
   if (ACCT.enabled && !ACCT.account) { renderSignIn(); return false; }
+  if (!ACCT.account && ACCT.copy) modApply(); // a broken-away copy without accounts: its modules only
   if (ACCT.account) {
     if (ACCT.account.theme) setTheme(ACCT.account.theme, { save: false }); // your appearance, from your account
     me.setName(ACCT.account.person); // who's here and who changed what: the account's person
@@ -431,6 +434,59 @@ document.addEventListener('change', (e) => {
 });
 // the card is drawn with the Settings page: fill in the password part once it's there
 new MutationObserver(() => { const box = document.getElementById('srv-pw'); if (box && !box.dataset.loaded) { box.dataset.loaded = '1'; serverPwDraw(); } })
+  .observe(document.documentElement, { childList: true, subtree: true });
+
+// ---- Breakaway: chosen modules copied into a folder that runs on its own (src/breakaway.js) -----------------------
+// On the server: tick the modules, type the folder, Make. On a copy that was broken away: what it is and where it came from.
+function breakawayCardHtml() {
+  if (!acctRight('server')) return '';
+  const day = (iso) => esc(new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
+  if (ACCT.copy) {
+    const mods = ACCT.modules.filter((m) => !m.always).map((m) => esc(m.label));
+    return `<div class="card"><h2>Server: this copy</h2>
+      <p>This SITHUB was broken away from ${ACCT.copy.from ? `<b>${esc(ACCT.copy.from)}</b>` : 'the server'}${ACCT.copy.at ? ` on <b>${day(ACCT.copy.at)}</b>` : ''}. It runs on its own: nothing goes back to the server from here.</p>
+      <p class="small muted">It has ${mods.length ? `<b>${mods.join('</b>, <b>')}</b> and the basic pack` : 'the basic pack'}; the other modules aren't part of it. Its data is in the data folder beside the app.</p></div>`;
+  }
+  return `<div class="card"><h2>Server: Breakaway</h2>
+    <p class="small muted">Copy chosen modules into a folder that runs on its own, e.g. Maintenance for a laptop on the floor. The folder holds the app, its own Node.js where there is one, and a database with only what those modules need (no one's own tasks, projects, notes or messages). Copy the whole folder onto the laptop and double-click <b>Start SITHUB.bat</b>. It's one way: what's done on the copy stays there.</p>
+    <div id="ba-box" class="ba-box"><p class="small muted">Loading…</p></div></div>`;
+}
+let baTimer = null;
+async function breakawayDraw(d) {
+  const box = $('#ba-box'); if (!box) return;
+  if (!d) { try { d = await api.get('/server/breakaway'); } catch (err) { box.innerHTML = `<p class="small muted">${esc(err.message)}</p>`; return; } }
+  const j = d.job; const busy = j && j.status === 'working';
+  const jobHtml = !j ? '' : j.status === 'working'
+    ? `<div class="ba-job"><b>Working:</b> ${esc(j.step)} <span class="muted small">(${j.files} files so far)</span></div>`
+    : j.status === 'error' ? `<div class="ba-job ba-err"><b>It didn't finish:</b> ${esc(j.error || '')}</div>`
+      : `<div class="ba-job ba-done"><b>Done:</b> ${esc(j.labels.join(', '))} copied to <code>${esc(j.folder)}</code> <span class="muted small">(${j.files} files)</span>.
+        <span class="small">Copy that folder onto the laptop and double-click <b>Start SITHUB.bat</b>; it opens at <code>http://localhost:${j.port}</code>.${j.node ? '' : ' There was no Node.js to bring along, so the laptop needs Node.js installed.'}</span>
+        ${j.counts ? `<div class="small muted">${Object.entries(j.counts).filter(([t]) => /^(maint_|idea)/.test(t)).map(([t, n]) => `${esc(t.replace(/_/g, ' '))}: ${n}`).join(' · ')}</div>` : ''}</div>`;
+  if (!d.offered.length) { box.innerHTML = `${jobHtml}<p class="small muted">${d.copy ? 'This is a copy already.' : 'No module can be broken away yet.'}</p>`; return; }
+  const sep = d.platform === 'win32' ? '\\' : '/';
+  box.innerHTML = `${jobHtml}
+    <form id="ba-form" class="ba-form">
+      <div class="f"><span>Modules <span class="muted small">— the basic pack always comes along</span></span>
+        <div class="mod-ticks">${d.offered.map((m) => `<label title="${esc(m.what)}"><input type="checkbox" name="ba-mod" value="${m.key}" ${d.offered.length === 1 ? 'checked' : ''}> ${esc(m.label)}</label>`).join('')}</div></div>
+      <label class="f">Folder on the server <span class="muted small">— a new or empty one</span>
+        <input type="text" name="folder" required placeholder="${sep === '/' ? '/srv/breakaway/maintenance' : 'D:\\Breakaway\\Maintenance'}" autocomplete="off"></label>
+      <div class="row" style="gap:10px;flex-wrap:wrap">
+        <label class="f" style="flex:1 1 220px">Its name <span class="muted small">— shown at the top</span><input type="text" name="name" maxlength="60" placeholder="e.g. SITHUB Maintenance"></label>
+        <label class="f" style="flex:0 0 120px">Port<input type="number" name="port" min="1024" max="65535" value="3010"></label></div>
+      <div class="row" style="gap:8px"><button class="primary" type="submit" ${busy ? 'disabled' : ''}>Make the copy</button>
+        <span class="small muted">Only the modules listed here can be broken away so far.</span></div>
+    </form>`;
+  $('#ba-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target; const modules = [...f.querySelectorAll('[name=ba-mod]:checked')].map((x) => x.value);
+    try { await api.post('/server/breakaway', { modules, folder: f.elements.folder.value, name: f.elements.name.value, port: f.elements.port.value }); } catch (err) { toast(err.message, 'error'); return; }
+    toast('Making the copy: it carries on while you work');
+    breakawayDraw();
+  });
+  clearTimeout(baTimer);
+  if (busy) baTimer = setTimeout(() => { if (document.getElementById('ba-box')) breakawayDraw(); }, 1500);
+}
+new MutationObserver(() => { const box = document.getElementById('ba-box'); if (box && !box.dataset.loaded) { box.dataset.loaded = '1'; breakawayDraw(); } })
   .observe(document.documentElement, { childList: true, subtree: true });
 
 // ---- 🎓 training: a banner on every page of the training copy; which department's view it shows; a fresh copy --------

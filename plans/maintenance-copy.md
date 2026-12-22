@@ -1,6 +1,7 @@
 # Plan: a separate Maintenance copy of SITHUB
 
-**Status: on hold** (December 2026), waiting for more information. Nothing is built yet.
+**Status: replaced by `breakaway.md`** (22 December 2026): the Maintenance copy is now broken away from the main SITHUB
+(a portable folder), and its changes come back to the server by an export file. Kept here for its background.
 
 ## What's wanted
 
