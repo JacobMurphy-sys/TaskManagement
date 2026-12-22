@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-22 | Outlook: a meeting made from an Outlook event hides it, title or time changed (426e9ab) | works as is | Server side plus the shared Outlook window and meeting window; the new layout has no copies of either. Checked: the window says so, and the meeting is sent linked. |
 | 2026-12-22 | Ticket form: pages set by cells (e58adeb) | works as is | The same window in both layouts. Checked in the new layout: a one-sheet form set to A1:F24 and A26:F42 shows two pages and prints two A4 pages; a wrong range is refused with how to write it. |
 | 2026-12-21 | Machine tickets: the paper ticket form, uploaded by an admin, printed by all (8eea048) | works as is | The section heading's buttons come up into the head as before: Print form beside + New issue, the admin's Ticket form in the ⋯ menu (data-nl-more). Checked: upload in the window, its preview, Print form gives the two pages, a non-admin gets Print form only. |
 | 2026-12-21 | Shelf cards: contents further in from the edge (bd89526) | works as is | The printed card is the same in both layouts (printed from its own page). |
