@@ -47,6 +47,20 @@ works can start 2.0; a small fix on its own, a third number: 1.1.1). With every 
 In SITHUB, ⋯ › What's new shows every update with **Copy for email**, and people see a note once after an update.
 The smoke test checks the numbers match and every named pin exists.
 
+### Dev-only work: left out of every release unless the user says otherwise
+
+These stay on `dev` (and `redesign`) and are **not** taken into a release to `main` / `server` by default, even when the
+user says "release what's on dev". Releases pick dev's commits across one by one (main's history is a straight line)
+and leave these out, along with their parts of shared files (README rows, pins, mentions):
+
+- **SIM** (the daily briefing): `src/sim.js`, `src/simauto.js`, `public/sim.js`, `public/simsvg.js`, its pins and README.
+- **Panel Home (trial)**: `public/panels.js`, its README row ("Panel Home (trial)") and mentions ("the meetings panels").
+- **Breakaway** (a portable copy of chosen modules, `plans/breakaway.md`): `src/breakaway.js`, the copy-wide module
+  limit (`ONLY_MODULES`, the copy's name and tag in `src/config.js`, `src/edition.js`, `src/accounts.js`), the Breakaway
+  card, its pin (`breakaway`) and README section; first commit 71113d6.
+
+A later commit that builds on one of these stays out with it. Say what was left out when reporting a release.
+
 ## Branches: dev and live
 
 - **`main` is live**: the shared server installs from it and pulls it every night, and the timeline publishes from
