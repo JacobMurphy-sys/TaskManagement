@@ -510,13 +510,14 @@ function invPrintSheet(parts, { kind = 'card' } = {}) {
     .bl-l { display: flex; align-items: flex-end; gap: 1.2mm; font-size: 6pt; color: #333; white-space: nowrap; } .bl-l i { flex: 1; border-bottom: 0.25mm solid #000; height: 4mm; }
     .bl-loc { font-size: 7pt; font-weight: 700; color: #000; } .bl-loc i { height: 5.5mm; }`;
   // a bin label: where it's kept, the name in large print (up to two lines), its number; the QR code big on the right
-  const bin = (p) => `<div class="sc bin"><div class="bin-id"><div class="bin-loc">${esc(p.location || '—')}</div><div class="bin-nm">${esc(p.name)}</div>
+  const bin = (p) => `<div class="sc bin"><div class="bin-id"><div class="bin-loc">${esc(p.location || '—')}</div><div class="bin-nm${String(p.name).length > 24 ? ' long' : ''}">${esc(p.name)}</div>
     <div class="bin-meta"><span class="urn-s">${esc(p.urn)}</span>${p.part_code ? ` · ${esc(p.part_code)}` : ''}${meta(p) ? ` · ${meta(p)}` : ''}</div></div><div class="bin-qr">${qrSvg(p.urn, { mm: 30 })}</div></div>`;
   const binCss = `
     .sc.bin { flex-direction: row; align-items: center; gap: 3mm; }
     .bin-id { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1.6mm; height: 100%; }
-    .bin-loc { font-weight: 700; font-size: 13pt; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .bin-nm { font-weight: 800; font-size: 19pt; line-height: 1.05; letter-spacing: -.2pt; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+    .bin-loc { font-weight: 700; font-size: 13pt; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bin-nm { font-weight: 800; font-size: 19pt; line-height: 1.2; padding-bottom: .4mm; letter-spacing: -.2pt; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+    .bin-nm.long { font-size: 15pt; -webkit-line-clamp: 3; } /* (a long name: smaller, on three lines) */
     .bin-meta { font-size: 7pt; color: #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .bin-meta .urn-s { font-size: 9pt; }
     .bin-qr { flex: none; } .bin-qr svg { display: block; }`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${kind === 'bin' ? 'Bin labels' : 'Labels'}</title><style>
