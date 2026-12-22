@@ -460,6 +460,19 @@ function invPrintBinLabels(parts) {
   invPrintSheet(parts, { kind: 'bin' });
   toast(`${parts.length} bin label${parts.length === 1 ? '' : 's'} sent to print`);
 }
+// each bin label's name, whole: from 17pt down by half points until every word fits across and all of it fits its
+// height (in the browser that prints it, so with that printer's fonts), never cut short
+function invFitBinNames(doc) {
+  for (const el of doc.querySelectorAll('.bin-nm')) {
+    let pt = 17; el.style.fontSize = `${pt}pt`;
+    const tall = () => el.scrollHeight > el.clientHeight + 1; const wide = () => el.scrollWidth > el.clientWidth + 1;
+    while (pt > 6 && (tall() || wide())) {
+      // (one word too long for the line even at 11pt: it's broken over lines from there, rather than made tiny)
+      if (wide() && pt <= 11 && el.style.overflowWrap !== 'anywhere') { el.style.overflowWrap = 'anywhere'; continue; }
+      pt -= 0.5; el.style.fontSize = `${pt}pt`;
+    }
+  }
+}
 function invBinLabelsDialog() {
   const shown = typeof invShown === 'function' ? invShown() : (INV?.items || []); const all = INV?.items || [];
   const sheets = (n) => Math.ceil(n / 12);
@@ -511,14 +524,13 @@ function invPrintSheet(parts, { kind = 'card' } = {}) {
     .bl-l { display: flex; align-items: flex-end; gap: 1.2mm; font-size: 6pt; color: #333; white-space: nowrap; } .bl-l i { flex: 1; border-bottom: 0.25mm solid #000; height: 4mm; }
     .bl-loc { font-size: 7pt; font-weight: 700; color: #000; } .bl-loc i { height: 5.5mm; }`;
   // a bin label: where it's kept, the name in large print (up to two lines), its number; the QR code big on the right
-  const bin = (p) => `<div class="sc bin"><div class="bin-id"><div class="bin-loc">${esc(p.location || '—')}</div><div class="bin-nm${String(p.name).length > 20 ? ' long' : ''}">${esc(p.name)}</div>
+  const bin = (p) => `<div class="sc bin"><div class="bin-id"><div class="bin-loc">${esc(p.location || '—')}</div><div class="bin-nm">${esc(p.name)}</div>
     <div class="bin-meta"><span class="urn-s">${esc(p.urn)}</span>${p.part_code ? ` · ${esc(p.part_code)}` : ''}${meta(p) ? ` · ${meta(p)}` : ''}</div></div><div class="bin-qr">${qrSvg(p.urn, { mm: 28 })}</div></div>`;
   const binCss = `
     .sc.bin { flex-direction: row; align-items: center; gap: 2.5mm; padding: 3.2mm 9mm 2.8mm 11mm; } /* (kept in from the bin's edges: the text right up to the QR code) */
     .bin-id { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1.6mm; height: 100%; }
     .bin-loc { font-weight: 700; font-size: 12pt; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .bin-nm { font-weight: 800; font-size: 17pt; line-height: 1.2; padding-bottom: .4mm; letter-spacing: -.2pt; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-    .bin-nm.long { font-size: 13.5pt; -webkit-line-clamp: 3; } /* (a long name: smaller, on three lines) */
+    .bin-nm { font-weight: 800; font-size: 17pt; line-height: 1.15; padding-bottom: .4mm; letter-spacing: -.2pt; max-height: 20mm; overflow: hidden; overflow-wrap: normal; } /* (sized to fit before printing: invFitBinNames) */
     .bin-meta { font-size: 7pt; color: #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .bin-meta .urn-s { font-size: 9pt; }
     .bin-qr { flex: none; } .bin-qr svg { display: block; }`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${kind === 'bin' ? 'Bin labels' : 'Labels'}</title><style>
@@ -526,6 +538,7 @@ function invPrintSheet(parts, { kind = 'card' } = {}) {
   ${kind === 'bin' ? binCss : ''}</style></head><body><div class="sheet">${parts.map((p) => (kind === 'bin' ? bin(p) : p ? card(p) : blank())).join('')}</div></body></html>`;
   const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.append(f);
   f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
+  if (kind === 'bin') invFitBinNames(f.contentDocument);
   setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } finally { setTimeout(() => f.remove(), 60000); } }, 250);
 }
 
