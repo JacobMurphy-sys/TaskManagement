@@ -1177,3 +1177,36 @@ body.nl .nl-cap-over, body.nl .nl-cap-chip.late { color: var(--nl-amber); font-w
 body.nl .nl-cap-time { cursor: default; color: var(--nl-good); font-weight: 600; }
 body.nl .nl-cap-more { min-height: 34px; padding: 4px 10px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 body.nl .nl-cap-more:hover { color: var(--text); }
+
+/* Reporting's weekly report: the commentary across the top in tabs, the A3 full width under it (nl-kpi.js) */
+body.nl .a3ed-layout.nl-a3-top { display: flex; flex-direction: column; gap: 12px; }
+body.nl .nl-a3-top > .a3ed { position: sticky; top: 0; z-index: 6; max-height: 46vh; overflow: auto; box-shadow: 0 6px 16px rgba(0,0,0,.25); }
+body.nl .nl-a3-top .a3ed-colhead { display: none; }
+body.nl .nl-a3-top .a3ed-fold { display: none; }
+body.nl .nl-a3-off { display: none !important; }
+body.nl .nl-a3-top .a3ed-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; align-items: start; }
+body.nl .nl-a3-top .a3ed-items > .a3ed-item { margin: 0; }
+body.nl .nl-a3-folded > :not(.a3ed-head):not(.nl-a3bar) { display: none; }
+body.nl .nl-a3-folded .nl-a3secs { display: none; }
+body.nl .nl-a3bar { position: sticky; top: -10px; z-index: 3; background: var(--panel); margin: 0 -12px; padding: 4px 12px 0; display: flex; flex-direction: column; gap: 4px; border-bottom: 1px solid var(--border); }
+body.nl .nl-a3cols, body.nl .nl-a3secs { display: flex; align-items: flex-end; gap: 4px; flex-wrap: wrap; }
+body.nl .nl-a3cols .spacer { flex: 1; }
+body.nl .nl-a3cols [role=tab] { min-height: 36px; padding: 6px 12px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--muted); font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; display: inline-flex; gap: 8px; align-items: baseline; }
+body.nl .nl-a3cols [role=tab][aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); }
+body.nl .nl-a3cols [role=tab].bad .nl-a3meter { color: var(--nl-amber); }
+body.nl .nl-a3meter { font-size: 12px; font-weight: 500; color: var(--muted); }
+body.nl .nl-a3secs { padding-bottom: 6px; }
+body.nl .nl-a3secs [role=tab] { min-height: 32px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+body.nl .nl-a3secs [role=tab]:hover { color: var(--text); border-color: var(--accent); }
+body.nl .nl-a3secs [role=tab][aria-selected=true] { color: var(--text); background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
+body.nl .nl-a3secs [role=tab].bad { border-color: var(--nl-amber-line); }
+body.nl .nl-a3bad { color: var(--nl-amber); font-weight: 700; }
+body.nl .nl-a3fold { min-height: 32px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+body.nl .nl-a3fold:hover { color: var(--text); }
+body.nl .nl-kpi-view { display: inline-flex; align-items: center; gap: 8px; }
+body.nl .nl-kpi-view .kpi-info-pop { right: 0; left: auto; }
+body.nl .nl-a3-top > .a3ed { width: auto; max-width: none; align-self: stretch; }
+body.nl .nl-kpi-editbar > span:first-child { flex: 0 1 auto; }
+body.nl .nl-kpi-view { margin-left: auto; }
+body.nl .nl-kpi-editbar > .nl-kpi-view { flex: 0 0 auto; margin-left: auto; }
+body.nl .nl-kpi-editbar > .nl-kpi-view ~ * { margin-left: 0; }

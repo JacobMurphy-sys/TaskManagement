@@ -9,6 +9,54 @@
 // Only while the trial is on.
 
 const nlKpiOn = () => typeof nlOn === 'function' && nlOn();
+
+// ---- the commentary across the top, in tabs: a column at a time (Volume story, Compliance, Executive Summary), and in
+// it a section at a time, its topics side by side; it stays at the top while the A3 (full width under it) scrolls, and
+// folds down to its tabs. a3edit.js draws it as before: this sorts what it drew into the tabs after each drawing.
+const nlA3ColName = (c) => $('.a3ed-colhead h3', c)?.textContent.trim() || '';
+const nlA3SecName = (d) => $('summary b', d)?.textContent.trim() || '';
+const nlA3Secs = (c) => $$(':scope > details.a3ed-sec', c).filter((d) => !d.classList.contains('kept'));
+function nlA3Tabs() {
+  const host = $('#a3ed'); if (!host || !nlKpiOn()) return;
+  host.closest('.a3ed-layout')?.classList.add('nl-a3-top');
+  const cols = $$(':scope > section.a3ed-col', host); $('.nl-a3bar', host)?.remove(); if (!cols.length) return;
+  const col = cols.find((c) => nlA3ColName(c) === store.get('nlA3Col', '')) || cols[0]; const colName = nlA3ColName(col);
+  const secs = nlA3Secs(col); const sec = secs.find((d) => nlA3SecName(d) === store.get(`nlA3Sec:${colName}`, '')) || secs[0];
+  const folded = !!store.get('nlA3Fold', false);
+  const bar = document.createElement('div'); bar.className = 'nl-a3bar';
+  bar.innerHTML = `<div class="nl-a3cols" role="tablist" aria-label="Commentary columns">${cols.map((c, i) => { const meter = $('.a3ed-meter', c);
+      return `<button type="button" role="tab" aria-selected="${c === col}" data-nl-a3col="${i}" class="${meter?.classList.contains('over') ? 'bad' : ''}">${esc(nlA3ColName(c))}<span class="nl-a3meter">${esc(meter?.textContent.trim().replace(/ rows used/, '') || '')}</span></button>`; }).join('')}
+      <span class="spacer"></span><button type="button" class="nl-a3fold" data-nl-a3fold aria-expanded="${!folded}" title="${folded ? 'Open the commentary' : 'Fold the commentary down to its tabs (more room for the A3)'}">${folded ? 'Open ▾' : 'Fold ▴'}</button></div>
+    <div class="nl-a3secs" role="tablist" aria-label="${esc(colName)}: sections">${secs.map((d, i) => { const bad = $('summary .chip.overdue', d); const n = $('summary .small.muted', d)?.textContent.trim() || '';
+      return `<button type="button" role="tab" aria-selected="${d === sec}" data-nl-a3sec="${i}" class="${bad ? 'bad' : ''}" title="${esc(`${nlA3SecName(d)}${n ? ` · ${n}` : ''}${bad ? ` · ${bad.textContent.trim()}` : ''}`)}">${esc(nlA3SecName(d))}${bad ? ' <span class="nl-a3bad" aria-hidden="true">!</span>' : ''}</button>`; }).join('')}</div>`;
+  host.insertBefore(bar, cols[0]);
+  host.classList.toggle('nl-a3-folded', folded);
+  cols.forEach((c) => c.classList.toggle('nl-a3-off', c !== col));
+  for (const c of cols) for (const d of $$(':scope > details.a3ed-sec', c)) { const on = d === sec; d.classList.toggle('nl-a3-off', !on); if (on && !d.open) d.open = true; }
+  bar.onclick = (e) => {
+    const cb = e.target.closest('[data-nl-a3col]'); const sb = e.target.closest('[data-nl-a3sec]');
+    if (e.target.closest('[data-nl-a3fold]')) store.set('nlA3Fold', !folded);
+    else if (cb) { store.set('nlA3Col', nlA3ColName(cols[Number(cb.dataset.nlA3col)])); store.set('nlA3Fold', false); }
+    else if (sb) { store.set(`nlA3Sec:${colName}`, nlA3SecName(secs[Number(sb.dataset.nlA3sec)])); store.set('nlA3Fold', false); }
+    else return;
+    nlA3Tabs(); $('[aria-selected="true"]', cb ? $('.nl-a3cols', host) : $('.nl-a3secs', host))?.focus();
+  };
+}
+// a topic chosen on the A3 (or focused): its column and section shown, it brought into view in the commentary
+function nlA3Reveal(el) {
+  const c = el?.closest('section.a3ed-col'); if (!c) return;
+  const d = el.closest('details.a3ed-sec'); store.set('nlA3Col', nlA3ColName(c)); if (d && !d.classList.contains('kept')) store.set(`nlA3Sec:${nlA3ColName(c)}`, nlA3SecName(d));
+  store.set('nlA3Fold', false); nlA3Tabs(); el.scrollIntoView({ block: 'nearest' });
+}
+if (typeof a3edRender === 'function') {
+  const draw = a3edRender; const focus = a3edFocus; const fromSheet = a3edFromSheet;
+  // eslint-disable-next-line no-global-assign
+  a3edRender = function nlA3edRender(...a) { const r = draw(...a); if (nlKpiOn()) nlA3Tabs(); return r; };
+  // eslint-disable-next-line no-global-assign
+  a3edFocus = function nlA3edFocus(key, scroll = true) { const r = focus(key, scroll); if (nlKpiOn()) nlA3Reveal($(`#a3ed [data-key="${key}"]`)); return r; };
+  // eslint-disable-next-line no-global-assign
+  a3edFromSheet = function nlA3edFromSheet(row, col) { const r = fromSheet(row, col); if (nlKpiOn() && r) nlA3Reveal($('#a3ed .a3ed-item.on')); return r; };
+}
 const NL_KPI_TABS = [['a3', 'Weekly report'], ['database', 'Data'], ['operations', 'Operations'], ['otd', 'OTD'], ['quality', 'Quality'], ['ehs', 'EHS']];
 
 if (typeof renderKpi === 'function') {
@@ -76,8 +124,12 @@ async function nlKpiAfter(arg, sub, a3) {
   if (bar) {
     const keep = $$('button, a.button', bar);
     bar.className = 'nl-kpi-editbar small muted';
-    bar.innerHTML = '<span>Write the commentary on the left (or click its box on the A3). Click a coloured figure or a trend arrow on the A3 to set it by hand.</span>';
+    bar.innerHTML = '<span>Click a box on the A3 to write it above; a coloured figure or a trend arrow to set it by hand.</span>';
+    // the A3's ⓘ and zoom beside Back to Prepare; the line they were on goes (what it said is in the head, by Rebuild)
+    const zoom = meta && $('.kpi-zoom', meta); const info = meta && $('details.kpi-info', meta);
+    if (zoom || info) { const g = document.createElement('span'); g.className = 'nl-kpi-view'; if (info) g.append(info); if (zoom) g.append(zoom); bar.append(g); }
     keep.forEach((b) => bar.append(b));
+    meta?.classList.add('nl-hid');
   }
   const below = $('.nl-kpi-below', head);
   // Data: Database and Legacy data, one tab
