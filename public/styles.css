@@ -4009,3 +4009,7 @@ button.icon.nb-plus:hover { background: color-mix(in srgb, var(--accent) 26%, va
 .mtf-range-n { width: 56px; font-weight: 600; font-size: 13px; }
 .mtf-range input { width: 140px; font-family: ui-monospace, Consolas, monospace; }
 .mtf-range select { width: auto; }
+
+/* Inventory: Print bin labels (which parts) */
+.inv-bl-f { display: flex; flex-direction: column; gap: 6px; }
+.inv-bl-f label { display: flex; gap: 8px; align-items: center; }

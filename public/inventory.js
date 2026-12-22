@@ -31,13 +31,14 @@ async function renderInventory(sub) {
   const reason = (r) => esc(d.reasons[r] || r);
   main().innerHTML = `
     <div class="kanban-tools"><h1 style="margin:0">Maintenance</h1>${mtTabsHtml('inventory')}<div class="spacer"></div>
-      <button type="button" class="small" id="inv-blank" data-nl-more="Blank shelf cards" title="Shelf cards with nothing on them, to fill in by hand: e.g. the first set, to get going before the parts are in SITHUB">Blank cards</button>
-      <button type="button" class="small" id="inv-lists" data-nl-more="Config: groups, companies and categories" title="The machine groups, companies and categories offered as buttons when adding a part">Config</button>
       <button type="button" class="small inv-bk-btn" id="inv-basket" data-nl-tabs-end title="The basket: scan parts as you take them, then take them all out" aria-label="Basket${invBasketCount() ? `, ${invBasketCount()} in it` : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h18l-2 10.2a1.5 1.5 0 0 1-1.5 1.3h-11A1.5 1.5 0 0 1 5 19.2Z"/><path d="m8 9 3-5M16 9l-3-5"/><path d="M9 13v4M12 13v4M15 13v4"/></svg><span class="inv-bk-count" id="inv-bk-count" ${invBasketCount() ? '' : 'hidden'}>${invBasketCount()}</span></button>
-      <button type="button" class="small" id="inv-import" title="Bring in the stores system's stock list (Excel): new parts added, the ones already here found by their part code; you see what it does first">Import</button>
-      <button type="button" class="small" id="inv-abc" title="ABC analysis: which parts make up most of the spend, beside how critical each is; the price sheet; parts not used">ABC</button>
       <button type="button" class="small" id="inv-report" title="Stock changes between any two days, one category or all: on screen, as a one-page PDF or in Excel">Report</button>
-      <button type="button" class="primary" id="inv-add" title="A new part: its number is given and its label can be printed">+ Add a part</button></div>
+      <button type="button" class="primary" id="inv-add" title="A new part: its number is given and its label can be printed">+ Add a part</button>
+      ${ddMenu('⋯', `<button type="button" id="inv-import" title="Bring in the stores system's stock list (Excel): new parts added, the ones already here found by their part code; you see what it does first">Import the stock list…</button>
+        <button type="button" id="inv-abc" title="ABC analysis: which parts make up most of the spend, beside how critical each is; the price sheet; parts not used">ABC analysis…</button><hr>
+        <button type="button" id="inv-binlabels" title="Bin labels (name, where it's kept, QR code; no day boxes) for the parts in the list as it's filtered">Bin labels…</button>
+        <button type="button" id="inv-blank" title="Shelf cards with nothing on them, to fill in by hand: e.g. the first set, to get going before the parts are in SITHUB">Blank shelf cards…</button><hr>
+        <button type="button" id="inv-lists" title="The machine groups, companies and categories offered as buttons when adding a part">Config: groups, companies and categories…</button>`, { title: 'More: import the stock list, ABC analysis, bin labels, blank shelf cards, Config', cls: 'inv-more' })}</div>
     <div class="inv-scan"><input type="search" id="inv-q" placeholder="Scan a label, or search by name, number, machine group, company or where it's kept…" autocomplete="off" spellcheck="false" value="${esc(store.get('invQ', ''))}">
       <span class="small muted">A scanned label opens its part, here or anywhere in SITHUB.</span></div>
     ${(() => { const rl = d.items.filter(invNeedsLabel).length; const t = wk?.totals; const cards = new Set((wk?.moves || []).filter((m) => m.week_of === wkFrom).map((m) => m.part_id)).size; const wd = (x) => invDay(x).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -51,7 +52,7 @@ async function renderInventory(sub) {
             ${fig(n(T.low), 'low', T.low ? 'warn' : '', T.low ? 'data-inv-lowonly title="List the parts that are low or empty"' : '')}${fig(n(T.empty), 'empty', T.empty ? 'warn' : '', T.empty ? 'data-inv-lowonly title="List the parts that are low or empty"' : '')}
             ${fig(n(T.no_price), 'no price', T.no_price ? 'warn' : '', T.no_price ? 'data-inv-f="price" data-v="none" title="List the parts with no price yet"' : '')}</div></div>
         <div class="inv-week-steps">
-          <button type="button" class="${cards ? '' : 'primary'} inv-week-btn" id="inv-week" title="The shelf cards back from the week: scan each one and type what was taken out each day · ${cards ? `${cards} entered for this week` : 'none entered yet'}"><span class="inv-step">1</span>Change stock<small>${cards ? `${cards} entered` : 'none entered yet'}<span id="inv-bk-badge">${invBasketBadge()}</span></small></button>
+          <button type="button" class="${cards ? '' : 'primary'} inv-week-btn" id="inv-week" title="Take parts out with the basket (scan each one as you take it), or enter the week's shelf cards: the switch at the top of the window"><span class="inv-step">1</span>Change stock<small>${cards ? `${cards} entered` : 'none entered yet'}<span id="inv-bk-badge">${invBasketBadge()}</span></small></button>
           <span class="inv-week-arrow" aria-hidden="true">→</span>
           <button type="button" class="${cards ? 'primary' : ''} inv-week-btn" id="inv-review" title="The week's stock changes, as a one-page PDF or in Excel, then new shelf cards for what changed"><span class="inv-step">2</span>Review week<small>export, print cards</small></button></div></div>`; })()}
     <div class="inv-cats" role="group" aria-label="Categories"><button type="button" class="inv-cat inv-cat-all ${f.cat ? '' : 'on'}" data-inv-cat="" aria-pressed="${!f.cat}" title="Every category"><span class="inv-cat-name">All categories</span><span class="inv-cat-n">${n(d.totals.parts)}</span></button>
@@ -87,12 +88,14 @@ async function renderInventory(sub) {
   $('#inv-add').onclick = () => invAddDialog();
   $('#inv-lists').onclick = () => invListsDialog();
   $('#inv-blank').onclick = () => invBlankDialog();
+  $('#inv-binlabels').onclick = () => invBinLabelsDialog();
   $('#inv-review').onclick = () => invReportDialog('week');
   $('#inv-report').onclick = () => invReportDialog('range');
   $('#inv-abc').onclick = () => invAbcDialog();
   $('#inv-import').onclick = () => invImportPick();
   $('#inv-basket').onclick = () => { store.set('invChangeMode', 'basket'); invBasketDialog(); };
-  $('#inv-week').onclick = () => (store.get('invChangeMode', 'cards') === 'basket' ? invBasketDialog() : invWeekDialog());
+  // (the basket first, unless the shelf cards were the way used last)
+  $('#inv-week').onclick = () => (store.get('invChangeMode', 'basket') === 'cards' ? invWeekDialog() : invBasketDialog());
   if (sub) invOpen(sub);
 }
 // a part as read off its label (INV-0012, inv-12)
@@ -124,7 +127,7 @@ async function invOpen(key, pending = null) {
   const L = INV?.lists || { groups: [], sources: [], categories: [] }; const R = INV?.reasons || {};
   const opt = (list, v) => `<option value="">—</option>${[...new Set([...list, ...(v ? [v] : [])])].map((x) => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('')}`;
   openModal(`<div class="modal-head"><h2 style="margin:0"><span class="inv-urn">${esc(p.urn)}</span> ${esc(p.name)}${p.location ? `<span class="inv-loc">Kept at <b>${esc(p.location)}</b></span>` : ''}</h2>
-      <div class="row" style="gap:6px"><button type="button" class="small" id="inv-weekcard" title="Change stock from its shelf card: what was taken out each day, and any put in">Adjust stock</button><button type="button" class="small" id="inv-label">Print shelf card</button><button class="icon" id="inv-close" title="Close">✕</button></div></div>
+      <div class="row" style="gap:6px"><button type="button" class="small" id="inv-weekcard" title="Change stock from its shelf card: what was taken out each day, and any put in">Adjust stock</button><button type="button" class="small" id="inv-label">Print shelf card</button><button type="button" class="small" id="inv-binlabel" title="A label for the bin: its name, where it's kept and its QR code, big (no day boxes)">Print bin label</button><button class="icon" id="inv-close" title="Close">✕</button></div></div>
     <div class="inv-item">
       <div class="inv-stock card">
         <div class="inv-big"><span id="inv-qty">${p.quantity}</span><span class="inv-to" id="inv-to" hidden></span><span class="small muted">in stock${p.min_qty !== null && p.min_qty !== undefined ? ` · reorder at ${p.min_qty}` : ''}</span>${!p.quantity ? '<span class="pill inv-empty">Empty</span>' : p.low ? '<span class="pill inv-lowpill">Low</span>' : ''}</div>
@@ -219,6 +222,7 @@ async function invOpen(key, pending = null) {
     try { await api.del(`/maint/inv/${p.id}`); closeModal(); toast(`${p.urn} deleted`); if (location.hash.startsWith('#/maintenance/inventory')) { location.hash = '#/maintenance/inventory'; renderInventory(); } } catch (err) { toast(err.message, 'error'); }
   };
   $('#inv-label').onclick = () => invPrintLabels([p]);
+  $('#inv-binlabel').onclick = () => invPrintBinLabels([p]);
   $('#inv-weekcard').onclick = () => invWeekDialog(p);
 }
 
@@ -397,8 +401,8 @@ function invAddDialog(keep = {}) {
       const added = () => { openModal(`<div class="modal-head"><h2 style="margin:0">Added</h2><button class="icon" data-action="close-modal">✕</button></div>
         <div class="inv-added"><div class="inv-urn big">${esc(p.urn)}</div><div><b>${esc(p.name)}</b> · ${p.quantity} in stock</div>${p.location ? `<div class="inv-loc">Kept at <b>${esc(p.location)}</b></div>` : ''}
           <div class="small muted">Its number is on its shelf card as a QR code: scanning it opens the part.</div>
-          <div class="row" style="gap:6px;justify-content:center;margin-top:12px"><button type="button" class="primary" id="inv-a-label">Print its shelf card</button><button type="button" id="inv-a-open">Open it</button><button type="button" id="inv-a-more">Add another</button></div></div>`);
-      $('#inv-a-label').onclick = () => invPrintLabels([p]); $('#inv-a-open').onclick = () => invOpen(p.urn); $('#inv-a-more').onclick = () => invAddDialog({ ...pick, location: p.location }); };
+          <div class="row" style="gap:6px;justify-content:center;margin-top:12px"><button type="button" class="primary" id="inv-a-label">Print its shelf card</button><button type="button" id="inv-a-bin" title="Its name, where it's kept and its QR code, big">Bin label</button><button type="button" id="inv-a-open">Open it</button><button type="button" id="inv-a-more">Add another</button></div></div>`);
+      $('#inv-a-label').onclick = () => invPrintLabels([p]); $('#inv-a-bin').onclick = () => invPrintBinLabels([p]); $('#inv-a-open').onclick = () => invOpen(p.urn); $('#inv-a-more').onclick = () => invAddDialog({ ...pick, location: p.location }); };
       added();
       if (then === 'label') invPrintLabels([p]);
     } catch (err) { toast(err.message, 'error'); }
@@ -449,6 +453,38 @@ document.getElementById('modal')?.addEventListener('close', () => {
 function invRefresh() {
   api.get('/maint/inv').then((d) => { INV = d; if (/^#\/maintenance\/inventory\/?$/.test(location.hash) && !$('#modal[open]')) renderInventory(); else if ($('#inv-relabel-n')) $('#inv-relabel-n').textContent = d.items.filter(invNeedsLabel).length; }).catch(() => {});
 }
+// bin labels: a part's name, where it's kept and its QR code, big; no day boxes, so nothing on them changes week to
+// week (they're not counted as shelf cards to print again)
+function invPrintBinLabels(parts) {
+  if (!parts.length) return;
+  invPrintSheet(parts, { kind: 'bin' });
+  toast(`${parts.length} bin label${parts.length === 1 ? '' : 's'} sent to print`);
+}
+// each bin label's name, whole: from 17pt down by half points until every word fits across and all of it fits its
+// height (in the browser that prints it, so with that printer's fonts), never cut short
+function invFitBinNames(doc) {
+  for (const el of doc.querySelectorAll('.bin-nm')) {
+    let pt = 17; el.style.fontSize = `${pt}pt`;
+    const tall = () => el.scrollHeight > el.clientHeight + 1; const wide = () => el.scrollWidth > el.clientWidth + 1;
+    while (pt > 6 && (tall() || wide())) {
+      // (one word too long for the line even at 11pt: it's broken over lines from there, rather than made tiny)
+      if (wide() && pt <= 11 && el.style.overflowWrap !== 'anywhere') { el.style.overflowWrap = 'anywhere'; continue; }
+      pt -= 0.5; el.style.fontSize = `${pt}pt`;
+    }
+  }
+}
+function invBinLabelsDialog() {
+  const shown = typeof invShown === 'function' ? invShown() : (INV?.items || []); const all = INV?.items || [];
+  const sheets = (n) => Math.ceil(n / 12);
+  openModal(`<div class="modal-head"><h2 style="margin:0">Print bin labels</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <p class="small muted" style="margin-top:0">A label for each bin, the size of the shelf card (8.5 × 4 cm): the part's name, where it's kept in large print and its QR code, big enough to scan from a distance. No day boxes: the shelf cards stay as they are, for the weekly tally.</p>
+    <form id="inv-bl-f" class="inv-bl-f">
+      <label><input type="radio" name="which" value="shown" checked> The parts shown <span class="muted">(${shown.length}, as the list is filtered now · ${sheets(shown.length)} A4 sheet${sheets(shown.length) === 1 ? '' : 's'})</span></label>
+      <label><input type="radio" name="which" value="all"> Every part <span class="muted">(${all.length} · ${sheets(all.length)} A4 sheet${sheets(all.length) === 1 ? '' : 's'})</span></label>
+      <div class="row" style="margin-top:10px"><span class="spacer"></span><button type="button" data-action="close-modal">Cancel</button><button type="submit" class="primary">Print</button></div></form>`);
+  $('#inv-bl-f').onsubmit = (e) => { e.preventDefault(); const w = new FormData(e.target).get('which'); const list = w === 'all' ? all : shown;
+    if (!list.length) { toast('No parts to print', 'error'); return; } closeModal(); invPrintBinLabels(list); };
+}
 // blank shelf cards, to fill in by hand (the first set, before the parts are in SITHUB): how many, then printed
 function invBlankDialog() {
   const last = Number(store.get('invBlankN', 12)) || 12;
@@ -463,7 +499,7 @@ function invBlankDialog() {
 }
 // no dates or stock on them, so they last until something on them changes or a card comes back written on.
 // A null in the list is a blank card, with lines to fill in by hand
-function invPrintSheet(parts) {
+function invPrintSheet(parts, { kind = 'card' } = {}) {
   const meta = (p) => [p.machine_group, p.source].filter(Boolean).map(esc).join(' · ');
   const card = (p) => `<div class="sc"><div class="sc-row"><div class="sc-id"><div class="nm">${esc(p.name)}</div><div class="loc">${esc(p.location || '—')}</div>
     <div class="meta"><span class="urn-s">${esc(p.urn)}</span>${meta(p) ? ` · ${meta(p)}` : ''}</div></div><div class="qr">${qrSvg(p.urn, { mm: 15 })}</div></div>
@@ -487,18 +523,29 @@ function invPrintSheet(parts) {
     .bl .sc-id { display: flex; flex-direction: column; justify-content: space-between; height: 100%; }
     .bl-l { display: flex; align-items: flex-end; gap: 1.2mm; font-size: 6pt; color: #333; white-space: nowrap; } .bl-l i { flex: 1; border-bottom: 0.25mm solid #000; height: 4mm; }
     .bl-loc { font-size: 7pt; font-weight: 700; color: #000; } .bl-loc i { height: 5.5mm; }`;
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Labels</title><style>
+  // a bin label: where it's kept, the name in large print (up to two lines), its number; the QR code big on the right
+  const bin = (p) => `<div class="sc bin"><div class="bin-id"><div class="bin-loc">${esc(p.location || '—')}</div><div class="bin-nm">${esc(p.name)}</div>
+    <div class="bin-meta"><span class="urn-s">${esc(p.urn)}</span>${p.part_code ? ` · ${esc(p.part_code)}` : ''}${meta(p) ? ` · ${meta(p)}` : ''}</div></div><div class="bin-qr">${qrSvg(p.urn, { mm: 28 })}</div></div>`;
+  const binCss = `
+    .sc.bin { flex-direction: row; align-items: center; gap: 2.5mm; padding: 3.2mm 9mm 2.8mm 11mm; } /* (kept in from the bin's edges: the text right up to the QR code) */
+    .bin-id { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1.6mm; height: 100%; }
+    .bin-loc { font-weight: 700; font-size: 12pt; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bin-nm { font-weight: 800; font-size: 17pt; line-height: 1.15; padding-bottom: .4mm; letter-spacing: -.2pt; max-height: 20mm; overflow: hidden; overflow-wrap: normal; } /* (sized to fit before printing: invFitBinNames) */
+    .bin-meta { font-size: 7pt; color: #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .bin-meta .urn-s { font-size: 9pt; }
+    .bin-qr { flex: none; } .bin-qr svg { display: block; }`;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${kind === 'bin' ? 'Bin labels' : 'Labels'}</title><style>
     @page { size: A4; margin: 8mm; } body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }${css}
-  </style></head><body><div class="sheet">${parts.map((p) => (p ? card(p) : blank())).join('')}</div></body></html>`;
+  ${kind === 'bin' ? binCss : ''}</style></head><body><div class="sheet">${parts.map((p) => (kind === 'bin' ? bin(p) : p ? card(p) : blank())).join('')}</div></body></html>`;
   const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.append(f);
   f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
+  if (kind === 'bin') invFitBinNames(f.contentDocument);
   setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } finally { setTimeout(() => f.remove(), 60000); } }, 250);
 }
 
 // ---- Change stock's two ways: the shelf cards (a week's tallies) or a basket (scan as you go) ----------------------
 function invModeSwitch(on) {
   const b = (k, l, t) => `<button type="button" class="${on === k ? 'on' : ''}" data-inv-mode="${k}" aria-pressed="${on === k}" title="${t}">${l}</button>`;
-  return `<div class="inv-modes seg" role="group" aria-label="How">${b('cards', 'Shelf cards', 'The shelf cards back from the week: what was taken out each day')}${b('basket', 'Basket', 'Go round with the scanner: each scan takes one more of that part out')}</div>`;
+  return `<div class="inv-modes seg" role="group" aria-label="How">${b('basket', 'Basket', 'Go round with the scanner: each scan takes one more of that part out')}${b('cards', 'Shelf cards', 'The shelf cards back from the week: what was taken out each day')}</div>`;
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest?.('[data-inv-mode]'); if (!b || b.classList.contains('on')) return;
