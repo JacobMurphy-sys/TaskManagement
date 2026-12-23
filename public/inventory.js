@@ -170,7 +170,7 @@ async function invOpen(key, pending = null) {
             <div class="form-grid inv-3d-more" id="inv-3d-more" ${p.print_verified ? '' : 'hidden'}>
               <label class="f">Material<input type="text" name="print_material" list="inv-3d-mats" value="${esc(p.print_material || '')}" placeholder="PETG, ABS, nylon…"></label>
               <datalist id="inv-3d-mats">${[...new Set([...['PLA', 'PETG', 'ABS', 'ASA', 'Nylon (PA12)', 'Carbon-fibre nylon', 'TPU', 'Polycarbonate', 'Resin'], ...(INV?.items || []).map((x) => x.print_material).filter(Boolean)])].map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
-              <div class="f inv-3d-code" title="Given by SITHUB when it's first ticked: 3DP, two letters for the machine group, one for the category, then a number (3DP-MXG001). It stays the same if the part's group or category change later, or if it's unticked">Print code<div class="inv-3d-codev">${p.print_file ? `<b>${esc(p.print_file)}</b>` : '<span class="muted small">given when saved</span>'}</div></div>
+              <div class="f inv-3d-code" title="Given by SITHUB when it's first ticked: 3DP, two letters for the machine group, one or two for the category, then a number (3DP-MXG001, or 3DP-MXBP01 where one letter would be unclear). It stays the same if the part's group or category change later, or if it's unticked">Print code<div class="inv-3d-codev">${p.print_file ? `<b>${esc(p.print_file)}</b>` : '<span class="muted small">given when saved</span>'}</div></div>
               ${p.print_name ? `<div class="f full inv-3d-name">Save the print file as<div class="row"><code id="inv-3d-fname">${esc(p.print_name)}</code><button type="button" class="small" id="inv-3d-copy" title="Copy the file name">Copy</button></div></div>` : ''}
             </div></div>
         </div>
@@ -837,7 +837,7 @@ async function invPrintsDialog() {
   const mats = [...new Set(all.map((x) => x.print_material).filter(Boolean))].sort();
   let mat = ''; let q = ''; let off = false;
   openModal(`<div class="modal-head"><h2 style="margin:0">3D prints <span class="small muted">${all.filter((x) => x.print_verified).length} verified</span></h2><button class="icon" data-action="close-modal" title="Close">✕</button></div>
-    <p class="small muted" style="margin:0 0 8px">A part ticked <b>3D print verified</b> (in its window, under Details) gets a print code from SITHUB: 3DP, its machine group (two letters), its category (one letter) and a number, e.g. <b>3DP-MXG001</b>. Save its print file under the name shown, so it's found from here.</p>
+    <p class="small muted" style="margin:0 0 8px">A part ticked <b>3D print verified</b> (in its window, under Details) gets a print code from SITHUB: 3DP, its machine group (two letters), its category (one letter, or two where one would be unclear) and a number, e.g. <b>3DP-MXG001</b> or <b>3DP-MXBP01</b>. Save its print file under the name shown, so it's found from here.</p>
     <div class="row inv-pr-tools"><input type="search" id="inv-pr-q" placeholder="Find by code, part or material…" autocomplete="off">
       ${mats.length > 1 ? `<div class="seg" id="inv-pr-mat"><button type="button" class="on" data-v="">All</button>${mats.map((m) => `<button type="button" data-v="${esc(m)}">${esc(m)}</button>`).join('')}</div>` : ''}
       ${all.some((x) => !x.print_verified) ? '<label class="row small" style="gap:6px"><input type="checkbox" id="inv-pr-off"> Also no longer verified</label>' : ''}</div>

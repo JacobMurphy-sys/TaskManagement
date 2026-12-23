@@ -1003,23 +1003,25 @@ async function waitForServer() {
       for (const k of [ip.urn, `inv-${ipNo}`, ipNo]) assert.equal((await call('GET', `/maint/inv/${k}`)).id, ip.id, `found by ${k}`);
       // 3D print verified: ticked with its material and file, who and when; unticked keeps the material and file
       { const a = await call('PATCH', `/maint/inv/${ip.id}`, { print_verified: '1', print_material: 'PETG', print_file: 'typed' });
-        assert.equal(a.print_verified, 1); assert.equal(a.print_material, 'PETG'); assert.equal(a.print_file.slice(0, 7), '3DP-MXB', 'its print code: group MX, category Belts'); assert.match(a.print_file, /^3DP-MXB\d{3}$/, 'given, not typed'); assert.ok(a.print_file.length <= 10); assert.ok(a.print_verified_at, 'when it was verified');
+        assert.equal(a.print_verified, 1); assert.equal(a.print_material, 'PETG'); assert.match(a.print_file, /^3DP-MXBP\d{2}$/, `its print code: group MX, Belts & pulleys as BP (Bearings & bushes is a B too), two digits (${a.print_file})`); assert.equal(a.print_file.length, 10); assert.ok(a.print_verified_at, 'when it was verified');
         assert.equal(a.print_name, `${a.print_file} Feed belt 12mm`, 'the name to save its file under');
         const b = await call('PATCH', `/maint/inv/${ip.id}`, { print_verified: '0' });
         assert.equal(b.print_verified, 0); assert.equal(b.print_verified_at, null); assert.equal(b.print_material, 'PETG', 'the material stays'); assert.equal(b.print_file, a.print_file, 'the code stays');
         const c = await call('PATCH', `/maint/inv/${ip.id}`, { print_verified: '1' }); assert.equal(c.print_file, a.print_file, 'ticked again: the same code');
         const o = await call('POST', '/maint/inv', { name: 'Guide: left/right*', category: 'Belts & pulleys', machine_group: 'MX', quantity: 0 }); const oc = await call('PATCH', `/maint/inv/${o.id}`, { print_verified: '1' });
-        assert.equal(Number(oc.print_file.slice(7)), Number(a.print_file.slice(7)) + 1, 'the next part in the same group and category: the next number');
+        assert.equal(Number(oc.print_file.slice(8)), Number(a.print_file.slice(8)) + 1, 'the next part in the same group and category: the next number');
         const og = await call('POST', '/maint/inv', { name: 'Hood', category: 'Guides', machine_group: 'Otto Künnecke', quantity: 0 }); const ogc = await call('PATCH', `/maint/inv/${og.id}`, { print_verified: '1' });
         assert.equal(ogc.print_file, '3DP-OTG001', `another group and category: its own numbers (${ogc.print_file})`);
         const on = await call('POST', '/maint/inv', { name: 'Loose', quantity: 0 }); const onc = await call('PATCH', `/maint/inv/${on.id}`, { print_verified: '1', category: 'Covers' });
-        assert.equal(onc.print_file, '3DP-XXC001', `no group: XX; the category saved with the tick counts (${onc.print_file})`);
+        assert.equal(onc.print_file, '3DP-XXCO01', `no group: XX; Covers as CO (Consumables is a C too); the category saved with the tick counts (${onc.print_file})`);
+        const ob = await call('POST', '/maint/inv', { name: 'Bush', category: 'Bearings & bushes', machine_group: 'MX', quantity: 0 }); const obc = await call('PATCH', `/maint/inv/${ob.id}`, { print_verified: '1' });
+        assert.equal(obc.print_file, '3DP-MXBB01', `Bearings & bushes: BB (${obc.print_file})`); await call('DELETE', `/maint/inv/${ob.id}`);
         const moved = await call('PATCH', `/maint/inv/${og.id}`, { category: 'Covers' }); assert.equal(moved.print_file, '3DP-OTG001', 'moved later: the code stays');
         await call('DELETE', `/maint/inv/${og.id}`); await call('DELETE', `/maint/inv/${on.id}`);
         assert.equal(oc.print_name, `${oc.print_file} Guide left right`, 'no characters a file name can\'t have');
         await call('DELETE', `/maint/inv/${o.id}`);
         const o2 = await call('POST', '/maint/inv', { name: 'Another print', category: 'Belts & pulleys', machine_group: 'MX', quantity: 0 }); const o2c = await call('PATCH', `/maint/inv/${o2.id}`, { print_verified: '1' });
-        assert.equal(Number(o2c.print_file.slice(7)), Number(oc.print_file.slice(7)) + 1, 'a deleted part\'s code is never given again');
+        assert.equal(Number(o2c.print_file.slice(8)), Number(oc.print_file.slice(8)) + 1, 'a deleted part\'s code is never given again');
         await call('DELETE', `/maint/inv/${o2.id}`); await call('PATCH', `/maint/inv/${ip.id}`, { print_verified: '0' }); }
       assert.deepEqual((await call('GET', `/maint/inv/${ip.urn}`)).moves.map((m) => [m.reason, m.change, m.qty_after]), [['added', 3, 3]], 'adding it is the first stock change');
       const used = await call('POST', `/maint/inv/${ip.id}/stock`, { change: -2, machine: 'MX1', note: 'snapped' });
