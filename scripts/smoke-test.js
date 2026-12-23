@@ -1876,6 +1876,32 @@ async function waitForServer() {
     assert.equal(prsWeek(await call('GET', `/kpi/calc?year=${prsYear}`)).temps, null, 'switched off: typed in only');
     await call('PUT', `/kpi/manual/${prsW0.week}`, { contract: prsTyped.contract ?? '', temps: prsTyped.temps ?? '' });
     await call('DELETE', '/prod/personnel/person?person=Kris%20Temp');
+    // 📐 Personnel feeding Capacity's people per month: permanent, agency, long-term sick; a month typed in wins
+    const cMonth = prsToday.slice(0, 7); const cNext = new Date(Date.UTC(prsYear, Number(cMonth.slice(5, 7)), 1)).toISOString().slice(0, 10);
+    const cMon = async (m) => (await call('GET', `/cpm/headcount?year=${m.slice(0, 4)}&live=1`)).months.find((x) => x.month === m);
+    await call('PUT', '/cpm/headcount/config', { staff: { [cMonth]: null } });
+    assert.equal((await cMon(cMonth)).staff?.personnel, undefined, 'Capacity not fed until switched on');
+    await assert.rejects(call('PUT', '/prod/personnel/feed', { capacity: '2026-13-01' }), /a month/);
+    const cFeed = await call('PUT', '/prod/personnel/feed', { capacity: cMonth });
+    assert.deepEqual([cFeed.feed, cFeed.feed_cpm], [null, { from: cMonth }], 'Capacity fed, Reporting left as it was');
+    await call('PUT', '/prod/personnel/person', { person: 'Kris Temp', added_here: true, employment: 'agency', joined_on: cNext });
+    await call('PUT', '/prod/personnel/person', { person: 'Sam Patel', sick: true, sick_from: prsToday });
+    let cm = await cMon(cMonth);
+    assert.deepEqual([cm.staff.perm, cm.staff.agency, cm.staff.sick, cm.heads, cm.staff.personnel], [1, 0, 1, 0, prsToday], 'this month from Personnel (today), long-term sick taken off');
+    cm = await cMon(cNext.slice(0, 7));
+    assert.deepEqual([cm.staff.agency, cm.staff.personnel], [1, cNext], 'a month to come: on its first day, the joiner in');
+    await call('PUT', '/cpm/headcount/config', { staff: { [cMonth]: { perm: 4, agency: 1, sick: 0 } } });
+    cm = await cMon(cMonth);
+    assert.deepEqual([cm.staff.perm, cm.staff.set, cm.staff.personnel], [4, true, undefined], 'a month typed in keeps what\'s typed');
+    await call('PUT', '/cpm/headcount/config', { staff: { [cMonth]: null } });
+    assert.equal((await cMon(cMonth)).staff.personnel, prsToday, 'cleared: from Personnel again');
+    await call('GET', `/cpm/headcount?year=${prsYear}`); await call('GET', `/cpm/headcount?year=${prsYear}`);
+    assert.equal((await call('GET', `/cpm/headcount?year=${prsYear}`)).generated.stale, false, 'kept view, up to date');
+    await call('PUT', '/prod/personnel/person', { person: 'Sam Patel', sick: false });
+    assert.equal((await call('GET', `/cpm/headcount?year=${prsYear}`)).generated.stale, true, 'a change in Personnel marks Capacity\'s kept views out of date');
+    await call('PUT', '/prod/personnel/feed', { capacity: null });
+    assert.notEqual((await cMon(cMonth)).staff?.personnel, prsToday, 'switched off: typed in only');
+    await call('DELETE', '/prod/personnel/person?person=Kris%20Temp');
     // meeting actions and the export's team counts handle several owners
     const om = await call('POST', '/meetings', { project_id: ownP.id, title: 'Owners', held_at: new Date().toISOString() });
     assert.equal((await call('POST', `/meetings/${om.id}/actions`, { title: 'Both of you', owner: 'Sam Patel; Alex' })).owner, 'Sam Patel, Alex');

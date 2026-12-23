@@ -132,6 +132,9 @@ function headcount({ year, changes = [], useFlex = true, cards = null }) {
     if (!all && !x.off) warnings.push(`Campaign “${x.name}”: no working days between ${x.from} and ${x.to}`);
     return { ...x, workdays: all, perso_hours: ph, match_hours: mh, months: Object.fromEntries(Object.entries(inMonth).map(([k, n]) => [k, { days: n, perso: all ? (ph * n) / all : 0, match: all ? (mh * n) / all : 0, perso_cards: all ? (x.perso_qty * n) / all : 0, match_cards: all ? (x.match_qty * n) / all : 0 }])) };
   });
+  // 👷 Production › Personnel feeding the people per month (settings 'personnel_feed_cpm'), once it's switched on
+  const prsFeed = require('./personnel').feedCpm(); const todayKey = new Date().toISOString().slice(0, 10);
+  const prsPeople = prsFeed ? require('./personnel').people() : null;
   const months = plan.periods.map((P, i) => {
     const m = i + 1; const month = P.key; const wd = P.workdays;
     const perso = Object.fromEntries(PERSO.map((t) => [t, 0])); const match = Object.fromEntries(MATCH.map((k) => [k, 0])); let cardsM = 0;
@@ -148,7 +151,17 @@ function headcount({ year, changes = [], useFlex = true, cards = null }) {
     const campaigns = camps.filter((x) => !x.off && x.months[month]).map((x) => ({ id: x.id, name: x.name, customer: x.customer, ...x.months[month] }));
     const campPerso = campaigns.reduce((a, x) => a + x.perso, 0); const campMatch = campaigns.reduce((a, x) => a + x.match, 0);
     const total = core + otherTotal + campPerso + campMatch;
-    const st = staffAt(c, month);
+    // the people: as typed for the month; else, once Personnel feeds Capacity (from its month), the people on the books
+    // there (a month gone: its last day; this month: today; to come: its first day, joiners and leavers by their dates);
+    // else as last typed before it
+    let st = c.staff[month] ? { ...c.staff[month], set: true } : null;
+    if (!st && prsFeed && month >= prsFeed.from) {
+      const last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+      const day = month < todayKey.slice(0, 7) ? last : month === todayKey.slice(0, 7) ? todayKey : `${month}-01`;
+      const hc = require('./personnel').headcountOn(day, prsPeople);
+      st = { perm: hc.perm, agency: hc.agency, sick: hc.sick, set: false, personnel: day };
+    }
+    if (!st) st = staffAt(c, month);
     const heads = st ? (st.perm || 0) + (st.agency || 0) - (st.sick || 0) : null;
     const perHead = c.day_hours * wd * c.efficiency;
     const avail = heads === null ? null : heads * perHead;
@@ -156,8 +169,8 @@ function headcount({ year, changes = [], useFlex = true, cards = null }) {
     return { month, label: P.label, workdays: wd, cards: cardsM, perso, match, core, other, extra, other_total: otherTotal, campaigns, campaign_perso: campPerso, campaign_match: campMatch, campaign_total: campPerso + campMatch, total, staff: st, heads, per_head: perHead, available: avail,
       fte_needed: fte, gap_hours: avail === null ? null : avail - total, gap_fte: heads === null || fte === null ? null : heads - fte };
   });
-  if (!Object.keys(c.staff).length) warnings.push('No people set yet — fill in People per month to see the hours there against the hours needed');
-  return { year, months, customers, campaigns: camps, config: c, rates: rate, rate_from: rateFrom, techs: PERSO, methods: MATCH, method_labels: MATCH_LABEL,
+  if (!Object.keys(c.staff).length && !prsFeed) warnings.push('No people set yet — fill in People per month to see the hours there against the hours needed');
+  return { year, months, customers, campaigns: camps, config: c, staff_from_personnel: prsFeed, rates: rate, rate_from: rateFrom, techs: PERSO, methods: MATCH, method_labels: MATCH_LABEL,
     forecast_as_of: plan.forecast_as_of, unmapped_qty: plan.unmapped_qty, flex: plan.flex ? { overall: plan.flex.overall } : null, warnings: [...new Set([...warnings, ...plan.warnings.filter((w) => /forecast|split/i.test(w))])] };
 }
 

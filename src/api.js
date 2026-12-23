@@ -26,11 +26,11 @@ const reschedule = require('./reschedule');
 const router = express.Router();
 // 📐 Capacity planning's kept views (cpm_cache, below) are marked out of date by any change to what they're worked out
 // from: its own settings, customers, scenarios, headcount and history; Production's machines, speeds and OEE; the app's
-// settings (working days, holidays…); a forecast sent in. (Registered first, so it sees every route's answer.)
+// settings (working days, holidays…); a forecast sent in; Production › Personnel (the people there). (Registered first, so it sees every route's answer.)
 const cpmStale = () => { try { db.run('UPDATE cpm_cache SET stale = 1 WHERE stale = 0'); } catch { /* none kept yet */ } };
 router.use((req, res, next) => {
   // (marked as the answer is sent, not after: done before whoever asked carries on)
-  if (req.method !== 'GET' && /^\/(cpm|settings|forecasts|plan\/(machines|speeds|oee|setup|otto))(\/|$)/.test(req.path)) {
+  if (req.method !== 'GET' && /^\/(cpm|settings|forecasts|plan\/(machines|speeds|oee|setup|otto)|prod\/personnel)(\/|$)/.test(req.path)) {
     const end = res.end; res.end = function endAndMark(...a) { if (res.statusCode < 400) cpmStale(); return end.apply(this, a); };
   }
   next();
@@ -5443,7 +5443,13 @@ router.get('/prod/personnel/headcount', h((req, res) => {
 router.put('/prod/personnel/person', h((req, res) => res.json(persErr(() => personnel.savePerson(req.body?.person, req.body || {})))));
 router.delete('/prod/personnel/person', h((req, res) => { personnel.removePerson(req.query.person); res.status(204).end(); }));
 router.put('/prod/personnel/place', h((req, res) => res.json(persErr(() => personnel.placePeople(req.body?.team_id ?? null, req.body?.people)))));
-router.put('/prod/personnel/feed', h((req, res) => res.json({ feed: persErr(() => personnel.setFeed(req.body?.from)) })));
+// (from: Reporting's start day; capacity: Capacity's start month; each null to stop it, left out to leave it)
+router.put('/prod/personnel/feed', h((req, res) => res.json(persErr(() => {
+  const b = req.body || {};
+  if ('from' in b) personnel.setFeed(b.from);
+  if ('capacity' in b) personnel.setFeedCpm(b.capacity);
+  return { feed: personnel.feed(), feed_cpm: personnel.feedCpm() };
+}))));
 router.put('/prod/personnel/departments', h((req, res) => res.json(persErr(() => personnel.setDepartments(req.body?.departments)))));
 router.post('/prod/personnel/teams', h((req, res) => res.status(201).json(persErr(() => personnel.addTeam(req.body || {})))));
 router.patch('/prod/personnel/teams/:id', h((req, res) => res.json(persErr(() => personnel.changeTeam(req.params.id, req.body || {})))));
