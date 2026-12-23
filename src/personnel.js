@@ -1,0 +1,144 @@
+'use strict';
+// 👷 Production › Personnel: the production manager's view of the people on the floor. Who: everyone in the contacts
+// whose department is one of the chosen ones (Production and Maintenance to start with: settings 'personnel_depts'),
+// plus anyone added here only (an agency temp who isn't in the contacts). Each can be put in a team (a shift), and
+// given a speciality, permanent or agency, when they joined and left, long-term sick (from when) and notes.
+//
+// headcountOn(day) counts them as Capacity's Headcount and Reporting's HR figures do (permanent, agency, long-term
+// sick), so either can later take its numbers from here instead of having them typed.
+const db = require('./db');
+
+class PersonnelError extends Error {}
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const clean = (v, max = 200) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max) || null;
+const day = (v, what) => { const s = clean(v, 10); if (s && !DAY.test(s)) throw new PersonnelError(`${what}: a date (YYYY-MM-DD)`); return s; };
+
+const kv = (k) => db.get('SELECT value FROM settings WHERE key = ?', [k])?.value ?? null;
+const parse = (v) => { try { return v ? JSON.parse(v) : null; } catch { return null; } };
+
+// The departments there are (the "Departments" list, and any department given to someone), and the chosen ones
+function departments() {
+  const list = db.get("SELECT id FROM name_lists WHERE name = 'Departments' COLLATE NOCASE");
+  const named = list ? db.all('SELECT name FROM name_list_items WHERE list_id = ? AND active = 1 ORDER BY sort_order, name', [list.id]).map((r) => r.name) : [];
+  const used = db.all('SELECT DISTINCT department AS d FROM name_list_items WHERE department IS NOT NULL').map((r) => r.d);
+  const all = [...named, ...used].filter((d, i, a) => d && a.findIndex((x) => x.toLowerCase() === d.toLowerCase()) === i);
+  const saved = parse(kv('personnel_depts'));
+  const chosen = Array.isArray(saved) ? saved : all.filter((d) => /production|maintenance/i.test(d));
+  return { all, chosen };
+}
+function setDepartments(list) {
+  if (!Array.isArray(list)) throw new PersonnelError('Pick the departments');
+  const v = JSON.stringify(list.map((d) => clean(d, 60)).filter(Boolean).slice(0, 30));
+  db.run(`INSERT INTO settings (key, value) VALUES ('personnel_depts', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [v]);
+  return departments();
+}
+
+const TEAM_COLS = 'id, name, shift, sort_order';
+const teams = () => db.all(`SELECT ${TEAM_COLS} FROM personnel_teams ORDER BY sort_order, id`);
+
+// Everyone: the contacts in the chosen departments, and those with a record here (kept when they leave the contacts)
+function people() {
+  const { chosen } = departments();
+  const deptList = db.get("SELECT id FROM name_lists WHERE name = 'Departments' COLLATE NOCASE");
+  const contacts = chosen.length ? db.all(`SELECT name, department, detail, active FROM name_list_items
+    WHERE department IN (${chosen.map(() => '?').join(',')}) COLLATE NOCASE ${deptList ? 'AND list_id <> ?' : ''} ORDER BY active DESC, sort_order, name`,
+  [...chosen, ...(deptList ? [deptList.id] : [])]) : [];
+  const byName = new Map();
+  for (const c of contacts) { const k = c.name.toLowerCase(); if (!byName.has(k)) byName.set(k, { person: c.name, department: c.department, detail: c.detail || null, in_contacts: true }); }
+  const recs = db.all('SELECT * FROM personnel');
+  for (const r of recs) {
+    const k = r.person.toLowerCase(); const base = byName.get(k) || { person: r.person, department: null, detail: null, in_contacts: false };
+    byName.set(k, { ...base, ...shape(r) });
+  }
+  return [...byName.values()].map((p) => (p.id ? p : { ...p, ...shape(null) }))
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.person.localeCompare(b.person));
+}
+const shape = (r) => ({ id: r?.id ?? null, team_id: r?.team_id ?? null, speciality: r?.speciality ?? null, employment: r?.employment ?? null,
+  joined_on: r?.joined_on ?? null, left_on: r?.left_on ?? null, sick: !!r?.sick, sick_from: r?.sick_from ?? null, notes: r?.notes ?? null,
+  added_here: !!r?.added_here, sort_order: r?.sort_order ?? 0 });
+
+// Whether someone counts on a day: joined by then (or no date), not yet left
+const onBooks = (p, d) => (!p.joined_on || p.joined_on <= d) && (!p.left_on || p.left_on > d);
+// 👥 the people on the books on a day: permanent, agency, long-term sick (of those), and by team and speciality
+function headcountOn(d, list = people()) {
+  const on = list.filter((p) => onBooks(p, d));
+  const sick = (p) => p.sick && (!p.sick_from || p.sick_from <= d);
+  const by = (key) => { const m = {}; for (const p of on) { const k = p[key] ?? ''; m[k] = (m[k] || 0) + 1; } return m; };
+  return { day: d, total: on.length, perm: on.filter((p) => p.employment !== 'agency').length, agency: on.filter((p) => p.employment === 'agency').length,
+    sick: on.filter(sick).length, at_work: on.filter((p) => !sick(p)).length, no_employment: on.filter((p) => !p.employment).length,
+    by_team: by('team_id'), by_speciality: by('speciality') };
+}
+
+const specialities = () => db.all('SELECT DISTINCT speciality AS s FROM personnel WHERE speciality IS NOT NULL ORDER BY speciality COLLATE NOCASE').map((r) => r.s);
+
+// One person's record changed (made when it's first given anything); fields left out stay as they are
+function savePerson(name, body = {}) {
+  const person = clean(name, 80); if (!person) throw new PersonnelError('Whose details?');
+  const cur = db.get('SELECT * FROM personnel WHERE person = ? COLLATE NOCASE', [person]);
+  const f = {};
+  if ('team_id' in body) {
+    const t = body.team_id === null || body.team_id === '' ? null : Number(body.team_id);
+    if (t !== null && !db.get('SELECT 1 FROM personnel_teams WHERE id = ?', [t])) throw new PersonnelError('That team isn\'t there any more');
+    f.team_id = t;
+  }
+  if ('speciality' in body) f.speciality = clean(body.speciality, 60);
+  if ('employment' in body) { const e = clean(body.employment, 10); if (e && !['perm', 'agency'].includes(e)) throw new PersonnelError('Permanent or agency'); f.employment = e; }
+  if ('joined_on' in body) f.joined_on = day(body.joined_on, 'Joined');
+  if ('left_on' in body) f.left_on = day(body.left_on, 'Left');
+  if ('sick' in body) f.sick = body.sick ? 1 : 0;
+  if ('sick_from' in body) f.sick_from = day(body.sick_from, 'Long-term sick from');
+  if ('notes' in body) f.notes = String(body.notes ?? '').trim().slice(0, 4000) || null;
+  if ('sort_order' in body) f.sort_order = Math.round(Number(body.sort_order) || 0);
+  if (f.sick === 0) f.sick_from = null;
+  const joined = 'joined_on' in f ? f.joined_on : cur?.joined_on; const left = 'left_on' in f ? f.left_on : cur?.left_on;
+  if (joined && left && left < joined) throw new PersonnelError('They left before they joined');
+  if (cur) {
+    const keys = Object.keys(f);
+    if (keys.length) db.run(`UPDATE personnel SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, [...keys.map((k) => f[k]), cur.id]);
+  } else {
+    const added = body.added_here ? 1 : 0;
+    const keys = ['person', 'added_here', ...Object.keys(f)];
+    db.run(`INSERT INTO personnel (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`, [person, added, ...Object.keys(f).map((k) => f[k])]);
+  }
+  return people().find((p) => p.person.toLowerCase() === person.toLowerCase());
+}
+// Someone added here (not from the contacts) taken off the list; for a contact, their details here are cleared
+function removePerson(name) {
+  const r = db.get('SELECT id FROM personnel WHERE person = ? COLLATE NOCASE', [clean(name, 80)]);
+  if (r) db.run('DELETE FROM personnel WHERE id = ?', [r.id]);
+}
+// Several people put in a team (or out of any: null), in this order
+function placePeople(teamId, names) {
+  if (!Array.isArray(names)) throw new PersonnelError('Who goes where?');
+  db.tx(() => names.forEach((n, i) => savePerson(n, { team_id: teamId, sort_order: i })));
+  return people();
+}
+
+function addTeam(body = {}) {
+  const name = clean(body.name, 60); if (!name) throw new PersonnelError('Give the team a name');
+  if (db.get('SELECT COUNT(*) AS n FROM personnel_teams').n >= 40) throw new PersonnelError('That\'s 40 teams already');
+  const next = (db.get('SELECT MAX(sort_order) AS m FROM personnel_teams').m ?? -1) + 1;
+  return db.get(`INSERT INTO personnel_teams (name, shift, sort_order) VALUES (?, ?, ?) RETURNING ${TEAM_COLS}`, [name, clean(body.shift, 80), next]);
+}
+function changeTeam(id, body = {}) {
+  const t = db.get('SELECT * FROM personnel_teams WHERE id = ?', [Number(id)]); if (!t) throw new PersonnelError('That team isn\'t there any more');
+  const f = {};
+  if ('name' in body) { f.name = clean(body.name, 60); if (!f.name) throw new PersonnelError('Give the team a name'); }
+  if ('shift' in body) f.shift = clean(body.shift, 80);
+  const keys = Object.keys(f);
+  if (keys.length) db.run(`UPDATE personnel_teams SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, [...keys.map((k) => f[k]), t.id]);
+  if ('move' in body) { // one place left (-1) or right (+1)
+    const all = teams().map((x) => x.id); const i = all.indexOf(t.id); const j = Math.max(0, Math.min(all.length - 1, i + (Number(body.move) < 0 ? -1 : 1)));
+    [all[i], all[j]] = [all[j], all[i]];
+    db.tx(() => all.forEach((x, k) => db.run('UPDATE personnel_teams SET sort_order = ? WHERE id = ?', [k, x])));
+  }
+  return db.get(`SELECT ${TEAM_COLS} FROM personnel_teams WHERE id = ?`, [t.id]);
+}
+function removeTeam(id) { db.run('DELETE FROM personnel_teams WHERE id = ?', [Number(id)]); } // its people: out of any team
+
+function overview(today) {
+  const list = people();
+  return { teams: teams(), people: list, departments: departments(), specialities: specialities(), headcount: headcountOn(today, list) };
+}
+
+module.exports = { PersonnelError, departments, setDepartments, teams, people, headcountOn, savePerson, removePerson, placePeople, addTeam, changeTeam, removeTeam, overview };
