@@ -4074,8 +4074,20 @@ button.icon.nb-plus:hover { background: color-mix(in srgb, var(--accent) 26%, va
 .prs-tag.left { background: var(--panel-2); color: var(--muted); }
 .prs-tag.soon { background: var(--ok-soft); color: var(--ok); }
 .prs-tag.muted { background: var(--panel-2); color: var(--muted); }
-.prs-form .prs-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.prs-sickrow { display: flex; align-items: flex-end; gap: 14px; margin: 6px 0; }
-.prs-sickrow .f { margin: 0; }
+.prs-form { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 22px; margin-top: 8px; }
+.prs-form .f { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.prs-form .prs-wide { grid-column: 1 / -1; }
+.prs-form .prs-active { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); }
+.prs-form .prs-need input { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
+.prs-form .prs-actions { margin-top: 4px; gap: 8px; }
+.prs-from { margin: 2px 0 0; }
+.prs-sickrow { display: flex; align-items: center; gap: 18px; min-height: 40px; }
+.prs-sickrow .f { flex-direction: row; align-items: center; gap: 8px; }
+@media (max-width: 640px) { .prs-form { grid-template-columns: 1fr; } }
+.prs-leads { display: grid; gap: 4px; margin: -2px 0 8px; }
+.prs-lead { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.prs-lead select { margin: 0; padding: 2px 6px; height: 26px; font-size: 12px; min-width: 0; }
+.prs-role { margin-left: auto; font-size: 10.5px; font-weight: 700; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.prs-role.otl { background: var(--accent); color: var(--brand-ink); }
 .prs-deptlist { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; }
 .kanban-tools #prs-find { width: 160px; flex: 0 1 160px; min-width: 110px; margin: 0; }

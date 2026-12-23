@@ -11,6 +11,7 @@ const prsSoon = (p) => !!p.joined_on && p.joined_on > prsToday();
 
 async function renderPersonnel() {
   store.set('planHalf', 'personnel');
+  { const bar = $('#pf-bar'); if (bar) bar.hidden = true; } // (the work order finder: not for people)
   const d = await api.get('/prod/personnel'); PRS.data = d;
   const q = String(store.get('prsFind', '') || '').trim().toLowerCase();
   const leavers = store.get('prsLeavers', false);
@@ -19,17 +20,22 @@ async function renderPersonnel() {
   const shown = d.people.filter((p) => (leavers || !prsLeft(p)) && match(p));
   const leftN = d.people.filter(prsLeft).length;
   const card = (p) => `<div class="prs-card ${prsLeft(p) ? 'is-left' : ''} ${p.sick ? 'is-sick' : ''}" draggable="true" data-prs-person="${esc(p.person)}" tabindex="0" title="Open ${esc(p.person)}'s details · drag to another team">
-      <div class="prs-name">${personDot(p.person)}<span>${esc(p.person)}</span></div>
+      <div class="prs-name">${personDot(p.person)}<span>${esc(p.person)}</span>${p.team_id && p.role ? `<span class="prs-role ${p.role}" title="${p.role === 'otl' ? 'OTL: the shift leader' : 'A-Operator'}">${p.role === 'otl' ? 'OTL' : 'A-Op'}</span>` : ''}</div>
       <div class="prs-tags">${p.speciality ? `<span class="prs-tag">${esc(p.speciality)}</span>` : ''}${p.employment === 'agency' ? '<span class="prs-tag agency">Agency</span>' : ''}${p.sick ? '<span class="prs-tag sick" title="Long-term sick">LT sick</span>' : ''}${prsLeft(p) ? `<span class="prs-tag left">Left ${esc(fmtDate(p.left_on))}</span>` : ''}${prsSoon(p) ? `<span class="prs-tag soon">Starts ${esc(fmtDate(p.joined_on))}</span>` : ''}${!p.in_contacts ? '<span class="prs-tag muted" title="Added here, not in the contacts">Added here</span>' : ''}</div></div>`;
   const bin = (t) => {
-    const ppl = shown.filter((p) => (p.team_id ?? null) === (t ? t.id : null));
+    const lead = (p) => (p.role === 'otl' ? 0 : p.role === 'aop' ? 1 : 2);
+    const ppl = shown.filter((p) => (p.team_id ?? null) === (t ? t.id : null)).sort((a, b) => (t ? lead(a) - lead(b) : 0));
+    const members = d.people.filter((p) => t && p.team_id === t.id && !prsLeft(p));
+    const pick = (role, label) => { const on = members.find((p) => p.role === role);
+      return `<label class="prs-lead"><span>${label}</span><select data-prs-lead="${role}" data-team="${t.id}" data-was="${esc(on?.person || '')}" aria-label="${label} of ${esc(t.name)}"><option value="">${members.length ? '— pick —' : '— none yet —'}</option>${members.map((p) => `<option value="${esc(p.person)}" ${on && on.person === p.person ? 'selected' : ''}>${esc(p.person)}</option>`).join('')}</select></label>`; };
     const onBooks = d.people.filter((p) => (p.team_id ?? null) === (t ? t.id : null) && !prsLeft(p) && !prsSoon(p));
     const sick = onBooks.filter((p) => p.sick).length;
     return `<section class="prs-bin ${t ? '' : 'prs-none'}" data-prs-bin="${t ? t.id : ''}">
       <header class="prs-bin-h">${t ? `<span class="prs-bin-name" data-prs-team="rename" data-id="${t.id}" title="Rename">${esc(t.name)}</span>` : '<span class="prs-bin-name">Not in a team</span>'}
         <span class="prs-bin-n" title="On the books${sick ? `, ${sick} long-term sick` : ''}">${onBooks.length}${sick ? ` <span class="prs-sickn">−${sick}</span>` : ''}</span>
         ${t ? `<span class="prs-bin-tools"><button type="button" class="icon" data-prs-team="left" data-id="${t.id}" title="Move it left">‹</button><button type="button" class="icon" data-prs-team="right" data-id="${t.id}" title="Move it right">›</button><button type="button" class="icon" data-prs-team="delete" data-id="${t.id}" title="Remove the team (its people go to Not in a team)">✕</button></span>` : ''}</header>
-      ${t ? `<button type="button" class="prs-shift link small" data-prs-team="shift" data-id="${t.id}" title="The shift: e.g. Early 06:00–14:00">${t.shift ? esc(t.shift) : '+ its shift'}</button>` : '<div class="prs-shift small muted">Drag people into a team</div>'}
+      ${t ? `<button type="button" class="prs-shift link small" data-prs-team="shift" data-id="${t.id}" title="The shift: e.g. Early 06:00–14:00">${t.shift ? esc(t.shift) : '+ its shift'}</button>
+        <div class="prs-leads">${pick('otl', 'OTL')}${pick('aop', 'A-Operator')}</div>` : '<div class="prs-shift small muted">Drag people into a team</div>'}
       <div class="prs-drop">${ppl.map(card).join('') || '<div class="prs-empty small muted">Drop someone here</div>'}</div></section>`;
   };
   const tile = (label, v, sub = '') => `<div class="prs-tile"><span>${label}</span>${n(v)}${sub ? `<small>${sub}</small>` : ''}</div>`;
@@ -68,6 +74,11 @@ function prsWire() {
   };
   m.onkeydown = (e) => { const c = e.target.closest?.('[data-prs-person]'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); prsOpen(c.dataset.prsPerson); } };
   $('[data-prs-leavers]', m)?.addEventListener('change', (e) => { store.set('prsLeavers', e.target.checked); renderPersonnel(); });
+  // 👑 a team's OTL or A-Operator picked: theirs (whoever had it goes back to an operator); — pick —: no one
+  $$('[data-prs-lead]', m).forEach((sel) => { sel.onchange = async () => {
+    const role = sel.dataset.prsLead; const was = sel.dataset.was;
+    try { if (sel.value) await api.put('/prod/personnel/person', { person: sel.value, team_id: Number(sel.dataset.team), role }); else if (was) await api.put('/prod/personnel/person', { person: was, role: null }); await renderPersonnel(); } catch (err) { toast(err.message, 'error'); renderPersonnel(); }
+  }; });
   let ft = null; $('#prs-find', m)?.addEventListener('input', (e) => { clearTimeout(ft); ft = setTimeout(async () => { store.set('prsFind', e.target.value); await renderPersonnel(); const f = $('#prs-find'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 250); });
   $('#prs-newteam', m)?.addEventListener('keydown', async (e) => {
     if (e.key !== 'Enter' || !e.target.value.trim()) return;
@@ -91,24 +102,39 @@ function prsWire() {
 // one person's window: their team, speciality, permanent or agency, joined / left, long-term sick, notes
 function prsOpen(name) {
   const d = PRS.data; const p = d.people.find((x) => x.person.toLowerCase() === String(name).toLowerCase()); if (!p) return;
+  const active = !prsLeft(p) && p.active !== false;
+  const today = prsToday();
   openModal(`<div class="modal-head"><h2 style="margin:0">${personDot(p.person)} ${esc(p.person)}</h2><button class="icon" data-action="close-modal">✕</button></div>
-    <p class="small muted">${p.in_contacts ? `${esc(p.department || '')}${p.detail ? ` · ${esc(p.detail)}` : ''} · from the contacts` : 'Added here (not in the contacts)'}</p>
+    <p class="small muted prs-from">${p.in_contacts ? `${esc(p.department || '')}${p.detail ? ` · ${esc(p.detail)}` : ''} · from the contacts` : 'Added here (not in the contacts)'}</p>
     <form id="prs-form" class="prs-form">
+      <div class="prs-active prs-wide"><label class="row"><input type="checkbox" name="active" ${active ? 'checked' : ''}> <b>Active</b></label>
+        <span class="small muted">${p.in_contacts ? 'As the tick in Settings › People &amp; departments. Unticked, they need the day they left, and drop off the board (Leavers shows them).' : 'Unticked, they need the day they left, and drop off the board (Leavers shows them).'}</span></div>
       <label class="f">Team<select name="team_id"><option value="">Not in a team</option>${d.teams.map((t) => `<option value="${t.id}" ${p.team_id === t.id ? 'selected' : ''}>${esc(t.name)}${t.shift ? ` · ${esc(t.shift)}` : ''}</option>`).join('')}</select></label>
-      <label class="f">Speciality<input name="speciality" list="prs-specs" value="${esc(p.speciality || '')}" maxlength="60" placeholder="e.g. DOD, Laser, Matching, Dispatch, Electrical" autocomplete="off"><datalist id="prs-specs">${d.specialities.map((s) => `<option value="${esc(s)}">`).join('')}</datalist></label>
+      <label class="f">Role in the team<select name="role"><option value="">Operator</option><option value="otl" ${p.role === 'otl' ? 'selected' : ''}>OTL (shift leader)</option><option value="aop" ${p.role === 'aop' ? 'selected' : ''}>A-Operator</option></select></label>
+      <label class="f">Speciality<input name="speciality" list="prs-specs" value="${esc(p.speciality || '')}" maxlength="60" placeholder="e.g. DOD, Laser, Matching, Dispatch" autocomplete="off"><datalist id="prs-specs">${d.specialities.map((x) => `<option value="${esc(x)}">`).join('')}</datalist></label>
       <label class="f">Employed as<select name="employment"><option value="">Not set</option><option value="perm" ${p.employment === 'perm' ? 'selected' : ''}>Permanent</option><option value="agency" ${p.employment === 'agency' ? 'selected' : ''}>Agency / temporary</option></select></label>
-      <div class="prs-dates"><label class="f">Joined the company<input type="date" name="joined_on" value="${esc(p.joined_on || '')}"></label>
-        <label class="f">Left the company<input type="date" name="left_on" value="${esc(p.left_on || '')}"></label></div>
-      <div class="prs-sickrow"><label class="row"><input type="checkbox" name="sick" ${p.sick ? 'checked' : ''}> Long-term sick</label>
+      <label class="f">Joined the company<input type="date" name="joined_on" value="${esc(p.joined_on || '')}"></label>
+      <label class="f prs-leftf">Left the company<input type="date" name="left_on" value="${esc(p.left_on || '')}"></label>
+      <div class="prs-sickrow prs-wide"><label class="row"><input type="checkbox" name="sick" ${p.sick ? 'checked' : ''}> Long-term sick</label>
         <label class="f prs-sickfrom" ${p.sick ? '' : 'hidden'}>Since<input type="date" name="sick_from" value="${esc(p.sick_from || '')}"></label></div>
-      <label class="f">Notes<textarea name="notes" rows="5" maxlength="4000" placeholder="Training, restrictions, anything to remember">${esc(p.notes || '')}</textarea></label>
-      <div class="row" style="margin-top:10px">${p.id && !p.in_contacts ? '<button type="button" class="danger" data-prs-remove>Remove from the list</button>' : ''}<span class="spacer"></span><button type="button" data-action="close-modal">Cancel</button><button type="submit" class="primary">Save</button></div>
-    </form>`);
+      <label class="f prs-wide">Notes<textarea name="notes" rows="6" maxlength="4000" placeholder="Training, restrictions, anything to remember">${esc(p.notes || '')}</textarea></label>
+      <div class="row prs-wide prs-actions">${p.id && !p.in_contacts ? '<button type="button" class="danger" data-prs-remove>Remove from the list</button>' : ''}<span class="spacer"></span><button type="button" data-action="close-modal">Cancel</button><button type="submit" class="primary">Save</button></div>
+    </form>`, { wide: true });
   const f = $('#prs-form');
+  const roleOk = () => { f.role.disabled = !f.team_id.value; if (!f.team_id.value) f.role.value = ''; };
+  f.team_id.addEventListener('change', roleOk); roleOk();
   f.sick.addEventListener('change', () => { $('.prs-sickfrom', f).hidden = !f.sick.checked; });
+  // unticked: the leaving date is needed (today to start with); ticked again: they haven't left
+  const leftNeeded = () => { const off = !f.active.checked; f.left_on.required = off; $('.prs-leftf', f).classList.toggle('prs-need', off); };
+  f.active.addEventListener('change', () => {
+    if (!f.active.checked) { if (!f.left_on.value) f.left_on.value = today; f.left_on.focus(); } else if (f.left_on.value && f.left_on.value <= today) f.left_on.value = '';
+    leftNeeded();
+  });
+  leftNeeded();
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const body = { person: p.person, team_id: f.team_id.value ? Number(f.team_id.value) : null, speciality: f.speciality.value, employment: f.employment.value || null,
+    if (!f.active.checked && !f.left_on.value) { toast('Give the day they left', 'error'); f.left_on.focus(); return; }
+    const body = { person: p.person, active: f.active.checked, team_id: f.team_id.value ? Number(f.team_id.value) : null, role: f.team_id.value ? f.role.value || null : null, speciality: f.speciality.value, employment: f.employment.value || null,
       joined_on: f.joined_on.value || null, left_on: f.left_on.value || null, sick: f.sick.checked, sick_from: f.sick.checked ? f.sick_from.value || null : null, notes: f.notes.value };
     try { await api.put('/prod/personnel/person', body); closeModal(); toast('Saved'); renderPersonnel(); } catch (err) { toast(err.message, 'error'); }
   });

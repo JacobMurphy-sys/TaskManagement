@@ -170,16 +170,18 @@ function nlProdDecorate() {
   head.dataset.owner = 'prod';
   head.innerHTML = `${k.header({ title: 'Production', stream: streams ? { items: streams, value: insWay ? '' : w.stream === 'both' ? 'both' : w.stream, onChange: onStream, label: insWay ? 'Back to a line' : 'Stream' } : null,
       fresh: w.cfg ? null : fresh,
-      side: [{ label: 'Insights', pressed: w.tab === 'insights' && !w.cfg, title: w.tab === 'insights' ? 'Back to the line' : 'What stands out, notice given, merge suggestions', run: () => (w.tab === 'insights' && !w.cfg ? nlPlGo({ tab: 'now', sub: 'dash' }) : nlPlGo({ tab: 'insights', sub: 'learn' })) },
-        { label: 'Personnel', pressed: !!w.personnel, title: w.personnel ? 'Back to the line' : 'The teams and shifts, and each person\'s details', run: () => (w.personnel ? nlPlGo({ tab: 'now', sub: 'dash' }) : (store.set('planHalf', 'personnel'), renderPlanning())) }],
+      context: `<button type="button" class="nl-btn nl-side-btn nl-prs-btn" data-nl-prs aria-pressed="${!!w.personnel}" title="${w.personnel ? 'Back to the line' : 'The teams and shifts, and each person\'s details'}">Personnel</button>`,
+      side: w.personnel ? [] : [{ label: 'Insights', pressed: w.tab === 'insights' && !w.cfg, title: w.tab === 'insights' ? 'Back to the line' : 'What stands out, notice given, merge suggestions', run: () => (w.tab === 'insights' && !w.cfg ? nlPlGo({ tab: 'now', sub: 'dash' }) : nlPlGo({ tab: 'insights', sub: 'learn' })) }],
       refresh: refresh ? { run: () => refresh.click(), label: 'Refresh' } : null, primary: gen && !w.cfg ? { label: 'Generate plan', run: () => gen.click() } : null,
       gear: gearOk ? { run: () => (w.cfg ? nlPlGo({ tab: 'now', sub: 'dash' }) : cfgBtn.click()), title: w.cfg ? 'Back from Production settings' : 'Production settings (Config)' } : null, more })}
-    ${k.tabs({ items: tabs, value: insTabs ? w.sub : w.cfg || w.tab === 'insights' ? '' : w.tab, onChange: (t) => (insTabs ? nlPlGo({ tab: 'insights', sub: t }) : nlPlGo({ tab: t, sub: t === 'schedule' ? 'plan' : t === 'now' ? 'dash' : undefined })), right: '<div class="nl-scan-slot"></div>', label: insTabs ? 'Insights reports' : 'Production views' })}
+    ${w.personnel ? '' : k.tabs({ items: tabs, value: insTabs ? w.sub : w.cfg || w.tab === 'insights' ? '' : w.tab, onChange: (t) => (insTabs ? nlPlGo({ tab: 'insights', sub: t }) : nlPlGo({ tab: t, sub: t === 'schedule' ? 'plan' : t === 'now' ? 'dash' : undefined })), right: '<div class="nl-scan-slot"></div>', label: insTabs ? 'Insights reports' : 'Production views' })}
     ${w.cfg ? '<p class="nl-cfg-note">Production settings</p>' : left || right ? k.toolbar({ left, right }) : ''}`;
   k.wire(head);
+  { const pb = $('[data-nl-prs]', head); if (pb) pb.onclick = () => (w.personnel ? nlPlGo({ tab: 'now', sub: 'dash' }) : (store.set('planHalf', 'personnel'), renderPlanning())); }
   if (gearOk && w.cfg) $('.nl-head-r .nl-icon[aria-label^="Back from"]', head)?.setAttribute('aria-pressed', 'true');
   // the scan field: the work order finder itself, in the tabs row (F still jumps to it; scans anywhere still work)
-  if (bar) {
+  if (bar && w.personnel) { document.body.append(bar); bar.hidden = true; } // (Personnel: no work order finder)
+  else if (bar) {
     $('.nl-scan-slot', head).append(bar); bar.hidden = false; $('input', bar)?.setAttribute('placeholder', 'Scan or type a work order or card');
     const ico = $('.pf-box > span:first-child', bar);
     if (ico && !ico.dataset.nlWas) { ico.dataset.nlWas = ico.textContent; ico.classList.add('nl-barcode'); ico.setAttribute('aria-hidden', 'true'); ico.innerHTML = NL_BARCODE; }
@@ -217,7 +219,7 @@ if (window.MutationObserver) {
 }
 {
   const orig = planFindBar;
-  planFindBar = function nlPlanFindBar(show) { const r = orig(show); if (nlOn() && show) nlProdDecorate(); else nlProdClear(); return r; }; // eslint-disable-line no-func-assign
+  planFindBar = function nlPlanFindBar(show) { const r = orig(show); if (nlOn() && (show || state.view === 'planning')) nlProdDecorate(); else nlProdClear(); return r; }; // eslint-disable-line no-func-assign
 }
 
 // a job picked on the timeline opens its details beside it: the timeline is drawn again to fit the narrower room

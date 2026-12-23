@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-23 | Personnel: OTL and A-Operator, Active with a leaving date, roomier window, no finder (5fa1719) | adapted | Merge kept nlPageAfter beside dev's planFindBar change; the NL finder wrapper keeps Production's head when the finder is hidden on Personnel. Personnel moved to the left of the head, apart, right of Perso / Matching / Dispatch; on Personnel no Insights, no Now / Schedule tabs, no scan field. |
 | 2026-12-23 | Personnel feeds Capacity's people per month (78f2205) | works as is | The switch shares Personnel's Feed window (head ⋯); Capacity › Headcount's table is the same. Checked: switch on, this month's three boxes from Personnel, a typed month kept, cleared back. |
 | 2026-12-23 | Personnel feeds Reporting's weekly headcount (478075a) | works as is | The switch is in the head's ⋯ on Personnel (from the page's own ⋯); the week form is the same window. Checked: switch on, Personnel's note, the week form's greyed Contract and Temps. |
 | 2026-12-23 | Production › Personnel: teams and shifts, each person's details (89bd629) | adapted | nl-prod.js rebuilds the head: Personnel is a second button apart beside Insights (nl-kit header side takes several); on Personnel its find and Leavers row stays, its ⋯ items go to the head's ⋯, the line switch goes back to a line. Checked: bins, drag, person window, leavers, add, departments, headcount. |

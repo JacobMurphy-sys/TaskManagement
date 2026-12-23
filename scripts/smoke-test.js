@@ -1855,6 +1855,34 @@ async function waitForServer() {
     assert.equal((await call('GET', '/prod/personnel')).people.find((x) => x.person === 'Sam Patel').team_id, null, 'a removed team\'s people are in no team');
     await call('DELETE', '/prod/personnel/person?person=Kris%20Temp');
     assert.ok(!(await call('GET', '/prod/personnel')).people.some((x) => x.person === 'Kris Temp'), 'someone added here taken off');
+    // 👑 a team's OTL and A-Operator: one of each a team; moved to another team, an operator there
+    const prsC = await call('POST', '/prod/personnel/teams', { name: 'C team' });
+    await call('PUT', '/prod/personnel/person', { person: 'Lee Shift', added_here: true });
+    await call('PUT', '/prod/personnel/place', { team_id: prsC.id, people: ['Sam Patel', 'Lee Shift'] });
+    await assert.rejects(call('PUT', '/prod/personnel/person', { person: 'Sam Patel', role: 'boss' }), /OTL, an A-Operator/);
+    assert.equal((await call('PUT', '/prod/personnel/person', { person: 'Sam Patel', role: 'otl' })).role, 'otl');
+    await call('PUT', '/prod/personnel/person', { person: 'Lee Shift', role: 'otl' });
+    let prsRoles = Object.fromEntries((await call('GET', '/prod/personnel')).people.map((x) => [x.person, x.role]));
+    assert.deepEqual([prsRoles['Sam Patel'], prsRoles['Lee Shift']], [null, 'otl'], 'one OTL a team: the one before goes back to an operator');
+    await call('PUT', '/prod/personnel/person', { person: 'Sam Patel', role: 'aop' });
+    await call('PUT', '/prod/personnel/place', { team_id: prsB.id, people: ['Lee Shift'] });
+    prsRoles = Object.fromEntries((await call('GET', '/prod/personnel')).people.map((x) => [x.person, x.role]));
+    assert.deepEqual([prsRoles['Sam Patel'], prsRoles['Lee Shift']], ['aop', null], 'moved to another team: an operator there');
+    await assert.rejects(call('PUT', '/prod/personnel/person', { person: 'Lee Shift', team_id: null, role: 'otl' }), /in a team first/);
+    // 🚪 active: a contact made inactive needs a leaving date, and is a leaver; made inactive in Settings without one: not shown
+    await assert.rejects(call('PUT', '/prod/personnel/person', { person: 'Sam Patel', active: false }), /leaving date/);
+    await call('PUT', '/prod/personnel/person', { person: 'Sam Patel', active: false, left_on: '2026-11-30' });
+    const samItems = (await call('GET', '/name-lists')).flatMap((l) => l.items).filter((x) => x.name === 'Sam Patel');
+    assert.ok(samItems.length && samItems.every((x) => !x.active), 'the contact is made inactive too');
+    let prsSam = (await call('GET', '/prod/personnel')).people.find((x) => x.person === 'Sam Patel');
+    assert.deepEqual([prsSam.left_on, prsSam.active], ['2026-11-30', false], 'a leaver, kept for the headcount of the weeks they were there');
+    await call('PUT', '/prod/personnel/person', { person: 'Sam Patel', active: true });
+    prsSam = (await call('GET', '/prod/personnel')).people.find((x) => x.person === 'Sam Patel');
+    assert.deepEqual([prsSam.left_on, prsSam.active], [null, true], 'active again: not left');
+    await call('PATCH', `/name-list-items/${samItems[0].id}`, { active: false });
+    assert.ok(!(await call('GET', '/prod/personnel')).people.some((x) => x.person === 'Sam Patel'), 'made inactive in Settings, no leaving date: not on the board');
+    await call('PATCH', `/name-list-items/${samItems[0].id}`, { active: true });
+    await call('DELETE', `/prod/personnel/teams/${prsC.id}`); await call('DELETE', '/prod/personnel/person?person=Lee%20Shift');
     // 📊 Personnel feeding Reporting's weekly headcount: contract = permanent, temps = agency; typed in wins
     const prsToday = new Date().toISOString().slice(0, 10); const prsYear = Number(prsToday.slice(0, 4));
     const prsWeek = (c) => c.weeks.find((x) => x.from_day <= prsToday && x.to_day >= prsToday) || c.weeks.find((x) => x.to_day >= prsToday);

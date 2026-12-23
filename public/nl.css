@@ -1241,3 +1241,6 @@ body.nl .nl-a3hint { padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px
 
 /* Production › Personnel: its find and leavers row under the head */
 body.nl .nl-prs-row { justify-content: flex-end; margin-bottom: 4px; }
+/* Personnel: apart, to the right of Perso | Matching | Dispatch */
+body.nl .nl-head-l .nl-prs-btn { margin-left: 18px; position: relative; }
+body.nl .nl-head-l .nl-prs-btn::before { content: ''; position: absolute; left: -10px; top: 6px; bottom: 6px; border-left: 1px solid var(--nl-line, rgba(255,255,255,.14)); }
