@@ -75,6 +75,8 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'mt-admin-save', date: '2026-12-23', area: 'production', title: 'Admins can save machine tickets again',
+    text: 'Saving a machine ticket as someone who also looks after the paper ticket form reloaded the page and lost what was typed. It now saves as it should.' },
   { id: 'inv-part-window', date: '2026-12-23', area: 'production', title: 'A tidier spare part window',
     text: 'A spare part\'s window in Maintenance is laid out tighter: the stock and its changes on the left, the details three to a row on the right, and the save bar across the bottom, so it all fits without scrolling.' },
   { id: 'task-ctrl-enter', date: '2026-12-23', area: 'projects', title: 'Ctrl+Enter saves and closes a task',
@@ -637,6 +639,7 @@ window.TIMELINE = {
 
   // 🎬 The blooper reel: the hidden easter egg (click the logo five times, type "oops", or find the 🐞)
   BLOOPERS: [
+  { date: '2026-12-23', title: 'Two things called the same', text: 'The ticket form and the button for the paper form had the same name on the page. For anyone allowed both, Save talked to the button, the page simply reloaded and the ticket went nowhere. Found while filming the guide videos.', lesson: 'One name per thing on a page.' },
   { date: '2026-12-22', title: 'The bearing that lost its tail', text: 'The new bin labels packed the part\'s name so tightly that every g, p and y had the bottom of its tail trimmed off. A Roller Bearing came out as a Roller Bearin-something.', lesson: 'Big type still needs room below the line.' },
   { date: '2026-12-21', title: 'The form that said nothing', text: 'The new All day option came with a Last day box, hidden while All day is off. The hidden box kept the date limit from the entry before, so the browser quietly refused to send the next ordinary meeting: no message, no error, the Create button simply did nothing.', lesson: 'A field you hide is still checked. Switch it off, not just out of sight.' },
   { date: '2026-12-17', title: 'Looking up every remake, one by one', text: 'The new link from remakes to machines and operators looked each remake up in the production report on its own. With a whole year of remakes and over 170,000 production rows, opening Production took so long that the watchdog stepped in and restarted the app, which at least showed the watchdog works.', lesson: 'Test new lookups at the size of the real data, not the size of the sample.' },
