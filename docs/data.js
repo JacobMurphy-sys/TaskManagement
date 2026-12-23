@@ -75,6 +75,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'otd-many', date: '2026-12-23', area: 'reporting', title: 'OTD: log several late work orders at once',
+    text: 'On the OTD tab, several work orders late for the same reason are now logged together: pick them one after another, or paste a list copied from Excel, then say internal or external and give the reason once.',
+    points: ['Each work order keeps its own cards and week, filled in from the planner and changeable', 'Work orders the planner doesn\'t know are named and left out of the list', 'All are logged together, or none if one can\'t be, with the reason why'] },
   { id: 'breakaway', date: '2026-12-22', area: 'platform', title: 'Breakaway: a portable copy of chosen modules',
     text: 'From the server, chosen modules can be copied into a folder that runs on its own, for example Maintenance on a laptop on the floor. The copy shows only those modules and holds only their data.',
     points: ['Made from Settings, Server: Breakaway, while SITHUB keeps working', 'The folder carries the app, its own Node.js and a start file: copy it over and double-click', 'No one\'s own work comes along: no projects, tasks, notes or messages', 'Maintenance and Ideas can be broken away so far',

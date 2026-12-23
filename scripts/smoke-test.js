@@ -2855,6 +2855,23 @@ async function waitForServer() {
         assert.equal((await call('GET', '/kpi/calc/otd?week=W2617')).length, 0, 'removed: gone from the figures too');
         assert.equal((await call('GET', `/kpi/otd?week=${wk}`)).entries.length, 1, 'the other is kept');
         await call('DELETE', `/kpi/otd/${en.id}`);
+        // several work orders with the same delay and reason: a pasted list looked up, then logged together (or none)
+        {
+          const sq3 = new (require('node:sqlite').DatabaseSync)(path.join(tmp, 'test.db'));
+          sq3.prepare('INSERT INTO plan_history_jobs (key, wo, per, customer, qty, prio, due, deadline, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run('OTDW3/1', 'OTDW3', '0001', 'ICA', 300, 'Low', '2026-04-15', '2026-04-15T16:00', nowIso, nowIso);
+          sq3.close();
+          const lk = await call('POST', '/kpi/otd/lookup', { text: 'otdw1\r\nOTDW3, NOPE9\notdw1' });
+          assert.deepEqual([lk.found.map((w) => [w.wo, w.qty, w.week]), lk.missing], [[['OTDW1', 1000, wk], ['OTDW3', 300, wk]], ['NOPE9']], 'a pasted list: known ones with their week, the rest named, repeats once');
+          const n0 = (await call('GET', `/kpi/otd?week=${wk}`)).entries.length;
+          await assert.rejects(call('POST', '/kpi/otd/many', { type: 'External', reason: 'Artwork late', items: [{ wo: 'OTDW1' }, { wo: 'NOPE9' }] }), /Nothing logged yet\. NOPE9: /);
+          await assert.rejects(call('POST', '/kpi/otd/many', { type: 'External', reason: 'Artwork late', items: [{ wo: 'OTDW1' }, { wo: 'OTDW3', qty: 301 }] }), /OTDW3: .*300 cards/);
+          await assert.rejects(call('POST', '/kpi/otd/many', { reason: 'Artwork late', items: [{ wo: 'OTDW1' }] }), /internal .* or external/);
+          assert.equal((await call('GET', `/kpi/otd?week=${wk}`)).entries.length, n0, 'one can\'t be logged: none are');
+          const many = await call('POST', '/kpi/otd/many', { type: 'external', reason: 'Artwork late', note: 'one email', items: [{ wo: 'otdw1', qty: 100 }, { wo: 'OTDW3', week: 'W2617' }] });
+          assert.deepEqual(many.map((x) => [x.wo, x.qty, x.week, x.type, x.reason, x.note]), [['OTDW1', 100, wk, 'External', 'Artwork late', 'one email'], ['OTDW3', 300, 'W2617', 'External', 'Artwork late', 'one email']], 'each with its own cards and week, the delay and reason shared');
+          assert.equal((await call('GET', `/kpi/otd?week=${wk}`)).external, 100, 'counted straight away');
+          for (const x of many) await call('DELETE', `/kpi/otd/${x.id}`);
+        }
         const sqd = new (require('node:sqlite').DatabaseSync)(path.join(tmp, 'test.db')); sqd.prepare("DELETE FROM plan_history_jobs WHERE key LIKE 'OTDW%'").run(); sqd.close();
       }
       // week numbers typed other ways; a date never decides the week
