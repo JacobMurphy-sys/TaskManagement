@@ -1583,8 +1583,9 @@ const PROJECT_COLUMNS = { active: 'Active', on_hold: 'On hold', completed: 'Comp
 // Makes the cards in `root` draggable between its columns; onDrop(id, newStatus).
 // ---- Grab and move a wide board: press on its background (not on a card, a button or a box to type in) and drag,
 // sideways for the board and up or down for the page, instead of reaching for the scrollbar at the bottom.
-// Mouse only: a finger already swipes. Every board (.tboard, .kanban) gets it, the Tasks page's My lists first of all.
-const PAN_BOARDS = '.tboard, .kanban';
+// Mouse only: a finger already swipes. Every board (.tboard, .kanban, Production › Personnel's teams) gets it, the Tasks
+// page's My lists first of all.
+const PAN_BOARDS = '.tboard, .kanban, .prs-board';
 const PAN_SKIP = '.kcard, .tcard, button, a, input, select, textarea, label, summary, details, [contenteditable], [draggable="true"]';
 const panScroller = (el) => { for (let n = el; n; n = n.parentElement) { const oy = getComputedStyle(n).overflowY; if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight) return n; } return document.scrollingElement; };
 let boardPan = null;
@@ -1627,7 +1628,7 @@ let boardFitQueued = false;
 function boardFit() {
   boardFitQueued = false;
   const m = document.getElementById('main'); if (!m) return;
-  const all = window.innerWidth > 700 ? $$('.tboard, .kanban', m).filter((x) => x.offsetParent !== null && !x.closest('dialog') && !x.parentElement.closest('.tboard, .kanban')) : [];
+  const all = window.innerWidth > 700 ? $$(PAN_BOARDS, m).filter((x) => x.offsetParent !== null && !x.closest('dialog') && !x.parentElement.closest(PAN_BOARDS)) : [];
   const bd = all.length === 1 ? all[0] : null;
   for (const b of $$('.board-fit', m)) if (b !== bd) { b.classList.remove('board-fit'); b.style.height = ''; }
   m.classList.toggle('has-board-fit', !!bd);
