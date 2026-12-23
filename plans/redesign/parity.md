@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-23 | Every text box looks the same: typeless inputs styled, disabled boxes dimmed (6a6bfca) | works as is | nl.css adds nothing over the shared rule for typeless inputs (its modal rule already lists input:not([type])). Checked Personnel › + Add a person in dark and light: Name, Role match the select and date boxes (background, border, 6px radius); Department (disabled) gets the panel-2 background and not-allowed cursor, as in the current layout. |
 | 2026-12-23 | OTD: log several late work orders at once (90d3f8a) | works as is | Same form on Reporting › OTD. Checked in light and dark: two picked, a pasted list (unknown one reported), the table with cards and week per order, Internal and a reason, five logged at once; sits in the tab as before. |
 | 2026-12-23 | Personnel: Role typed in Add a person and the person window (53554e0) | works as is | Same windows. Checked: add with a typed role (OTL leads the team), in the new layout. |
 | 2026-12-23 | Personnel: Not in a team hidden while empty (4a61b78) | works as is | Same board. Checked: hidden with everyone in a team, back while dragging, a drop there takes someone out. |
