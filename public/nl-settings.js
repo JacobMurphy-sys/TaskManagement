@@ -29,16 +29,6 @@ if (typeof window.renderCharterSettings === 'function') {
     return r;
   };
 }
-// the server PC's password, in its own card
-if (typeof window.serverPwDraw === 'function') {
-  const draw = window.serverPwDraw;
-  window.serverPwDraw = async function nlSrvPwDraw(d) {
-    const box = $('#srv-pw'); if (!nlSetOn() || !box?.closest('#nl-set')) return draw(d);
-    if (!d) { try { d = await api.get('/server/password'); } catch { box.innerHTML = ''; return; } }
-    box.innerHTML = nlSrvPwHtml(d);
-  };
-}
-
 const nlSetWhen = (iso) => {
   if (!iso) return 'Never';
   const t = new Date(iso); const day = (x) => x.toDateString(); const hm = t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -61,7 +51,6 @@ async function nlSettingsAfter() {
   hold.append(...m.children);
   const wrap = document.createElement('div'); wrap.id = 'nl-set';
   m.append(wrap, hold);
-  hold.querySelector('#srv-pw')?.remove(); // drawn again in its own card
 
   const has = { accounts: !!hold.querySelector('.acct-card'), server: !!hold.querySelector('[data-srv="log"]') };
   const tabs = [['prefs', 'Preferences'], ...(has.accounts ? [['accounts', 'Accounts']] : []), ['system', 'System']];
@@ -385,7 +374,6 @@ function nlSetSystem(pane, server, hold) {
     <section class="card nl-scard"><div class="nl-scard-h"><h2>Activity log</h2></div>
       <div class="nl-set-row"><span class="small muted">Every change made, when and by whom (the latest 500).</span><a class="nl-btn" href="#/log">Open the log</a></div></section>
     </div><div class="nl-set-col">
-    ${server ? '<section class="card nl-scard"><div id="srv-pw"></div></section>' : ''}
     ${ba}
     ${stop ? `<section class="card nl-scard nl-set-stop"><div class="nl-scard-h"><h2>Stop SITHUB</h2></div>
       <div class="nl-set-row"><span class="small muted">Shuts SITHUB down on this PC. Reminders won't pop up until it's started again (start-hidden.vbs or start.bat in the app folder).</span>
@@ -403,18 +391,6 @@ async function nlSetBackups() {
       <div><dt>Automatic</dt><dd>${k.interval_hours > 0 ? `Every ${k.interval_hours === 1 ? 'hour' : `${k.interval_hours} hours`}` : 'Off'} <span class="small muted">· ${list.length} kept</span></dd></div></dl>
     <div class="nl-set-btns"><button type="button" class="nl-btn" data-nls="backup">Back up now</button><a class="nl-btn" href="#/backups">All backups and restore</a></div>`;
 }
-function nlSrvPwHtml(d) {
-  const day = (iso) => esc(new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }));
-  const why = `SITHUB runs on the server PC under ${d.account ? `the Windows account <b>${esc(d.account)}</b>` : 'a Windows account'}, and its scheduled task keeps that account's password. If the password expires or is changed, SITHUB won't start after the next restart, so check it now and then: after a change, give the task the new one (Task Scheduler › <i>SITHUB server</i> › Properties › OK, or run <code>server-install.bat</code> again).`;
-  return `<div class="nl-scard-h"><h2>Server PC password</h2>${nlSetHint(why)}<span class="nl-set-sp"></span>
-      ${d.due ? `<span class="nl-chip warn">${nlSym('warn')}Check due</span>` : `<span class="nl-set-ok small" title="${d.checked_by ? `by ${esc(d.checked_by)}` : ''}">✓ checked ${day(d.checked_at)}</span>`}</div>
-    <dl class="nl-set-dl">
-      <div><dt>Next reminder</dt><dd>${!d.weeks ? 'None: reminders are off' : d.due ? 'Due now: a reminder has gone out' : `${day(d.due_at)}, to everyone with the Server right`}${d.people?.length ? ` <span class="small muted">(${esc(d.people.join(', '))})</span>` : ''}</dd></div>
-      <div><dt><label for="srv-pw-weeks">Remind every</label></dt><dd><input type="number" id="srv-pw-weeks" min="0" max="52" step="1" value="${d.weeks}"> weeks <span class="small muted">0 turns reminders off</span></dd></div>
-    </dl>
-    <button type="button" class="nl-btn ${d.due ? 'nl-primary' : ''}" data-srv="pw-checked">✓ I have checked it</button>`;
-}
-
 // ---- what the new cards do --------------------------------------------------------------------------
 async function nlSetClick(e) {
   // the charter template's and the project lists' own buttons, moved out of their root (charter.js answers there)
