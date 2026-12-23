@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-23 | Inventory: a part's window laid out tight (c9110de) | works as is | same window in the new layout: fits without scrolling at 1440×900, stacks on a narrow screen |
 | 2026-12-23 | Task window: Ctrl+Enter saves what's typed and closes it (6c0139e) | works as is | the new layout uses the same task window; title, description, note and subtask all saved once, then closed |
 | 2026-12-23 | Inventory: 3D print verified tick with material and print file code (69d898c) | works as is | the part window is shared; the tick, its options and the 3D badge show the same in the new layout |
 | 2026-12-23 | CAPEX drafts with only a title; required answers before submitting (29822d0) | works as is | the new layout's CAPEX page shows the Incomplete badge and the to-answer box; submit is refused the same way |
