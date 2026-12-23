@@ -1139,21 +1139,42 @@ const invText = (v, max = 200) => { const t = String(v ?? '').replace(/\s+/g, ' 
 const invInt = (v, what) => { if (v === null || v === undefined || v === '') return null; const n = Number(v); if (!Number.isInteger(n) || n < 0 || n > 1e6) throw new HttpError(400, `${what}: a whole number, 0 or more`); return n; };
 // low: some left, at or under the reorder level; none left is empty, not low as well
 // 🖨 a 3D print's code, 10 characters that say what it is: 3DP-MXG001 — 3DP (a 3D print), MX (its machine group,
-// two letters), G (its category's first letter), 001 (in turn for that group and category, never given twice, even
-// after a part is deleted). No machine group: XX; no category: X. Given once: it stays if the part moves later.
+// two letters), G (its category: one letter, or two where one would be unclear, then the number has two digits:
+// 3DP-MXBP01), 001 (in turn for that group and category, never given twice, even after a part is deleted). No machine group: XX; no category: X. Given once: it stays if the part moves later.
 const print3dLetters = (s, n) => {
   const words = String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
   if (!words.length) return 'X'.repeat(n);
   const v = n > 1 && words.length > 1 && words[0].length < n ? words.map((w) => w[0]).join('') : words[0]; // "Otto Künnecke" OT; "A B" AB
   return (v + 'X'.repeat(n)).slice(0, n);
 };
+// a category's letters: one (G for Guides) when no other category starts with it; two when one would be unclear —
+// its initials for a name of two words or more (BP Belts & pulleys, BB Bearings & bushes), else its first two letters
+// (GU Guides, GE Gears). Given once and kept, so a category's codes never change when another is added.
+const p3Words = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+function print3dCatLetters(category) {
+  const words = p3Words(category); if (!words.length) return 'X';
+  const kept = parseJson(getSetting('print3d_cats')) || {}; const key = words.join(' ');
+  if (kept[key]) return kept[key];
+  const taken = new Set(Object.values(kept));
+  const others = [...new Set([...invLists().categories, ...db.all('SELECT DISTINCT category FROM maint_parts WHERE category IS NOT NULL').map((r) => r.category)])]
+    .map((c) => p3Words(c).join(' ')).filter((c) => c && c !== key);
+  const one = words[0][0];
+  let v = !taken.has(one) && !others.some((c) => c[0] === one) ? one : null;
+  if (!v) {
+    const tries = [words.length > 1 ? one + words[1][0] : '', words[0].slice(0, 2), ...[...words.join('').slice(1)].map((ch) => one + ch)].filter((x) => x.length === 2);
+    v = tries.find((x) => !taken.has(x)) || one + 'X';
+  }
+  setSetting('print3d_cats', JSON.stringify({ ...kept, [key]: v }));
+  return v;
+}
 function print3dCode(part) {
-  const pre = `3DP-${print3dLetters(part.machine_group, 2)}${print3dLetters(part.category, 1)}`;
+  const cat = print3dCatLetters(part.category);
+  const pre = `3DP-${print3dLetters(part.machine_group, 2)}${cat}`; const width = 10 - pre.length; // 001 after one letter, 01 after two: 10 characters
   const seq = parseJson(getSetting('print3d_seq')) || {}; const k = pre.slice(4);
-  const used = db.all('SELECT print_file FROM maint_parts WHERE print_file LIKE ?', [`${pre}%`]).map((r) => Number(r.print_file.slice(pre.length)) || 0);
+  const used = db.all('SELECT print_file FROM maint_parts WHERE print_file LIKE ?', [`${pre}%`]).map((r) => r.print_file.slice(pre.length)).filter((x) => /^\d+$/.test(x)).map(Number);
   const n = Math.max(Number(seq[k]) || 0, ...used, 0) + 1;
   setSetting('print3d_seq', JSON.stringify({ ...(typeof seq === 'object' ? seq : {}), [k]: n }));
-  return `${pre}${String(n).padStart(3, '0')}`;
+  return `${pre}${String(n).padStart(width, '0')}`;
 }
 // the name to save its print file under: the code and the part's name, without the characters a file name can't have
 const print3dName = (p) => (p?.print_file ? `${p.print_file} ${String(p.name || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()}`.trim() : null);
