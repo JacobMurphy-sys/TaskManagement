@@ -43,7 +43,7 @@ async function renderMaintenance() {
     <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 10px"><div><h2 style="margin:0">Maintenance issues</h2>
       <div class="small muted">Machine condition, recovery, root cause and prevention in one register. Use the issue ID on the paper form.</div></div>
       <span class="spacer"></span>${d.form ? `<button type="button" id="mt-form-print" title="The paper ticket form, ${d.form.pages === 2 ? 'its two sides' : `${d.form.pages} page${d.form.pages === 1 ? '' : 's'}`}: straight to the printer (choose print on both sides)">Print form</button>` : ''}
-      ${d.form_admin ? `<button type="button" id="mt-form" data-nl-more="Paper ticket form: upload or replace" title="The paper ticket form everyone prints: upload the Excel workbook, see it, replace or remove it">${d.form ? 'Ticket form' : 'Upload ticket form'}</button>` : ''}
+      ${d.form_admin ? `<button type="button" id="mt-formadmin" data-nl-more="Paper ticket form: upload or replace" title="The paper ticket form everyone prints: upload the Excel workbook, see it, replace or remove it">${d.form ? 'Ticket form' : 'Upload ticket form'}</button>` : ''}
       <a class="button" href="api/prod/maint/export.xlsx?${qs()}" download title="These issues, every field">Excel</a><a class="button" href="api/prod/maint/list.pdf?${qs()}" target="_blank" title="These issues as a list to print">PDF</a>
       <button class="primary" id="mt-new">＋ New issue</button></div>
     <div class="kdb-tiles">
@@ -66,7 +66,7 @@ async function renderMaintenance() {
     const sg = e.target.closest('[data-mt-stage]'); if (sg) { store.set('mtStage', sg.dataset.mtStage); if (sg.dataset.mtStage) store.set('mtShow', 'open'); renderMaintenance(); return; }
     if (e.target.closest('#mt-new')) { maintForm(null, d); return; }
     if (e.target.closest('#mt-form-print')) { mtFormPrint(); return; }
-    if (e.target.closest('#mt-form')) { mtFormDialog(d); return; }
+    if (e.target.closest('#mt-formadmin')) { mtFormDialog(d); return; }
     const tr = e.target.closest('tr[data-mt]'); if (tr && !e.target.closest('a')) maintForm(d.items.find((x) => String(x.id) === tr.dataset.mt), d);
   };
   $('#mt-machine').onchange = (e) => set('mtMachine', e.target.value);

@@ -26,7 +26,7 @@ function charterFieldsHtml(v = {}) {
     ${inp('leader', 'Project leader', true, 'list="people" autocomplete="off" data-contact="Project leader"')}
     ${inp('policy_deployment', 'Policy deployment', false, 'list="lk-policy"')}
     ${inp('category', 'Category', false, 'list="lk-category"')}
-    ${inp('gm_effect', 'Gross margin effect', false, 'placeholder="e.g. +0.5% or £40k/yr"')}
+    ${inp('gm_effect', 'Gross margin effect', false, `placeholder="e.g. +0.5% or ${esc(state.settings?.currency || '')}40k/yr"`)}
     <details class="full"><summary class="muted small">Scope and benefits (can be completed later on the Charter tab)</summary>
       <div class="form-grid" style="margin-top:8px">
         ${ta('in_scope', 'In scope', 2)}${ta('out_scope', 'Out of scope', 2)}
