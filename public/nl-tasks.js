@@ -49,7 +49,7 @@ async function nlRenderTasks() {
   const subs = pick.filter((t) => t.parent_id).length;
   if (nlTState.sel && !shown.some((t) => t.id === nlTState.sel)) nlTState.sel = null;
 
-  if (board) { main().onclick = null; main().onkeydown = null; await nlTasksBoard(base, ff); }
+  if (board) { main().onclick = null; main().onkeydown = null; await nlTasksBoard(base, ff, L, byProj); }
   else {
     main().innerHTML = `<div class="nl-tasks ${nlTState.sel ? 'with-detail' : ''}">
       <div class="nl-t-add"><input type="text" id="add-task-input" placeholder="Add a task… (Enter)   e.g. Call the supplier @fri !high *weekly" autocomplete="off" aria-label="Add a task"></div>
@@ -142,11 +142,14 @@ async function nlTDetail(id) {
 }
 
 // the Board: today's board (its own code: drag to change the status, subtasks on the cards, lanes), without the tiles
-async function nlTasksBoard(base, f) {
-  if (base.startsWith('list:')) return nlListsBoard();
+// one list's chip on Board: that list's tasks by status (My lists is the board of all the lists); a task added here
+// goes into the list
+async function nlTasksBoard(base, f, L, byProj = () => true) {
   const focus = f.overdue ? 'overdue' : f.blocked ? 'blocked' : f.on_hold ? 'on_hold' : f.high ? 'p3' : '';
+  const listId = base.startsWith('list:') ? Number(base.slice(5)) : null;
   const list0 = await api.get('/tasks'); // done ones too: the Done column
-  const list = (await tasksHideFilter(list0.filter(nlInView(base, nlPool(list0))))).keep;
+  const inList = (t) => (L?.items || []).some((x) => x.task_id === t.id && Number(x.list_id) === listId);
+  const list = listId ? list0.filter((t) => inList(t) && byProj(t)) : (await tasksHideFilter(list0.filter(nlInView(base, nlPool(list0))))).keep;
   const lanes = store.get('nlBoardLanes', ''); const subCards = store.get('boardSubCards', false);
   main().innerHTML = `<div class="nl-board-tools">${subCardsToggle()}
       <label class="small muted nl-lanes">Swimlanes <select data-nl-lanes aria-label="Swimlanes">${[['', 'None'], ['owner', 'A lane per person']].map(([v, l]) => `<option value="${v}" ${lanes === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
@@ -161,7 +164,7 @@ async function nlTasksBoard(base, f) {
   $('#board-add', main())?.addEventListener('keydown', async (e) => {
     if (e.key !== 'Enter') return;
     const q = parseQuick(e.target.value); if (!q.title) return;
-    try { const t = await api.post('/tasks', { ...q, ...(base === 'mine' && nlMe() && !q.owner ? { owner: nlMe() } : {}) }); await nlRenderTasks(); taskModal(t.id); } catch (err) { toast(err.message, 'error'); }
+    try { const t = await api.post('/tasks', { ...q, ...((base === 'mine' || listId) && nlMe() && !q.owner ? { owner: nlMe() } : {}) }); if (listId) await api.put(`/task-lists/task/${t.id}`, { list: listId }); await nlRenderTasks(); taskModal(t.id); } catch (err) { toast(err.message, 'error'); }
   });
 }
 
