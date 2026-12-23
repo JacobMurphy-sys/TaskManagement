@@ -37,9 +37,9 @@ async function renderPersonnel() {
     <div class="kanban-tools"><h1 style="margin:0">Production</h1>${plHalvesHtml('personnel')}<div class="spacer"></div>
       <input type="search" id="prs-find" placeholder="Find a person…" title="Find by name, speciality or department" value="${esc(store.get('prsFind', '') || '')}" autocomplete="off" aria-label="Find a person">
       <label class="small muted row nowrap" title="Show the people who have left (${leftN})"><input type="checkbox" data-prs-leavers ${leavers ? 'checked' : ''}> Leavers${leftN ? ` (${leftN})` : ''}</label>
-      ${ddMenu('⋯', `<button type="button" data-prs-add>+ Add someone not in the contacts…</button><button type="button" data-prs-depts>Departments shown…</button>`, { title: 'Add a person, or choose the departments shown', cls: 'prs-more' })}</div>
+      ${ddMenu('⋯', `<button type="button" data-prs-add>+ Add someone not in the contacts…</button><button type="button" data-prs-depts>Departments shown…</button><hr><button type="button" data-prs-feed>${d.feed ? '✓ ' : ''}Feed Reporting's headcount…</button>`, { title: 'Add a person, or choose the departments shown', cls: 'prs-more' })}</div>
     <div class="prs-tiles">${tile('On the books', hc.total)}${tile('Permanent', hc.perm)}${tile('Agency', hc.agency)}${tile('Long-term sick', hc.sick)}${tile('At work', hc.at_work, 'on the books, less long-term sick')}
-      <p class="small muted prs-src">From the contacts in ${d.departments.chosen.length ? d.departments.chosen.map(esc).join(' and ') : '<b>no department yet</b>'}${hc.no_employment ? ` · ${hc.no_employment} not marked permanent or agency (counted as permanent)` : ''}</p></div>
+      <p class="small muted prs-src">From the contacts in ${d.departments.chosen.length ? d.departments.chosen.map(esc).join(' and ') : '<b>no department yet</b>'}${hc.no_employment ? ` · ${hc.no_employment} not marked permanent or agency (counted as permanent)` : ''}${d.feed ? ` · <button type="button" class="link" data-prs-feed>feeds Reporting's headcount from ${esc(fmtDate(d.feed.from))}</button>` : ''}</p></div>
     <div class="prs-board">${bin(null)}${d.teams.map(bin).join('')}
       <section class="prs-bin prs-new"><input type="text" id="prs-newteam" placeholder="+ New team (name, Enter)" maxlength="60" autocomplete="off" aria-label="New team"></section></div>`;
   prsWire();
@@ -50,6 +50,7 @@ function prsWire() {
   m.onclick = async (e) => {
     const hf = e.target.closest('[data-pl-half]'); if (hf) { store.set('planHalf', hf.dataset.plHalf); renderPlanning(); return; }
     if (e.target.closest('[data-prs-add]')) { e.target.closest('details')?.removeAttribute('open'); const name = prompt('Their name (someone not in the contacts, e.g. an agency temp)'); if (!name || !name.trim()) return; try { await api.put('/prod/personnel/person', { person: name.trim(), added_here: true }); await renderPersonnel(); prsOpen(name.trim()); } catch (err) { toast(err.message, 'error'); } return; }
+    if (e.target.closest('[data-prs-feed]')) { e.target.closest('details')?.removeAttribute('open'); prsFeed(); return; }
     if (e.target.closest('[data-prs-depts]')) { e.target.closest('details')?.removeAttribute('open'); prsDepts(); return; }
     const tb = e.target.closest('[data-prs-team]');
     if (tb) {
@@ -129,4 +130,26 @@ function prsDepts() {
     const list = $$('#modal-body .prs-deptlist input:checked').map((x) => x.value);
     try { await api.put('/prod/personnel/departments', { departments: list }); closeModal(); renderPersonnel(); } catch (err) { toast(err.message, 'error'); }
   };
+}
+
+// 📊 Reporting's weekly headcount from here: Contract = permanent, Temps = agency, the people on the books on the
+// week's last weekday (long-term sick included: still employed), from a week on; a week typed in keeps what's typed
+function prsFeed() {
+  const f = PRS.data.feed; const t = new Date(); t.setDate(t.getDate() - t.getDay()); // this week's Sunday (the site's weeks run Sunday–Saturday)
+  const sunday = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  openModal(`<div class="modal-head"><h2 style="margin:0">Feed Reporting's headcount</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <p>Reporting's weekly headcount (Reporting › Database, each week's <b>Contract</b> and <b>Temps</b>) can come from here instead of being typed in:</p>
+    <ul class="small"><li><b>Contract</b>: the permanent people on the books, <b>Temps</b>: the agency ones (anyone not marked counts as permanent);</li>
+      <li>counted on the week's last weekday (today, for this week), long-term sick included: they're still employed;</li>
+      <li>a week where Contract or Temps is typed in keeps what's typed; clear it in the week's form to take it from here.</li></ul>
+    <form id="prs-feed-form" class="stack"><label class="row"><input type="checkbox" name="on" ${f ? 'checked' : ''}> Feed Reporting's headcount from Personnel</label>
+      <label class="f prs-feed-from" ${f ? '' : 'hidden'}>From the week of<input type="date" name="from" value="${esc(f?.from || sunday)}"></label>
+      <p class="small muted">Weeks before it keep what was typed in. Joining and leaving dates count, so an earlier start is only as good as those dates.</p>
+      <div class="row"><span class="spacer"></span><button type="button" data-action="close-modal">Cancel</button><button type="submit" class="primary">Save</button></div></form>`);
+  const form = $('#prs-feed-form');
+  form.on.addEventListener('change', () => { $('.prs-feed-from', form).hidden = !form.on.checked; });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try { const r = await api.put('/prod/personnel/feed', { from: form.on.checked ? form.from.value : null }); closeModal(); toast(r.feed ? `Reporting's headcount comes from here from ${fmtDate(r.feed.from)}` : 'Reporting\'s headcount is typed in again'); renderPersonnel(); } catch (err) { toast(err.message, 'error'); }
+  });
 }

@@ -934,6 +934,7 @@ function kpiWeekForm(w) {
   const days = ['Sunday (night)', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
   const pt = w.protime || [];
   const v = (x) => (x === null || x === undefined ? '' : x);
+  const fed = w.hc_from || {}; // 👷 Contract / Temps from Production › Personnel: shown, not typed
   openModal(`<h2>${esc(w.week)} <span class="muted small">${esc(w.month)}</span></h2>
     <form id="kpi-week-form" class="stack">
       <fieldset class="kw-set"><legend>Working hours — Protime “Present/total”</legend>
@@ -942,8 +943,9 @@ function kpiWeekForm(w) {
           <span class="spacer"></span><label class="row">or hours <input type="number" step="0.01" min="0" name="hours" value="${esc(v(w.hours))}" style="width:110px"></label></div>
       </fieldset>
       <fieldset class="kw-set"><legend>Headcount (direct employees)</legend>
-        <div class="row"><label class="f">Contract<input type="number" step="1" min="0" name="contract" value="${esc(v(w.contract))}"></label>
-          <label class="f">Temps<input type="number" step="1" min="0" name="temps" value="${esc(v(w.temps))}"></label></div>
+        <div class="row"><label class="f">Contract<input type="number" step="1" min="0" name="contract" value="${fed.contract ? '' : esc(v(w.contract))}" ${fed.contract ? `placeholder="${esc(v(w.contract))}"` : ''}></label>
+          <label class="f">Temps<input type="number" step="1" min="0" name="temps" value="${fed.temps ? '' : esc(v(w.temps))}" ${fed.temps ? `placeholder="${esc(v(w.temps))}"` : ''}></label></div>
+        ${w.hc_from ? `<p class="small muted kw-fed">${[fed.contract && 'Contract', fed.temps && 'Temps'].filter(Boolean).join(' and ')} from Production › Personnel: the people on the books on ${esc(fmtDate(w.hc_from.day))} (permanent; agency). Leave ${fed.contract && fed.temps ? 'them' : 'it'} empty to keep ${fed.contract && fed.temps ? 'them' : 'it'} so, or type a number to replace ${fed.contract && fed.temps ? 'them' : 'it'}.</p>` : ''}
       </fieldset>
       <p class="small muted">Customer complaints aren't typed in: they're the cases opened in the week in the Salesforce export (Config).</p>
       <div class="row"><div class="spacer"></div><button type="button" onclick="closeModal()">Cancel</button><button class="primary" type="submit">Save</button></div>
@@ -1047,7 +1049,7 @@ async function kpiFigureDetail(col, week, calc) {
           <p class="small muted">${typed ? `The Salesforce export isn't read, so these are the counts typed in before${when ? '' : ' (none: counted as 0)'}. <a href="#/kpi/sources">Link the export on Config</a> to count the cases instead.` : 'The cases opened in the week, by severity, from the Salesforce export.'}</p>
           ${kpiCasesHtml(d, col, w)}`;
       } else {
-        body = `${head(`${n(w[col], 2)}`)}<table class="log small kfd"><tbody><tr><td>Contract</td><td class="num"><b>${n(t.contract)}</b></td></tr><tr><td>Temps</td><td class="num"><b>${n(t.temps)}</b></td></tr></tbody></table>${when || '<p class="small muted">Nothing typed in for this week yet.</p>'}`;
+        body = `${head(`${n(w[col], 2)}`)}<table class="log small kfd"><tbody><tr><td>Contract</td><td class="num"><b>${n(w.hc_from?.contract ? w.contract : t.contract)}</b>${w.hc_from?.contract ? ' <span class="small muted">Personnel</span>' : ''}</td></tr><tr><td>Temps</td><td class="num"><b>${n(w.hc_from?.temps ? w.temps : t.temps)}</b>${w.hc_from?.temps ? ' <span class="small muted">Personnel</span>' : ''}</td></tr></tbody></table>${w.hc_from ? `<p class="small muted">From Production › Personnel: the people on the books on ${esc(fmtDate(w.hc_from.day))}, permanent as Contract and agency as Temps (anything typed in for the week is used instead).</p>` : ''}${when || (w.hc_from ? '' : '<p class="small muted">Nothing typed in for this week yet.</p>')}}`;
       }
     }
   }
@@ -1382,13 +1384,14 @@ async function renderKpiPrepare(weekArg) {
 
   // 2. typed in
   const has = (k) => m[k] !== null && m[k] !== undefined;
-  const missing = [!has('hours') && 'working hours', !(has('contract') || has('temps')) && 'headcount'].filter(Boolean);
+  const hcFed = !!f.hc_from; const hcHas = has('contract') || has('temps') || hcFed; // 👷 or from Production › Personnel
+  const missing = [!has('hours') && 'working hours', !hcHas && 'headcount'].filter(Boolean);
   // 📝 complaints: counted from the Salesforce export (not typed in)
   const ccFrom = f.cc_from === 'salesforce';
   const s2 = step(2, `Typed in for ${esc(w)}`, missing.length ? 'todo' : 'done', missing.length ? `${missing.join(', ')} to fill in` : 'filled in',
     `<div class="kp-figs">
       <div><span>Working hours</span><b>${has('hours') ? kpiFmt('hours', m.hours) : '—'}</b>${m.protime ? '<small>from Protime</small>' : ''}</div>
-      <div><span>Headcount</span><b>${has('contract') || has('temps') ? `${m.contract ?? 0} + ${m.temps ?? 0}` : '—'}</b><small>contract + temps</small></div>
+      <div><span>Headcount</span><b>${hcHas ? `${(hcFed ? f.contract : m.contract) ?? 0} + ${(hcFed ? f.temps : m.temps) ?? 0}` : '—'}</b><small>contract + temps${hcFed ? ', from Personnel' : ''}</small></div>
       <div><span>Complaints</span><b>${ccFrom ? `${f.cc_critical ?? 0} / ${f.cc_major ?? 0} / ${f.cc_minor ?? 0}` : '—'}</b><small>${ccFrom ? 'critical / major / minor, from Salesforce' : '<a href="#/kpi/sources">link the Salesforce export</a>'}</small></div></div>`,
     `<button class="${missing.length ? 'primary' : ''}" data-kp="manual">✎ ${missing.length ? 'Fill in' : 'Change'}</button>`);
 
