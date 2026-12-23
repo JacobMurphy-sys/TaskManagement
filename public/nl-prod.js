@@ -69,7 +69,7 @@ function nlProdDecorate() {
   const oldHead = $(':scope > .kanban-tools', m); const oldViews = $(':scope > .row.pl-views', m) || $('.row.pl-views', m);
   nlPlHid(oldHead); nlPlHid(oldViews);
   // Personnel: its own row stays (find, leavers) without its title, tabs and ⋯ (that goes to the head's ⋯, below)
-  if (w.personnel && oldHead) { oldHead.classList.remove('nl-hid'); oldHead.classList.add('nl-prs-row'); $$(':scope > h1, :scope > .pl-halves, :scope > details.dd', oldHead).forEach(nlPlHid); }
+  if (w.personnel && oldHead) { oldHead.classList.remove('nl-hid'); oldHead.classList.add('nl-prs-row'); $$(':scope > h1, :scope > .pl-halves, details.dd', oldHead).forEach(nlPlHid); }
   // the reports' own period pickers and source switches: the toolbar's period control and the stream switch instead
   $$('[data-prod-day], #prod-from, #prod-span', m).forEach(nlPlHid); $$('.seg', m).filter((s) => s.querySelector('[data-prod-view], [data-prod-source], [data-dpl-source], [data-pll-days]')).forEach(nlPlHid);
   $$('#dpl-from, #dpl-to, #dpl-quick', m).forEach((i) => nlPlHid(i.closest('label')));

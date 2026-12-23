@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-23 | Personnel: + Add a person (Production, team, role), Counted per team (3ffee2b) | adapted | The page's tools are now grouped (.prs-tools), so nl-prod hides the ⋯ wherever it sits in the row (not only as a direct child); + Add a person stays in the row, the ⋯ items go to the head's ⋯. Checked: add, add to a team, duplicate refused, Counted on and off. |
 | 2026-12-23 | Personnel: long-term sick at the bottom of their team, LT sick beside the name (d1b80cb, 2334b29) | works as is | Same board. Checked: sick last in a team and in Not in a team, a sick OTL too. |
 | 2026-12-23 | Personnel: OTL and A-Operator, Active with a leaving date, roomier window, no finder (5fa1719) | adapted | Merge kept nlPageAfter beside dev's planFindBar change; the NL finder wrapper keeps Production's head when the finder is hidden on Personnel. Personnel moved to the left of the head, apart, right of Perso / Matching / Dispatch; on Personnel no Insights, no Now / Schedule tabs, no scan field. |
 | 2026-12-23 | Personnel feeds Capacity's people per month (78f2205) | works as is | The switch shares Personnel's Feed window (head ⋯); Capacity › Headcount's table is the same. Checked: switch on, this month's three boxes from Personnel, a typed month kept, cleared back. |
