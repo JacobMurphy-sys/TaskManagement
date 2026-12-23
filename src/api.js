@@ -1138,38 +1138,44 @@ const INV_REASONS = { added: 'Added', used: 'Used', received: 'Received', count:
 const invText = (v, max = 200) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max); return t || null; };
 const invInt = (v, what) => { if (v === null || v === undefined || v === '') return null; const n = Number(v); if (!Number.isInteger(n) || n < 0 || n > 1e6) throw new HttpError(400, `${what}: a whole number, 0 or more`); return n; };
 // low: some left, at or under the reorder level; none left is empty, not low as well
-// 🖨 a 3D print's code, 10 characters that say what it is: 3DP-MXG001 — 3DP (a 3D print), MX (its machine group,
-// two letters), G (its category: one letter, or two where one would be unclear, then the number has two digits:
-// 3DP-MXBP01), 001 (in turn for that group and category, never given twice, even after a part is deleted). No machine group: XX; no category: X. Given once: it stays if the part moves later.
-const print3dLetters = (s, n) => {
-  const words = String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
-  if (!words.length) return 'X'.repeat(n);
-  const v = n > 1 && words.length > 1 && words[0].length < n ? words.map((w) => w[0]).join('') : words[0]; // "Otto Künnecke" OT; "A B" AB
-  return (v + 'X'.repeat(n)).slice(0, n);
-};
-// a category's letters: one (G for Guides) when no other category starts with it; two when one would be unclear —
-// its initials for a name of two words or more (BP Belts & pulleys, BB Bearings & bushes), else its first two letters
-// (GU Guides, GE Gears). Given once and kept, so a category's codes never change when another is added.
+// 🖨 a 3D print's code, 10 characters that say what it is: 3DP-OKG001 — 3DP (a 3D print), OK (its machine group, two
+// letters), G (its category: one letter, or two where one would be unclear, the number then two digits: 3DP-MXBP01),
+// 001 (in turn for that group and category, never given twice, even after a part is deleted). No machine group: XX; no
+// category: X. A part's code is given once: it stays if the part moves later.
+// Each group's and category's letters are SITHUB's suggestion, kept once used, or as set in Inventory › Config.
 const p3Words = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
-function print3dCatLetters(category) {
-  const words = p3Words(category); if (!words.length) return 'X';
-  const kept = parseJson(getSetting('print3d_cats')) || {}; const key = words.join(' ');
-  if (kept[key]) return kept[key];
-  const taken = new Set(Object.values(kept));
+const p3Key = (s) => p3Words(s).join(' ');
+const p3Kept = (kind) => { const v = parseJson(getSetting(`print3d_${kind}`)); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }; // groups, cats
+// a machine group: its initials for a name of two words (OK Otto Künnecke); a one-word name that starts a company's name
+// in "Where parts come from" takes that company's initials (Otto: OK, after Otto Künnecke); else its first two letters (MX)
+function p3GroupSuggest(name) {
+  const w = p3Words(name); if (!w.length) return 'XX';
+  if (w.length > 1) return w[0][0] + w[1][0];
+  const co = invLists().sources.map(p3Words).find((s) => s.length > 1 && s[0] === w[0]);
+  return co ? co[0][0] + co[1][0] : (w[0] + 'X').slice(0, 2);
+}
+// a category: one letter (G Guides) when no other category starts with it; two when one would be unclear — its initials
+// for a name of two words or more (BP Belts & pulleys, BB Bearings & bushes), else its first two letters (GU Guides)
+function p3CatSuggest(name, kept) {
+  const words = p3Words(name); const key = words.join(' ');
+  const taken = new Set(Object.entries(kept).filter(([k]) => k !== key).map(([, v]) => v));
   const others = [...new Set([...invLists().categories, ...db.all('SELECT DISTINCT category FROM maint_parts WHERE category IS NOT NULL').map((r) => r.category)])]
-    .map((c) => p3Words(c).join(' ')).filter((c) => c && c !== key);
+    .map(p3Key).filter((c) => c && c !== key);
   const one = words[0][0];
-  let v = !taken.has(one) && !others.some((c) => c[0] === one) ? one : null;
-  if (!v) {
-    const tries = [words.length > 1 ? one + words[1][0] : '', words[0].slice(0, 2), ...[...words.join('').slice(1)].map((ch) => one + ch)].filter((x) => x.length === 2);
-    v = tries.find((x) => !taken.has(x)) || one + 'X';
-  }
-  setSetting('print3d_cats', JSON.stringify({ ...kept, [key]: v }));
+  if (!taken.has(one) && !others.some((c) => c[0] === one)) return one;
+  const tries = [words.length > 1 ? one + words[1][0] : '', words[0].slice(0, 2), ...[...words.join('').slice(1)].map((ch) => one + ch)].filter((x) => x.length === 2);
+  return tries.find((x) => !taken.has(x)) || one + 'X';
+}
+// a group's or category's letters; keep: remember them (when a code is given), so they never change after
+function p3Letters(kind, name, keep = true) {
+  const key = p3Key(name); if (!key) return kind === 'groups' ? 'XX' : 'X';
+  const kept = p3Kept(kind); if (kept[key]) return kept[key];
+  const v = kind === 'groups' ? p3GroupSuggest(name) : p3CatSuggest(name, kept);
+  if (keep) setSetting(`print3d_${kind}`, JSON.stringify({ ...kept, [key]: v }));
   return v;
 }
 function print3dCode(part) {
-  const cat = print3dCatLetters(part.category);
-  const pre = `3DP-${print3dLetters(part.machine_group, 2)}${cat}`; const width = 10 - pre.length; // 001 after one letter, 01 after two: 10 characters
+  const pre = `3DP-${p3Letters('groups', part.machine_group)}${p3Letters('cats', part.category)}`; const width = 10 - pre.length; // 001 after one letter, 01 after two
   const seq = parseJson(getSetting('print3d_seq')) || {}; const k = pre.slice(4);
   const used = db.all('SELECT print_file FROM maint_parts WHERE print_file LIKE ?', [`${pre}%`]).map((r) => r.print_file.slice(pre.length)).filter((x) => /^\d+$/.test(x)).map(Number);
   const n = Math.max(Number(seq[k]) || 0, ...used, 0) + 1;
@@ -1272,6 +1278,28 @@ router.get('/maint/inv', h((req, res) => {
   const recent = db.all(`SELECT s.*, p.name, p.urn FROM maint_stock s JOIN maint_parts p ON p.id = s.part_id ORDER BY s.created_at DESC, s.id DESC LIMIT 12`);
   res.json({ items, lists, categories: [...cats.values()], recent, reasons: INV_REASONS, abc: abc.summary, crit: invAbc.CRIT,
     totals: { parts: items.length, units: items.reduce((t, p) => t + p.quantity, 0), low: items.filter((p) => p.low).length, empty: items.filter((p) => !p.quantity).length, no_price: items.filter((p) => p.unit_cost === null || p.unit_cost === undefined).length } });
+}));
+// 🖨 the letters each machine group and category gives a 3D print code: kept, or SITHUB's suggestion; set them here
+const p3Names = (kind) => [...new Set([...(kind === 'groups' ? invLists().groups : invLists().categories),
+  ...db.all(`SELECT DISTINCT ${kind === 'groups' ? 'machine_group' : 'category'} AS v FROM maint_parts WHERE ${kind === 'groups' ? 'machine_group' : 'category'} IS NOT NULL`).map((r) => r.v)])].filter((x) => p3Key(x));
+const p3Table = () => { const one = (kind) => { const kept = p3Kept(kind); return p3Names(kind).map((name) => ({ name, letters: p3Letters(kind, name, false), kept: !!kept[p3Key(name)] })); };
+  return { groups: one('groups'), categories: one('cats') }; };
+router.get('/maint/inv/print3d', h((req, res) => res.json(p3Table())));
+router.put('/maint/inv/print3d', h((req, res) => {
+  const b = req.body || {};
+  for (const [kind, field, re, what] of [['groups', 'groups', /^[A-Z0-9]{2}$/, 'two letters or digits'], ['cats', 'categories', /^[A-Z0-9]{1,2}$/, 'one or two letters or digits']]) {
+    if (!b[field] || typeof b[field] !== 'object') continue;
+    const kept = p3Kept(kind);
+    for (const [name, v] of Object.entries(b[field])) {
+      const key = p3Key(name); if (!key) continue; const s = String(v ?? '').trim().toUpperCase();
+      if (!s) { delete kept[key]; continue; } // empty: back to SITHUB's suggestion
+      if (!re.test(s)) throw new HttpError(400, `${name}: ${what}`);
+      kept[key] = s;
+    }
+    const seen = new Map(); for (const [k, v] of Object.entries(kept)) { if (seen.has(v)) throw new HttpError(400, `${seen.get(v)} and ${k.toLowerCase()} can't both be ${v}`); seen.set(v, k.toLowerCase()); }
+    setSetting(`print3d_${kind}`, JSON.stringify(kept));
+  }
+  res.json(p3Table());
 }));
 router.put('/maint/inv/lists', h((req, res) => {
   const cur = invLists(); const b = req.body || {};
