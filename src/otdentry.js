@@ -145,11 +145,12 @@ function addMany(body, user, opts) {
   sync();
   return ids.map(get);
 }
-// a pasted list of work orders (from Excel, an email: one per line, or with spaces or commas between): those
+// a pasted list of work orders (from Excel, an email, a scanner: one per line, or with spaces or commas between; a job
+// name's PER part, e.g. CEEES26100701PER0001, taken off): those
 // the planner knows, as search gives them, and those it doesn't
 function lookup(text, { names = new Map(), today = new Date() } = {}) {
   ensure();
-  const wanted = [...new Set(String(text || '').toUpperCase().split(/[\s,;|]+/).map((x) => x.trim()).filter((x) => x.length >= 2))].slice(0, 200);
+  const wanted = [...new Set(String(text || '').toUpperCase().split(/[\s,;|]+/).map((x) => x.trim().replace(/[/_-]?PER\d+$/, '')).filter((x) => x.length >= 2))].slice(0, 200);
   const found = []; const missing = [];
   for (const w of wanted) {
     const wo = woOf(w, today);

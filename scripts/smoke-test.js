@@ -2995,6 +2995,7 @@ async function waitForServer() {
           sq3.close();
           const lk = await call('POST', '/kpi/otd/lookup', { text: 'otdw1\r\nOTDW3, NOPE9\notdw1' });
           assert.deepEqual([lk.found.map((w) => [w.wo, w.qty, w.week]), lk.missing], [[['OTDW1', 1000, wk], ['OTDW3', 300, wk]], ['NOPE9']], 'a pasted list: known ones with their week, the rest named, repeats once');
+          assert.deepEqual((await call('POST', '/kpi/otd/lookup', { text: 'OTDW3PER0001' })).found.map((w) => w.wo), ['OTDW3'], 'a scanned job name: its work order');
           const n0 = (await call('GET', `/kpi/otd?week=${wk}`)).entries.length;
           await assert.rejects(call('POST', '/kpi/otd/many', { type: 'External', reason: 'Artwork late', items: [{ wo: 'OTDW1' }, { wo: 'NOPE9' }] }), /Nothing logged yet\. NOPE9: /);
           await assert.rejects(call('POST', '/kpi/otd/many', { type: 'External', reason: 'Artwork late', items: [{ wo: 'OTDW1' }, { wo: 'OTDW3', qty: 301 }] }), /OTDW3: .*300 cards/);
