@@ -11,10 +11,13 @@ const NL_T_FILTERS = [['overdue', 'Overdue', (t) => t.due_at && dayDiff(t.due_at
 const nlTState = { sel: null, more: {}, shut: { on_hold: true } }; // the picked task, groups opened further, groups folded
 const nlMe = () => (typeof ACCT !== 'undefined' && ACCT.account?.person) || '';
 const nlMine = (t) => !!nlMe() && splitOwners(t.owner).some((o) => sameName(o, nlMe()));
-// Tasks holds the standalone tasks only (project tasks live in their project, on Home and under Team); a list keeps
-// whatever was put on it. The old "All open" and "Standalone" views are both "All" now.
+// Tasks holds the standalone tasks and the project tasks you own, with their subtasks (as today's My tasks, through
+// myTasksPool); others' project tasks live in their project, on Home and under Team. A list keeps whatever was put on
+// it. The old "All open" and "Standalone" views are both "All" now. Hide takes projects out.
 const nlTView = () => { const v = store.get('nlTaskView', 'all'); return v === 'standalone' ? 'all' : v; };
 const nlSolo = (t) => !t.project_id;
+const nlPool = (all) => { const ids = new Set(myTasksPool(all).map((t) => t.id)); return (t) => ids.has(t.id); };
+const nlInView = (base, inPool) => (t) => inPool(t) && (base !== 'mine' || !nlSolo(t) || nlMine(t)); // My tasks: mine, and my project tasks' subtasks
 const nlTSaved = () => store.get('nlTaskSaved', []) || [];
 
 async function nlRenderTasks() {
@@ -32,10 +35,10 @@ async function nlRenderTasks() {
   // the view's tasks: open ones, a subtask only where its task isn't also listed
   const isList = base.startsWith('list:');
   const pick0 = isList ? all.filter((t) => L.items.some((x) => x.task_id === t.id && String(x.list_id) === base.slice(5)))
-    : all.filter((t) => nlSolo(t) && (base !== 'mine' || nlMine(t)));
+    : all.filter(nlInView(base, nlPool(all)));
   // Hide (the same as on today's Tasks page, kept in this browser): people, departments and, on a list, projects
   // left out; a list's board is today's My lists board, which has its own Hide in its toolbar
-  const hide = isList && board ? null : await tasksHideFilter(pick0, { projects: isList });
+  const hide = isList && board ? null : await tasksHideFilter(pick0);
   const pick = hide ? hide.keep : pick0;
   const ids = new Set(pick.map((t) => t.id));
   const roots = pick.filter((t) => !t.parent_id || !ids.has(t.parent_id));
@@ -142,12 +145,12 @@ async function nlTDetail(id) {
 async function nlTasksBoard(base, f) {
   if (base.startsWith('list:')) return nlListsBoard();
   const focus = f.overdue ? 'overdue' : f.blocked ? 'blocked' : f.on_hold ? 'on_hold' : f.high ? 'p3' : '';
-  const list0 = await api.get('/tasks?standalone=1'); // done ones too: the Done column
-  const list = (await tasksHideFilter(base === 'mine' ? list0.filter(nlMine) : list0, { projects: false })).keep;
+  const list0 = await api.get('/tasks'); // done ones too: the Done column
+  const list = (await tasksHideFilter(list0.filter(nlInView(base, nlPool(list0))))).keep;
   const lanes = store.get('nlBoardLanes', ''); const subCards = store.get('boardSubCards', false);
   main().innerHTML = `<div class="nl-board-tools">${subCardsToggle()}
       <label class="small muted nl-lanes">Swimlanes <select data-nl-lanes aria-label="Swimlanes">${[['', 'None'], ['owner', 'A lane per person']].map(([v, l]) => `<option value="${v}" ${lanes === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
-    <div class="task-board-wrap nl-board">${taskBoardHtml(list, { focus, subCards, lanes, project: false })}
+    <div class="task-board-wrap nl-board">${taskBoardHtml(list, { focus, subCards, lanes, project: list.some((t) => t.project_id) })}
       <p class="small muted nl-board-foot">Drag a card to another column to change its status · ▸ on a card opens its details and subtasks · + subtask adds one${lanes ? '' : ' · type in To do to add a task'}</p></div>`;
   $('[data-nl-lanes]', main()).onchange = (e) => { store.set('nlBoardLanes', e.target.value); nlRenderTasks(); };
   wireDrag(main(), async (id, status) => {
@@ -177,8 +180,9 @@ function nlTasksHead({ view, board, f, proj, group, lists, all, roots, shown, su
   const head = nlPageHead(); head.dataset.owner = 'tasks'; const k = nlParts();
   const count = (test) => (roots || []).filter(test).length;
   const chip = (key, label, n) => `<button type="button" class="nl-vchip" data-nl-view="${esc(key)}" aria-pressed="${view === key}">${esc(label)}${n != null ? ` · ${n}` : ''}</button>`;
-  const mineN = nlMe() ? all.filter((t) => nlSolo(t) && nlMine(t) && !t.parent_id).length : null;
-  const chips = `${nlMe() ? chip('mine', 'My tasks', mineN) : ''}${chip('all', 'All', all.filter((t) => nlSolo(t) && !t.parent_id).length)}
+  const inPool = nlPool(all);
+  const mineN = nlMe() ? all.filter((t) => nlInView('mine', inPool)(t) && !t.parent_id).length : null;
+  const chips = `${nlMe() ? chip('mine', 'My tasks', mineN) : ''}${chip('all', 'All', all.filter((t) => inPool(t) && !t.parent_id).length)}
     ${chip('lists', 'My lists', null)}${lists.map((l) => chip(`list:${l.id}`, l.name, null)).join('')}
     ${saved.map((s, i) => `<span class="nl-vchip-w">${chip(`saved:${i}`, s.name, null)}<button type="button" class="nl-vchip-x" data-nl-unsave="${i}" aria-label="Remove the saved view ${esc(s.name)}">✕</button></span>`).join('')}
     <button type="button" class="nl-vchip nl-vchip-save" data-nl-save>+ Save view</button>
