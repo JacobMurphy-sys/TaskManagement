@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-23 | Personnel: Role typed in Add a person and the person window (53554e0) | works as is | Same windows. Checked: add with a typed role (OTL leads the team), in the new layout. |
 | 2026-12-23 | Personnel: Not in a team hidden while empty (4a61b78) | works as is | Same board. Checked: hidden with everyone in a team, back while dragging, a drop there takes someone out. |
 | 2026-12-23 | Personnel: + Add a person (Production, team, role), Counted per team (3ffee2b) | adapted | The page's tools are now grouped (.prs-tools), so nl-prod hides the ⋯ wherever it sits in the row (not only as a direct child); + Add a person stays in the row, the ⋯ items go to the head's ⋯. Checked: add, add to a team, duplicate refused, Counted on and off. |
 | 2026-12-23 | Personnel: long-term sick at the bottom of their team, LT sick beside the name (d1b80cb, 2334b29) | works as is | Same board. Checked: sick last in a team and in Not in a team, a sick OTL too. |
