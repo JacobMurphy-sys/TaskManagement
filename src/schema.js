@@ -1165,7 +1165,7 @@ const TABLES = {
     currency      TEXT,     -- unit_cost's currency (€, $, £…) as it was given; empty: SITHUB's. The ABC and reports convert it (Settings › exchange rates)
     print_verified INTEGER NOT NULL DEFAULT 0, -- 1: it can be 3D printed, a print checked and found good
     print_material TEXT,    -- what it's printed in (PETG, ABS, nylon…)
-    print_file     TEXT,    -- its print code (3DP-0001…), given by SITHUB when first ticked; kept (never reused) if unticked
+    print_file     TEXT,    -- its print code (3DP-MXG001: group MX, category G, number), given by SITHUB when first ticked; kept (never reused) if unticked
     print_verified_at TEXT, -- when it was marked verified, and by whom
     print_verified_by TEXT,
     created_by    INTEGER,

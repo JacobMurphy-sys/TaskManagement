@@ -1138,12 +1138,22 @@ const INV_REASONS = { added: 'Added', used: 'Used', received: 'Received', count:
 const invText = (v, max = 200) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max); return t || null; };
 const invInt = (v, what) => { if (v === null || v === undefined || v === '') return null; const n = Number(v); if (!Number.isInteger(n) || n < 0 || n > 1e6) throw new HttpError(400, `${what}: a whole number, 0 or more`); return n; };
 // low: some left, at or under the reorder level; none left is empty, not low as well
-// 🖨 a 3D print's code: 3DP-0001, 3DP-0002… in turn, never given twice (even after a part is deleted)
-function print3dCode() {
-  const used = db.all("SELECT print_file FROM maint_parts WHERE print_file LIKE '3DP-%'").map((r) => Number((r.print_file.match(/^3DP-(\d+)$/i) || [])[1]) || 0);
-  const n = Math.max(Number(getSetting('print3d_seq')) || 0, ...used, 0) + 1;
-  setSetting('print3d_seq', String(n));
-  return `3DP-${String(n).padStart(4, '0')}`;
+// 🖨 a 3D print's code, 10 characters that say what it is: 3DP-MXG001 — 3DP (a 3D print), MX (its machine group,
+// two letters), G (its category's first letter), 001 (in turn for that group and category, never given twice, even
+// after a part is deleted). No machine group: XX; no category: X. Given once: it stays if the part moves later.
+const print3dLetters = (s, n) => {
+  const words = String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+  if (!words.length) return 'X'.repeat(n);
+  const v = n > 1 && words.length > 1 && words[0].length < n ? words.map((w) => w[0]).join('') : words[0]; // "Otto Künnecke" OT; "A B" AB
+  return (v + 'X'.repeat(n)).slice(0, n);
+};
+function print3dCode(part) {
+  const pre = `3DP-${print3dLetters(part.machine_group, 2)}${print3dLetters(part.category, 1)}`;
+  const seq = parseJson(getSetting('print3d_seq')) || {}; const k = pre.slice(4);
+  const used = db.all('SELECT print_file FROM maint_parts WHERE print_file LIKE ?', [`${pre}%`]).map((r) => Number(r.print_file.slice(pre.length)) || 0);
+  const n = Math.max(Number(seq[k]) || 0, ...used, 0) + 1;
+  setSetting('print3d_seq', JSON.stringify({ ...(typeof seq === 'object' ? seq : {}), [k]: n }));
+  return `${pre}${String(n).padStart(3, '0')}`;
 }
 // the name to save its print file under: the code and the part's name, without the characters a file name can't have
 const print3dName = (p) => (p?.print_file ? `${p.print_file} ${String(p.name || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()}`.trim() : null);
@@ -1502,7 +1512,7 @@ router.patch('/maint/inv/:id', h((req, res) => {
   const quiet = {}; for (const k of ['unit_cost', 'criticality', 'currency', 'print_verified', 'print_material', 'print_file']) if (k in f) { quiet[k] = f[k]; delete f[k]; }
   // ticked: who and when; unticked: cleared (the material and file stay, for when it's verified again)
   if ('print_verified' in quiet) Object.assign(quiet, quiet.print_verified ? { print_verified_at: nowIso(), print_verified_by: whoIs(req) } : { print_verified_at: null, print_verified_by: null });
-  if (quiet.print_verified && !p.print_file) quiet.print_file = print3dCode(); // first ticked: its print code
+  if (quiet.print_verified && !p.print_file) quiet.print_file = print3dCode({ ...p, ...f }); // first ticked: its print code, from its group and category as saved now
   if ('unit_cost' in quiet || 'currency' in quiet) quiet.price_at = nowIso();
   if (Object.keys(quiet).length) db.run(`UPDATE maint_parts SET ${Object.keys(quiet).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, [...Object.values(quiet), p.id]);
   if (Object.keys(f).length) updateRow('maint_parts', p.id, { ...f, updated_at: nowIso() });
