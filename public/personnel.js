@@ -20,11 +20,12 @@ async function renderPersonnel() {
   const shown = d.people.filter((p) => (leavers || !prsLeft(p)) && match(p));
   const leftN = d.people.filter(prsLeft).length;
   const card = (p) => `<div class="prs-card ${prsLeft(p) ? 'is-left' : ''} ${p.sick ? 'is-sick' : ''}" draggable="true" data-prs-person="${esc(p.person)}" tabindex="0" title="Open ${esc(p.person)}'s details · drag to another team">
-      <div class="prs-name">${personDot(p.person)}<span>${esc(p.person)}</span>${p.team_id && p.role ? `<span class="prs-role ${p.role}" title="${p.role === 'otl' ? 'OTL: the shift leader' : 'A-Operator'}">${p.role === 'otl' ? 'OTL' : 'A-Op'}</span>` : ''}</div>
-      <div class="prs-tags">${p.speciality ? `<span class="prs-tag">${esc(p.speciality)}</span>` : ''}${p.employment === 'agency' ? '<span class="prs-tag agency">Agency</span>' : ''}${p.sick ? '<span class="prs-tag sick" title="Long-term sick">LT sick</span>' : ''}${prsLeft(p) ? `<span class="prs-tag left">Left ${esc(fmtDate(p.left_on))}</span>` : ''}${prsSoon(p) ? `<span class="prs-tag soon">Starts ${esc(fmtDate(p.joined_on))}</span>` : ''}${!p.in_contacts ? '<span class="prs-tag muted" title="Added here, not in the contacts">Added here</span>' : ''}</div></div>`;
+      <div class="prs-name">${personDot(p.person)}<span>${esc(p.person)}</span>${p.sick || (p.team_id && p.role) ? `<span class="prs-badges">${p.team_id && p.role ? `<span class="prs-role ${p.role}" title="${p.role === 'otl' ? 'OTL: the shift leader' : 'A-Operator'}">${p.role === 'otl' ? 'OTL' : 'A-Op'}</span>` : ''}${p.sick ? `<span class="prs-role sick" title="Long-term sick${p.sick_from ? ` since ${esc(fmtDate(p.sick_from))}` : ''}">LT sick</span>` : ''}</span>` : ''}</div>
+      <div class="prs-tags">${p.speciality ? `<span class="prs-tag">${esc(p.speciality)}</span>` : ''}${p.employment === 'agency' ? '<span class="prs-tag agency">Agency</span>' : ''}${prsLeft(p) ? `<span class="prs-tag left">Left ${esc(fmtDate(p.left_on))}</span>` : ''}${prsSoon(p) ? `<span class="prs-tag soon">Starts ${esc(fmtDate(p.joined_on))}</span>` : ''}${!p.in_contacts ? '<span class="prs-tag muted" title="Added here, not in the contacts">Added here</span>' : ''}</div></div>`;
   const bin = (t) => {
-    const lead = (p) => (p.role === 'otl' ? 0 : p.role === 'aop' ? 1 : 2);
-    const ppl = shown.filter((p) => (p.team_id ?? null) === (t ? t.id : null)).sort((a, b) => (t ? lead(a) - lead(b) : 0));
+    // the order in a bin: the OTL, the A-Operator, the rest as placed, and anyone long-term sick last (a sick leader too)
+    const lead = (p) => (p.sick ? 3 : !t ? 2 : p.role === 'otl' ? 0 : p.role === 'aop' ? 1 : 2);
+    const ppl = shown.filter((p) => (p.team_id ?? null) === (t ? t.id : null)).sort((a, b) => lead(a) - lead(b));
     const members = d.people.filter((p) => t && p.team_id === t.id && !prsLeft(p));
     const pick = (role, label) => { const on = members.find((p) => p.role === role);
       return `<label class="prs-lead"><span>${label}</span><select data-prs-lead="${role}" data-team="${t.id}" data-was="${esc(on?.person || '')}" aria-label="${label} of ${esc(t.name)}"><option value="">${members.length ? '— pick —' : '— none yet —'}</option>${members.map((p) => `<option value="${esc(p.person)}" ${on && on.person === p.person ? 'selected' : ''}>${esc(p.person)}</option>`).join('')}</select></label>`; };
