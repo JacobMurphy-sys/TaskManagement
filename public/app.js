@@ -2484,6 +2484,7 @@ closeOnBackdrop(modal(), () => {
 
 function openModal(html, opts = {}) {
   modalFormDirty = false;
+  modal().onkeydown = null; // a window's own shortcut (the task window's Ctrl+Enter) goes with it
   modal().classList.toggle('wide', !!opts.wide);
   if (modal().dataset.cls) modal().classList.remove(modal().dataset.cls);
   if (opts.cls) { modal().classList.add(opts.cls); modal().dataset.cls = opts.cls; } else delete modal().dataset.cls;
@@ -2687,7 +2688,9 @@ async function taskModal(id) {
     setTimeout(() => flag?.classList.remove('show'), 1200);
   };
   // one field saved; some change other parts of the window, which is then drawn again
+  let closing = false; // Ctrl+Enter is saving and closing: leaving a box doesn't save it again
   const save = async (name, value) => {
+    if (closing) return;
     try {
       const saved = await api.patch(`/tasks/${t.id}`, { [name]: value });
       state.modalDirty = true;
@@ -2712,7 +2715,7 @@ async function taskModal(id) {
     } });
   // the title: saved when it's left (Enter leaves it)
   const title = $('#modal .tm-title');
-  title.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); title.blur(); } });
+  title.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !(e.ctrlKey || e.metaKey)) { e.preventDefault(); title.blur(); } });
   title.addEventListener('change', () => { if (!title.value.trim()) { title.value = t.title; return; } save('title', title.value.trim()); });
   // the description: read as text with its links, edited in place
   const desc = $('#modal .tm-desc'); const descEdit = $('#modal .tm-desc-edit');
@@ -2753,7 +2756,7 @@ async function taskModal(id) {
     await taskModal(t.id);
   });
   $('#modal-add-sub').addEventListener('keydown', async (e) => {
-    if (e.key !== 'Enter') return;
+    if (e.key !== 'Enter' || (e.ctrlKey || e.metaKey)) return;
     const q = parseQuick(e.target.value);
     if (!q.title) return;
     await api.post('/tasks', { parent_id: t.id, ...q });
@@ -2763,8 +2766,26 @@ async function taskModal(id) {
   });
   wireAttachments($('#modal-body'), t.attachments, () => taskModal(t.id));
   $('#modal-note').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveTaskNote(t.id); }
+    if (e.key === 'Enter' && !e.shiftKey && !(e.ctrlKey || e.metaKey)) { e.preventDefault(); saveTaskNote(t.id); }
   });
+  // Ctrl+Enter (⌘+Enter on a Mac), anywhere in the window: what's typed and not saved yet (the title, the
+  // description, a note, a subtask) is saved, and the window closes
+  modal().onkeydown = async (e) => {
+    if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.isComposing || e.defaultPrevented) return; // (a note being edited saves itself)
+    e.preventDefault(); e.stopPropagation();
+    if (closing) return; closing = true;
+    const body = {}; const tv = title.value.trim();
+    if (tv && tv !== t.title) body.title = tv;
+    if (!descEdit.hidden && (descEdit.value || '') !== (t.description || '')) body.description = descEdit.value;
+    const note = ($('#modal-note')?.value || '').trim(); const sub = parseQuick($('#modal-add-sub')?.value || '');
+    try {
+      if (Object.keys(body).length) await api.patch(`/tasks/${t.id}`, body);
+      if (note) await api.post('/notes', { task_id: t.id, body: note });
+      if (sub.title) await api.post('/tasks', { parent_id: t.id, ...sub });
+      if (Object.keys(body).length || note || sub.title) { state.modalDirty = true; toast('Saved'); }
+      closeModal();
+    } catch (err) { closing = false; toast(err.message, 'error'); }
+  };
 }
 
 async function saveTaskNote(taskId) {
