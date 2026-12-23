@@ -26,11 +26,11 @@ const reschedule = require('./reschedule');
 const router = express.Router();
 // 📐 Capacity planning's kept views (cpm_cache, below) are marked out of date by any change to what they're worked out
 // from: its own settings, customers, scenarios, headcount and history; Production's machines, speeds and OEE; the app's
-// settings (working days, holidays…); a forecast sent in. (Registered first, so it sees every route's answer.)
+// settings (working days, holidays…); a forecast sent in; Production › Personnel (the people there). (Registered first, so it sees every route's answer.)
 const cpmStale = () => { try { db.run('UPDATE cpm_cache SET stale = 1 WHERE stale = 0'); } catch { /* none kept yet */ } };
 router.use((req, res, next) => {
   // (marked as the answer is sent, not after: done before whoever asked carries on)
-  if (req.method !== 'GET' && /^\/(cpm|settings|forecasts|plan\/(machines|speeds|oee|setup|otto))(\/|$)/.test(req.path)) {
+  if (req.method !== 'GET' && /^\/(cpm|settings|forecasts|plan\/(machines|speeds|oee|setup|otto)|prod\/personnel)(\/|$)/.test(req.path)) {
     const end = res.end; res.end = function endAndMark(...a) { if (res.statusCode < 400) cpmStale(); return end.apply(this, a); };
   }
   next();
@@ -5433,6 +5433,31 @@ router.get('/plan/learn.xlsx', h((req, res) => {
   sheets.push(howList('What Planning has learned', ['What Production has learned from the history: a sheet per finding (Findings first) — machine speeds, OEE, cards off their kind, jobs over their time, remakes, what ran late and Matching speeds — with the figures behind each.', 'Use it to check a speed or OEE before setting it in Production › Config.']));
   res.send(buildXlsx(sheets));
 }));
+// 👷 Production › Personnel: teams (shifts), and each person's speciality, permanent or agency, joined / left, long-term
+// sick and notes; the people from the contacts in the chosen departments (src/personnel.js)
+const personnel = require('./personnel');
+const persErr = (fn) => { try { return fn(); } catch (err) { if (err instanceof personnel.PersonnelError) throw new HttpError(400, err.message); throw err; } };
+router.get('/prod/personnel', h((req, res) => res.json(personnel.overview(dateKey(new Date())))));
+router.get('/prod/personnel/headcount', h((req, res) => {
+  const d = String(req.query.day || dateKey(new Date())); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new HttpError(400, 'A day (YYYY-MM-DD)');
+  res.json(personnel.headcountOn(d));
+}));
+router.post('/prod/personnel/people', h((req, res) => res.status(201).json(persErr(() => personnel.addPerson(req.body || {})))));
+router.put('/prod/personnel/person', h((req, res) => res.json(persErr(() => personnel.savePerson(req.body?.person, req.body || {})))));
+router.delete('/prod/personnel/person', h((req, res) => { personnel.removePerson(req.query.person); res.status(204).end(); }));
+router.put('/prod/personnel/place', h((req, res) => res.json(persErr(() => personnel.placePeople(req.body?.team_id ?? null, req.body?.people)))));
+// (from: Reporting's start day; capacity: Capacity's start month; each null to stop it, left out to leave it)
+router.put('/prod/personnel/feed', h((req, res) => res.json(persErr(() => {
+  const b = req.body || {};
+  if ('from' in b) personnel.setFeed(b.from);
+  if ('capacity' in b) personnel.setFeedCpm(b.capacity);
+  return { feed: personnel.feed(), feed_cpm: personnel.feedCpm() };
+}))));
+router.put('/prod/personnel/departments', h((req, res) => res.json(persErr(() => personnel.setDepartments(req.body?.departments)))));
+router.post('/prod/personnel/teams', h((req, res) => res.status(201).json(persErr(() => personnel.addTeam(req.body || {})))));
+router.patch('/prod/personnel/teams/:id', h((req, res) => res.json(persErr(() => personnel.changeTeam(req.params.id, req.body || {})))));
+router.delete('/prod/personnel/teams/:id', h((req, res) => { personnel.removeTeam(req.params.id); res.status(204).end(); }));
+
 // 📊 Production's Dashboard tab: done today (and yesterday), today's output by the hour, the KPI wastage (src/proddash.js)
 const prodDash = require('./proddash');
 router.get('/plan/dashboard', h(async (req, res) => {

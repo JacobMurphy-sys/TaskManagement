@@ -1109,6 +1109,37 @@ const TABLES = {
     updated_by  TEXT,
     updated_at  TEXT`,
 
+  // 👷 Production › Personnel: the shifts' teams (a name, e.g. "A team", its shift, e.g. "Early 06:00–14:00", and
+  // counted: its people in the headcount and the figures fed from it, or not),
+  // and what the production manager keeps about each person: their team, speciality, permanent or agency, when they
+  // joined and left, long-term sick (from when) and notes; role: the team's shift leader (otl: the OTL, aop: the
+  // A-Operator, one of each a team). person: the name as in the contacts (Production and
+  // Maintenance departments), or someone added here only (an agency temp not in the contacts).
+  personnel_teams: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT    NOT NULL,
+    shift       TEXT,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    counted     INTEGER NOT NULL DEFAULT 1,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+  personnel: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    person      TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    team_id     INTEGER REFERENCES personnel_teams(id) ON DELETE SET NULL,
+    speciality  TEXT,
+    employment  TEXT    CHECK (employment IS NULL OR employment IN ('perm', 'agency')),
+    joined_on   TEXT    ${dateCheck('joined_on')},
+    left_on     TEXT    ${dateCheck('left_on')},
+    sick        INTEGER NOT NULL DEFAULT 0,
+    sick_from   TEXT    ${dateCheck('sick_from')},
+    notes       TEXT,
+    added_here  INTEGER NOT NULL DEFAULT 0,
+    role        TEXT    CHECK (role IS NULL OR role IN ('otl', 'aop')),
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+
   // 🔧 Maintenance › Inventory: the spare parts kept for the machines. urn: its permanent number (INV-0001, from its id,
   // never typed or reused), printed on its label as a barcode; quantity: how many are on the shelf now (changed only
   // through maint_stock, so every change is kept); min_qty: reorder when it gets this low (optional).
@@ -1442,7 +1473,7 @@ function triggerSql(table) {
 }
 
 const DATA_TABLES = ['projects', 'tasks', 'notes', 'reminders', 'areas', 'ideas', 'idea_notes', 'settings',
-  'task_links', 'project_costs', 'project_team', 'project_kpis', 'lookups', 'project_phases', 'meetings', 'name_lists', 'name_list_items', 'attachments', 'kpi_manual', 'kpi_overrides', 'kpi_rows_added', 'kpi_edits', 'kpi_notes', 'plan_speeds', 'plan_machines', 'plan_pins', 'plan_oee', 'plan_otto_machines', 'plan_otto_speeds', 'plan_modifiers', 'plan_mod_shifts', 'plan_card_tags', 'plan_disp_delays', 'plan_disp_delay_jobs', 'plan_volume_rules', 'plan_volume_ext', 'cpm_customers', 'cpm_scenarios', 'people_focus', 'capex', 'maint_issues', 'tickets', 'otd_entries', 'sim_reports'];
+  'task_links', 'project_costs', 'project_team', 'project_kpis', 'lookups', 'project_phases', 'meetings', 'name_lists', 'name_list_items', 'attachments', 'kpi_manual', 'kpi_overrides', 'kpi_rows_added', 'kpi_edits', 'kpi_notes', 'plan_speeds', 'plan_machines', 'plan_pins', 'plan_oee', 'plan_otto_machines', 'plan_otto_speeds', 'plan_modifiers', 'plan_mod_shifts', 'plan_card_tags', 'plan_disp_delays', 'plan_disp_delay_jobs', 'plan_volume_rules', 'plan_volume_ext', 'cpm_customers', 'cpm_scenarios', 'people_focus', 'capex', 'maint_issues', 'tickets', 'otd_entries', 'sim_reports', 'personnel_teams', 'personnel'];
 
 // 🧳 Breakaway: every ticket, part and stock change has a uid, the same in every copy (given when it's made; older ones
 // get one here, without counting as a change), and a deletion is noted (a breakaway copy sends it to the server).

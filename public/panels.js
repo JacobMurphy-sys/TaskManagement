@@ -35,7 +35,7 @@ function panelTargets() {
   $$('#top-menu a[data-nav]').forEach((a) => { if (a.hidden || a.closest('[hidden]')) return; out.push({ key: a.getAttribute('href'), label: a.textContent.trim(), ico: '', group: 'Modules' }); });
   const may = (m) => typeof modOk !== 'function' || modOk(m);
   if (may('maint')) { const i = icoOf('maintenance'); out.push({ key: '#/maintenance/tickets', label: 'Maintenance › Machine tickets', ico: i, group: 'Tabs' }, { key: '#/maintenance/inventory', label: 'Maintenance › Inventory', ico: i, group: 'Tabs' }); }
-  if (may('planning')) [['perso', 'Perso'], ['otto', 'Matching'], ['disp', 'Dispatch'], ['insights', 'Insights']].forEach(([k, l]) => out.push({ key: `plan:${k}`, label: `Production › ${l}`, ico: icoOf('planning'), group: 'Tabs' }));
+  if (may('planning')) [['perso', 'Perso'], ['otto', 'Matching'], ['disp', 'Dispatch'], ['insights', 'Insights'], ['personnel', 'Personnel']].forEach(([k, l]) => out.push({ key: `plan:${k}`, label: `Production › ${l}`, ico: icoOf('planning'), group: 'Tabs' }));
   if (typeof KPI_TABS !== 'undefined') KPI_TABS.filter((t) => typeof kpiTabOk !== 'function' || kpiTabOk(t[0])).forEach((t) => out.push({ key: t[3], label: `Reporting › ${t[1]}`, ico: icoOf('kpi'), group: 'Tabs' }));
   if (may('cpm') && typeof CPM_TABS !== 'undefined') CPM_TABS.forEach(([k, l]) => out.push({ key: `#/cpm/${k}`, label: `Capacity › ${l}`, ico: icoOf('cpm'), group: 'Tabs' }));
   return out;

@@ -301,11 +301,23 @@ document.addEventListener('click', (e) => {
   route();
 });
 
+// My tasks (the Tasks page's first view): every ad-hoc task, as before, and the project tasks you own (with their
+// subtasks), so a task doesn't leave the page when it's put in a project. Done project tasks stay for 14 days.
+// ⊘ Hide takes projects out. Not signed in (no "you"): the ad-hoc tasks only.
+function myTasksPool(all) {
+  const me = (typeof ACCT !== 'undefined' && ACCT.account?.person) || '';
+  const since = new Date(Date.now() - 14 * 86400000).toISOString();
+  const byId = new Map(all.map((t) => [t.id, t]));
+  const owned = (t) => !!me && splitOwners(t.owner).some((o) => sameName(o, me));
+  const mineUp = (t) => { for (let x = t, n = 0; x && n < 20; x = byId.get(x.parent_id), n += 1) if (owned(x)) return true; return false; };
+  return all.filter((t) => !t.project_id || (mineUp(t) && (t.status !== 'done' || String(t.completed_at || '') >= since)));
+}
 async function renderTasks() {
   if (store.get('tasksScope', 'standalone') === 'all') return renderAllTasks();
   if (store.get('tasksScope', 'standalone') === 'lists') return renderMyLists();
-  const hide = await tasksHideFilter(await api.get('/tasks?standalone=1'), { projects: false });
+  const hide = await tasksHideFilter(myTasksPool(await api.get('/tasks')));
   const list = hide.keep;
+  const withProj = list.some((t) => t.project_id); // project tasks in view: each shows its project, and no drag to reorder (the lists are separate)
   const board = store.get('taskPageView', 'board') === 'board'; // ▦ the board first
   const hideDone = store.get('hideDoneStandalone', false);
   const focus = store.get('taskFocus', '');
@@ -316,14 +328,14 @@ async function renderTasks() {
   const pseudo = { baseline_set_at: null };
   main().innerHTML = `
     <div class="kanban-tools"><h1 style="margin:0">Tasks</h1>
-      ${tasksScopeSeg('standalone')}${hide.menu}<span class="muted small">${open} open · ad-hoc work that doesn't need a project</span><div class="spacer"></div>
+      ${tasksScopeSeg('standalone')}${hide.menu}<span class="muted small">${open} open · ad-hoc tasks, and project tasks you own</span><div class="spacer"></div>
       ${board ? subCardsToggle() : `<label class="small muted row"><input type="checkbox" data-action="toggle-hide-done-standalone" ${hideDone ? 'checked' : ''}> Hide completed</label>`}
       ${taskViewSeg(board)}</div>
     ${hide.strip}
     ${taskStripHtml(board ? list : flat, focus, { done: board || !hideDone })}
     <div class="${board ? 'task-board-wrap' : 'card task-card'}">
-      ${board ? taskBoardHtml(list, { focus, subCards: store.get('boardSubCards', false) }) : `
-        ${shown.length ? taskListHtml(shown, pseudo, hideDone) : `<div class="empty">${focus ? 'None of these right now.' : 'No tasks here yet. Add one below.'}</div>`}
+      ${board ? taskBoardHtml(list, { focus, subCards: store.get('boardSubCards', false), project: withProj }) : `
+        ${shown.length ? taskListHtml(shown, pseudo, hideDone, withProj ? { project: true, drag: false, crumb: true } : {}) : `<div class="empty">${focus ? 'None of these right now.' : 'No tasks here yet. Add one below.'}</div>`}
         <div class="add-task"><input type="text" id="add-task-input" placeholder="Add a task… (Enter)   e.g. Renew parking permit @fri !high" autocomplete="off"></div>`}
       <div class="small muted" style="margin-top:6px">${SHORTCUTS_HELP} · ${board ? 'Drag a card to another column to change its status · tick or click ○ ▶ ⛔ ✓ on a subtask · ＋ subtask adds one' : 'Click a status or priority to change it · ▾ folds a task\'s subtasks'} · Open a task to move it into a project, or to 🚀 promote it to a project of its own.</div>
     </div>`;
@@ -350,7 +362,7 @@ async function renderTasks() {
 // ▦ Board (first) or ☰ List, for both of the Tasks page's views
 const taskViewSeg = (board) => `<div class="seg" role="group" aria-label="View"><button data-action="standalone-view" data-view="board" class="${board ? 'on' : ''}" title="A column per status">Board</button><button data-action="standalone-view" data-view="list" class="${board ? '' : 'on'}" title="A checklist">List</button></div>`;
 // ✅ the Tasks page's two views: the standalone tasks, or every open task (projects' too, subtasks among them)
-const tasksScopeSeg = (on) => `<div class="seg" role="group" aria-label="Which tasks"><button type="button" data-tasks-scope="standalone" class="${on === 'standalone' ? 'on' : ''}" title="Ad-hoc tasks outside projects">Standalone</button><button type="button" data-tasks-scope="all" class="${on === 'all' ? 'on' : ''}" title="Every open task, in projects or not — filter by person or project">All open tasks</button><button type="button" data-tasks-scope="lists" class="${on === 'lists' ? 'on' : ''}" title="Your own lists: file any task in them, kanban style, apart from its status">My lists</button></div>`;
+const tasksScopeSeg = (on) => `<div class="seg" role="group" aria-label="Which tasks"><button type="button" data-tasks-scope="standalone" class="${on === 'standalone' ? 'on' : ''}" title="Your tasks: every ad-hoc task, and the project tasks you own (⊘ Hide takes projects out)">My tasks</button><button type="button" data-tasks-scope="all" class="${on === 'all' ? 'on' : ''}" title="Every open task, in projects or not — filter by person or project">All open tasks</button><button type="button" data-tasks-scope="lists" class="${on === 'lists' ? 'on' : ''}" title="Your own lists: file any task in them, kanban style, apart from its status">My lists</button></div>`;
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-tasks-scope]'); if (!b) return; store.set('tasksScope', b.dataset.tasksScope); route(); });
 
 async function renderAllTasks() {

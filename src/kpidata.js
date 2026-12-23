@@ -192,6 +192,10 @@ function typedWeekCode(value, { day = null, month = null, year = null } = {}) {
 
 // The reporting weeks of a year, in order, with their month (as the Database sheet lists them).
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
+// 👷 Production › Personnel feeding the weekly headcount: { from: 'YYYY-MM-DD' } (settings 'personnel_feed_kpi'), or null
+function personnelFeed() {
+  try { const v = JSON.parse(db.get("SELECT value FROM settings WHERE key = 'personnel_feed_kpi'")?.value || 'null'); return v && /^\d{4}-\d{2}-\d{2}$/.test(v.from || '') ? v : null; } catch { return null; }
+}
 function weeksOf(year) {
   const out = [];
   const seen = new Set();
@@ -199,10 +203,10 @@ function weeksOf(year) {
     const d = new Date(t);
     const dow = d.getUTCDay();
     if (dow === 0 || dow === 6) continue;
-    const code = weekCode(d.toISOString().slice(0, 10));
-    if (seen.has(code)) continue;
+    const day = d.toISOString().slice(0, 10); const code = weekCode(day);
+    if (seen.has(code)) { out[out.length - 1].to_day = day; continue; } // (its weekdays: from_day to to_day)
     seen.add(code);
-    out.push({ week: code, month: MONTHS[d.getUTCMonth()] });
+    out.push({ week: code, month: MONTHS[d.getUTCMonth()], from_day: day, to_day: day });
   }
   return out;
 }
@@ -528,12 +532,22 @@ function weeklyVolumes(year) {
   for (const r of db.all('SELECT * FROM kpi_overrides WHERE week LIKE ?', [`W${String(year).slice(2)}%`])) {
     const wk = r.week.toUpperCase(); if (!adjust.has(wk)) adjust.set(wk, new Map()); adjust.get(wk).set(r.col, r);
   }
+  // 👷 headcount from Production › Personnel, once it feeds Reporting (from its start week): a week's contract and temps
+  // not typed in are the people on the books on its last weekday (today, for this week), permanent and agency
+  const prsFeed = personnelFeed(); const todayKey = new Date().toISOString().slice(0, 10);
+  const prsPeople = prsFeed ? require('./personnel').people() : null;
   for (const w of weeks) {
     const o = otd.get(w.week);
     w.otd_internal = k(o?.internal); w.otd_external = k(o?.external);
     const m = manual.get(w.week) || {};
     // hours from the Protime counts when typed (worked out again, so a change of rule applies to every week)
     w.hours = m.protime ? hoursFromProtime(JSON.parse(m.protime)) ?? m.hours ?? null : m.hours ?? null; w.contract = m.contract ?? null; w.temps = m.temps ?? null;
+    if (prsFeed && w.to_day >= prsFeed.from && w.from_day <= todayKey && (w.contract === null || w.temps === null)) {
+      const hc = require('./personnel').headcountOn(w.to_day < todayKey ? w.to_day : todayKey, prsPeople);
+      w.hc_from = { contract: w.contract === null, temps: w.temps === null, day: w.to_day < todayKey ? w.to_day : todayKey };
+      if (w.contract === null) w.contract = hc.perm;
+      if (w.temps === null) w.temps = hc.agency;
+    }
     if (sf) { const c = sf.get(w.week) || {}; w.cc_critical = c.critical || 0; w.cc_major = c.major || 0; w.cc_minor = c.minor || 0; w.cc_from = 'salesforce'; } else { w.cc_critical = m.cc_critical ?? null; w.cc_major = m.cc_major ?? null; w.cc_minor = m.cc_minor ?? null; w.cc_from = 'typed'; }
     w.protime = m.protime ? JSON.parse(m.protime) : null;
     derive(w);
@@ -755,4 +769,4 @@ const hoursFromProtime = (days) => {
   return Math.round((all.reduce((a, b) => a + b, 0) * 7.5 + weekdays * 7.5) * 100) / 100;
 };
 
-module.exports = { cpsJob, whoIndex, whoNames, remakeShares, remakesByWho, scrapSource, useScrapPref, isRemakeCode, trigramOfWo, complaintsOf, ADJUSTABLE, derive, figureDetail, SOURCES, FORECASTS, DATABASE_COLUMNS, MANUAL_FIELDS, hoursFromProtime, WEEK_RE, typedWeekCode, monthIndex, otdRows, topScrap, shippedFor, weekEnd, dayOf, weekCode, weeksOf, sheetRows, readSource, storeSource, importSources, rewriteWeeks, weeklyVolumes, sourcesStatus, ensure };
+module.exports = { personnelFeed, cpsJob, whoIndex, whoNames, remakeShares, remakesByWho, scrapSource, useScrapPref, isRemakeCode, trigramOfWo, complaintsOf, ADJUSTABLE, derive, figureDetail, SOURCES, FORECASTS, DATABASE_COLUMNS, MANUAL_FIELDS, hoursFromProtime, WEEK_RE, typedWeekCode, monthIndex, otdRows, topScrap, shippedFor, weekEnd, dayOf, weekCode, weeksOf, sheetRows, readSource, storeSource, importSources, rewriteWeeks, weeklyVolumes, sourcesStatus, ensure };

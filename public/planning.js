@@ -42,8 +42,9 @@ function custPickWire(id, onApply) {
 document.addEventListener('click', (e) => { for (const d of document.querySelectorAll('details.msel[open]')) if (!d.contains(e.target)) d.open = false; });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') for (const d of document.querySelectorAll('details.msel[open]')) { d.open = false; d.querySelector('summary')?.focus(); } });
 
-// Production's three tabs: Perso (with its order — FIFO, BAU, Score, Mitigation — in a drop-down on
-// the tab), Matching, Dispatch and Insights (Learned and D+ due out, in dplus.js).
+// Production's tabs: Perso (with its order — FIFO, BAU, Score, Mitigation — in a drop-down on
+// the tab), Matching, Dispatch and Insights (Learned and D+ due out, in dplus.js); set apart, Personnel (personnel.js)
+// and Config.
 const PL_MODES = [['fifo', 'FIFO', 'By deadline only'], ['bau', 'BAU', 'By due day, then High / Normal / Low, then cut-off'], ['score', 'Score', 'Highest score first: the deadline plus the ⚖ modifiers'],
   ['mitigation', 'Mitigation', 'Save as many as possible: work orders due in the next few working days that can still make it first, then those already overdue or that would be late anyway, then those due later']];
 function plHalvesHtml(half, mode = store.get('planMode', 'fifo')) {
@@ -51,6 +52,7 @@ function plHalvesHtml(half, mode = store.get('planMode', 'fifo')) {
   return `<div class="pl-halves">
     ${tab('perso', 'Perso', half === 'perso' ? `<select id="pl-mode" title="The order the work orders are taken in — ${esc(PL_MODES.map(([, l, w]) => `${l}: ${w}`).join(' · '))}">${PL_MODES.map(([k, l]) => `<option value="${k}" ${mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select>` : '')}
     ${tab('otto', 'Matching')}${tab('disp', 'Dispatch')}${tab('insights', 'Insights')}
+    <div class="pl-half pl-half-cfg pl-half-prs ${half === 'personnel' ? 'on' : ''}"><button type="button" data-pl-half="personnel" title="The teams and shifts, and each person's details">Personnel</button></div>
     <div class="pl-half pl-half-cfg admin-only ${half === 'config' ? 'on' : ''}"><button type="button" data-pl-half="config" title="Sources, planning rules, machines, speeds, OEE and automatic plans">Config</button></div></div>`;
 }
 
@@ -121,6 +123,8 @@ async function plNoSpeed() {
 async function renderPlanning() {
   { const k = saveBar.count('Setup'); if (k && !confirm(`${k} change${k === 1 ? '' : 's'} in Config not saved yet — drop ${k === 1 ? 'it' : 'them'}?`)) return; saveBar.drop('Setup'); }
   if (['insights', 'dplus'].includes(store.get('planHalf', 'perso'))) return renderPlanInsights(); // Insights (dplus.js)
+  if (store.get('planHalf') === 'personnel') return renderPersonnel(); // 👷 Personnel: teams and shifts (personnel.js)
+  { const bar = $('#pf-bar'); if (bar && state.view === 'planning') bar.hidden = false; } // (back from Personnel: the work order finder again)
   if (store.get('planHalf') === 'maint') { store.set('planHalf', 'perso'); location.replace('#/maintenance'); return; } // 🔧 Maintenance moved to its own page
   const mode = ['bau', 'score', 'mitigation'].includes(store.get('planMode', 'fifo')) ? store.get('planMode') : 'fifo';
   // ⚙ Config: the sources, rules, machines and automatic plans — its own tab (only for whoever may change the setup)
