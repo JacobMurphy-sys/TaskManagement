@@ -75,6 +75,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'my-tasks-projects', date: '2026-12-23', area: 'projects', title: 'Your project tasks stay on the Tasks page',
+    text: 'The Tasks page now opens on My tasks: the ad-hoc tasks as before, plus the project tasks you own, so a task no longer drops off the page when it goes into a project.',
+    points: ['Each project task shows its project', 'Hide takes a project\'s tasks out of the view', 'Done project tasks stay for two weeks'] },
   { id: 'breakaway', date: '2026-12-22', area: 'platform', title: 'Breakaway: a portable copy of chosen modules',
     text: 'From the server, chosen modules can be copied into a folder that runs on its own, for example Maintenance on a laptop on the floor. The copy shows only those modules and holds only their data.',
     points: ['Made from Settings, Server: Breakaway, while SITHUB keeps working', 'The folder carries the app, its own Node.js and a start file: copy it over and double-click', 'No one\'s own work comes along: no projects, tasks, notes or messages', 'Maintenance and Ideas can be broken away so far',
