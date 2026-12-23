@@ -120,6 +120,11 @@ function savePersonNow(name, body = {}) {
   const joined = 'joined_on' in f ? f.joined_on : cur?.joined_on; const left = 'left_on' in f ? f.left_on : cur?.left_on;
   if (joined && left && left < joined) throw new PersonnelError('They left before they joined');
   if (f.role) db.run('UPDATE personnel SET role = NULL WHERE team_id IS ? AND role = ? AND person <> ? COLLATE NOCASE', [team, f.role, person]);
+  // ✎ their role as typed (the contact's role, as in Settings › People & departments; someone added here only has none)
+  if ('detail' in body) {
+    const deptList = db.get("SELECT id FROM name_lists WHERE name = 'Departments' COLLATE NOCASE");
+    db.run(`UPDATE name_list_items SET detail = ? WHERE name = ? COLLATE NOCASE ${deptList ? 'AND list_id <> ?' : ''}`, [clean(body.detail, 80), person, ...(deptList ? [deptList.id] : [])]);
+  }
   if (active !== null) {
     const deptList = db.get("SELECT id FROM name_lists WHERE name = 'Departments' COLLATE NOCASE");
     db.run(`UPDATE name_list_items SET active = ? WHERE name = ? COLLATE NOCASE ${deptList ? 'AND list_id <> ?' : ''}`, [active ? 1 : 0, person, ...(deptList ? [deptList.id] : [])]);
@@ -196,6 +201,9 @@ function setFeedCpm(from) {
 
 // ➕ someone new, added from Personnel by the production manager: a contact on the People list in Production (the
 // chosen department named like it, else "Production"), and their team, role and how they're employed here
+// a role typed as OTL or A-Operator (any case, "shift leader", "A-Op"): leading the team that way
+const leadOf = (t) => { const x = String(t || '').trim().toLowerCase(); return /^(otl|shift leader)\b/.test(x) ? 'otl' : /^a[- ]?op(erator)?\b/.test(x) ? 'aop' : null; };
+const roles = () => [...new Set(['Operator', 'OTL', 'A-Operator', ...db.all('SELECT DISTINCT detail FROM name_list_items WHERE detail IS NOT NULL AND department IS NOT NULL ORDER BY detail COLLATE NOCASE').map((r) => r.detail)])];
 function addPerson(body = {}) {
   const name = String(body.name ?? '').replace(/[,;]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
   if (!name) throw new PersonnelError('Their name');
@@ -209,16 +217,18 @@ function addPerson(body = {}) {
     let list = db.get("SELECT id FROM name_lists WHERE name = 'People' COLLATE NOCASE");
     if (!list) list = db.get("INSERT INTO name_lists (name) VALUES ('People') RETURNING id");
     const sort = db.get('SELECT coalesce(max(sort_order), -1) + 1 AS n FROM name_list_items WHERE list_id = ?', [list.id]).n;
-    db.run('INSERT INTO name_list_items (list_id, name, department, sort_order) VALUES (?, ?, ?, ?)', [list.id, name, dept, sort]);
+    const job = clean(body.job, 80);
+    db.run('INSERT INTO name_list_items (list_id, name, detail, department, sort_order) VALUES (?, ?, ?, ?, ?)', [list.id, name, job, dept, sort]);
     // (the department chosen if it wasn't: they'd not be on the board otherwise)
     const { chosen } = departments(); if (!chosen.some((x) => x.toLowerCase() === dept.toLowerCase())) setDepartments([...chosen, dept]);
-    return savePersonNow(name, { team_id: team, ...(team && body.role ? { role: body.role } : {}), ...('employment' in body ? { employment: body.employment } : {}), ...(body.joined_on ? { joined_on: body.joined_on } : {}) });
+    const lead = body.role || leadOf(job);
+    return savePersonNow(name, { team_id: team, ...(team && lead ? { role: lead } : {}), ...('employment' in body ? { employment: body.employment } : {}), ...(body.joined_on ? { joined_on: body.joined_on } : {}) });
   });
 }
 
 function overview(today) {
   const list = people();
-  return { teams: teams(), none_counted: noneCounted(), people: list, departments: departments(), specialities: specialities(), headcount: headcountOn(today, list), feed: feed(), feed_cpm: feedCpm() };
+  return { teams: teams(), none_counted: noneCounted(), roles: roles(), people: list, departments: departments(), specialities: specialities(), headcount: headcountOn(today, list), feed: feed(), feed_cpm: feedCpm() };
 }
 
 module.exports = { PersonnelError, departments, setDepartments, teams, people, headcountOn, savePerson, removePerson, placePeople, addTeam, changeTeam, removeTeam, overview, addPerson, feed, setFeed, feedCpm, setFeedCpm };

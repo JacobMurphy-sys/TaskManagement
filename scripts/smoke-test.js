@@ -1887,8 +1887,13 @@ async function waitForServer() {
     const prsD = await call('POST', '/prod/personnel/teams', { name: 'D team' });
     await assert.rejects(call('POST', '/prod/personnel/people', { name: ' ' }), /Their name/);
     await assert.rejects(call('POST', '/prod/personnel/people', { name: 'sam patel' }), /in the contacts already/);
-    const newP = await call('POST', '/prod/personnel/people', { name: 'Nia  Newman', team_id: prsD.id, role: 'otl', employment: 'agency', joined_on: '2026-12-01' });
-    assert.deepEqual([newP.person, newP.department, newP.team_id, newP.role, newP.employment, newP.in_contacts], ['Nia Newman', 'Production', prsD.id, 'otl', 'agency', true], 'added: in Production, their team and role');
+    const newP = await call('POST', '/prod/personnel/people', { name: 'Nia  Newman', team_id: prsD.id, job: 'OTL', employment: 'agency', joined_on: '2026-12-01' });
+    assert.deepEqual([newP.person, newP.department, newP.detail, newP.team_id, newP.role, newP.employment, newP.in_contacts], ['Nia Newman', 'Production', 'OTL', prsD.id, 'otl', 'agency', true], 'added: in Production, their role as typed, OTL leading their team');
+    const techP = await call('POST', '/prod/personnel/people', { name: 'Tam Tech', team_id: prsD.id, job: 'Technician' });
+    assert.deepEqual([techP.detail, techP.role], ['Technician', null], 'any role can be typed; not a leader');
+    assert.equal((await call('PUT', '/prod/personnel/person', { person: 'Tam Tech', detail: 'Senior technician' })).detail, 'Senior technician', 'the role changed later, on the contact');
+    assert.ok((await call('GET', '/prod/personnel')).roles.includes('Senior technician'), 'roles typed before are offered');
+    await call('DELETE', '/prod/personnel/person?person=Tam%20Tech');
     assert.ok((await call('GET', '/name-lists')).find((l) => l.name === 'People').items.some((x) => x.name === 'Nia Newman' && x.department === 'Production'), 'and in the contacts, on People');
     assert.ok((await call('GET', '/prod/personnel')).departments.chosen.includes('Production'), 'Production shown on the board from now');
     // ☑ a team not counted: its people left out of the headcount (and so of what it feeds)
