@@ -32,6 +32,7 @@ async function renderInventory(sub) {
   main().innerHTML = `
     <div class="kanban-tools"><h1 style="margin:0">Maintenance</h1>${mtTabsHtml('inventory')}<div class="spacer"></div>
       <button type="button" class="small inv-bk-btn" id="inv-basket" data-nl-tabs-end title="The basket: scan parts as you take them, then take them all out" aria-label="Basket${invBasketCount() ? `, ${invBasketCount()} in it` : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h18l-2 10.2a1.5 1.5 0 0 1-1.5 1.3h-11A1.5 1.5 0 0 1 5 19.2Z"/><path d="m8 9 3-5M16 9l-3-5"/><path d="M9 13v4M12 13v4M15 13v4"/></svg><span class="inv-bk-count" id="inv-bk-count" ${invBasketCount() ? '' : 'hidden'}>${invBasketCount()}</span></button>
+      <button type="button" class="small" id="inv-prints" title="The 3D prints catalogue: every part with a print code, its material and the name its print file is saved under">3D prints</button>
       <button type="button" class="small" id="inv-report" title="Stock changes between any two days, one category or all: on screen, as a one-page PDF or in Excel">Report</button>
       <button type="button" class="primary" id="inv-add" title="A new part: its number is given and its label can be printed">+ Add a part</button>
       ${ddMenu('⋯', `<button type="button" id="inv-import" title="Bring in the stores system's stock list (Excel): new parts added, the ones already here found by their part code; you see what it does first">Import the stock list…</button>
@@ -91,6 +92,7 @@ async function renderInventory(sub) {
   $('#inv-binlabels').onclick = () => invBinLabelsDialog();
   $('#inv-review').onclick = () => invReportDialog('week');
   $('#inv-report').onclick = () => invReportDialog('range');
+  $('#inv-prints').onclick = () => invPrintsDialog();
   $('#inv-abc').onclick = () => invAbcDialog();
   $('#inv-import').onclick = () => invImportPick();
   $('#inv-basket').onclick = () => { store.set('invChangeMode', 'basket'); invBasketDialog(); };
@@ -111,7 +113,7 @@ function invDrawTable() {
   const list = invShown(); const box = $('#inv-table'); if (!box) return;
   const state = (p) => (!p.quantity ? '<span class="pill inv-empty">Empty</span>' : p.low ? '<span class="pill inv-lowpill">Low</span>' : '');
   box.innerHTML = list.length ? `<div class="kdb-scroll"><table class="log inv-t"><thead><tr><th>Number</th><th title="ABC class and criticality">Class</th><th>Part</th><th>Category</th><th>Machines</th><th>From</th><th>Kept</th><th class="num">In stock</th><th></th></tr></thead><tbody>
-    ${list.map((p) => `<tr data-inv-open="${esc(p.urn)}" class="${!p.quantity ? 'inv-row-empty' : p.low ? 'inv-row-low' : ''}"><td class="nowrap"><b class="inv-urn">${esc(p.urn)}</b></td><td class="nowrap">${invAbcBadges(p)}</td><td><b>${esc(p.name)}</b>${p.print_verified ? ` <span class="pill inv-3dpill" title="3D print verified${p.print_material ? `: ${esc(p.print_material)}` : ''}${p.print_file ? ` · file ${esc(p.print_file)}` : ''}">3D</span>` : ''}${p.part_code || p.supplier_ref ? `<div class="small muted">${[p.part_code && `Code ${p.part_code}`, p.supplier_ref].filter(Boolean).map(esc).join(' · ')}</div>` : ''}</td>
+    ${list.map((p) => `<tr data-inv-open="${esc(p.urn)}" class="${!p.quantity ? 'inv-row-empty' : p.low ? 'inv-row-low' : ''}"><td class="nowrap"><b class="inv-urn">${esc(p.urn)}</b></td><td class="nowrap">${invAbcBadges(p)}</td><td><b>${esc(p.name)}</b>${p.print_verified ? ` <span class="pill inv-3dpill" title="3D print verified${p.print_material ? `: ${esc(p.print_material)}` : ''}${p.print_file ? ` · ${esc(p.print_file)}` : ''}">3D</span>` : ''}${p.part_code || p.supplier_ref ? `<div class="small muted">${[p.part_code && `Code ${p.part_code}`, p.supplier_ref].filter(Boolean).map(esc).join(' · ')}</div>` : ''}</td>
       <td class="small">${esc(p.category || '')}</td><td class="small">${esc(p.machine_group || '')}</td><td class="small">${esc(p.source || '')}</td><td class="small">${esc(p.location || '')}</td>
       <td class="num nowrap"><b class="inv-qty-n">${p.quantity}</b>${p.min_qty !== null && p.min_qty !== undefined ? `<div class="small muted">reorder at ${p.min_qty}</div>` : ''}</td>
       <td class="nowrap">${state(p)} <button type="button" class="small inv-q" data-inv-q="${esc(p.urn)}" data-n="-1" title="Take one out: opens it, ready to save" ${p.quantity ? '' : 'disabled'}>−1</button><button type="button" class="small inv-q" data-inv-q="${esc(p.urn)}" data-n="1" title="Put one in: opens it, ready to save">+1</button></td></tr>`).join('')}
@@ -168,7 +170,8 @@ async function invOpen(key, pending = null) {
             <div class="form-grid inv-3d-more" id="inv-3d-more" ${p.print_verified ? '' : 'hidden'}>
               <label class="f">Material<input type="text" name="print_material" list="inv-3d-mats" value="${esc(p.print_material || '')}" placeholder="PETG, ABS, nylon…"></label>
               <datalist id="inv-3d-mats">${[...new Set([...['PLA', 'PETG', 'ABS', 'ASA', 'Nylon (PA12)', 'Carbon-fibre nylon', 'TPU', 'Polycarbonate', 'Resin'], ...(INV?.items || []).map((x) => x.print_material).filter(Boolean)])].map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
-              <label class="f" title="The print file's code or name: how to find the file again">Print file code<input type="text" name="print_file" value="${esc(p.print_file || '')}" placeholder="e.g. 3DP-0042"></label>
+              <div class="f inv-3d-code" title="Given by SITHUB when it's first ticked: 3DP-0001, 3DP-0002… Kept if it's unticked, so ticking it again gives it back">Print code<div class="inv-3d-codev">${p.print_file ? `<b>${esc(p.print_file)}</b>` : '<span class="muted small">given when saved</span>'}</div></div>
+              ${p.print_name ? `<div class="f full inv-3d-name">Save the print file as<div class="row"><code id="inv-3d-fname">${esc(p.print_name)}</code><button type="button" class="small" id="inv-3d-copy" title="Copy the file name">Copy</button></div></div>` : ''}
             </div></div>
         </div>
         <button type="submit" hidden tabindex="-1"></button>
@@ -185,6 +188,7 @@ async function invOpen(key, pending = null) {
     $('#inv-save-what').textContent = any ? `Not saved yet: ${[stockOn ? 'the stock change' : '', det ? 'the details' : ''].filter(Boolean).join(' and ')}` : 'Nothing changed yet';
     $('#inv-save-what').classList.toggle('muted', !any); };
   form.addEventListener('input', () => setTimeout(bar)); form.addEventListener('change', () => setTimeout(bar));
+  $('#inv-3d-copy')?.addEventListener('click', () => invCopy(p.print_name, 'File name copied'));
   $('#inv-3d').addEventListener('change', () => { $('#inv-3d-more').hidden = !$('#inv-3d').checked; if ($('#inv-3d').checked) form.querySelector('[name=print_material]').focus(); });
   const after = () => (pend.set !== null ? pend.set : p.quantity + pend.change);
   const show = () => {
@@ -820,3 +824,38 @@ async function invReportDialog(mode = 'range', o = {}) {
     }
   }, true);
 })();
+
+// ---- 🖨 the 3D prints catalogue: every part with a print code (SITHUB gives it when the part is first ticked
+// 3D print verified), its material, who verified it and the name its print file is saved under -----------------------
+function invCopy(text, msg) {
+  const done = () => toast(msg);
+  try { navigator.clipboard.writeText(text).then(done, () => { prompt('Copy:', text); }); } catch { prompt('Copy:', text); }
+}
+async function invPrintsDialog() {
+  let d; try { d = await api.get('/maint/inv'); INV = d; } catch (err) { toast(err.message, 'error'); return; }
+  const all = d.items.filter((x) => x.print_file).sort((a, b) => String(a.print_file).localeCompare(String(b.print_file), undefined, { numeric: true }));
+  const mats = [...new Set(all.map((x) => x.print_material).filter(Boolean))].sort();
+  let mat = ''; let q = ''; let off = false;
+  openModal(`<div class="modal-head"><h2 style="margin:0">3D prints <span class="small muted">${all.filter((x) => x.print_verified).length} verified</span></h2><button class="icon" data-action="close-modal" title="Close">✕</button></div>
+    <p class="small muted" style="margin:0 0 8px">A part ticked <b>3D print verified</b> (in its window, under Details) gets a print code from SITHUB: 3DP-0001, 3DP-0002… Save its print file under the name shown, so it's found from here.</p>
+    <div class="row inv-pr-tools"><input type="search" id="inv-pr-q" placeholder="Find by code, part or material…" autocomplete="off">
+      ${mats.length > 1 ? `<div class="seg" id="inv-pr-mat"><button type="button" class="on" data-v="">All</button>${mats.map((m) => `<button type="button" data-v="${esc(m)}">${esc(m)}</button>`).join('')}</div>` : ''}
+      ${all.some((x) => !x.print_verified) ? '<label class="row small" style="gap:6px"><input type="checkbox" id="inv-pr-off"> Also no longer verified</label>' : ''}</div>
+    <div id="inv-pr-list"></div>`, { wide: true });
+  const draw = () => {
+    const ql = q.trim().toLowerCase();
+    const list = all.filter((x) => (off || x.print_verified) && (!mat || x.print_material === mat) && (!ql || [x.print_file, x.name, x.urn, x.print_material].some((v) => String(v || '').toLowerCase().includes(ql))));
+    $('#inv-pr-list').innerHTML = list.length ? `<div class="kdb-scroll"><table class="log inv-pr-t"><thead><tr><th>Code</th><th>Part</th><th>Material</th><th>Print file name</th><th>Verified</th><th class="num">In stock</th></tr></thead><tbody>
+      ${list.map((x) => `<tr data-inv-pr="${esc(x.urn)}" class="${x.print_verified ? '' : 'inv-pr-off'}"><td class="nowrap"><b>${esc(x.print_file)}</b></td><td><b>${esc(x.name)}</b><div class="small muted">${esc(x.urn)}${x.category ? ` · ${esc(x.category)}` : ''}</div></td>
+        <td>${esc(x.print_material || '—')}</td><td><span class="inv-pr-fname">${esc(x.print_name)}</span> <button type="button" class="small" data-inv-pr-copy="${esc(x.print_name)}" title="Copy the file name">Copy</button></td>
+        <td class="small nowrap">${x.print_verified ? `${esc(fmtDate(x.print_verified_at))}${x.print_verified_by ? `<div class="muted">${esc(x.print_verified_by)}</div>` : ''}` : '<span class="muted">no longer</span>'}</td><td class="num">${x.quantity}</td></tr>`).join('')}</tbody></table></div>
+      <div class="small muted" style="margin-top:6px">${list.length} of ${all.length} · click a part to open it</div>`
+      : `<div class="empty">${all.length ? 'Nothing matches.' : 'No 3D prints yet: tick 3D print verified in a part\'s window, under Details.'}</div>`;
+    $$('[data-inv-pr-copy]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); invCopy(b.dataset.invPrCopy, 'File name copied'); }; });
+    $$('[data-inv-pr]').forEach((r) => { r.onclick = () => invOpen(r.dataset.invPr); });
+  };
+  $('#inv-pr-q').oninput = (e) => { q = e.target.value; draw(); };
+  $$('#inv-pr-mat [data-v]').forEach((b) => { b.onclick = () => { mat = b.dataset.v; $$('#inv-pr-mat [data-v]').forEach((x) => x.classList.toggle('on', x === b)); draw(); }; });
+  if ($('#inv-pr-off')) $('#inv-pr-off').onchange = (e) => { off = e.target.checked; draw(); };
+  draw(); $('#inv-pr-q').focus();
+}

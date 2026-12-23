@@ -1138,7 +1138,16 @@ const INV_REASONS = { added: 'Added', used: 'Used', received: 'Received', count:
 const invText = (v, max = 200) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max); return t || null; };
 const invInt = (v, what) => { if (v === null || v === undefined || v === '') return null; const n = Number(v); if (!Number.isInteger(n) || n < 0 || n > 1e6) throw new HttpError(400, `${what}: a whole number, 0 or more`); return n; };
 // low: some left, at or under the reorder level; none left is empty, not low as well
-const invOut = (p) => (p ? { ...p, low: p.quantity > 0 && p.min_qty !== null && p.min_qty !== undefined && p.quantity <= p.min_qty } : null);
+// 🖨 a 3D print's code: 3DP-0001, 3DP-0002… in turn, never given twice (even after a part is deleted)
+function print3dCode() {
+  const used = db.all("SELECT print_file FROM maint_parts WHERE print_file LIKE '3DP-%'").map((r) => Number((r.print_file.match(/^3DP-(\d+)$/i) || [])[1]) || 0);
+  const n = Math.max(Number(getSetting('print3d_seq')) || 0, ...used, 0) + 1;
+  setSetting('print3d_seq', String(n));
+  return `3DP-${String(n).padStart(4, '0')}`;
+}
+// the name to save its print file under: the code and the part's name, without the characters a file name can't have
+const print3dName = (p) => (p?.print_file ? `${p.print_file} ${String(p.name || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()}`.trim() : null);
+const invOut = (p) => (p ? { ...p, print_name: print3dName(p), low: p.quantity > 0 && p.min_qty !== null && p.min_qty !== undefined && p.quantity <= p.min_qty } : null);
 // the day a change happened, when it isn't today (a delivery booked in later): YYYY-MM-DD, not in the future
 const invOn = (v) => {
   if (v === undefined || v === null || v === '') return null;
@@ -1179,7 +1188,6 @@ const invPartFields = (b, creating) => {
   // 3D print verified: a tick, with what it's printed in and the print file's code
   if ('print_verified' in b) f.print_verified = [true, 1, '1', 'on', 'true'].includes(b.print_verified) ? 1 : 0;
   if ('print_material' in b) f.print_material = invText(b.print_material, 80);
-  if ('print_file' in b) f.print_file = invText(b.print_file, 120);
   if (creating || 'name' in f) if (!f.name) throw new HttpError(400, 'The part needs a name');
   return f;
 };
@@ -1494,6 +1502,7 @@ router.patch('/maint/inv/:id', h((req, res) => {
   const quiet = {}; for (const k of ['unit_cost', 'criticality', 'currency', 'print_verified', 'print_material', 'print_file']) if (k in f) { quiet[k] = f[k]; delete f[k]; }
   // ticked: who and when; unticked: cleared (the material and file stay, for when it's verified again)
   if ('print_verified' in quiet) Object.assign(quiet, quiet.print_verified ? { print_verified_at: nowIso(), print_verified_by: whoIs(req) } : { print_verified_at: null, print_verified_by: null });
+  if (quiet.print_verified && !p.print_file) quiet.print_file = print3dCode(); // first ticked: its print code
   if ('unit_cost' in quiet || 'currency' in quiet) quiet.price_at = nowIso();
   if (Object.keys(quiet).length) db.run(`UPDATE maint_parts SET ${Object.keys(quiet).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, [...Object.values(quiet), p.id]);
   if (Object.keys(f).length) updateRow('maint_parts', p.id, { ...f, updated_at: nowIso() });
