@@ -52,7 +52,7 @@ function otdFormHtml(d) {
   const e = otdState.editing; const one = otdOne(); const n = otdState.wos.length; const any = e ? !!otdState.wo : n > 0;
   return `<h2 style="margin-top:0">${e ? `Change the delay on ${esc(e.wo)}` : n > 1 ? `Log ${n} late deliveries` : 'Log a late delivery'}</h2>
     <div class="otd-l"><span class="row" style="gap:8px;align-items:baseline"><label for="otd-wo">${n ? 'Add another work order' : 'Work order'}</label>${e ? '' : '<span class="spacer"></span><button type="button" class="link small" id="otd-paste-open" title="Paste a list of work orders, e.g. a column copied from Excel, to log them with the same delay">Paste a list…</button>'}</span>
-      <div class="otd-search"><input id="otd-wo" type="text" autocomplete="off" spellcheck="false" placeholder="${n ? 'Type another to log it with the same delay' : 'Type a work order or customer, e.g. CADXS…'}" value="${esc(e ? otdState.wo?.wo || '' : '')}">
+      <div class="otd-search"><input id="otd-wo" type="text" autocomplete="off" spellcheck="false" placeholder="${n ? 'Scan or type another to log it with the same delay' : 'Scan a work order, or type one or a customer, e.g. CADXS…'}" value="${esc(e ? otdState.wo?.wo || '' : '')}">
         <div class="otd-sugg" id="otd-sugg" hidden></div></div></div>
     <div class="otd-paste" id="otd-paste" hidden><textarea id="otd-paste-text" rows="4" spellcheck="false" placeholder="One work order per line (or with spaces or commas between), e.g. pasted from Excel"></textarea>
       <div class="row" style="gap:8px;margin-top:6px"><button type="button" class="primary" id="otd-paste-add">Add these</button><button type="button" id="otd-paste-cancel">Cancel</button></div></div>
@@ -106,6 +106,11 @@ function otdWosTable() {
       <td><input type="text" data-otd-mwk="${esc(w.wo)}" value="${esc(w.week_typed ?? w.week ?? '')}" title="The week it was due out; change it if it belongs to another week"></td>
       <td><button type="button" class="icon" data-otd-drop="${esc(w.wo)}" title="Take it off">✕</button></td></tr>`).join('')}</tbody></table></div>
     <div class="row small muted" style="gap:8px;margin-top:4px"><span>${ws.length} work orders · ${OTDN(total)} cards</span><span class="spacer"></span><button type="button" class="link small" id="otd-drop-all">Clear the list</button></div></div>`;
+}
+// a scanned or typed whole work order: letters and digits, at least 8, its job name's PER part taken off
+function otdWhole(t) {
+  const v = String(t || '').trim().toUpperCase().replace(/[\s/_-]*PER\d+$/, '');
+  return /^[A-Z0-9]{8,}$/.test(v) && /\d{4}/.test(v) ? v : null;
 }
 let otdWeekMonths = new Map();
 const otdMonthOf = (wk) => otdWeekMonths.get(wk) || '';
@@ -166,11 +171,23 @@ function wireOtd(d) {
     }
   });
   form.addEventListener('otd-redraw', redraw);
+  // a scan made while nothing is being typed in goes into the work order box
+  if (!otdKeysOn) {
+    otdKeysOn = true;
+    document.addEventListener('keydown', function otdKeys(e) {
+      const box = $('#otd-wo');
+      if (!box) { document.removeEventListener('keydown', otdKeys); otdKeysOn = false; return; }
+      if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || !/[A-Za-z0-9]/.test(e.key)) return;
+      if (e.target.closest?.('input, textarea, select, [contenteditable="true"], dialog[open]')) return;
+      box.focus();
+    }, true);
+  }
 }
+let otdKeysOn = false;
 
 function wireOtdForm(d) {
   const form = $('#otd-form'); const inp = $('#otd-wo'); const box = $('#otd-sugg');
-  let list = []; let sel = -1; let timer = null; let seq = 0;
+  let list = []; let sel = -1; let timer = null; let seq = 0; let moved = false; // moved: a suggestion chosen with the arrows
   const show = () => {
     box.hidden = !list.length && !inp.value.trim();
     box.innerHTML = list.length ? list.map((w, i) => `<button type="button" class="otd-s${i === sel ? ' on' : ''}" data-i="${i}">
@@ -179,23 +196,40 @@ function wireOtdForm(d) {
       : inp.value.trim().length >= 2 ? '<div class="otd-s none small muted">No work order like that on the planner (open, or finished in the last 4 weeks)</div>' : '';
   };
   const redraw = () => form.dispatchEvent(new Event('otd-redraw'));
-  const pick = (w) => {
+  const pick = (w, { scan = false } = {}) => {
     const fill = (full) => { const x = otdState.editing ? otdState.wo : otdState.wos.find((y) => y.wo === w.wo); if (x) Object.assign(x, full, { logged: x.logged }); redraw(); };
     if (otdState.editing) otdState.wo = { ...w, week: w.week || null };
-    else if (otdState.wos.some((x) => x.wo === w.wo)) { toast(`${w.wo} is already in the list`); }
-    else otdState.wos.push({ ...w, week: w.week || null });
+    else if (otdState.wos.some((x) => x.wo === w.wo)) { toast(`${w.wo} is already in the list`, 'error'); }
+    else { otdState.wos.push({ ...w, week: w.week || null }); if (scan) toast(`${w.wo} added (${otdState.wos.length} in the list)`); }
     if (!w.week) api.get(`/kpi/otd/wo/${encodeURIComponent(w.wo)}`).then(fill).catch(() => {});
     redraw();
-    setTimeout(() => (otdState.editing || otdState.wos.length === 1 ? $('[data-otd-type]') : $('#otd-wo'))?.focus(), 0);
+    // after a scan the box stays ready for the next one
+    setTimeout(() => (!scan && (otdState.editing || otdState.wos.length === 1) ? $('[data-otd-type]') : $('#otd-wo'))?.focus(), 0);
   };
   inp.addEventListener('input', () => {
     if (otdState.editing && otdState.wo && inp.value.trim().toUpperCase() !== otdState.wo.wo) { otdState.wo = null; $('#otd-wo-card').innerHTML = ''; $('.otd-fields').hidden = true; }
-    clearTimeout(timer); const q = inp.value.trim();
+    clearTimeout(timer); moved = false; const q = inp.value.trim();
     if (q.length < 2) { list = []; sel = -1; show(); return; }
     timer = setTimeout(async () => { const n = ++seq; try { const r = await api.get(`/kpi/otd/wo?q=${encodeURIComponent(q)}`); if (n !== seq) return; list = r; sel = r.length ? 0 : -1; show(); } catch { /* typing on */ } }, 160);
   });
-  inp.addEventListener('keydown', (e) => {
+  // 🔫 a scanner types the whole work order (or its job name, WO + PER…) and Enter, faster than the suggestions
+  // come: Enter on a whole work order adds it straight away, without waiting for them
+  inp.addEventListener('keydown', async (e) => {
+    if (e.key === 'Enter') {
+      const typed = inp.value.trim();
+      const whole = otdWhole(typed);
+      if (whole && !moved) {
+        e.preventDefault(); clearTimeout(timer); seq++; inp.value = ''; list = []; sel = -1; box.hidden = true;
+        try {
+          const r = await api.post('/kpi/otd/lookup', { text: whole });
+          if (r.found[0]) pick(r.found[0], { scan: true });
+          else toast(`${whole} isn't known to the planner (open, or finished in the last 4 weeks)`, 'error');
+        } catch (err) { toast(err.message, 'error'); }
+        return;
+      }
+    }
     if (box.hidden || !list.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') moved = true;
     if (e.key === 'ArrowDown') { sel = (sel + 1) % list.length; show(); e.preventDefault(); }
     else if (e.key === 'ArrowUp') { sel = (sel - 1 + list.length) % list.length; show(); e.preventDefault(); }
     else if (e.key === 'Enter' && sel >= 0) { e.preventDefault(); pick(list[sel]); }
