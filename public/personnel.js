@@ -1,0 +1,132 @@
+'use strict';
+// 👷 Production › Personnel: the production manager's teams (shifts) as bins, everyone from the contacts in the chosen
+// departments (Production and Maintenance to start with) dragged between them; a person's window keeps their
+// speciality, permanent or agency, when they joined and left, long-term sick and notes. The counts on top are the
+// headcount (src/personnel.js), for Reporting and Capacity to take later.
+
+const PRS = { data: null, drag: null };
+const prsToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const prsLeft = (p) => !!p.left_on && p.left_on <= prsToday();
+const prsSoon = (p) => !!p.joined_on && p.joined_on > prsToday();
+
+async function renderPersonnel() {
+  store.set('planHalf', 'personnel');
+  const d = await api.get('/prod/personnel'); PRS.data = d;
+  const q = String(store.get('prsFind', '') || '').trim().toLowerCase();
+  const leavers = store.get('prsLeavers', false);
+  const hc = d.headcount; const n = (v) => `<b>${v}</b>`;
+  const match = (p) => !q || `${p.person} ${p.speciality || ''} ${p.department || ''}`.toLowerCase().includes(q);
+  const shown = d.people.filter((p) => (leavers || !prsLeft(p)) && match(p));
+  const leftN = d.people.filter(prsLeft).length;
+  const card = (p) => `<div class="prs-card ${prsLeft(p) ? 'is-left' : ''} ${p.sick ? 'is-sick' : ''}" draggable="true" data-prs-person="${esc(p.person)}" tabindex="0" title="Open ${esc(p.person)}'s details · drag to another team">
+      <div class="prs-name">${personDot(p.person)}<span>${esc(p.person)}</span></div>
+      <div class="prs-tags">${p.speciality ? `<span class="prs-tag">${esc(p.speciality)}</span>` : ''}${p.employment === 'agency' ? '<span class="prs-tag agency">Agency</span>' : ''}${p.sick ? '<span class="prs-tag sick" title="Long-term sick">LT sick</span>' : ''}${prsLeft(p) ? `<span class="prs-tag left">Left ${esc(fmtDate(p.left_on))}</span>` : ''}${prsSoon(p) ? `<span class="prs-tag soon">Starts ${esc(fmtDate(p.joined_on))}</span>` : ''}${!p.in_contacts ? '<span class="prs-tag muted" title="Added here, not in the contacts">Added here</span>' : ''}</div></div>`;
+  const bin = (t) => {
+    const ppl = shown.filter((p) => (p.team_id ?? null) === (t ? t.id : null));
+    const onBooks = d.people.filter((p) => (p.team_id ?? null) === (t ? t.id : null) && !prsLeft(p) && !prsSoon(p));
+    const sick = onBooks.filter((p) => p.sick).length;
+    return `<section class="prs-bin ${t ? '' : 'prs-none'}" data-prs-bin="${t ? t.id : ''}">
+      <header class="prs-bin-h">${t ? `<span class="prs-bin-name" data-prs-team="rename" data-id="${t.id}" title="Rename">${esc(t.name)}</span>` : '<span class="prs-bin-name">Not in a team</span>'}
+        <span class="prs-bin-n" title="On the books${sick ? `, ${sick} long-term sick` : ''}">${onBooks.length}${sick ? ` <span class="prs-sickn">−${sick}</span>` : ''}</span>
+        ${t ? `<span class="prs-bin-tools"><button type="button" class="icon" data-prs-team="left" data-id="${t.id}" title="Move it left">‹</button><button type="button" class="icon" data-prs-team="right" data-id="${t.id}" title="Move it right">›</button><button type="button" class="icon" data-prs-team="delete" data-id="${t.id}" title="Remove the team (its people go to Not in a team)">✕</button></span>` : ''}</header>
+      ${t ? `<button type="button" class="prs-shift link small" data-prs-team="shift" data-id="${t.id}" title="The shift: e.g. Early 06:00–14:00">${t.shift ? esc(t.shift) : '+ its shift'}</button>` : '<div class="prs-shift small muted">Drag people into a team</div>'}
+      <div class="prs-drop">${ppl.map(card).join('') || '<div class="prs-empty small muted">Drop someone here</div>'}</div></section>`;
+  };
+  const tile = (label, v, sub = '') => `<div class="prs-tile"><span>${label}</span>${n(v)}${sub ? `<small>${sub}</small>` : ''}</div>`;
+  main().innerHTML = `
+    <div class="kanban-tools"><h1 style="margin:0">Production</h1>${plHalvesHtml('personnel')}<div class="spacer"></div>
+      <input type="search" id="prs-find" placeholder="Find a person…" title="Find by name, speciality or department" value="${esc(store.get('prsFind', '') || '')}" autocomplete="off" aria-label="Find a person">
+      <label class="small muted row nowrap" title="Show the people who have left (${leftN})"><input type="checkbox" data-prs-leavers ${leavers ? 'checked' : ''}> Leavers${leftN ? ` (${leftN})` : ''}</label>
+      ${ddMenu('⋯', `<button type="button" data-prs-add>+ Add someone not in the contacts…</button><button type="button" data-prs-depts>Departments shown…</button>`, { title: 'Add a person, or choose the departments shown', cls: 'prs-more' })}</div>
+    <div class="prs-tiles">${tile('On the books', hc.total)}${tile('Permanent', hc.perm)}${tile('Agency', hc.agency)}${tile('Long-term sick', hc.sick)}${tile('At work', hc.at_work, 'on the books, less long-term sick')}
+      <p class="small muted prs-src">From the contacts in ${d.departments.chosen.length ? d.departments.chosen.map(esc).join(' and ') : '<b>no department yet</b>'}${hc.no_employment ? ` · ${hc.no_employment} not marked permanent or agency (counted as permanent)` : ''}</p></div>
+    <div class="prs-board">${bin(null)}${d.teams.map(bin).join('')}
+      <section class="prs-bin prs-new"><input type="text" id="prs-newteam" placeholder="+ New team (name, Enter)" maxlength="60" autocomplete="off" aria-label="New team"></section></div>`;
+  prsWire();
+}
+
+function prsWire() {
+  const m = main();
+  m.onclick = async (e) => {
+    const hf = e.target.closest('[data-pl-half]'); if (hf) { store.set('planHalf', hf.dataset.plHalf); renderPlanning(); return; }
+    if (e.target.closest('[data-prs-add]')) { e.target.closest('details')?.removeAttribute('open'); const name = prompt('Their name (someone not in the contacts, e.g. an agency temp)'); if (!name || !name.trim()) return; try { await api.put('/prod/personnel/person', { person: name.trim(), added_here: true }); await renderPersonnel(); prsOpen(name.trim()); } catch (err) { toast(err.message, 'error'); } return; }
+    if (e.target.closest('[data-prs-depts]')) { e.target.closest('details')?.removeAttribute('open'); prsDepts(); return; }
+    const tb = e.target.closest('[data-prs-team]');
+    if (tb) {
+      const id = Number(tb.dataset.id); const t = PRS.data.teams.find((x) => x.id === id); const act = tb.dataset.prsTeam;
+      try {
+        if (act === 'rename') { const name = prompt('The team\'s name', t.name); if (!name || !name.trim() || name.trim() === t.name) return; await api.patch(`/prod/personnel/teams/${id}`, { name: name.trim() }); }
+        else if (act === 'shift') { const shift = prompt('Its shift (e.g. Early 06:00–14:00); empty for none', t.shift || ''); if (shift === null) return; await api.patch(`/prod/personnel/teams/${id}`, { shift }); }
+        else if (act === 'left' || act === 'right') await api.patch(`/prod/personnel/teams/${id}`, { move: act === 'left' ? -1 : 1 });
+        else if (act === 'delete') { if (!confirm(`Remove the team “${t.name}”? Its people go to Not in a team.`)) return; await api.del(`/prod/personnel/teams/${id}`); }
+        await renderPersonnel();
+      } catch (err) { toast(err.message, 'error'); }
+      return;
+    }
+    const c = e.target.closest('[data-prs-person]'); if (c) prsOpen(c.dataset.prsPerson);
+  };
+  m.onkeydown = (e) => { const c = e.target.closest?.('[data-prs-person]'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); prsOpen(c.dataset.prsPerson); } };
+  $('[data-prs-leavers]', m)?.addEventListener('change', (e) => { store.set('prsLeavers', e.target.checked); renderPersonnel(); });
+  let ft = null; $('#prs-find', m)?.addEventListener('input', (e) => { clearTimeout(ft); ft = setTimeout(async () => { store.set('prsFind', e.target.value); await renderPersonnel(); const f = $('#prs-find'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 250); });
+  $('#prs-newteam', m)?.addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter' || !e.target.value.trim()) return;
+    try { await api.post('/prod/personnel/teams', { name: e.target.value.trim() }); await renderPersonnel(); $('#prs-newteam')?.focus(); } catch (err) { toast(err.message, 'error'); }
+  });
+  // drag a person into another team (dropped on someone: before them)
+  m.ondragstart = (e) => { const c = e.target.closest?.('[data-prs-person]'); if (!c) return; PRS.drag = c.dataset.prsPerson; c.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', PRS.drag); } catch { /* */ } };
+  m.ondragend = () => { PRS.drag = null; $$('.prs-card.dragging, .prs-bin.over', m).forEach((x) => x.classList.remove('dragging', 'over')); };
+  m.ondragover = (e) => { const b = e.target.closest?.('[data-prs-bin]'); if (!b || !PRS.drag) return; e.preventDefault(); $$('.prs-bin.over', m).forEach((x) => x !== b && x.classList.remove('over')); b.classList.add('over'); };
+  m.ondrop = async (e) => {
+    const b = e.target.closest?.('[data-prs-bin]'); if (!b || !PRS.drag) return; e.preventDefault();
+    const who = PRS.drag; PRS.drag = null; b.classList.remove('over');
+    const before = e.target.closest('[data-prs-person]')?.dataset.prsPerson;
+    const names = [...b.querySelectorAll('[data-prs-person]')].map((x) => x.dataset.prsPerson).filter((x) => x !== who);
+    const at = before && before !== who ? names.indexOf(before) : -1;
+    names.splice(at < 0 ? names.length : at, 0, who);
+    try { await api.put('/prod/personnel/place', { team_id: b.dataset.prsBin ? Number(b.dataset.prsBin) : null, people: names }); await renderPersonnel(); } catch (err) { toast(err.message, 'error'); renderPersonnel(); }
+  };
+}
+
+// one person's window: their team, speciality, permanent or agency, joined / left, long-term sick, notes
+function prsOpen(name) {
+  const d = PRS.data; const p = d.people.find((x) => x.person.toLowerCase() === String(name).toLowerCase()); if (!p) return;
+  openModal(`<div class="modal-head"><h2 style="margin:0">${personDot(p.person)} ${esc(p.person)}</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <p class="small muted">${p.in_contacts ? `${esc(p.department || '')}${p.detail ? ` · ${esc(p.detail)}` : ''} · from the contacts` : 'Added here (not in the contacts)'}</p>
+    <form id="prs-form" class="prs-form">
+      <label class="f">Team<select name="team_id"><option value="">Not in a team</option>${d.teams.map((t) => `<option value="${t.id}" ${p.team_id === t.id ? 'selected' : ''}>${esc(t.name)}${t.shift ? ` · ${esc(t.shift)}` : ''}</option>`).join('')}</select></label>
+      <label class="f">Speciality<input name="speciality" list="prs-specs" value="${esc(p.speciality || '')}" maxlength="60" placeholder="e.g. DOD, Laser, Matching, Dispatch, Electrical" autocomplete="off"><datalist id="prs-specs">${d.specialities.map((s) => `<option value="${esc(s)}">`).join('')}</datalist></label>
+      <label class="f">Employed as<select name="employment"><option value="">Not set</option><option value="perm" ${p.employment === 'perm' ? 'selected' : ''}>Permanent</option><option value="agency" ${p.employment === 'agency' ? 'selected' : ''}>Agency / temporary</option></select></label>
+      <div class="prs-dates"><label class="f">Joined the company<input type="date" name="joined_on" value="${esc(p.joined_on || '')}"></label>
+        <label class="f">Left the company<input type="date" name="left_on" value="${esc(p.left_on || '')}"></label></div>
+      <div class="prs-sickrow"><label class="row"><input type="checkbox" name="sick" ${p.sick ? 'checked' : ''}> Long-term sick</label>
+        <label class="f prs-sickfrom" ${p.sick ? '' : 'hidden'}>Since<input type="date" name="sick_from" value="${esc(p.sick_from || '')}"></label></div>
+      <label class="f">Notes<textarea name="notes" rows="5" maxlength="4000" placeholder="Training, restrictions, anything to remember">${esc(p.notes || '')}</textarea></label>
+      <div class="row" style="margin-top:10px">${p.id && !p.in_contacts ? '<button type="button" class="danger" data-prs-remove>Remove from the list</button>' : ''}<span class="spacer"></span><button type="button" data-action="close-modal">Cancel</button><button type="submit" class="primary">Save</button></div>
+    </form>`);
+  const f = $('#prs-form');
+  f.sick.addEventListener('change', () => { $('.prs-sickfrom', f).hidden = !f.sick.checked; });
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = { person: p.person, team_id: f.team_id.value ? Number(f.team_id.value) : null, speciality: f.speciality.value, employment: f.employment.value || null,
+      joined_on: f.joined_on.value || null, left_on: f.left_on.value || null, sick: f.sick.checked, sick_from: f.sick.checked ? f.sick_from.value || null : null, notes: f.notes.value };
+    try { await api.put('/prod/personnel/person', body); closeModal(); toast('Saved'); renderPersonnel(); } catch (err) { toast(err.message, 'error'); }
+  });
+  $('[data-prs-remove]', f)?.addEventListener('click', async () => {
+    if (!confirm(`Take ${p.person} off the list? Their details here go too.`)) return;
+    try { await api.del(`/prod/personnel/person?person=${encodeURIComponent(p.person)}`); closeModal(); renderPersonnel(); } catch (err) { toast(err.message, 'error'); }
+  });
+}
+
+// the departments whose people are shown (from the contacts)
+function prsDepts() {
+  const { all, chosen } = PRS.data.departments;
+  const on = (x) => chosen.some((c) => c.toLowerCase() === x.toLowerCase());
+  openModal(`<div class="modal-head"><h2 style="margin:0">Departments shown</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <p class="small muted">Everyone in the contacts with one of these departments is on the Personnel board. Departments are given to people in Settings › People &amp; departments.</p>
+    <div class="prs-deptlist">${all.length ? all.map((x) => `<label class="row"><input type="checkbox" value="${esc(x)}" ${on(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('') : '<p class="muted">No departments yet.</p>'}</div>
+    <div class="row" style="margin-top:10px"><span class="spacer"></span><button type="button" data-action="close-modal">Cancel</button><button type="button" class="primary" data-prs-depts-save>Save</button></div>`);
+  $('[data-prs-depts-save]').onclick = async () => {
+    const list = $$('#modal-body .prs-deptlist input:checked').map((x) => x.value);
+    try { await api.put('/prod/personnel/departments', { departments: list }); closeModal(); renderPersonnel(); } catch (err) { toast(err.message, 'error'); }
+  };
+}

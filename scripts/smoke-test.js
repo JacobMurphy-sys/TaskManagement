@@ -1823,6 +1823,38 @@ async function waitForServer() {
     await call('DELETE', `/name-lists/${sup.id}`);
     assert.equal((await call('GET', '/name-lists')).length, 2);
     assert.equal((await call('GET', `/tasks/${ot.id}`)).owner, 'Sam Patel, Maint Eng', 'deleting a list leaves task owners alone');
+    // ---- 👷 Production › Personnel: people from the contacts in the chosen departments, teams, details, headcount
+    let prs = await call('GET', '/prod/personnel');
+    assert.deepEqual(prs.departments.chosen, [], 'no Production or Maintenance department here: none chosen to start');
+    assert.ok(prs.departments.all.includes('Maint Eng'), 'the departments there are');
+    await call('PUT', '/prod/personnel/departments', { departments: ['Maint Eng'] });
+    prs = await call('GET', '/prod/personnel');
+    assert.deepEqual(prs.people.map((x) => x.person), ['Sam Patel'], 'the contacts in the chosen department');
+    const prsA = await call('POST', '/prod/personnel/teams', { name: 'A team', shift: 'Early 06:00-14:00' });
+    const prsB = await call('POST', '/prod/personnel/teams', { name: 'B team' });
+    await assert.rejects(call('POST', '/prod/personnel/teams', { name: ' ' }), /name/);
+    assert.deepEqual((await call('PATCH', `/prod/personnel/teams/${prsB.id}`, { move: -1 })).sort_order, 0, 'a team moved left');
+    await call('PUT', '/prod/personnel/person', { person: 'Kris Temp', added_here: true, employment: 'agency', joined_on: '2026-01-05' });
+    await call('PUT', '/prod/personnel/place', { team_id: prsA.id, people: ['Kris Temp', 'Sam Patel'] });
+    prs = await call('GET', '/prod/personnel');
+    assert.deepEqual(prs.people.filter((x) => x.team_id === prsA.id).map((x) => x.person), ['Kris Temp', 'Sam Patel'], 'placed in a team, in order');
+    assert.equal(prs.people.find((x) => x.person === 'Kris Temp').in_contacts, false, 'someone added here only');
+    const samP = await call('PUT', '/prod/personnel/person', { person: 'sam patel', speciality: 'DOD', employment: 'perm', joined_on: '2020-04-01', sick: true, sick_from: '2026-11-02', notes: 'Back in the new year' });
+    assert.deepEqual([samP.person, samP.speciality, samP.sick, samP.team_id], ['Sam Patel', 'DOD', true, prsA.id], 'details kept, the team too (name in any case)');
+    await assert.rejects(call('PUT', '/prod/personnel/person', { person: 'Sam Patel', left_on: '2019-01-01' }), /left before they joined/);
+    await assert.rejects(call('PUT', '/prod/personnel/person', { person: 'Sam Patel', employment: 'contractor' }), /Permanent or agency/);
+    await assert.rejects(call('PUT', '/prod/personnel/person', { person: 'Sam Patel', joined_on: '1/4/2020' }), /a date/);
+    let hc = await call('GET', '/prod/personnel/headcount?day=2026-12-01');
+    assert.deepEqual([hc.total, hc.perm, hc.agency, hc.sick, hc.at_work], [2, 1, 1, 1, 1], 'the headcount on a day');
+    hc = await call('GET', '/prod/personnel/headcount?day=2025-12-01');
+    assert.deepEqual([hc.total, hc.sick], [1, 0], 'before Kris joined, and before Sam was off sick');
+    await call('PUT', '/prod/personnel/person', { person: 'Kris Temp', left_on: '2026-06-30' });
+    assert.equal((await call('GET', '/prod/personnel/headcount?day=2026-07-01')).total, 1, 'a leaver no longer counts');
+    assert.equal((await call('PUT', '/prod/personnel/person', { person: 'Sam Patel', sick: false })).sick_from, null, 'not sick: no date either');
+    await call('DELETE', `/prod/personnel/teams/${prsA.id}`);
+    assert.equal((await call('GET', '/prod/personnel')).people.find((x) => x.person === 'Sam Patel').team_id, null, 'a removed team\'s people are in no team');
+    await call('DELETE', '/prod/personnel/person?person=Kris%20Temp');
+    assert.ok(!(await call('GET', '/prod/personnel')).people.some((x) => x.person === 'Kris Temp'), 'someone added here taken off');
     // meeting actions and the export's team counts handle several owners
     const om = await call('POST', '/meetings', { project_id: ownP.id, title: 'Owners', held_at: new Date().toISOString() });
     assert.equal((await call('POST', `/meetings/${om.id}/actions`, { title: 'Both of you', owner: 'Sam Patel; Alex' })).owner, 'Sam Patel, Alex');

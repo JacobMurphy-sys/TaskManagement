@@ -5431,6 +5431,23 @@ router.get('/plan/learn.xlsx', h((req, res) => {
   sheets.push(howList('What Planning has learned', ['What Production has learned from the history: a sheet per finding (Findings first) — machine speeds, OEE, cards off their kind, jobs over their time, remakes, what ran late and Matching speeds — with the figures behind each.', 'Use it to check a speed or OEE before setting it in Production › Config.']));
   res.send(buildXlsx(sheets));
 }));
+// 👷 Production › Personnel: teams (shifts), and each person's speciality, permanent or agency, joined / left, long-term
+// sick and notes; the people from the contacts in the chosen departments (src/personnel.js)
+const personnel = require('./personnel');
+const persErr = (fn) => { try { return fn(); } catch (err) { if (err instanceof personnel.PersonnelError) throw new HttpError(400, err.message); throw err; } };
+router.get('/prod/personnel', h((req, res) => res.json(personnel.overview(dateKey(new Date())))));
+router.get('/prod/personnel/headcount', h((req, res) => {
+  const d = String(req.query.day || dateKey(new Date())); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new HttpError(400, 'A day (YYYY-MM-DD)');
+  res.json(personnel.headcountOn(d));
+}));
+router.put('/prod/personnel/person', h((req, res) => res.json(persErr(() => personnel.savePerson(req.body?.person, req.body || {})))));
+router.delete('/prod/personnel/person', h((req, res) => { personnel.removePerson(req.query.person); res.status(204).end(); }));
+router.put('/prod/personnel/place', h((req, res) => res.json(persErr(() => personnel.placePeople(req.body?.team_id ?? null, req.body?.people)))));
+router.put('/prod/personnel/departments', h((req, res) => res.json(persErr(() => personnel.setDepartments(req.body?.departments)))));
+router.post('/prod/personnel/teams', h((req, res) => res.status(201).json(persErr(() => personnel.addTeam(req.body || {})))));
+router.patch('/prod/personnel/teams/:id', h((req, res) => res.json(persErr(() => personnel.changeTeam(req.params.id, req.body || {})))));
+router.delete('/prod/personnel/teams/:id', h((req, res) => { personnel.removeTeam(req.params.id); res.status(204).end(); }));
+
 // 📊 Production's Dashboard tab: done today (and yesterday), today's output by the hour, the KPI wastage (src/proddash.js)
 const prodDash = require('./proddash');
 router.get('/plan/dashboard', h(async (req, res) => {
