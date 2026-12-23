@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-23 | (new layout only) Personnel: tools on the figures' row | fix | The find / Leavers / + Add a person row sat on its own line over the figures (dead space): nl-prod moves the tools into the figures' row, top right (the ⋯ stays behind for the head's ⋯; focus kept while typing). |
 | 2026-12-23 | Server PC password reminders removed (e2740fc) | adapted | nl-settings.js had its own Server PC password card (System tab): taken out with its draw hook. Checked: System shows the server, backups, log, Breakaway and Stop, no password card. |
 | 2026-12-23 | Personnel only with Prod Management and Management (9d53f5a) | adapted | nl-prod.js shows the Personnel button only when prsOk(). Checked with a user account: Prod Management alone, no button and a line opens; with Management too, the board. |
 | 2026-12-23 | Every text box looks the same: typeless inputs styled, disabled boxes dimmed (6a6bfca) | works as is | nl.css adds nothing over the shared rule for typeless inputs (its modal rule already lists input:not([type])). Checked Personnel › + Add a person in dark and light: Name, Role match the select and date boxes (background, border, 6px radius); Department (disabled) gets the panel-2 background and not-allowed cursor, as in the current layout. |

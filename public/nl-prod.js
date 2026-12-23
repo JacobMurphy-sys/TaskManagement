@@ -69,7 +69,13 @@ function nlProdDecorate() {
   const oldHead = $(':scope > .kanban-tools', m); const oldViews = $(':scope > .row.pl-views', m) || $('.row.pl-views', m);
   nlPlHid(oldHead); nlPlHid(oldViews);
   // Personnel: its own row stays (find, leavers) without its title, tabs and ⋯ (that goes to the head's ⋯, below)
-  if (w.personnel && oldHead) { oldHead.classList.remove('nl-hid'); oldHead.classList.add('nl-prs-row'); $$(':scope > h1, :scope > .pl-halves, details.dd', oldHead).forEach(nlPlHid); }
+  // Personnel: its tools (find, Leavers, + Add a person) on the figures' row, top right, not a row of their own; its ⋯
+  // goes to the head's ⋯ (below)
+  if (w.personnel && oldHead) {
+    $$('details.dd', oldHead).forEach(nlPlHid);
+    const tools = $('.prs-tools', oldHead); const tiles = $('.prs-tiles', m);
+    if (tools && tiles) { $$('details.dd', tools).forEach((x) => oldHead.append(x)); const f = $('#prs-find', tools); const typing = f && document.activeElement === f; tiles.insertBefore(tools, $('.prs-src', tiles)); if (typing) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } } // (the ⋯ stays in the old row, hidden: its items are gathered from there) else { oldHead.classList.remove('nl-hid'); oldHead.classList.add('nl-prs-row'); $$(':scope > h1, :scope > .pl-halves', oldHead).forEach(nlPlHid); }
+  }
   // the reports' own period pickers and source switches: the toolbar's period control and the stream switch instead
   $$('[data-prod-day], #prod-from, #prod-span', m).forEach(nlPlHid); $$('.seg', m).filter((s) => s.querySelector('[data-prod-view], [data-prod-source], [data-dpl-source], [data-pll-days]')).forEach(nlPlHid);
   $$('#dpl-from, #dpl-to, #dpl-quick', m).forEach((i) => nlPlHid(i.closest('label')));

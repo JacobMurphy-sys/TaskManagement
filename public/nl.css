@@ -1245,3 +1245,5 @@ body.nl .nl-prs-row { justify-content: flex-end; margin-bottom: 4px; }
 /* (as tall as the switch beside it, 44px; the line halfway across the 28px gap) */
 body.nl .nl-head-l .nl-prs-btn { margin-left: 18px; position: relative; height: 44px; min-height: 44px; padding-inline: 18px; }
 body.nl .nl-head-l .nl-prs-btn::before { content: ''; position: absolute; left: -16px; top: 8px; bottom: 8px; border-left: 1px solid var(--nl-line, rgba(255,255,255,.14)); }
+/* Personnel: its tools on the figures' row, top right */
+body.nl .prs-tiles > .prs-tools { margin-left: auto; align-self: flex-start; }
