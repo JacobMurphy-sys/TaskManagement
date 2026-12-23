@@ -1110,7 +1110,8 @@ const TABLES = {
     updated_by  TEXT,
     updated_at  TEXT`,
 
-  // 👷 Production › Personnel: the shifts' teams (a name, e.g. "A team", and its shift, e.g. "Early 06:00–14:00"),
+  // 👷 Production › Personnel: the shifts' teams (a name, e.g. "A team", its shift, e.g. "Early 06:00–14:00", and
+  // counted: its people in the headcount and the figures fed from it, or not),
   // and what the production manager keeps about each person: their team, speciality, permanent or agency, when they
   // joined and left, long-term sick (from when) and notes; role: the team's shift leader (otl: the OTL, aop: the
   // A-Operator, one of each a team). person: the name as in the contacts (Production and
@@ -1120,6 +1121,7 @@ const TABLES = {
     name        TEXT    NOT NULL,
     shift       TEXT,
     sort_order  INTEGER NOT NULL DEFAULT 0,
+    counted     INTEGER NOT NULL DEFAULT 1,
     created_at  TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
   personnel: `

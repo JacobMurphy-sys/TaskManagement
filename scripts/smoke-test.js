@@ -1883,6 +1883,27 @@ async function waitForServer() {
     assert.ok(!(await call('GET', '/prod/personnel')).people.some((x) => x.person === 'Sam Patel'), 'made inactive in Settings, no leaving date: not on the board');
     await call('PATCH', `/name-list-items/${samItems[0].id}`, { active: true });
     await call('DELETE', `/prod/personnel/teams/${prsC.id}`); await call('DELETE', '/prod/personnel/person?person=Lee%20Shift');
+    // ➕ someone new added from Personnel: a contact in Production, with their team and role
+    const prsD = await call('POST', '/prod/personnel/teams', { name: 'D team' });
+    await assert.rejects(call('POST', '/prod/personnel/people', { name: ' ' }), /Their name/);
+    await assert.rejects(call('POST', '/prod/personnel/people', { name: 'sam patel' }), /in the contacts already/);
+    const newP = await call('POST', '/prod/personnel/people', { name: 'Nia  Newman', team_id: prsD.id, role: 'otl', employment: 'agency', joined_on: '2026-12-01' });
+    assert.deepEqual([newP.person, newP.department, newP.team_id, newP.role, newP.employment, newP.in_contacts], ['Nia Newman', 'Production', prsD.id, 'otl', 'agency', true], 'added: in Production, their team and role');
+    assert.ok((await call('GET', '/name-lists')).find((l) => l.name === 'People').items.some((x) => x.name === 'Nia Newman' && x.department === 'Production'), 'and in the contacts, on People');
+    assert.ok((await call('GET', '/prod/personnel')).departments.chosen.includes('Production'), 'Production shown on the board from now');
+    // ☑ a team not counted: its people left out of the headcount (and so of what it feeds)
+    let prsHc = (await call('GET', '/prod/personnel')).headcount;
+    const prsBefore = prsHc.total;
+    assert.equal((await call('PATCH', `/prod/personnel/teams/${prsD.id}`, { counted: false })).counted, false);
+    prsHc = (await call('GET', '/prod/personnel')).headcount;
+    assert.deepEqual([prsHc.total, prsHc.not_counted], [prsBefore - 1, 1], 'D team not counted: Nia left out');
+    assert.equal((await call('GET', '/prod/personnel')).people.find((x) => x.person === 'Nia Newman').counted, false);
+    await call('PATCH', '/prod/personnel/teams/none', { counted: false });
+    const noneOut = (await call('GET', '/prod/personnel'));
+    assert.deepEqual([noneOut.none_counted, noneOut.headcount.total], [false, noneOut.people.filter((x) => x.team_id && x.counted && !x.left_on).length], 'Not in a team left out too');
+    await call('PATCH', '/prod/personnel/teams/none', { counted: true }); await call('PATCH', `/prod/personnel/teams/${prsD.id}`, { counted: true });
+    assert.equal((await call('GET', '/prod/personnel')).headcount.total, prsBefore, 'counted again');
+    await call('DELETE', `/prod/personnel/teams/${prsD.id}`); await call('DELETE', '/prod/personnel/person?person=Nia%20Newman'); await call('PUT', '/prod/personnel/departments', { departments: ['Maint Eng'] });
     // 📊 Personnel feeding Reporting's weekly headcount: contract = permanent, temps = agency; typed in wins
     const prsToday = new Date().toISOString().slice(0, 10); const prsYear = Number(prsToday.slice(0, 4));
     const prsWeek = (c) => c.weeks.find((x) => x.from_day <= prsToday && x.to_day >= prsToday) || c.weeks.find((x) => x.to_day >= prsToday);
