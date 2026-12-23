@@ -119,6 +119,46 @@ function add(body, user, opts) {
   sync();
   return get(r.lastInsertRowid);
 }
+// several work orders with the same delay (internal or external, reason, note): each checked first, then all
+// logged together, or none if one can't be (the message names each that can't)
+function addMany(body, user, opts) {
+  ensure();
+  const items = (Array.isArray(body.items) ? body.items : []).filter((i) => i && String(i.wo || '').trim());
+  if (!items.length) throw Object.assign(new Error('Add at least one work order'), { status: 400 });
+  if (items.length > 200) throw Object.assign(new Error('At most 200 work orders at once'), { status: 400 });
+  const seen = new Set(); const rows = []; const bad = [];
+  for (const i of items) {
+    const key = String(i.wo).trim().toUpperCase();
+    if (seen.has(key)) { bad.push(`${key}: listed twice`); continue; }
+    seen.add(key);
+    try { rows.push(clean({ ...i, type: body.type, reason: body.reason, note: body.note }, user, opts)); } catch (err) {
+      if (/internal|reason/i.test(err.message) && !/cards/.test(err.message)) throw err; // the same for every one
+      bad.push(`${key}: ${err.message}`);
+    }
+  }
+  if (bad.length) throw Object.assign(new Error(`Nothing logged yet. ${bad.join(' · ')}`), { status: 400 });
+  const now = new Date().toISOString(); const ids = [];
+  db.tx(() => {
+    for (const e of rows) ids.push(db.run('INSERT INTO otd_entries (wo, customer, qty, wo_qty, due, week, type, reason, note, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [e.wo, e.customer, e.qty, e.wo_qty, e.due, e.week, e.type, e.reason, e.note, user, now]).lastInsertRowid);
+  });
+  sync();
+  return ids.map(get);
+}
+// a pasted list of work orders (from Excel, an email: one per line, or with spaces or commas between): those
+// the planner knows, as search gives them, and those it doesn't
+function lookup(text, { names = new Map(), today = new Date() } = {}) {
+  ensure();
+  const wanted = [...new Set(String(text || '').toUpperCase().split(/[\s,;|]+/).map((x) => x.trim()).filter((x) => x.length >= 2))].slice(0, 200);
+  const found = []; const missing = [];
+  for (const w of wanted) {
+    const wo = woOf(w, today);
+    if (!wo) { missing.push(w); continue; }
+    const logged = db.get('SELECT COUNT(*) AS n, SUM(qty) AS q FROM otd_entries WHERE upper(wo) = ?', [wo.wo]);
+    found.push({ ...wo, name: names.get(wo.customer) || null, week: weekOfDay(wo.due), logged: logged.n ? logged : null });
+  }
+  return { found, missing };
+}
 const fromTheReport = () => Object.assign(new Error('That row comes from the OTD report: change it there (it\'s read again when the file is saved)'), { status: 400 });
 function update(id, body, user, opts) {
   ensure();
@@ -268,4 +308,4 @@ function daysOf(wk, today) {
 }
 function safe(fn) { try { const v = fn(); return Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null; } catch { return null; } }
 
-module.exports = { useCalendar, pickupAfter, search, woOf, add, update, remove, get, page, sync, fromReport, reportRead, ENTERED, ensure, weekOfDay };
+module.exports = { useCalendar, pickupAfter, search, woOf, add, addMany, lookup, update, remove, get, page, sync, fromReport, reportRead, ENTERED, ensure, weekOfDay };

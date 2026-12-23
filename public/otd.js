@@ -4,7 +4,11 @@
 // reporting week fill themselves in. They say internal or external, and why. The week's delays are listed beside.
 // Loaded after quality.js; uses app.js's helpers and kpi.js's kpiTabsHtml.
 
-let otdState = { wo: null, editing: null, type: null };
+// wo: the work order being changed (editing); wos: the work orders a new delay is logged for (one or several)
+let otdState = { wo: null, wos: [], editing: null, type: null };
+const otdFresh = () => ({ wo: null, wos: [], editing: null, type: null });
+// the one work order the form is about: the one being changed, or the only one picked
+const otdOne = () => (otdState.editing ? otdState.wo : otdState.wos.length === 1 ? otdState.wos[0] : null);
 const OTDN = (v) => Number(v || 0).toLocaleString('en-GB');
 const otdDue = (dl) => (dl ? `${fmtShortDate(dl.slice(0, 10))}${dl.length > 10 && !dl.endsWith('T23:59') ? ` ${dl.slice(11, 16)}` : ''}` : '—');
 // the pickup a work order can go with: the next one while it's open, the one after it was finished otherwise
@@ -22,7 +26,7 @@ const otdTypePill = (t) => `<span class="otd-pill ${t === 'Internal' ? 'int' : '
 async function renderOtdTab() {
   let d;
   try { d = await api.get(`/kpi/otd${store.get('otdWeek', '') ? `?week=${encodeURIComponent(store.get('otdWeek', ''))}` : ''}`); } catch (err) { main().innerHTML = `<div class="card">${esc(err.message)}</div>`; return; }
-  otdState = { wo: null, editing: null, type: null };
+  otdState = otdFresh();
   otdWeekMonths = new Map(d.weeks.map((w) => [w.week, w.month]));
   // where the week's delays come from: the OTD report (read onto this tab) and those logged here; a week with any
   // logged here counts those only
@@ -45,40 +49,42 @@ async function renderOtdTab() {
 }
 
 function otdFormHtml(d) {
-  const e = otdState.editing;
-  return `<h2 style="margin-top:0">${e ? `Change the delay on ${esc(e.wo)}` : 'Log a late delivery'}</h2>
-    <label class="otd-l">Work order
-      <div class="otd-search"><input id="otd-wo" type="text" autocomplete="off" spellcheck="false" placeholder="Type a work order or customer, e.g. CADXS…" value="${esc(otdState.wo?.wo || '')}">
-        <div class="otd-sugg" id="otd-sugg" hidden></div></div></label>
-    <div id="otd-wo-card">${otdWoCard()}</div>
-    <div class="otd-fields" ${otdState.wo ? '' : 'hidden'}>
+  const e = otdState.editing; const one = otdOne(); const n = otdState.wos.length; const any = e ? !!otdState.wo : n > 0;
+  return `<h2 style="margin-top:0">${e ? `Change the delay on ${esc(e.wo)}` : n > 1 ? `Log ${n} late deliveries` : 'Log a late delivery'}</h2>
+    <div class="otd-l"><span class="row" style="gap:8px;align-items:baseline"><label for="otd-wo">${n ? 'Add another work order' : 'Work order'}</label>${e ? '' : '<span class="spacer"></span><button type="button" class="link small" id="otd-paste-open" title="Paste a list of work orders, e.g. a column copied from Excel, to log them with the same delay">Paste a list…</button>'}</span>
+      <div class="otd-search"><input id="otd-wo" type="text" autocomplete="off" spellcheck="false" placeholder="${n ? 'Type another to log it with the same delay' : 'Type a work order or customer, e.g. CADXS…'}" value="${esc(e ? otdState.wo?.wo || '' : '')}">
+        <div class="otd-sugg" id="otd-sugg" hidden></div></div></div>
+    <div class="otd-paste" id="otd-paste" hidden><textarea id="otd-paste-text" rows="4" spellcheck="false" placeholder="One work order per line (or with spaces or commas between), e.g. pasted from Excel"></textarea>
+      <div class="row" style="gap:8px;margin-top:6px"><button type="button" class="primary" id="otd-paste-add">Add these</button><button type="button" id="otd-paste-cancel">Cancel</button></div></div>
+    <div id="otd-wo-card">${one ? otdWoCard(one) : n > 1 ? otdWosTable() : ''}</div>
+    <div class="otd-fields" ${any ? '' : 'hidden'}>
       <div class="otd-l">Whose delay?
         <div class="otd-type">
           <button type="button" data-otd-type="Internal" class="${otdState.type === 'Internal' ? 'on' : ''}"><b>Internal</b><span>the Service Center's own (counts against OTD SC)</span></button>
           <button type="button" data-otd-type="External" class="${otdState.type === 'External' ? 'on' : ''}"><b>External</b><span>the customer's (counts against OTD C)</span></button>
-        </div></div>
-      <div class="otd-row">
-        <label class="otd-l">Cards delayed <input id="otd-qty" type="number" min="1" step="1" value="${esc(e ? e.qty : otdState.wo?.qty || '')}"><span class="small muted" id="otd-qty-of">${otdState.wo ? `of ${OTDN(otdState.wo.qty)} on the work order` : ''}</span></label>
-        <label class="otd-l">Reporting week <input id="otd-wk" type="text" value="${esc(e ? e.week : otdState.wo?.week || '')}" title="The week it was due out; change it if it belongs to another week (e.g. W2644, or W2644_1 for a split week)"></label>
+        </div>${n > 1 && !e ? `<span class="small">for all ${n} work orders</span>` : ''}</div>
+      <div class="otd-row" ${one ? '' : 'hidden'}>
+        <label class="otd-l">Cards delayed <input id="otd-qty" type="number" min="1" step="1" value="${esc(e ? e.qty : one?.qty_typed ?? one?.qty ?? '')}"><span class="small muted" id="otd-qty-of">${one ? `of ${OTDN(one.qty)} on the work order` : ''}</span></label>
+        <label class="otd-l">Reporting week <input id="otd-wk" type="text" value="${esc(e ? e.week : one?.week_typed ?? one?.week ?? '')}" title="The week it was due out; change it if it belongs to another week (e.g. W2644, or W2644_1 for a split week)"></label>
       </div>
       <label class="otd-l">Reason <input id="otd-reason" type="text" list="otd-reasons" maxlength="200" value="${esc(e?.reason || '')}" placeholder="Pick one used before or type a new one">
         <datalist id="otd-reasons">${d.reasons.map((r) => `<option value="${esc(r)}">`).join('')}</datalist></label>
       ${d.reasons.length ? `<div class="otd-chips">${d.reasons.slice(0, 8).map((r) => `<button type="button" class="otd-chip" data-otd-reason="${esc(r)}">${esc(r)}</button>`).join('')}</div>` : ''}
       <label class="otd-l"><span>Note <span class="small">(optional)</span></span><input id="otd-note" type="text" maxlength="500" value="${esc(e?.note || '')}"></label>
       <div class="row" style="gap:8px;margin-top:10px">
-        <button class="primary" id="otd-save">${e ? '💾 Save changes' : '✔ Log this delay'}</button>
+        <button class="primary" id="otd-save">${e ? '💾 Save changes' : n > 1 ? `Log these ${n} delays` : '✔ Log this delay'}</button>
         ${e ? '<button id="otd-cancel">Cancel</button>' : '<button id="otd-clear">Clear</button>'}
       </div>
     </div>
-    ${otdState.wo ? '' : `<p class="small muted" style="margin:10px 0 0">Only work orders the planner knows can be picked: open ones, and those finished in the last 4 weeks. The customer, cards, due out and reporting week are filled in from the planner.</p>`}`;
+    ${any ? '' : `<p class="small muted" style="margin:10px 0 0">Only work orders the planner knows can be picked: open ones, and those finished in the last 4 weeks. The customer, cards, due out and reporting week are filled in from the planner. Pick several (or paste a list) to log them with the same delay and reason.</p>`}`;
 }
 
-function otdWoCard() {
-  const w = otdState.wo; if (!w) return '';
+function otdWoCard(w) {
+  if (!w) return '';
   const status = w.open ? '<span class="otd-st open">open on the planner</span>' : !w.done_at ? '<span class="otd-st">no longer on the planner</span>'
     : `<span class="otd-st done">finished ${esc(fmtShortDate(String(w.done_at).slice(0, 10)))}${w.late_minutes > 0 ? ` · ${Math.round(w.late_minutes / 60)} h late` : ''}</span>`;
   return `<div class="otd-wo">
-    <div class="otd-wo-h"><b>${esc(w.wo)}</b>${status}${w.renewal ? '<span class="otd-st">renewal</span>' : '<span class="otd-st">daily</span>'}</div>
+    <div class="otd-wo-h"><b>${esc(w.wo)}</b>${status}${otdState.editing ? '' : `<button type="button" class="icon otd-x" data-otd-drop="${esc(w.wo)}" title="Take it off">✕</button>`}${w.renewal ? '<span class="otd-st">renewal</span>' : '<span class="otd-st">daily</span>'}</div>
     <div class="otd-facts">
       <div><span>Customer</span><b>${esc(w.customer || '—')}</b>${w.name ? `<i>${esc(w.name)}</i>` : ''}</div>
       <div><span>Cards</span><b>${OTDN(w.qty)}</b>${w.lines?.length > 1 ? `<i>${w.lines.length} lines</i>` : ''}</div>
@@ -88,6 +94,18 @@ function otdWoCard() {
     <div class="otd-pickline"><span>${w.pickup_kind === 'went' ? 'Pickup after it was finished' : 'Next possible pickup'}</span>${otdPickup(w)}</div>
     ${w.logged ? `<div class="small" style="color:var(--warn);margin-top:6px">⚠ Already logged ${w.logged.n}× (${OTDN(w.logged.q)} cards): check it isn't a second entry for the same delay.</div>` : ''}
   </div>`;
+}
+// several work orders picked: one row each, with its own cards and week (filled in from the planner, changeable)
+function otdWosTable() {
+  const ws = otdState.wos;
+  const total = ws.reduce((t, w) => t + (Number(w.qty_typed ?? w.qty) || 0), 0);
+  return `<div class="otd-many"><div class="kdb-scroll"><table class="log otd-many-t"><thead><tr><th>Work order</th><th class="num">Cards</th><th>Week</th><th></th></tr></thead><tbody>
+    ${ws.map((w) => `<tr><td><b class="otd-mono">${esc(w.wo)}</b>${w.logged ? ` <span class="otd-st warn" title="${esc(`Already logged ${w.logged.n}× (${OTDN(w.logged.q)} cards): check it isn't a second entry for the same delay`)}">logged</span>` : ''}
+        <div class="small muted">${esc(w.customer || '')}${w.name ? ` · ${esc(w.name)}` : ''} · due ${esc(otdDue(w.deadline))}</div></td>
+      <td class="num"><input type="number" min="1" step="1" data-otd-mqty="${esc(w.wo)}" value="${esc(w.qty_typed ?? w.qty ?? '')}" title="${esc(`Cards delayed, of ${OTDN(w.qty)} on the work order`)}"></td>
+      <td><input type="text" data-otd-mwk="${esc(w.wo)}" value="${esc(w.week_typed ?? w.week ?? '')}" title="The week it was due out; change it if it belongs to another week"></td>
+      <td><button type="button" class="icon" data-otd-drop="${esc(w.wo)}" title="Take it off">✕</button></td></tr>`).join('')}</tbody></table></div>
+    <div class="row small muted" style="gap:8px;margin-top:4px"><span>${ws.length} work orders · ${OTDN(total)} cards</span><span class="spacer"></span><button type="button" class="link small" id="otd-drop-all">Clear the list</button></div></div>`;
 }
 let otdWeekMonths = new Map();
 const otdMonthOf = (wk) => otdWeekMonths.get(wk) || '';
@@ -160,14 +178,18 @@ function wireOtdForm(d) {
         <span class="otd-s-sub">${esc(w.customer || '')}${w.name ? ` · ${esc(w.name)}` : ''} · ${OTDN(w.qty)} cards · due ${esc(otdDue(w.deadline))}</span></button>`).join('')
       : inp.value.trim().length >= 2 ? '<div class="otd-s none small muted">No work order like that on the planner (open, or finished in the last 4 weeks)</div>' : '';
   };
+  const redraw = () => form.dispatchEvent(new Event('otd-redraw'));
   const pick = (w) => {
-    otdState.wo = { ...w, week: w.week || null };
-    if (!otdState.wo.week) api.get(`/kpi/otd/wo/${encodeURIComponent(w.wo)}`).then((full) => { otdState.wo = { ...otdState.wo, ...full }; form.dispatchEvent(new Event('otd-redraw')); }).catch(() => {});
-    form.dispatchEvent(new Event('otd-redraw'));
-    setTimeout(() => $('[data-otd-type]')?.focus(), 0);
+    const fill = (full) => { const x = otdState.editing ? otdState.wo : otdState.wos.find((y) => y.wo === w.wo); if (x) Object.assign(x, full, { logged: x.logged }); redraw(); };
+    if (otdState.editing) otdState.wo = { ...w, week: w.week || null };
+    else if (otdState.wos.some((x) => x.wo === w.wo)) { toast(`${w.wo} is already in the list`); }
+    else otdState.wos.push({ ...w, week: w.week || null });
+    if (!w.week) api.get(`/kpi/otd/wo/${encodeURIComponent(w.wo)}`).then(fill).catch(() => {});
+    redraw();
+    setTimeout(() => (otdState.editing || otdState.wos.length === 1 ? $('[data-otd-type]') : $('#otd-wo'))?.focus(), 0);
   };
   inp.addEventListener('input', () => {
-    if (otdState.wo && inp.value.trim().toUpperCase() !== otdState.wo.wo) { otdState.wo = null; $('#otd-wo-card').innerHTML = ''; $('.otd-fields').hidden = true; }
+    if (otdState.editing && otdState.wo && inp.value.trim().toUpperCase() !== otdState.wo.wo) { otdState.wo = null; $('#otd-wo-card').innerHTML = ''; $('.otd-fields').hidden = true; }
     clearTimeout(timer); const q = inp.value.trim();
     if (q.length < 2) { list = []; sel = -1; show(); return; }
     timer = setTimeout(async () => { const n = ++seq; try { const r = await api.get(`/kpi/otd/wo?q=${encodeURIComponent(q)}`); if (n !== seq) return; list = r; sel = r.length ? 0 : -1; show(); } catch { /* typing on */ } }, 160);
@@ -182,19 +204,51 @@ function wireOtdForm(d) {
   inp.addEventListener('blur', () => setTimeout(() => { box.hidden = true; }, 150));
   inp.addEventListener('focus', () => { if (list.length) show(); });
   box.addEventListener('mousedown', (e) => { const b = e.target.closest('[data-i]'); if (b) { e.preventDefault(); pick(list[Number(b.dataset.i)]); } });
-  if (!otdState.wo && !otdState.editing) setTimeout(() => inp.focus(), 0);
+  if (!otdState.editing && !otdState.wos.length) setTimeout(() => inp.focus(), 0);
+  // taking one off; several: each row's own cards and week, kept as typed
+  form.querySelectorAll('[data-otd-drop]').forEach((b) => b.addEventListener('click', () => { otdState.wos = otdState.wos.filter((w) => w.wo !== b.dataset.otdDrop); redraw(); }));
+  $('#otd-drop-all')?.addEventListener('click', () => { otdState.wos = []; redraw(); });
+  form.querySelectorAll('[data-otd-mqty]').forEach((i) => i.addEventListener('input', () => { const w = otdState.wos.find((x) => x.wo === i.dataset.otdMqty); if (w) w.qty_typed = i.value; }));
+  form.querySelectorAll('[data-otd-mwk]').forEach((i) => i.addEventListener('input', () => { const w = otdState.wos.find((x) => x.wo === i.dataset.otdMwk); if (w) w.week_typed = i.value; }));
+  // one work order: its cards and week in the shared boxes, kept if another is added
+  $('#otd-qty')?.addEventListener('input', (ev) => { const w = !otdState.editing && otdOne(); if (w) w.qty_typed = ev.target.value; });
+  $('#otd-wk')?.addEventListener('input', (ev) => { const w = !otdState.editing && otdOne(); if (w) w.week_typed = ev.target.value; });
+  // a pasted list: those the planner knows are added, the rest named
+  $('#otd-paste-open')?.addEventListener('click', () => { const p = $('#otd-paste'); p.hidden = !p.hidden; if (!p.hidden) $('#otd-paste-text').focus(); });
+  $('#otd-paste-cancel')?.addEventListener('click', () => { $('#otd-paste').hidden = true; });
+  $('#otd-paste-add')?.addEventListener('click', async () => {
+    const text = $('#otd-paste-text').value; if (!text.trim()) return;
+    try {
+      const r = await api.post('/kpi/otd/lookup', { text });
+      let added = 0; for (const w of r.found) if (!otdState.wos.some((x) => x.wo === w.wo)) { otdState.wos.push(w); added++; }
+      redraw();
+      toast(`${added} work order${added === 1 ? '' : 's'} added${r.missing.length ? ` · not known to the planner: ${r.missing.slice(0, 8).join(', ')}${r.missing.length > 8 ? ` and ${r.missing.length - 8} more` : ''}` : ''}`, r.missing.length ? 'error' : undefined);
+    } catch (err) { toast(err.message, 'error'); }
+  });
 
   form.querySelectorAll('[data-otd-type]').forEach((b) => b.addEventListener('click', () => {
     otdState.type = b.dataset.otdType; form.querySelectorAll('[data-otd-type]').forEach((x) => x.classList.toggle('on', x === b)); $('#otd-reason')?.focus();
   }));
   form.querySelectorAll('[data-otd-reason]').forEach((b) => b.addEventListener('click', () => { $('#otd-reason').value = b.dataset.otdReason; }));
-  $('#otd-clear')?.addEventListener('click', () => { otdState = { wo: null, editing: null, type: null }; form.dispatchEvent(new Event('otd-redraw')); });
-  $('#otd-cancel')?.addEventListener('click', () => { otdState = { wo: null, editing: null, type: null }; form.dispatchEvent(new Event('otd-redraw')); });
+  $('#otd-clear')?.addEventListener('click', () => { otdState = otdFresh(); redraw(); });
+  $('#otd-cancel')?.addEventListener('click', () => { otdState = otdFresh(); redraw(); });
   $('#otd-save')?.addEventListener('click', async () => {
-    if (!otdState.wo) return toast('Pick a work order from the list first', 'error');
+    const one = otdOne();
+    if (!one && !otdState.wos.length) return toast('Pick a work order from the list first', 'error');
     if (!otdState.type) return toast('Pick internal or external', 'error');
-    const body = { wo: otdState.wo.wo, type: otdState.type, qty: $('#otd-qty').value, week: $('#otd-wk').value.trim(), reason: $('#otd-reason').value.trim(), note: $('#otd-note').value.trim() };
-    if (!body.reason) { $('#otd-reason').focus(); return toast('Give a reason for the delay', 'error'); }
+    const shared = { type: otdState.type, reason: $('#otd-reason').value.trim(), note: $('#otd-note').value.trim() };
+    if (!shared.reason) { $('#otd-reason').focus(); return toast('Give a reason for the delay', 'error'); }
+    if (!one) { // several: logged together, or none
+      const items = otdState.wos.map((w) => ({ wo: w.wo, qty: w.qty_typed ?? w.qty, week: String(w.week_typed ?? w.week ?? '').trim() }));
+      try {
+        const saved = await api.post('/kpi/otd/many', { ...shared, items });
+        const weeks = [...new Set(saved.map((x) => x.week))];
+        toast(`Logged ${saved.length} delays, ${OTDN(saved.reduce((t, x) => t + x.qty, 0))} cards ${shared.type.toLowerCase()}, in ${weeks.join(', ')}`);
+        store.set('otdWeek', weeks[0]); renderOtdTab();
+      } catch (err) { toast(err.message, 'error'); }
+      return;
+    }
+    const body = { wo: one.wo, ...shared, qty: $('#otd-qty').value, week: $('#otd-wk').value.trim() };
     try {
       const saved = otdState.editing ? await api.patch(`/kpi/otd/${otdState.editing.id}`, body) : await api.post('/kpi/otd', body);
       toast(`${otdState.editing ? 'Saved' : 'Logged'}: ${saved.wo}, ${OTDN(saved.qty)} cards ${saved.type.toLowerCase()}, in ${saved.week}`);

@@ -2645,6 +2645,12 @@ dialog#modal .tm-title:focus { border-color: var(--accent); background: var(--pa
 .otd-pick { font-weight: 600; }
 .otd-pick.next { color: var(--accent); }
 .otd-days-h { margin: 16px 0 6px; font-size: 14px; }
+.otd-paste { margin-top: 8px; } .otd-paste textarea { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+.otd-many { margin-top: 10px; border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; background: var(--panel-2); }
+.otd-many-t { width: 100%; } .otd-many-t td { vertical-align: top; } .otd-many-t input { width: 100%; min-width: 0; font-size: 13px; }
+.otd-many-t th:nth-child(2), .otd-many-t td:nth-child(2) { width: 82px; } .otd-many-t th:nth-child(3), .otd-many-t td:nth-child(3) { width: 92px; } .otd-many-t td:last-child { width: 28px; }
+.otd-mono { font-family: ui-monospace, Consolas, monospace; }
+.otd-wo-h .otd-x { float: right; margin: -4px -6px 0 0; }
 .otd-days td, .otd-days th { white-space: nowrap; }
 .otd-table th, .otd-table td { padding-left: 6px; padding-right: 6px; }
 .otd-table td:nth-child(1) { white-space: nowrap; }

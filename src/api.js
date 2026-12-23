@@ -3782,6 +3782,8 @@ router.get('/kpi/otd/wo/:wo', h((req, res) => {
   res.json({ ...w, name: customerNames().get(w.customer) || null, week: otdEntry.weekOfDay(w.due) });
 }));
 router.post('/kpi/otd', h((req, res) => res.status(201).json(otdEntry.add(req.body || {}, who(req)))));
+router.post('/kpi/otd/many', h((req, res) => res.status(201).json(otdEntry.addMany(req.body || {}, who(req)))));
+router.post('/kpi/otd/lookup', h((req, res) => res.json(otdEntry.lookup(req.body?.text, { names: customerNames() }))));
 router.patch('/kpi/otd/:id', h((req, res) => res.json(otdEntry.update(Number(req.params.id), req.body || {}, who(req)))));
 router.delete('/kpi/otd/:id', h((req, res) => {
   const old = otdEntry.remove(Number(req.params.id));
