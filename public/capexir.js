@@ -1,5 +1,6 @@
 // An investment's window (CAPEX), as one guided form: each fact asked once, in plain steps, from the essentials
-// (enough to save a draft) to what the corporate IR deck and financial model need, and the purchase once approved.
+// (a draft is saved with its title only; every required answer is needed before it's submitted) to what the corporate
+// IR deck and financial model need, and the purchase once approved.
 // The register's own fields (cost, supplier, saving, description…) are filled in from the answers; the rest is kept
 // with the investment (its `ir`). Details shows every IR field, to check or fine-tune; ⬇ IR pack fills the templates.
 
@@ -219,7 +220,7 @@ function cxIrPanes(root, x, d = {}) {
       ${q(`What will it cost? (${esc(cur())})`, tot > 0 ? `<div><b>${money_(tot)}</b> <span class="small muted">— the total of what you're buying (step <a href="javascript:void 0" data-cxg-go="buy">What you're buying</a>)</span></div>`
         : `<div class="row" style="gap:8px;flex-wrap:wrap">${fIn('amount', { type: 'number', w: '200px' })}<label class="small">Currency ${fIn('currency', { w: '90px', ph: state.settings.currency, list: 'cx-curs' })}</label>${typeof curList === 'function' ? curList('cx-curs') : ''}</div>`,
         tot > 0 ? '' : 'A rough figure is fine for now: once you list what you\'re buying, their total is used.', 1)}
-      <p class="small muted">That's enough to save it as a draft. The next steps build the case and the IR pack.</p>`; },
+      <p class="small muted">A draft can be saved at any point with just its title, and filled in bit by bit. These answers, and a reason under What and why, are needed before it's submitted. The next steps build the case and the IR pack.</p>`; },
       fills: 'the register, the one-pager, and the nature and justification on the IR deck' },
     { k: 'who', title: 'Who and where', reqs: [[1, 'Site', () => filled(ir.site)], [1, 'Business unit', () => filled(ir.bu)], [2, 'Sponsor', () => filled(F.sponsor)], [3, 'IR n°', () => filled(ir.ir_number)]], html: () => `
       ${q('Who sponsors it?', fIn('sponsor', { list: 'cx-names' }), 'The manager who backs it.', 2)}
@@ -231,7 +232,7 @@ function cxIrPanes(root, x, d = {}) {
       fills: 'the register, the cover, the executive summary\'s site and the model\'s business unit (its tax and discount rates)' },
     { k: 'story', title: 'What and why', save: true, reqs: [[1, 'What will be done', () => filled(F.description)], [1, 'A reason to do it', () => ir.reasons.some(filled)], [2, 'Three reasons', () => ir.reasons.filter(filled).length >= 3]], html: () => `
       ${q('In a few lines, what will be done?', fArea('description', 3, 'e.g. Install a second DOD printer on line 3; the layout stays as it is'), '', 1)}
-      ${q('Why should we do it? Three reasons', ir.reasons.map((_, i) => inp(`reasons.${i}`, { ph: ['e.g. Cover the forecast peak in Q4', 'e.g. Cut lead times to 5 days', 'e.g. Win the new tender'][i] || '' })).join(''), 'The first is needed to save it: together they\'re its business justification.', 1)}
+      ${q('Why should we do it? Three reasons', ir.reasons.map((_, i) => inp(`reasons.${i}`, { ph: ['e.g. Cover the forecast peak in Q4', 'e.g. Cut lead times to 5 days', 'e.g. Win the new tender'][i] || '' })).join(''), 'The first is needed before it\'s submitted: together they\'re its business justification.', 1)}
       <p class="small muted">The risks of not doing it come from step <a href="javascript:void 0" data-cxg-go="notinvest">If we don't invest</a>, with their figures.</p>`,
       fills: 'the business justification and description (the register and one-pager) and the description & justification slide' },
     { k: 'budget', title: 'Budget', reqs: [[1, 'Budgeted or not', () => G().budgeted], [2, 'The budgeted amount', () => filled(ir.budget.capex), () => G().budgeted === 'yes'], [3, 'The rest of the budget assumptions', () => [ir.budget.cashout_year, ir.budget.opex, ir.budget.payback, ir.budget.roi].some(filled), () => G().budgeted === 'yes']], html: () => `

@@ -30,10 +30,10 @@ async function renderCapex(openId) {
   const pipe = CAPEX_OPEN.map((st) => [st, amt(open.filter((x) => x.status === st))]).filter(([, v]) => v > 0);
   const row = (x) => `<tr class="clickable ${x.approval?.my_turn ? 'cx-myturn' : ''}" data-cx="${x.id}">
       <td class="nowrap small muted">${esc(x.ref || '')}</td>
-      <td><b>${esc(x.title)}</b>${x.next_action && CAPEX_OPEN.includes(x.status) ? `<div class="next-action small">▶ ${esc(x.next_action)}</div>` : ''}</td>
-      <td class="small">${esc(x.category)}</td><td>${personChip(x.owner)}</td>
+      <td><b>${esc(x.title)}</b>${x.missing?.length ? ` <span class="cx-incomplete" title="Still to answer before it's submitted: ${esc(x.missing.join(', '))}">Incomplete · ${x.missing.length} to answer</span>` : ''}${x.next_action && CAPEX_OPEN.includes(x.status) ? `<div class="next-action small">▶ ${esc(x.next_action)}</div>` : ''}</td>
+      <td class="small">${x.category ? esc(x.category) : '<span class="muted">—</span>'}</td><td>${x.owner ? personChip(x.owner) : '<span class="muted">—</span>'}</td>
       <td class="nowrap small" title="${esc(fmtDate(x.planned_date))}">${esc(capexQuarter(x.planned_date))}</td>
-      <td class="num nowrap"><b>${money(x.amount, x.currency || cur)}</b>${x.actual_cost !== null && x.actual_cost !== undefined ? `<div class="small ${x.actual_cost > x.amount ? 'pl-late' : 'muted'}">actual ${money(x.actual_cost, x.currency || cur)}</div>` : ''}</td>
+      <td class="num nowrap"><b>${money(x.amount, x.currency || cur)}</b>${x.actual_cost !== null && x.actual_cost !== undefined ? `<div class="small ${x.amount != null && x.actual_cost > x.amount ? 'pl-late' : 'muted'}">actual ${money(x.actual_cost, x.currency || cur)}</div>` : ''}</td>
       <td>${capexPill(x.status, S[x.status])}${cxWith(x)}</td><td>${prioPill(x.priority)}</td>
       <td><a class="icon" href="api/capex/${x.id}/onepager.pdf" title="One-pager (PDF)" download>📄</a></td></tr>`;
   const qs = new URLSearchParams({ ...(f.status !== 'all' ? { status: f.status } : {}), ...(list.length !== d.items.length ? { ids: list.map((x) => x.id).join(',') } : {}) }).toString();
@@ -84,6 +84,7 @@ function capexForm(x, d) {
     <form id="cx-form" novalidate>
       ${!isNew && d.chain_on ? cxApprovalHtml(x) : ''}
       <div id="cx-ir"></div>
+      <div class="cx-todo small" id="cx-todo" hidden></div>
       <div class="full row" style="margin-top:10px">${isNew ? '' : '<button type="button" class="danger" id="cx-del">Delete…</button>'}<div class="spacer"></div><button type="button" data-action="close-modal">Cancel</button>
         ${isNew && d.chain_on ? '<button type="submit" data-cx-addsubmit title="Add it and send it to your manager for approval straight away">Add and submit for approval</button>' : ''}
         <button class="primary" type="submit">${isNew ? (d.chain_on ? 'Add as a draft' : 'Add investment') : 'Save'}</button></div>
@@ -91,18 +92,27 @@ function capexForm(x, d) {
   const irCtl = cxIrPanes($('#cx-ir'), isNew ? null : x, { ...d, priorities: PRIORITY });
   const byChain = d.chain_on && !d.is_admin;
   const bodyOf = () => { const b = irCtl.value(); if (byChain && x?.status === 'submitted') delete b.status; return b; };
-  // what's still needed to save: says so, and goes to the step that asks it
-  const ready = () => { const m = irCtl.missing(); if (!m.length) return true; toast(`Still needed: ${m.map((y) => y.label).join(', ')}`, 'error'); irCtl.go(m[0].step); return false; };
+  // 📝 a draft is saved with its title only, and filled in bit by bit; submitting it (or moving it past draft, or the IR
+  // pack) needs every required answer: says what's missing, and goes to the step that asks it
+  const ready = (what = 'submitted') => { const m = irCtl.missing(); if (!m.length) return true; toast(`Before it's ${what}, answer: ${m.map((y) => y.label).join(', ')}`, 'error'); irCtl.go(m[0].step); return false; };
+  const titled = () => { if (String(irCtl.value().title || '').trim()) return true; toast('Give it a title first: that\'s all a draft needs', 'error'); irCtl.go('basics'); irCtl.focus(); return false; };
+  const todo = () => { const box = $('#cx-todo'); if (!box) return; const m = irCtl.missing().filter((y) => y.k !== 'title'); box.hidden = !m.length;
+    box.innerHTML = m.length ? `Saved as a draft for now: <b>${m.length}</b> still to answer before it's submitted (${m.map((y) => `<button type="button" class="link" data-cx-todo="${esc(y.step)}">${esc(y.label)}</button>`).join(', ')}).` : ''; };
+  $('#cx-form').addEventListener('input', () => setTimeout(todo, 0)); $('#cx-form').addEventListener('change', () => setTimeout(todo, 0));
+  $('#cx-form').addEventListener('click', (e) => { const t = e.target.closest('[data-cx-todo]'); if (t) { e.preventDefault(); irCtl.go(t.dataset.cxTodo); } });
+  setTimeout(todo, 0);
   $('#cx-form').onsubmit = async (e) => {
     e.preventDefault();
-    if (!ready()) return;
+    // (any status past draft, as the server says: every required answer; a draft: its title)
+    const addSubmit = isNew && e.submitter?.hasAttribute('data-cx-addsubmit'); const st = bodyOf().status || 'draft';
+    if (addSubmit ? !ready() : st !== 'draft' ? !ready((d.statuses?.[st] || st).toLowerCase()) : !titled()) return;
     if (isNew && e.submitter?.hasAttribute('data-cx-addsubmit')) { try { const r = await api.post('/capex', { ...bodyOf(), status: 'submitted' }); closeModal(); toast(r.status === 'approved' ? 'Added and approved: you\'re at the top of the management tree' : `Added and sent to ${r.approval?.current?.approver || 'an admin'} for approval`); renderCapex(); } catch (err) { toast(err.message, 'error'); } return; }
     try { if (isNew) await api.post('/capex', bodyOf()); else await api.patch(`/capex/${x.id}`, bodyOf()); closeModal(); toast(isNew ? 'Investment added' : 'Saved'); renderCapex(); } catch (err) { toast(err.message, 'error'); }
   };
   // ⬇ IR pack: saved first, so the files are as the window shows
   $$('[data-cx-dl]').forEach((a) => { a.onclick = async (e) => {
     e.preventDefault();
-    if (!ready()) return;
+    if (!ready('made into an IR pack')) return;
     try { await api.patch(`/capex/${x.id}`, bodyOf()); modalFormDirty = false; } catch (err) { toast(err.message, 'error'); return; }
     toast('Filling in the template…');
     try {
@@ -139,7 +149,8 @@ function cxApprovalHtml(x) {
   const chainLine = (names) => names.map((n) => `<b>${esc(n || 'an admin')}</b>`).join(' → ');
   const rounds = [...new Set((a.earlier || []).map((s) => s.round))];
   let act = '';
-  if (['draft', 'rejected', 'on_hold'].includes(x.status) && a.chain) act = `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="primary" data-cx-ap="submit">Submit for approval</button><span class="small muted">${a.top ? (sameName(a.chain[0], (typeof ACCT !== 'undefined' && ACCT.account?.person) || '') ? 'You\'re at the top of the management tree: it\'s approved as you submit it.' : `${chainLine(a.chain)} is at the top of the management tree: it goes to them to approve.`) : `It goes to ${chainLine(a.chain)}, each in turn${a.chain.length === 1 && !a.chain[0] ? ' (the requester isn\'t in the management tree)' : ''}.`}</span></div>`;
+  if (['draft', 'rejected', 'on_hold'].includes(x.status) && !a.chain) act = `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="primary" data-cx-ap="submit">Submit for approval</button><span class="small muted">Who approves it follows from <b>Requested by</b>, once it's filled in.</span></div>`;
+  else if (['draft', 'rejected', 'on_hold'].includes(x.status) && a.chain) act = `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="primary" data-cx-ap="submit">Submit for approval</button><span class="small muted">${a.top ? (sameName(a.chain[0], (typeof ACCT !== 'undefined' && ACCT.account?.person) || '') ? 'You\'re at the top of the management tree: it\'s approved as you submit it.' : `${chainLine(a.chain)} is at the top of the management tree: it goes to them to approve.`) : `It goes to ${chainLine(a.chain)}, each in turn${a.chain.length === 1 && !a.chain[0] ? ' (the requester isn\'t in the management tree)' : ''}.`}</span></div>`;
   else if (x.status === 'submitted' && a.my_turn) act = `<div class="cx-decide"><textarea id="cx-ap-comment" rows="2" placeholder="A comment (needed to send it back or reject it)"></textarea>
     <div class="row" style="gap:8px"><button type="button" class="primary" data-cx-ap="approve">✓ Approve${a.current.step < a.steps.length ? ` — on to ${esc(a.steps[a.current.step].approver || 'an admin')}` : ''}</button><button type="button" data-cx-ap="return">↩ Send back</button><button type="button" class="danger" data-cx-ap="reject">✕ Reject</button></div></div>`;
   else if (x.status === 'submitted') act = `<div class="row" style="gap:8px;align-items:center"><span class="small muted">Waiting for ${esc(a.current?.approver || 'an admin')}.</span><span class="spacer"></span>${a.can_withdraw ? '<button type="button" class="small" data-cx-ap="withdraw" title="Take it back to draft before it\'s decided (the requester or an admin)">Withdraw</button>' : ''}</div>`;

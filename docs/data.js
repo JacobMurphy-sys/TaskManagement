@@ -75,6 +75,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'capex-drafts', date: '2026-12-23', area: 'projects', title: 'CAPEX drafts with only a title',
+    text: 'An investment can now be saved as a draft with just its title and filled in over time. Every required answer is still needed before it can be submitted.',
+    points: ['The list marks a draft with answers missing as Incomplete, with how many are left', 'Its window lists what is still to answer, each a button to its step'] },
   { id: 'no-pw-reminder', date: '2026-12-23', area: 'platform', title: 'No more server password reminders',
     text: 'The way SITHUB is now run, the server PC\'s Windows password doesn\'t need checking from SITHUB, so the reminder and its part of Settings › Server are gone.' },
   { id: 'text-boxes-alike', date: '2026-12-23', area: 'look', title: 'Every text box looks the same',
