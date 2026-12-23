@@ -1002,10 +1002,19 @@ async function waitForServer() {
       const ipNo = String(Number(ip.urn.slice(4)));
       for (const k of [ip.urn, `inv-${ipNo}`, ipNo]) assert.equal((await call('GET', `/maint/inv/${k}`)).id, ip.id, `found by ${k}`);
       // 3D print verified: ticked with its material and file, who and when; unticked keeps the material and file
-      { const a = await call('PATCH', `/maint/inv/${ip.id}`, { print_verified: '1', print_material: 'PETG', print_file: '3DP-0042' });
-        assert.equal(a.print_verified, 1); assert.equal(a.print_material, 'PETG'); assert.equal(a.print_file, '3DP-0042'); assert.ok(a.print_verified_at, 'when it was verified');
+      { const a = await call('PATCH', `/maint/inv/${ip.id}`, { print_verified: '1', print_material: 'PETG', print_file: 'typed' });
+        assert.equal(a.print_verified, 1); assert.equal(a.print_material, 'PETG'); assert.match(a.print_file, /^3DP-\d{4}$/, 'its print code is given, not typed'); assert.ok(a.print_verified_at, 'when it was verified');
+        assert.equal(a.print_name, `${a.print_file} Feed belt 12mm`, 'the name to save its file under');
         const b = await call('PATCH', `/maint/inv/${ip.id}`, { print_verified: '0' });
-        assert.equal(b.print_verified, 0); assert.equal(b.print_verified_at, null); assert.equal(b.print_material, 'PETG', 'the material stays'); }
+        assert.equal(b.print_verified, 0); assert.equal(b.print_verified_at, null); assert.equal(b.print_material, 'PETG', 'the material stays'); assert.equal(b.print_file, a.print_file, 'the code stays');
+        const c = await call('PATCH', `/maint/inv/${ip.id}`, { print_verified: '1' }); assert.equal(c.print_file, a.print_file, 'ticked again: the same code');
+        const o = await call('POST', '/maint/inv', { name: 'Guide: left/right*', quantity: 0 }); const oc = await call('PATCH', `/maint/inv/${o.id}`, { print_verified: '1' });
+        assert.equal(Number(oc.print_file.slice(4)), Number(a.print_file.slice(4)) + 1, 'the next part: the next code');
+        assert.equal(oc.print_name, `${oc.print_file} Guide left right`, 'no characters a file name can\'t have');
+        await call('DELETE', `/maint/inv/${o.id}`);
+        const o2 = await call('POST', '/maint/inv', { name: 'Another print', quantity: 0 }); const o2c = await call('PATCH', `/maint/inv/${o2.id}`, { print_verified: '1' });
+        assert.equal(Number(o2c.print_file.slice(4)), Number(oc.print_file.slice(4)) + 1, 'a deleted part\'s code is never given again');
+        await call('DELETE', `/maint/inv/${o2.id}`); await call('PATCH', `/maint/inv/${ip.id}`, { print_verified: '0' }); }
       assert.deepEqual((await call('GET', `/maint/inv/${ip.urn}`)).moves.map((m) => [m.reason, m.change, m.qty_after]), [['added', 3, 3]], 'adding it is the first stock change');
       const used = await call('POST', `/maint/inv/${ip.id}/stock`, { change: -2, machine: 'MX1', note: 'snapped' });
       assert.ok(used.quantity === 1 && used.low && used.moves[0].reason === 'used' && used.moves[0].machine === 'MX1', 'taking out: used, and now low');
