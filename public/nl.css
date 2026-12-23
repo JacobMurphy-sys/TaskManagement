@@ -1238,3 +1238,6 @@ body.nl .nl-a3tools .button, body.nl .nl-a3tools button.small { min-height: 30px
 body.nl .nl-a3tools details.kpi-info { position: relative; }
 body.nl .nl-a3tools .kpi-info-pop { position: absolute; right: 0; left: auto; top: 28px; width: 360px; z-index: 30; }
 body.nl .nl-a3hint { padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--border); }
+
+/* Production › Personnel: its find and leavers row under the head */
+body.nl .nl-prs-row { justify-content: flex-end; margin-bottom: 4px; }

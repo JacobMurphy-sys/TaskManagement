@@ -69,12 +69,13 @@ function nlParts() {
       return `<div class="nl-seg ${cls}" role="radiogroup"${label ? ` aria-label="${esc(label)}"` : ''}>${items.map(([k, l, extra]) => `<button type="button" role="radio" aria-checked="${String(k) === String(value)}" tabindex="${String(k) === String(value) ? 0 : -1}" data-nlk="${go}" data-v="${esc(k)}">${esc(l)}${extra != null ? ` <span class="nl-seg-n">${esc(extra)}</span>` : ''}</button>`).join('')}</div>`;
     },
     // row 1: title, stream, one context control · freshness, Refresh, the one primary action, the gear, ⋯
+    // side: a button apart (or several), e.g. Production's Insights and Personnel
     header({ title, stream, context = '', fresh, side, refresh, primary, gear, more }) {
       return `<header class="nl-head">
         <div class="nl-head-l"><h1>${esc(title)}</h1>${stream ? parts.seg({ ...stream, label: stream.label || 'Stream', cls: 'nl-stream' }) : ''}${context}</div>
         <div class="nl-head-r">
           ${fresh ? `<span class="nl-fresh ${fresh.warn ? 'warn' : ''}"${fresh.tip ? ` title="${esc(fresh.tip)}"` : ''}>${fresh.warn ? nlSym('warn') : ''}${esc(fresh.text)}</span>` : ''}
-          ${side ? `<button type="button" class="nl-btn nl-side-btn"${on(side.run)} aria-pressed="${!!side.pressed}"${side.title ? ` title="${esc(side.title)}"` : ''}>${esc(side.label)}</button>` : ''}
+          ${[].concat(side || []).map((sd) => `<button type="button" class="nl-btn nl-side-btn"${on(sd.run)} aria-pressed="${!!sd.pressed}"${sd.title ? ` title="${esc(sd.title)}"` : ''}>${esc(sd.label)}</button>`).join('')}
           ${refresh ? `<button type="button" class="nl-btn"${on(refresh.run || refresh)}${refresh.disabled ? ' disabled' : ''}>${nlSym('refresh')}${esc(refresh.label || 'Refresh')}</button>` : ''}
           ${primary ? `<button type="button" class="nl-btn nl-primary"${on(primary.run)}>${esc(primary.label)}</button>` : ''}
           ${gear ? `<button type="button" class="nl-btn nl-icon"${on(gear.run || gear)} aria-label="${esc(gear.title || `${title} settings`)}" title="${esc(gear.title || `${title} settings`)}">${nlSym('gear')}</button>` : ''}
