@@ -170,7 +170,7 @@ function nlProdDecorate() {
   head.dataset.owner = 'prod';
   head.innerHTML = `${k.header({ title: 'Production', stream: streams ? { items: streams, value: insWay ? '' : w.stream === 'both' ? 'both' : w.stream, onChange: onStream, label: insWay ? 'Back to a line' : 'Stream' } : null,
       fresh: w.cfg ? null : fresh,
-      context: `<button type="button" class="nl-btn nl-side-btn nl-prs-btn" data-nl-prs aria-pressed="${!!w.personnel}" title="${w.personnel ? 'Back to the line' : 'The teams and shifts, and each person\'s details'}">Personnel</button>`,
+      context: typeof prsOk === 'function' && !prsOk() ? '' : `<button type="button" class="nl-btn nl-side-btn nl-prs-btn" data-nl-prs aria-pressed="${!!w.personnel}" title="${w.personnel ? 'Back to the line' : 'The teams and shifts, and each person\'s details'}">Personnel</button>`,
       side: w.personnel ? [] : [{ label: 'Insights', pressed: w.tab === 'insights' && !w.cfg, title: w.tab === 'insights' ? 'Back to the line' : 'What stands out, notice given, merge suggestions', run: () => (w.tab === 'insights' && !w.cfg ? nlPlGo({ tab: 'now', sub: 'dash' }) : nlPlGo({ tab: 'insights', sub: 'learn' })) }],
       refresh: refresh ? { run: () => refresh.click(), label: 'Refresh' } : null, primary: gen && !w.cfg ? { label: 'Generate plan', run: () => gen.click() } : null,
       gear: gearOk ? { run: () => (w.cfg ? nlPlGo({ tab: 'now', sub: 'dash' }) : cfgBtn.click()), title: w.cfg ? 'Back from Production settings' : 'Production settings (Config)' } : null, more })}
