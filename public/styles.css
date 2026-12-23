@@ -4058,6 +4058,12 @@ button.icon.nb-plus:hover { background: color-mix(in srgb, var(--accent) 26%, va
 .prs-bin:hover .prs-bin-tools, .prs-bin-tools:focus-within { opacity: 1; }
 .prs-bin-tools .icon { padding: 0 4px; min-width: 0; height: 22px; font-size: 13px; }
 .prs-shift { display: block; text-align: left; margin: 2px 0 8px; padding: 0; }
+.prs-bin-sub { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; }
+.prs-bin-sub .prs-shift { margin: 0; flex: 1; min-width: 0; }
+.prs-counted { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; cursor: pointer; }
+.prs-uncounted { opacity: .62; border-style: dashed; }
+.prs-uncounted .prs-bin-n { text-decoration: line-through; }
+.prs-addhere { display: block; margin-top: 8px; padding: 2px 0; text-align: left; }
 .prs-drop { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 48px; }
 .prs-empty { border: 1px dashed var(--border); border-radius: var(--radius); padding: 12px; text-align: center; }
 .prs-card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; cursor: grab; box-shadow: var(--shadow); }
@@ -4092,4 +4098,6 @@ button.icon.nb-plus:hover { background: color-mix(in srgb, var(--accent) 26%, va
 .prs-role.otl { background: var(--accent); color: var(--brand-ink); }
 .prs-role.sick { background: var(--danger-soft); color: var(--danger); }
 .prs-deptlist { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; }
-.kanban-tools #prs-find { width: 160px; flex: 0 1 160px; min-width: 110px; margin: 0; }
+.prs-tools { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; margin-left: auto; }
+.prs-tools #prs-find { width: 160px; flex: 0 1 160px; min-width: 110px; margin: 0; }
+.prs-tools .primary { white-space: nowrap; }

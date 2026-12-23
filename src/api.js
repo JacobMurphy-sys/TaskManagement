@@ -5440,6 +5440,7 @@ router.get('/prod/personnel/headcount', h((req, res) => {
   const d = String(req.query.day || dateKey(new Date())); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new HttpError(400, 'A day (YYYY-MM-DD)');
   res.json(personnel.headcountOn(d));
 }));
+router.post('/prod/personnel/people', h((req, res) => res.status(201).json(persErr(() => personnel.addPerson(req.body || {})))));
 router.put('/prod/personnel/person', h((req, res) => res.json(persErr(() => personnel.savePerson(req.body?.person, req.body || {})))));
 router.delete('/prod/personnel/person', h((req, res) => { personnel.removePerson(req.query.person); res.status(204).end(); }));
 router.put('/prod/personnel/place', h((req, res) => res.json(persErr(() => personnel.placePeople(req.body?.team_id ?? null, req.body?.people)))));

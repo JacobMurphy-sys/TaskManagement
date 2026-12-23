@@ -31,22 +31,26 @@ async function renderPersonnel() {
       return `<label class="prs-lead"><span>${label}</span><select data-prs-lead="${role}" data-team="${t.id}" data-was="${esc(on?.person || '')}" aria-label="${label} of ${esc(t.name)}"><option value="">${members.length ? '— pick —' : '— none yet —'}</option>${members.map((p) => `<option value="${esc(p.person)}" ${on && on.person === p.person ? 'selected' : ''}>${esc(p.person)}</option>`).join('')}</select></label>`; };
     const onBooks = d.people.filter((p) => (p.team_id ?? null) === (t ? t.id : null) && !prsLeft(p) && !prsSoon(p));
     const sick = onBooks.filter((p) => p.sick).length;
-    return `<section class="prs-bin ${t ? '' : 'prs-none'}" data-prs-bin="${t ? t.id : ''}">
+    const counted = t ? t.counted !== false : d.none_counted !== false;
+    const countBox = `<label class="prs-counted small" title="${counted ? 'Counted in the headcount above, and in what it feeds to Reporting and Capacity: untick to leave this team out' : 'Left out of the headcount and of what it feeds: tick to count it'}"><input type="checkbox" data-prs-counted="${t ? t.id : 'none'}" ${counted ? 'checked' : ''}> Counted</label>`;
+    return `<section class="prs-bin ${t ? '' : 'prs-none'} ${counted ? '' : 'prs-uncounted'}" data-prs-bin="${t ? t.id : ''}">
       <header class="prs-bin-h">${t ? `<span class="prs-bin-name" data-prs-team="rename" data-id="${t.id}" title="Rename">${esc(t.name)}</span>` : '<span class="prs-bin-name">Not in a team</span>'}
         <span class="prs-bin-n" title="On the books${sick ? `, ${sick} long-term sick` : ''}">${onBooks.length}${sick ? ` <span class="prs-sickn">−${sick}</span>` : ''}</span>
         ${t ? `<span class="prs-bin-tools"><button type="button" class="icon" data-prs-team="left" data-id="${t.id}" title="Move it left">‹</button><button type="button" class="icon" data-prs-team="right" data-id="${t.id}" title="Move it right">›</button><button type="button" class="icon" data-prs-team="delete" data-id="${t.id}" title="Remove the team (its people go to Not in a team)">✕</button></span>` : ''}</header>
-      ${t ? `<button type="button" class="prs-shift link small" data-prs-team="shift" data-id="${t.id}" title="The shift: e.g. Early 06:00–14:00">${t.shift ? esc(t.shift) : '+ its shift'}</button>
-        <div class="prs-leads">${pick('otl', 'OTL')}${pick('aop', 'A-Operator')}</div>` : '<div class="prs-shift small muted">Drag people into a team</div>'}
-      <div class="prs-drop">${ppl.map(card).join('') || '<div class="prs-empty small muted">Drop someone here</div>'}</div></section>`;
+      ${t ? `<div class="prs-bin-sub"><button type="button" class="prs-shift link small" data-prs-team="shift" data-id="${t.id}" title="The shift: e.g. Early 06:00–14:00">${t.shift ? esc(t.shift) : '+ its shift'}</button>${countBox}</div>
+        <div class="prs-leads">${pick('otl', 'OTL')}${pick('aop', 'A-Operator')}</div>` : `<div class="prs-bin-sub"><span class="prs-shift small muted">Drag people into a team</span>${countBox}</div>`}
+      <div class="prs-drop">${ppl.map(card).join('') || '<div class="prs-empty small muted">Drop someone here</div>'}</div>
+      <button type="button" class="link small prs-addhere" data-prs-addto="${t ? t.id : ''}">+ Add ${t ? 'to this team' : 'someone'}</button></section>`;
   };
   const tile = (label, v, sub = '') => `<div class="prs-tile"><span>${label}</span>${n(v)}${sub ? `<small>${sub}</small>` : ''}</div>`;
   main().innerHTML = `
-    <div class="kanban-tools"><h1 style="margin:0">Production</h1>${plHalvesHtml('personnel')}<div class="spacer"></div>
-      <input type="search" id="prs-find" placeholder="Find a person…" title="Find by name, speciality or department" value="${esc(store.get('prsFind', '') || '')}" autocomplete="off" aria-label="Find a person">
+    <div class="kanban-tools"><h1 style="margin:0">Production</h1>${plHalvesHtml('personnel')}
+      <div class="prs-tools"><input type="search" id="prs-find" placeholder="Find a person…" title="Find by name, speciality or department" value="${esc(store.get('prsFind', '') || '')}" autocomplete="off" aria-label="Find a person">
       <label class="small muted row nowrap" title="Show the people who have left (${leftN})"><input type="checkbox" data-prs-leavers ${leavers ? 'checked' : ''}> Leavers${leftN ? ` (${leftN})` : ''}</label>
-      ${ddMenu('⋯', `<button type="button" data-prs-add>+ Add someone not in the contacts…</button><button type="button" data-prs-depts>Departments shown…</button><hr><button type="button" data-prs-feed>${d.feed || d.feed_cpm ? '✓ ' : ''}Feed Reporting and Capacity…</button>`, { title: 'Add a person, or choose the departments shown', cls: 'prs-more' })}</div>
+      <button type="button" class="primary" data-prs-addto="" title="Someone new on the floor: their name, their team and role (they go into the contacts, in Production)">+ Add a person</button>
+      ${ddMenu('⋯', `<button type="button" data-prs-depts>Departments shown…</button><hr><button type="button" data-prs-feed>${d.feed || d.feed_cpm ? '✓ ' : ''}Feed Reporting and Capacity…</button>`, { title: 'The departments shown, and feeding Reporting and Capacity', cls: 'prs-more' })}</div></div>
     <div class="prs-tiles">${tile('On the books', hc.total)}${tile('Permanent', hc.perm)}${tile('Agency', hc.agency)}${tile('Long-term sick', hc.sick)}${tile('At work', hc.at_work, 'on the books, less long-term sick')}
-      <p class="small muted prs-src">From the contacts in ${d.departments.chosen.length ? d.departments.chosen.map(esc).join(' and ') : '<b>no department yet</b>'}${hc.no_employment ? ` · ${hc.no_employment} not marked permanent or agency (counted as permanent)` : ''}${d.feed || d.feed_cpm ? ` · <button type="button" class="link" data-prs-feed>feeds ${[d.feed ? `Reporting's headcount from ${esc(fmtDate(d.feed.from))}` : '', d.feed_cpm ? `Capacity's people from ${esc(prsMonth(d.feed_cpm.from))}` : ''].filter(Boolean).join(' and ')}</button>` : ''}</p></div>
+      <p class="small muted prs-src">From the contacts in ${d.departments.chosen.length ? d.departments.chosen.map(esc).join(' and ') : '<b>no department yet</b>'}${hc.no_employment ? ` · ${hc.no_employment} not marked permanent or agency (counted as permanent)` : ''}${hc.not_counted ? ` · <b>${hc.not_counted}</b> in ${[...d.teams.filter((t) => !t.counted).map((t) => esc(t.name)), ...(d.none_counted === false ? ['Not in a team'] : [])].join(', ')} not counted` : ''}${d.feed || d.feed_cpm ? ` · <button type="button" class="link" data-prs-feed>feeds ${[d.feed ? `Reporting's headcount from ${esc(fmtDate(d.feed.from))}` : '', d.feed_cpm ? `Capacity's people from ${esc(prsMonth(d.feed_cpm.from))}` : ''].filter(Boolean).join(' and ')}</button>` : ''}</p></div>
     <div class="prs-board">${bin(null)}${d.teams.map(bin).join('')}
       <section class="prs-bin prs-new"><input type="text" id="prs-newteam" placeholder="+ New team (name, Enter)" maxlength="60" autocomplete="off" aria-label="New team"></section></div>`;
   prsWire();
@@ -56,7 +60,7 @@ function prsWire() {
   const m = main();
   m.onclick = async (e) => {
     const hf = e.target.closest('[data-pl-half]'); if (hf) { store.set('planHalf', hf.dataset.plHalf); renderPlanning(); return; }
-    if (e.target.closest('[data-prs-add]')) { e.target.closest('details')?.removeAttribute('open'); const name = prompt('Their name (someone not in the contacts, e.g. an agency temp)'); if (!name || !name.trim()) return; try { await api.put('/prod/personnel/person', { person: name.trim(), added_here: true }); await renderPersonnel(); prsOpen(name.trim()); } catch (err) { toast(err.message, 'error'); } return; }
+    const ad = e.target.closest('[data-prs-addto]'); if (ad) { prsAdd(ad.dataset.prsAddto ? Number(ad.dataset.prsAddto) : null); return; }
     if (e.target.closest('[data-prs-feed]')) { e.target.closest('details')?.removeAttribute('open'); prsFeed(); return; }
     if (e.target.closest('[data-prs-depts]')) { e.target.closest('details')?.removeAttribute('open'); prsDepts(); return; }
     const tb = e.target.closest('[data-prs-team]');
@@ -75,6 +79,10 @@ function prsWire() {
   };
   m.onkeydown = (e) => { const c = e.target.closest?.('[data-prs-person]'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); prsOpen(c.dataset.prsPerson); } };
   $('[data-prs-leavers]', m)?.addEventListener('change', (e) => { store.set('prsLeavers', e.target.checked); renderPersonnel(); });
+  // ☑ a team counted in the figures (the headcount, and what it feeds to Reporting and Capacity), or left out
+  $$('[data-prs-counted]', m).forEach((cb) => { cb.onchange = async () => {
+    try { await api.patch(`/prod/personnel/teams/${cb.dataset.prsCounted}`, { counted: cb.checked }); await renderPersonnel(); } catch (err) { toast(err.message, 'error'); renderPersonnel(); }
+  }; });
   // 👑 a team's OTL or A-Operator picked: theirs (whoever had it goes back to an operator); — pick —: no one
   $$('[data-prs-lead]', m).forEach((sel) => { sel.onchange = async () => {
     const role = sel.dataset.prsLead; const was = sel.dataset.was;
@@ -142,6 +150,31 @@ function prsOpen(name) {
   $('[data-prs-remove]', f)?.addEventListener('click', async () => {
     if (!confirm(`Take ${p.person} off the list? Their details here go too.`)) return;
     try { await api.del(`/prod/personnel/person?person=${encodeURIComponent(p.person)}`); closeModal(); renderPersonnel(); } catch (err) { toast(err.message, 'error'); }
+  });
+}
+
+// ➕ someone new: their name, the department (Production, fixed), their role and team, how they're employed; they go into
+// the contacts (the People list, in Production) and onto the board
+function prsAdd(teamId = null) {
+  const d = PRS.data; const dept = d.departments.chosen.find((x) => /production/i.test(x)) || 'Production';
+  openModal(`<div class="modal-head"><h2 style="margin:0">Add a person</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <p class="small muted">They go into the contacts (Settings › People &amp; departments) in ${esc(dept)}, and onto this board.</p>
+    <form id="prs-add-form" class="prs-form">
+      <label class="f prs-wide">Name<input name="name" required maxlength="80" autocomplete="off" placeholder="First name and LAST NAME"></label>
+      <label class="f">Department<input value="${esc(dept)}" disabled title="People added here are in ${esc(dept)}"></label>
+      <label class="f">Employed as<select name="employment"><option value="perm">Permanent</option><option value="agency">Agency / temporary</option><option value="">Not set</option></select></label>
+      <label class="f">Team<select name="team_id"><option value="">Not in a team</option>${d.teams.map((t) => `<option value="${t.id}" ${teamId === t.id ? 'selected' : ''}>${esc(t.name)}${t.shift ? ` · ${esc(t.shift)}` : ''}</option>`).join('')}</select></label>
+      <label class="f">Role in the team<select name="role"><option value="">Operator</option><option value="otl">OTL (shift leader)</option><option value="aop">A-Operator</option></select></label>
+      <label class="f">Joined the company <span class="muted small">(optional)</span><input type="date" name="joined_on"></label>
+      <div class="row prs-wide prs-actions"><span class="spacer"></span><button type="button" data-action="close-modal">Cancel</button><button type="submit" class="primary">Add</button></div>
+    </form>`, { wide: true });
+  const f = $('#prs-add-form'); f.name.focus();
+  const roleOk = () => { f.role.disabled = !f.team_id.value; if (!f.team_id.value) f.role.value = ''; };
+  f.team_id.addEventListener('change', roleOk); roleOk();
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = { name: f.name.value, team_id: f.team_id.value ? Number(f.team_id.value) : null, role: f.role.value || null, employment: f.employment.value || null, joined_on: f.joined_on.value || null };
+    try { const r = await api.post('/prod/personnel/people', body); closeModal(); toast(`${r.person} added`); renderPersonnel(); } catch (err) { toast(err.message, 'error'); }
   });
 }
 
