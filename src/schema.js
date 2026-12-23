@@ -1162,6 +1162,11 @@ const TABLES = {
     part_code     TEXT,     -- the stores system's own number for it (the stock list's Part code): how an import finds it again
     condition     TEXT,     -- as the stock list has it (new, repaired…)
     currency      TEXT,     -- unit_cost's currency (€, $, £…) as it was given; empty: SITHUB's. The ABC and reports convert it (Settings › exchange rates)
+    print_verified INTEGER NOT NULL DEFAULT 0, -- 1: it can be 3D printed, a print checked and found good
+    print_material TEXT,    -- what it's printed in (PETG, ABS, nylon…)
+    print_file     TEXT,    -- the print file's code or name, to find the file again
+    print_verified_at TEXT, -- when it was marked verified, and by whom
+    print_verified_by TEXT,
     created_by    INTEGER,
     created_at    TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at    TEXT    NOT NULL DEFAULT (${NOW}),
