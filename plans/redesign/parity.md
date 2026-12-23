@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-23 | Personnel feeds Reporting's weekly headcount (478075a) | works as is | The switch is in the head's ⋯ on Personnel (from the page's own ⋯); the week form is the same window. Checked: switch on, Personnel's note, the week form's greyed Contract and Temps. |
 | 2026-12-23 | Production › Personnel: teams and shifts, each person's details (89bd629) | adapted | nl-prod.js rebuilds the head: Personnel is a second button apart beside Insights (nl-kit header side takes several); on Personnel its find and Leavers row stays, its ⋯ items go to the head's ⋯, the line switch goes back to a line. Checked: bins, drag, person window, leavers, add, departments, headcount. |
 | 2026-12-23 | (new layout only) Tasks, Board: each list chip shows that list | fix | On Board every list chip opened the same My lists board. Now a list chip shows that list's tasks by status (Project filter applies; a task added in To do is filed in the list); My lists stays the board of all lists. |
 | 2026-12-23 | Tasks: My tasks shows the project tasks you own too (493fa9d) | adapted | nl-tasks.js has its own Tasks page: My tasks and All now take the same pool (every ad-hoc task plus your project tasks, via myTasksPool), Hide offers Projects on every view, and the board shows each card's project when any are in view. Subtasks stay inside their task's row (0/1). Checked list, board and Hide › project. |
