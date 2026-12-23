@@ -22,7 +22,7 @@ const PLACES = [
   { label: 'Find a work order or card', where: 'Production (the 🔍 bar, or press F)', keys: 'search work order wo card ax article', area: 'planning', hash: '#/planning', prep: () => store.set('planHalf', 'perso'), find: '#pf-bar' },
   { label: 'Estimated OEE by customer', where: 'Production › Insights › Learned', keys: 'oee efficiency customer measured', area: 'planning', hash: '#/planning', prep: () => { store.set('planHalf', 'insights'); store.set('planInsight', 'learn'); }, find: 'Estimated OEE by customer' },
   { label: 'Speeds by kind of card (learned)', where: 'Production › Insights › Learned', keys: 'speed cards per hour learned kind type material', area: 'planning', hash: '#/planning', prep: () => { store.set('planHalf', 'insights'); store.set('planInsight', 'learn'); }, find: 'Speeds by kind of card' },
-  { label: 'Personnel: teams, shifts and people', where: 'Production › Personnel', keys: 'personnel people staff operators team teams shift shifts headcount sick agency speciality leavers starters', area: 'planning', hash: '#/planning', prep: () => { store.set('planHalf', 'personnel'); } },
+  { label: 'Personnel: teams, shifts and people', where: 'Production › Personnel', keys: 'personnel people staff operators team teams shift shifts headcount sick agency speciality leavers starters', area: 'planning', also: 'projects', hash: '#/planning', prep: () => { store.set('planHalf', 'personnel'); } },
   { label: 'Accuracy: planned against what ran', where: 'Production › Insights › Learned', keys: 'accuracy planned within 25% card by card learned times', area: 'planning', hash: '#/planning', prep: () => { store.set('planHalf', 'insights'); store.set('planInsight', 'learn'); } },
   { label: 'What stands out (findings)', where: 'Production › Insights › Learned', keys: 'findings insights patterns', area: 'planning', hash: '#/planning', prep: () => { store.set('planHalf', 'insights'); store.set('planInsight', 'learn'); }, find: 'What stands out' },
   { label: 'Pace by shift, machine, weekday, job size', where: 'Production › Insights › Learned', keys: 'shift machine weekday job size pace patterns', area: 'planning', hash: '#/planning', prep: () => { store.set('planHalf', 'insights'); store.set('planInsight', 'learn'); }, find: 'By shift' },
@@ -82,7 +82,7 @@ const PLACES = [
 function placesFor(q) {
   const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
-  return PLACES.filter((pl) => (!pl.area || modOk(pl.area)) && (!pl.right || acctRight(pl.right)))
+  return PLACES.filter((pl) => (!pl.area || modOk(pl.area)) && (!pl.also || modOk(pl.also)) && (!pl.right || acctRight(pl.right)))
     .filter((pl) => { const hay = `${pl.label} ${pl.where} ${pl.keys || ''}`.toLowerCase(); return words.every((w) => hay.includes(w)); })
     .slice(0, 12);
 }

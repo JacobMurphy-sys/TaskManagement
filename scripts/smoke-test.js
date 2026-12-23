@@ -5148,6 +5148,15 @@ async function waitForServer() {
       assert.equal((await sam('GET', '/ideas')).status, 403, 'no ideas');
       assert.equal((await sam('GET', '/plan/find?q=ab')).status, 200, 'planning');
       assert.equal((await sam('GET', '/prod?source=perso')).status, 200, '⏱ Timing is Production\'s (Insights)');
+      // 👷 Personnel: Prod Management and Management, both
+      r = await sam('GET', '/prod/personnel');
+      assert.ok(r.status === 403 && /Prod Management and Management/.test(r.data.error) && /Management/.test(r.data.error), `Prod Management alone: no Personnel (${r.data.error})`);
+      assert.equal((await sam('PUT', '/prod/personnel/feed', { from: null })).status, 403, 'nor changing it');
+      await admin('PATCH', `/accounts/${samId}`, { modules: ['management'] });
+      assert.equal((await sam('GET', '/prod/personnel')).status, 403, 'Management alone: no Personnel');
+      await admin('PATCH', `/accounts/${samId}`, { modules: ['production', 'management'] });
+      assert.equal((await sam('GET', '/prod/personnel')).status, 200, 'both: Personnel');
+      await admin('PATCH', `/accounts/${samId}`, { modules: ['production'] });
       assert.equal((await sam('GET', '/tasks')).status, 200, 'the basic pack');
       assert.ok((await sam('GET', '/capex')).status === 403 && (await sam('GET', '/people/overview')).status === 403 && (await sam('GET', '/people/colours')).status === 200, 'CAPEX and 👥 People are Management\'s; everyone sees the colours');
       assert.deepEqual((await sam('GET', '/search?q=Sam')).data.ideas, [], 'search leaves out what Sam can\'t use');
