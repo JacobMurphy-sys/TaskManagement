@@ -36,7 +36,8 @@ function setDepartments(list) {
 const TEAM_COLS = 'id, name, shift, sort_order';
 const teams = () => db.all(`SELECT ${TEAM_COLS} FROM personnel_teams ORDER BY sort_order, id`);
 
-// Everyone: the contacts in the chosen departments, and those with a record here (kept when they leave the contacts)
+// Everyone: the active contacts in the chosen departments, those added here, and leavers with a leaving date (for the
+// headcount of the weeks they were there). A contact made inactive without a leaving date is left out.
 function people() {
   const { chosen } = departments();
   const deptList = db.get("SELECT id FROM name_lists WHERE name = 'Departments' COLLATE NOCASE");
@@ -44,18 +45,22 @@ function people() {
     WHERE department IN (${chosen.map(() => '?').join(',')}) COLLATE NOCASE ${deptList ? 'AND list_id <> ?' : ''} ORDER BY active DESC, sort_order, name`,
   [...chosen, ...(deptList ? [deptList.id] : [])]) : [];
   const byName = new Map();
-  for (const c of contacts) { const k = c.name.toLowerCase(); if (!byName.has(k)) byName.set(k, { person: c.name, department: c.department, detail: c.detail || null, in_contacts: true }); }
+  for (const c of contacts) {
+    const k = c.name.toLowerCase(); const had = byName.get(k);
+    if (!had) byName.set(k, { person: c.name, department: c.department, detail: c.detail || null, in_contacts: true, active: !!c.active });
+    else if (c.active) had.active = true; // (on several lists: active on any)
+  }
   const recs = db.all('SELECT * FROM personnel');
   for (const r of recs) {
-    const k = r.person.toLowerCase(); const base = byName.get(k) || { person: r.person, department: null, detail: null, in_contacts: false };
+    const k = r.person.toLowerCase(); const base = byName.get(k) || { person: r.person, department: null, detail: null, in_contacts: false, active: true };
     byName.set(k, { ...base, ...shape(r) });
   }
-  return [...byName.values()].map((p) => (p.id ? p : { ...p, ...shape(null) }))
+  return [...byName.values()].filter((p) => p.active || p.added_here || (p.id && p.left_on)).map((p) => (p.id ? p : { ...p, ...shape(null) }))
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.person.localeCompare(b.person));
 }
 const shape = (r) => ({ id: r?.id ?? null, team_id: r?.team_id ?? null, speciality: r?.speciality ?? null, employment: r?.employment ?? null,
   joined_on: r?.joined_on ?? null, left_on: r?.left_on ?? null, sick: !!r?.sick, sick_from: r?.sick_from ?? null, notes: r?.notes ?? null,
-  added_here: !!r?.added_here, sort_order: r?.sort_order ?? 0 });
+  added_here: !!r?.added_here, role: r?.role ?? null, sort_order: r?.sort_order ?? 0 });
 
 // Whether someone counts on a day: joined by then (or no date), not yet left
 const onBooks = (p, d) => (!p.joined_on || p.joined_on <= d) && (!p.left_on || p.left_on > d);
@@ -72,7 +77,8 @@ function headcountOn(d, list = people()) {
 const specialities = () => db.all('SELECT DISTINCT speciality AS s FROM personnel WHERE speciality IS NOT NULL ORDER BY speciality COLLATE NOCASE').map((r) => r.s);
 
 // One person's record changed (made when it's first given anything); fields left out stay as they are
-function savePerson(name, body = {}) {
+function savePerson(name, body = {}) { return db.tx(() => savePersonNow(name, body)); }
+function savePersonNow(name, body = {}) {
   const person = clean(name, 80); if (!person) throw new PersonnelError('Whose details?');
   const cur = db.get('SELECT * FROM personnel WHERE person = ? COLLATE NOCASE', [person]);
   const f = {};
@@ -90,8 +96,29 @@ function savePerson(name, body = {}) {
   if ('notes' in body) f.notes = String(body.notes ?? '').trim().slice(0, 4000) || null;
   if ('sort_order' in body) f.sort_order = Math.round(Number(body.sort_order) || 0);
   if (f.sick === 0) f.sick_from = null;
+  // 👑 the team's OTL or A-Operator (one of each a team: whoever had it there before goes back to an operator);
+  // moved to another team: an operator there
+  const team = 'team_id' in f ? f.team_id : cur?.team_id ?? null;
+  if ('role' in body) {
+    const r = clean(body.role, 10); if (r && !['otl', 'aop'].includes(r)) throw new PersonnelError('An OTL, an A-Operator or neither');
+    if (r && !team) throw new PersonnelError('Put them in a team first');
+    f.role = r;
+  } else if (cur?.role && 'team_id' in f && f.team_id !== cur.team_id) f.role = null;
+  // 🚪 active (a contact's tick, as in Settings › People & departments): made inactive, they need the day they left;
+  // made active again, they haven't left
+  let active = null;
+  if ('active' in body) {
+    active = !!body.active;
+    if (!active) { const left = 'left_on' in f ? f.left_on : cur?.left_on; if (!left) throw new PersonnelError('When did they leave? Give the leaving date'); }
+    else if (!('left_on' in body)) f.left_on = null;
+  }
   const joined = 'joined_on' in f ? f.joined_on : cur?.joined_on; const left = 'left_on' in f ? f.left_on : cur?.left_on;
   if (joined && left && left < joined) throw new PersonnelError('They left before they joined');
+  if (f.role) db.run('UPDATE personnel SET role = NULL WHERE team_id IS ? AND role = ? AND person <> ? COLLATE NOCASE', [team, f.role, person]);
+  if (active !== null) {
+    const deptList = db.get("SELECT id FROM name_lists WHERE name = 'Departments' COLLATE NOCASE");
+    db.run(`UPDATE name_list_items SET active = ? WHERE name = ? COLLATE NOCASE ${deptList ? 'AND list_id <> ?' : ''}`, [active ? 1 : 0, person, ...(deptList ? [deptList.id] : [])]);
+  }
   if (cur) {
     const keys = Object.keys(f);
     if (keys.length) db.run(`UPDATE personnel SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, [...keys.map((k) => f[k]), cur.id]);
@@ -110,7 +137,7 @@ function removePerson(name) {
 // Several people put in a team (or out of any: null), in this order
 function placePeople(teamId, names) {
   if (!Array.isArray(names)) throw new PersonnelError('Who goes where?');
-  db.tx(() => names.forEach((n, i) => savePerson(n, { team_id: teamId, sort_order: i })));
+  db.tx(() => names.forEach((n, i) => savePersonNow(n, { team_id: teamId, sort_order: i })));
   return people();
 }
 

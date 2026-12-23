@@ -124,6 +124,7 @@ async function renderPlanning() {
   { const k = saveBar.count('Setup'); if (k && !confirm(`${k} change${k === 1 ? '' : 's'} in Config not saved yet — drop ${k === 1 ? 'it' : 'them'}?`)) return; saveBar.drop('Setup'); }
   if (['insights', 'dplus'].includes(store.get('planHalf', 'perso'))) return renderPlanInsights(); // Insights (dplus.js)
   if (store.get('planHalf') === 'personnel') return renderPersonnel(); // 👷 Personnel: teams and shifts (personnel.js)
+  { const bar = $('#pf-bar'); if (bar && state.view === 'planning') bar.hidden = false; } // (back from Personnel: the work order finder again)
   if (store.get('planHalf') === 'maint') { store.set('planHalf', 'perso'); location.replace('#/maintenance'); return; } // 🔧 Maintenance moved to its own page
   const mode = ['bau', 'score', 'mitigation'].includes(store.get('planMode', 'fifo')) ? store.get('planMode') : 'fifo';
   // ⚙ Config: the sources, rules, machines and automatic plans — its own tab (only for whoever may change the setup)

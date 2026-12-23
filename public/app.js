@@ -507,7 +507,7 @@ async function route() {
     main().innerHTML = `<div class="card"><h2>Something went wrong</h2><p class="pre">${esc(err.message)}</p></div>`;
   }
   reschedHydrate(main());
-  planFindBar(state.view === 'planning');
+  planFindBar(state.view === 'planning' && store.get('planHalf') !== 'personnel'); // (not on Production › Personnel)
 }
 
 // Re-renders the current view (keeping scroll) and the sidebar.

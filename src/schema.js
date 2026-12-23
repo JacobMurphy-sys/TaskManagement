@@ -1111,7 +1111,8 @@ const TABLES = {
 
   // 👷 Production › Personnel: the shifts' teams (a name, e.g. "A team", and its shift, e.g. "Early 06:00–14:00"),
   // and what the production manager keeps about each person: their team, speciality, permanent or agency, when they
-  // joined and left, long-term sick (from when) and notes. person: the name as in the contacts (Production and
+  // joined and left, long-term sick (from when) and notes; role: the team's shift leader (otl: the OTL, aop: the
+  // A-Operator, one of each a team). person: the name as in the contacts (Production and
   // Maintenance departments), or someone added here only (an agency temp not in the contacts).
   personnel_teams: `
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1132,6 +1133,7 @@ const TABLES = {
     sick_from   TEXT    ${dateCheck('sick_from')},
     notes       TEXT,
     added_here  INTEGER NOT NULL DEFAULT 0,
+    role        TEXT    CHECK (role IS NULL OR role IN ('otl', 'aop')),
     sort_order  INTEGER NOT NULL DEFAULT 0,
     created_at  TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
