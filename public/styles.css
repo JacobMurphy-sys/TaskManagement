@@ -4116,3 +4116,19 @@ button.icon.nb-plus:hover { background: color-mix(in srgb, var(--accent) 26%, va
 .inv-3d-tick { gap: 8px; align-items: baseline; flex-wrap: wrap; cursor: pointer; }
 .inv-3d-more { margin-top: 8px; }
 .inv-3dpill { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-size: 11px; padding: 1px 6px; }
+
+/* Inventory: a part's window laid out tight — the stock and its changes on the left, the details on the right,
+   the bar to save (and delete) across the bottom */
+dialog#modal.wide.inv-modal { width: min(1120px, calc(100vw - 32px)); }
+.inv-modal .inv-item { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; }
+.inv-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.inv-modal .inv-item .inv-hist { grid-column: auto; max-height: 300px; margin: 0; }
+.inv-modal .inv-hist table td { padding-top: 4px; padding-bottom: 4px; }
+.inv-modal .inv-stock .inv-presets { margin: 10px 0 6px; }
+.inv-modal .inv-why input:not([type=date]) { flex: 1 1 calc(50% - 3px); min-width: 140px; }
+dialog#modal.inv-modal .inv-edit .form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
+.inv-modal .inv-name-f { grid-column: span 2; }
+.inv-modal .inv-cost-f { grid-column: auto; }
+.inv-modal .inv-3d { padding-top: 6px; }
+.inv-modal .inv-savebar { position: sticky; bottom: -1px; background: var(--card, var(--bg)); padding: 8px 2px; border-top: 1px solid var(--border); z-index: 1; }
+@media (max-width: 800px) { .inv-modal .inv-item { grid-template-columns: minmax(0, 1fr); } dialog#modal.inv-modal .inv-edit .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
