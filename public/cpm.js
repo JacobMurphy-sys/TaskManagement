@@ -1648,7 +1648,8 @@ async function cpmHeadcount(body) {
   // ---- month by month: the hours, the people (typed in), and the gap
   const totRow = (label, f, fmt = h1, o = {}) => `<tr class="${o.cls || ''}"><th title="${esc(o.tip || '')}">${o.strong ? `<b>${label}</b>` : label}</th>${M.map((m, i) => `<td class="num${o.part ? ' hc-click' : ''}"${o.part ? ` data-hc-dm="${i}" data-hc-dp="${o.part}" title="${esc(`${m.label}: click to see what's behind it`)}"` : ''}>${o.strong ? `<b>${fmt(f(m))}</b>` : fmt(f(m))}</td>`).join('')}<td class="num"><b>${o.noTotal ? '' : fmt(sum(f))}</b></td></tr>`;
   const staffIn = (k) => `<tr class="cpm-hc-staff"><th>${{ perm: 'Permanent', agency: 'Agency / temporary', sick: 'Long-term sick (−)' }[k]}</th>${M.map((m) => { const st = m.staff;
-      return `<td class="num"><input type="number" min="0" step="0.5" class="cpm-hc-in ${st && !st.set ? 'carried' : ''}" data-hc-staff="${m.month}" data-k="${k}" value="${st ? st[k] ?? 0 : ''}" title="${st && !st.set ? `As set for ${esc(st.from)} — change it to set ${esc(m.label)}` : `${esc(m.label)}`}"></td>`; }).join('')}<td></td></tr>`;
+      const tip = st?.personnel ? `From Production › Personnel: the people on the books on ${fmtDate(st.personnel)} — type to set ${m.label} yourself` : st && !st.set ? `As set for ${st.from} — change it to set ${m.label}` : `${m.label}${d.staff_from_personnel && m.month >= d.staff_from_personnel.from ? ' — typed in; clear its three boxes to take it from Personnel again' : ''}`;
+      return `<td class="num"><input type="number" min="0" step="0.5" class="cpm-hc-in ${st && !st.set ? 'carried' : ''} ${st?.personnel ? 'from-prs' : ''}" data-hc-staff="${m.month}" data-k="${k}" value="${st ? st[k] ?? 0 : ''}" title="${esc(tip)}"></td>`; }).join('')}<td></td></tr>`;
   const table = `<div class="kdb-scroll"><table class="log small cpm-hc-table"><thead><tr><th></th>${M.map((m, i) => `<th class="num hc-click" data-hc-dm="${i}" title="${esc(`${m.label}: what makes it up`)}">${esc(m.label)}</th>`).join('')}<th class="num">${year}</th></tr></thead><tbody>
       ${totRow('Working days', (m) => m.workdays, (v) => cpmN(v), { tip: 'Production\'s working days, less the holidays on Capacity' })}
       ${totRow('Cards (forecast)', (m) => m.cards, cpmK, { tip: `The forecast${flex ? ' × flex' : ''}${d.scenario ? `, with ${d.scenario.name}` : ''}` })}
@@ -1659,7 +1660,7 @@ async function cpmHeadcount(body) {
       <tr><th title="Hours for a month only (a campaign, a project): typed in">One-off hours</th>${M.map((m) => `<td class="num"><input type="number" min="0" step="1" class="cpm-hc-in" data-hc-extra="${m.month}" value="${C.extra[m.month] || ''}"></td>`).join('')}<td class="num">${h1(sum((m) => m.extra))}</td></tr>
       ${C.campaigns?.length ? totRow('Campaigns', (m) => m.campaign_total || 0, h1, { part: 'campaigns', tip: 'Each campaign\'s perso and matching cards ÷ its own speeds, spread over its working days (Campaigns, below)' }) : ''}
       ${totRow('Hours needed', (m) => m.total, h1, { strong: true, cls: 'cpm-hc-tot', part: 'all' })}
-      <tr class="cpm-hc-sec"><th colspan="14">People there <span class="muted small">— type in; a month left as it is carries on from the one before (paler)</span></th></tr>
+      <tr class="cpm-hc-sec"><th colspan="14">People there <span class="muted small">${d.staff_from_personnel ? `— from Production › Personnel from ${esc(cpmMonthLabel(d.staff_from_personnel.from))} (paler); type to set a month yourself, clear its three boxes to take it from Personnel again` : '— type in; a month left as it is carries on from the one before (paler)'}</span></th></tr>
       ${['perm', 'agency', 'sick'].map(staffIn).join('')}
       ${totRow('People there', (m) => m.heads, p1, { noTotal: true, tip: 'Permanent + agency / temporary − long-term sick' })}
       ${totRow('Hours there', (m) => m.available, h1, { tip: `People × ${C.day_hours} h a day × working days × ${cpmPct(C.efficiency)}` })}
@@ -1758,7 +1759,8 @@ async function cpmHeadcount(body) {
   $('#hc-flex').onchange = (e) => { if (!leave()) { e.target.checked = !e.target.checked; return; } dirty = false; store.set('cpmFlex', e.target.checked); renderCpm('headcount'); };
   $$('[data-hc-cview]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); go(() => store.set('cpmHcCustView', b.dataset.hcCview))(); }; });
   $('#hc-scen').onchange = (e) => { if (!leave()) { e.target.value = String(scId); return; } dirty = false; store.set('cpmHcScenario', Number(e.target.value)); renderCpm('headcount'); };
-  $$('[data-hc-staff]').forEach((i) => { i.oninput = () => { const mo = i.dataset.hcStaff; pend.staff[mo] = Object.fromEntries($$(`[data-hc-staff="${mo}"]`).map((x) => [x.dataset.k, x.value === '' ? 0 : Number(x.value)])); i.classList.remove('carried'); touch(i); }; });
+  // (a month's three boxes all cleared: not set for it, so it carries on, or comes from Personnel when that feeds it)
+  $$('[data-hc-staff]').forEach((i) => { i.oninput = () => { const mo = i.dataset.hcStaff; const box = $$(`[data-hc-staff="${mo}"]`); pend.staff[mo] = box.every((x) => x.value === '') ? null : Object.fromEntries(box.map((x) => [x.dataset.k, x.value === '' ? 0 : Number(x.value)])); i.classList.remove('carried', 'from-prs'); touch(i); }; });
   $$('[data-hc-extra]').forEach((i) => { i.oninput = () => { pend.extra[i.dataset.hcExtra] = i.value === '' ? 0 : Number(i.value); touch(i); }; });
   $$('[data-hc-rate]').forEach((i) => { i.oninput = () => { pend.rates[i.dataset.hcRate] = i.value === '' ? null : Number(i.value); touch(i); }; });
   $('[data-hc-day]').oninput = (e) => { pend.day_hours = Number(e.target.value); touch(e.target); };
@@ -1935,3 +1937,6 @@ async function cpmWeekly(body) {
   $('#cpmw-camp-save').onclick = async () => { const bad = campBad(); if (bad) { toast(bad, 'error'); return; }
     try { await api.put('/cpm/settings', { cpm_weekly_campaigns: JSON.stringify(campNow()) }); toast('Campaigns saved'); cpmWeekly(body); } catch (err) { toast(err.message, 'error'); } };
 }
+
+// '2026-03' as 'Mar 2026'
+const cpmMonthLabel = (m) => new Date(`${m}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });

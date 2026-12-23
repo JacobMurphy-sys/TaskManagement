@@ -145,9 +145,20 @@ function setFeed(from) {
   return feed();
 }
 
-function overview(today) {
-  const list = people();
-  return { teams: teams(), people: list, departments: departments(), specialities: specialities(), headcount: headcountOn(today, list), feed: feed() };
+// 📐 feeding Capacity's people per month (permanent, agency, long-term sick) from a month on; null: not fed
+const MONTH = /^\d{4}-\d{2}$/;
+const feedCpm = () => { const v = parse(kv('personnel_feed_cpm')); return v && MONTH.test(v.from || '') ? { from: v.from } : null; };
+function setFeedCpm(from) {
+  const f = from === null || from === undefined || from === '' || from === false ? null : String(from).trim();
+  if (f && !/^\d{4}-(0[1-9]|1[0-2])$/.test(f)) throw new PersonnelError('From: a month (YYYY-MM)');
+  if (f) db.run(`INSERT INTO settings (key, value) VALUES ('personnel_feed_cpm', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [JSON.stringify({ from: f })]);
+  else db.run("DELETE FROM settings WHERE key = 'personnel_feed_cpm'");
+  return feedCpm();
 }
 
-module.exports = { PersonnelError, departments, setDepartments, teams, people, headcountOn, savePerson, removePerson, placePeople, addTeam, changeTeam, removeTeam, overview, feed, setFeed };
+function overview(today) {
+  const list = people();
+  return { teams: teams(), people: list, departments: departments(), specialities: specialities(), headcount: headcountOn(today, list), feed: feed(), feed_cpm: feedCpm() };
+}
+
+module.exports = { PersonnelError, departments, setDepartments, teams, people, headcountOn, savePerson, removePerson, placePeople, addTeam, changeTeam, removeTeam, overview, feed, setFeed, feedCpm, setFeedCpm };
