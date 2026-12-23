@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-23 | CAPEX drafts with only a title; required answers before submitting (29822d0) | works as is | the new layout's CAPEX page shows the Incomplete badge and the to-answer box; submit is refused the same way |
 | 2026-12-23 | Personnel: grab and drag the board to scroll it (99d53ad) | works as is | Same board, same grab code. Checked: fills the window, background drag scrolls it, cards still drag, tools stay on the figures' row. |
 | 2026-12-23 | (new layout only) Personnel: tools on the figures' row | fix | The find / Leavers / + Add a person row sat on its own line over the figures (dead space): nl-prod moves the tools into the figures' row, top right (the ⋯ stays behind for the head's ⋯; focus kept while typing). |
 | 2026-12-23 | Server PC password reminders removed (e2740fc) | adapted | nl-settings.js had its own Server PC password card (System tab): taken out with its draw hook. Checked: System shows the server, backups, log, Breakaway and Stop, no password card. |
