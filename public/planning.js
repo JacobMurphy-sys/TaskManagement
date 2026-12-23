@@ -52,7 +52,7 @@ function plHalvesHtml(half, mode = store.get('planMode', 'fifo')) {
   return `<div class="pl-halves">
     ${tab('perso', 'Perso', half === 'perso' ? `<select id="pl-mode" title="The order the work orders are taken in — ${esc(PL_MODES.map(([, l, w]) => `${l}: ${w}`).join(' · '))}">${PL_MODES.map(([k, l]) => `<option value="${k}" ${mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select>` : '')}
     ${tab('otto', 'Matching')}${tab('disp', 'Dispatch')}${tab('insights', 'Insights')}
-    <div class="pl-half pl-half-cfg pl-half-prs ${half === 'personnel' ? 'on' : ''}"><button type="button" data-pl-half="personnel" title="The teams and shifts, and each person's details">Personnel</button></div>
+    ${prsOk() ? `<div class="pl-half pl-half-cfg pl-half-prs ${half === 'personnel' ? 'on' : ''}"><button type="button" data-pl-half="personnel" title="The teams and shifts, and each person's details">Personnel</button></div>` : ''}
     <div class="pl-half pl-half-cfg admin-only ${half === 'config' ? 'on' : ''}"><button type="button" data-pl-half="config" title="Sources, planning rules, machines, speeds, OEE and automatic plans">Config</button></div></div>`;
 }
 
@@ -123,6 +123,7 @@ async function plNoSpeed() {
 async function renderPlanning() {
   { const k = saveBar.count('Setup'); if (k && !confirm(`${k} change${k === 1 ? '' : 's'} in Config not saved yet — drop ${k === 1 ? 'it' : 'them'}?`)) return; saveBar.drop('Setup'); }
   if (['insights', 'dplus'].includes(store.get('planHalf', 'perso'))) return renderPlanInsights(); // Insights (dplus.js)
+  if (store.get('planHalf') === 'personnel' && !prsOk()) store.set('planHalf', 'perso'); // (only with Prod Management and Management)
   if (store.get('planHalf') === 'personnel') return renderPersonnel(); // 👷 Personnel: teams and shifts (personnel.js)
   { const bar = $('#pf-bar'); if (bar && state.view === 'planning') bar.hidden = false; } // (back from Personnel: the work order finder again)
   if (store.get('planHalf') === 'maint') { store.set('planHalf', 'perso'); location.replace('#/maintenance'); return; } // 🔧 Maintenance moved to its own page

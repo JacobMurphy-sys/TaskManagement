@@ -39,7 +39,7 @@ const MODULES = [
   { key: 'basic', label: 'Basic pack', icon: '📋', what: 'Home, Tasks, Calendar, Notebook, Library, My work, quick notes and search', always: true, areas: [] },
   { key: 'management', label: 'Management', icon: '🗂', what: 'Projects (the board, every project page and charter it sees, the projects list in the sidebar; without it, the projects you\'re on still open), People (each person\'s open work and next action) and CAPEX (planned investments)', areas: ['projects', 'team', 'capex'] },
   { key: 'ci', label: 'Continuous Improvement', icon: '💡', what: 'Ideas: the ideas, their notes and the pipeline', areas: ['ideas'] },
-  { key: 'production', label: 'Prod Management', icon: '🏭', what: 'SIM (the daily briefing\'s KPIs); Production: perso, Matching, Insights (Learned, D+ due out, Timing), Personnel (teams and shifts) and search; Capacity planning (forecasts, flex, scenarios); Reporting\'s Weekly SC Report (the A3), its Database, Operations and ▶ Prepare this week', areas: ['planning', 'cpm', 'kpi', 'sim'] },
+  { key: 'production', label: 'Prod Management', icon: '🏭', what: 'SIM (the daily briefing\'s KPIs); Production: perso, Matching, Insights (Learned, D+ due out, Timing) and search (Personnel, the teams and shifts: with Management too); Capacity planning (forecasts, flex, scenarios); Reporting\'s Weekly SC Report (the A3), its Database, Operations and ▶ Prepare this week', areas: ['planning', 'cpm', 'kpi', 'sim'] },
   { key: 'maintenance', label: 'Maintenance', icon: '🔧', what: 'Maintenance: machine tickets (each issue from restoring production to the permanent fix) and the spare parts inventory, with barcode labels to print and scan', areas: ['maint'] },
   { key: 'quality', label: 'Quality', icon: '🛡', what: 'Reporting\'s Quality (customer complaints, from the Salesforce export) and EHS (safety concern forms), month by month', areas: ['quality'] },
   { key: 'despatch', label: 'Despatch', icon: '🚚', what: 'Reporting\'s OTD: logging late deliveries against the planner\'s work orders (internal or external, and why)', areas: ['otd'] },
@@ -54,7 +54,9 @@ const LEGACY = { projects: 'management', kpi: 'production', ideas: 'ci', plannin
 const keysOf = (list) => new Set((Array.isArray(list) ? list : String(list || '').split(',')).map((k) => String(k).trim()).map((k) => LEGACY[k] || k));
 // the API paths each area owns (refused to an account without it): the first rule that matches decides,
 // and a rule open to several areas lets in an account with any of them
+// (a third 'all': an account needs every one of those areas, not any)
 const MODULE_API = [
+  [/^\/prod\/personnel(\/|$)/, ['planning', 'projects'], 'all'], // 👷 Production › Personnel: Prod Management and Management, both
   [/^\/(prod\/maint|maint)(\/|$)/, ['maint']], // 🔧 Maintenance: machine tickets and the parts inventory
   [/^\/kpi\/(quality|ehs)(\/|$)/, ['quality']], // 🧪 Quality and ⛑ EHS
   [/^\/kpi\/otd(\/|$)/, ['otd']], // 🚚 OTD (Despatch)
@@ -89,7 +91,12 @@ const canUse = (req, area) => (!req.account ? copyHas(area) : areasOf(req.accoun
 function moduleGate(req, res, next) {
   if (!req.account && !COPY_AREAS) return next();
   const rule = MODULE_API.find(([re]) => re.test(req.path));
-  if (rule && !rule[1].some((area) => canUse(req, area))) {
+  if (rule && rule[2] === 'all' && !rule[1].every((area) => canUse(req, area))) {
+    const need = rule[1].map(moduleOfArea); const missing = need.filter((m, i) => !canUse(req, rule[1][i]));
+    if (rule[1].some((area) => !copyHas(area))) return res.status(403).json({ error: `${missing.map((m) => m.label).join(' and ')} isn't part of this copy of SITHUB`, module: missing[0].key, copy: true });
+    return res.status(403).json({ error: `This needs ${need.map((m) => m.label).join(' and ')}: your account doesn't include ${missing.map((m) => m.label).join(' or ')} — ask an admin`, module: missing[0].key });
+  }
+  if (rule && rule[2] !== 'all' && !rule[1].some((area) => canUse(req, area))) {
     const m = moduleOfArea(rule[1][0]);
     if (!rule[1].some(copyHas)) return res.status(403).json({ error: `${m.label} isn't part of this copy of SITHUB`, module: m.key, copy: true });
     return res.status(403).json({ error: `Your account doesn't include ${m.label} — ask an admin`, module: m.key });

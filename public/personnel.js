@@ -5,6 +5,8 @@
 // headcount (src/personnel.js), for Reporting and Capacity to take later.
 
 const PRS = { data: null, drag: null };
+// 🔒 Personnel is for an account with both Prod Management and Management (the server checks the same)
+const prsOk = () => typeof modOk !== 'function' || (modOk('planning') && modOk('projects'));
 const prsToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const prsLeft = (p) => !!p.left_on && p.left_on <= prsToday();
 const prsSoon = (p) => !!p.joined_on && p.joined_on > prsToday();
