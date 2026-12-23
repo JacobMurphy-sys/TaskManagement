@@ -1011,12 +1011,22 @@ async function waitForServer() {
         const o = await call('POST', '/maint/inv', { name: 'Guide: left/right*', category: 'Belts & pulleys', machine_group: 'MX', quantity: 0 }); const oc = await call('PATCH', `/maint/inv/${o.id}`, { print_verified: '1' });
         assert.equal(Number(oc.print_file.slice(8)), Number(a.print_file.slice(8)) + 1, 'the next part in the same group and category: the next number');
         const og = await call('POST', '/maint/inv', { name: 'Hood', category: 'Guides', machine_group: 'Otto Künnecke', quantity: 0 }); const ogc = await call('PATCH', `/maint/inv/${og.id}`, { print_verified: '1' });
-        assert.equal(ogc.print_file, '3DP-OTG001', `another group and category: its own numbers (${ogc.print_file})`);
+        assert.equal(ogc.print_file, '3DP-OKG001', `a group of two words: its initials; another group and category: its own numbers (${ogc.print_file})`);
         const on = await call('POST', '/maint/inv', { name: 'Loose', quantity: 0 }); const onc = await call('PATCH', `/maint/inv/${on.id}`, { print_verified: '1', category: 'Covers' });
         assert.equal(onc.print_file, '3DP-XXCO01', `no group: XX; Covers as CO (Consumables is a C too); the category saved with the tick counts (${onc.print_file})`);
         const ob = await call('POST', '/maint/inv', { name: 'Bush', category: 'Bearings & bushes', machine_group: 'MX', quantity: 0 }); const obc = await call('PATCH', `/maint/inv/${ob.id}`, { print_verified: '1' });
         assert.equal(obc.print_file, '3DP-MXBB01', `Bearings & bushes: BB (${obc.print_file})`); await call('DELETE', `/maint/inv/${ob.id}`);
-        const moved = await call('PATCH', `/maint/inv/${og.id}`, { category: 'Covers' }); assert.equal(moved.print_file, '3DP-OTG001', 'moved later: the code stays');
+        const moved = await call('PATCH', `/maint/inv/${og.id}`, { category: 'Covers' }); assert.equal(moved.print_file, '3DP-OKG001', 'moved later: the code stays');
+        { const tb = await call('GET', '/maint/inv/print3d');
+          assert.equal(tb.groups.find((x) => x.name === 'Otto').letters, 'OK', 'the Otto group: OK, after Otto Künnecke in where parts come from');
+          assert.equal(tb.groups.find((x) => x.name === 'MX').letters, 'MX');
+          await assert.rejects(call('PUT', '/maint/inv/print3d', { groups: { MX: 'M' } }), /two letters/);
+          await assert.rejects(call('PUT', '/maint/inv/print3d', { categories: { Sensors: 'BP' } }), /can't both be BP/);
+          await call('PUT', '/maint/inv/print3d', { categories: { Sensors: 'sn' } });
+          const os = await call('POST', '/maint/inv', { name: 'Sensor cap', category: 'Sensors', machine_group: 'Otto', quantity: 0 }); const osc = await call('PATCH', `/maint/inv/${os.id}`, { print_verified: '1' });
+          assert.equal(osc.print_file, '3DP-OKSN01', `letters set in Config (${osc.print_file})`);
+          await call('PUT', '/maint/inv/print3d', { categories: { Sensors: '' } }); assert.equal((await call('GET', '/maint/inv/print3d')).categories.find((x) => x.name === 'Sensors').letters, 'S', 'empty: back to the suggestion');
+          await call('DELETE', `/maint/inv/${os.id}`); }
         await call('DELETE', `/maint/inv/${og.id}`); await call('DELETE', `/maint/inv/${on.id}`);
         assert.equal(oc.print_name, `${oc.print_file} Guide left right`, 'no characters a file name can\'t have');
         await call('DELETE', `/maint/inv/${o.id}`);

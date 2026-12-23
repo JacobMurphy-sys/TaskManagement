@@ -425,16 +425,26 @@ function invAddDialog(keep = {}) {
 }
 
 // ---- the lists offered as buttons ----------------------------------------------------------------------------
-function invListsDialog() {
+async function invListsDialog() {
   const L = INV?.lists || { groups: [], sources: [], categories: [] };
+  let P3 = null; try { P3 = await api.get('/maint/inv/print3d'); } catch { /* the lists still open */ }
+  const p3row = (kind, x, max) => `<label class="inv-p3-row"><span>${esc(x.name)}</span><input type="text" maxlength="${max}" data-p3="${kind}" data-name="${esc(x.name)}" value="${esc(x.letters)}" data-was="${esc(x.letters)}" spellcheck="false" autocomplete="off" aria-label="${esc(x.name)}: letters in a 3D print code"></label>`;
+  const p3 = P3 ? `<details class="full inv-p3" ${P3.groups.length || P3.categories.length ? '' : 'hidden'}><summary><b>3D print codes</b> <span class="small muted">the letters each machine group and category gives a code, e.g. 3DP-<b>OK</b><b>G</b>001</span></summary>
+      <p class="small muted" style="margin:6px 0">SITHUB suggests them; change one here. Codes already given keep their letters: a change counts for codes given from now on. A category has one letter, or two where one would be unclear (its number then has two digits). Empty: SITHUB's suggestion.</p>
+      <div class="inv-p3-cols"><div><div class="small muted">Machine groups (2)</div>${P3.groups.map((x) => p3row('groups', x, 2)).join('')}</div>
+        <div><div class="small muted">Categories (1 or 2)</div>${P3.categories.map((x) => p3row('categories', x, 2)).join('')}</div></div></details>` : '';
   const box = (k, label, hint) => `<label class="f full">${label}<textarea name="${k}" rows="${Math.min(10, Math.max(3, L[k].length + 1))}" placeholder="${hint}">${esc(L[k].join('\n'))}</textarea></label>`;
   openModal(`<div class="modal-head"><h2 style="margin:0">Inventory config</h2><button class="icon" data-action="close-modal">✕</button></div>
     <p class="small muted" style="margin-top:0">What's offered as buttons when adding a part, one per line. Taking one out of a list leaves the parts that have it as they are.</p>
     <form id="inv-lf" class="form-grid">${box('groups', 'Machine groups', 'MX')}${box('sources', 'Where parts come from', 'Entrust')}${box('categories', 'Categories', 'Bearings & bushes')}
+      ${p3}
       <div class="full row" style="justify-content:flex-end"><button type="submit" class="primary">Save</button></div></form>`, { wide: true });
   $('#inv-lf').onsubmit = async (e) => {
     e.preventDefault(); const fd = new FormData(e.target); const lines = (k) => String(fd.get(k) || '').split('\n').map((x) => x.trim()).filter(Boolean);
-    try { await api.put('/maint/inv/lists', { groups: lines('groups'), sources: lines('sources'), categories: lines('categories') }); closeModal(); toast('Lists saved'); renderInventory(); } catch (err) { toast(err.message, 'error'); }
+    const ch = { groups: {}, categories: {} }; let any = false;
+    $$('#inv-lf [data-p3]').forEach((i) => { const v = i.value.trim().toUpperCase(); if (v !== i.dataset.was) { ch[i.dataset.p3][i.dataset.name] = v; any = true; } });
+    try { if (any) await api.put('/maint/inv/print3d', ch);
+      await api.put('/maint/inv/lists', { groups: lines('groups'), sources: lines('sources'), categories: lines('categories') }); closeModal(); toast('Saved'); renderInventory(); } catch (err) { toast(err.message, 'error'); }
   };
 }
 
@@ -837,7 +847,7 @@ async function invPrintsDialog() {
   const mats = [...new Set(all.map((x) => x.print_material).filter(Boolean))].sort();
   let mat = ''; let q = ''; let off = false;
   openModal(`<div class="modal-head"><h2 style="margin:0">3D prints <span class="small muted">${all.filter((x) => x.print_verified).length} verified</span></h2><button class="icon" data-action="close-modal" title="Close">✕</button></div>
-    <p class="small muted" style="margin:0 0 8px">A part ticked <b>3D print verified</b> (in its window, under Details) gets a print code from SITHUB: 3DP, its machine group (two letters), its category (one letter, or two where one would be unclear) and a number, e.g. <b>3DP-MXG001</b> or <b>3DP-MXBP01</b>. Save its print file under the name shown, so it's found from here.</p>
+    <p class="small muted" style="margin:0 0 8px">A part ticked <b>3D print verified</b> (in its window, under Details) gets a print code from SITHUB: 3DP, its machine group (two letters), its category (one letter, or two where one would be unclear) and a number, e.g. <b>3DP-OKG001</b> or <b>3DP-MXBP01</b>; the letters can be changed in ⋯ › Config. Save its print file under the name shown, so it's found from here.</p>
     <div class="row inv-pr-tools"><input type="search" id="inv-pr-q" placeholder="Find by code, part or material…" autocomplete="off">
       ${mats.length > 1 ? `<div class="seg" id="inv-pr-mat"><button type="button" class="on" data-v="">All</button>${mats.map((m) => `<button type="button" data-v="${esc(m)}">${esc(m)}</button>`).join('')}</div>` : ''}
       ${all.some((x) => !x.print_verified) ? '<label class="row small" style="gap:6px"><input type="checkbox" id="inv-pr-off"> Also no longer verified</label>' : ''}</div>
