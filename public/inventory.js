@@ -105,13 +105,13 @@ function invShown() {
   const f = { cat: store.get('invCat', ''), group: store.get('invGroup', ''), source: store.get('invSource', ''), low: store.get('invLow', false), q: String(store.get('invQ', '')).trim().toLowerCase(), abc: store.get('invAbc', ''), crit: store.get('invCrit', ''), price: store.get('invPrice', '') };
   return INV.items.filter((p) => (!f.cat || (p.category || 'Not sorted') === f.cat) && (!f.group || p.machine_group === f.group) && (!f.source || p.source === f.source)
     && (!f.abc || p.abc === f.abc) && (!f.crit || (p.criticality || '-') === f.crit) && (f.price !== 'none' || p.unit_cost === null || p.unit_cost === undefined)
-    && (!f.low || p.low || !p.quantity) && (!f.q || [p.urn, p.name, p.category, p.machine_group, p.source, p.location, p.supplier_ref, p.part_code].some((v) => String(v || '').toLowerCase().includes(f.q))));
+    && (!f.low || p.low || !p.quantity) && (!f.q || [p.urn, p.name, p.category, p.machine_group, p.source, p.location, p.supplier_ref, p.part_code, p.print_material, p.print_file].some((v) => String(v || '').toLowerCase().includes(f.q))));
 }
 function invDrawTable() {
   const list = invShown(); const box = $('#inv-table'); if (!box) return;
   const state = (p) => (!p.quantity ? '<span class="pill inv-empty">Empty</span>' : p.low ? '<span class="pill inv-lowpill">Low</span>' : '');
   box.innerHTML = list.length ? `<div class="kdb-scroll"><table class="log inv-t"><thead><tr><th>Number</th><th title="ABC class and criticality">Class</th><th>Part</th><th>Category</th><th>Machines</th><th>From</th><th>Kept</th><th class="num">In stock</th><th></th></tr></thead><tbody>
-    ${list.map((p) => `<tr data-inv-open="${esc(p.urn)}" class="${!p.quantity ? 'inv-row-empty' : p.low ? 'inv-row-low' : ''}"><td class="nowrap"><b class="inv-urn">${esc(p.urn)}</b></td><td class="nowrap">${invAbcBadges(p)}</td><td><b>${esc(p.name)}</b>${p.part_code || p.supplier_ref ? `<div class="small muted">${[p.part_code && `Code ${p.part_code}`, p.supplier_ref].filter(Boolean).map(esc).join(' · ')}</div>` : ''}</td>
+    ${list.map((p) => `<tr data-inv-open="${esc(p.urn)}" class="${!p.quantity ? 'inv-row-empty' : p.low ? 'inv-row-low' : ''}"><td class="nowrap"><b class="inv-urn">${esc(p.urn)}</b></td><td class="nowrap">${invAbcBadges(p)}</td><td><b>${esc(p.name)}</b>${p.print_verified ? ` <span class="pill inv-3dpill" title="3D print verified${p.print_material ? `: ${esc(p.print_material)}` : ''}${p.print_file ? ` · file ${esc(p.print_file)}` : ''}">3D</span>` : ''}${p.part_code || p.supplier_ref ? `<div class="small muted">${[p.part_code && `Code ${p.part_code}`, p.supplier_ref].filter(Boolean).map(esc).join(' · ')}</div>` : ''}</td>
       <td class="small">${esc(p.category || '')}</td><td class="small">${esc(p.machine_group || '')}</td><td class="small">${esc(p.source || '')}</td><td class="small">${esc(p.location || '')}</td>
       <td class="num nowrap"><b class="inv-qty-n">${p.quantity}</b>${p.min_qty !== null && p.min_qty !== undefined ? `<div class="small muted">reorder at ${p.min_qty}</div>` : ''}</td>
       <td class="nowrap">${state(p)} <button type="button" class="small inv-q" data-inv-q="${esc(p.urn)}" data-n="-1" title="Take one out: opens it, ready to save" ${p.quantity ? '' : 'disabled'}>−1</button><button type="button" class="small inv-q" data-inv-q="${esc(p.urn)}" data-n="1" title="Put one in: opens it, ready to save">+1</button></td></tr>`).join('')}
@@ -157,6 +157,14 @@ async function invOpen(key, pending = null) {
             ${p.cost_app !== undefined && p.cost_app !== null ? `<div class="small muted" title="At the rate in Settings › exchange rates: the ABC counts it so">about ${esc(money(p.cost_app))}</div>` : ''}</div>
           <label class="f">Criticality<select name="criticality" title="How much it matters if there's none: V vital, a machine stops without it"><option value="">—</option>${Object.entries(INV?.crit || { V: 'Vital', E: 'Essential', D: 'Desirable' }).map(([k, l]) => `<option value="${k}" ${p.criticality === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
           <label class="f full">Notes<textarea name="notes" rows="2">${esc(p.notes || '')}</textarea></label>
+          <div class="f full inv-3d"><input type="hidden" name="print_verified" value="0">
+            <label class="row inv-3d-tick"><input type="checkbox" name="print_verified" value="1" id="inv-3d" ${p.print_verified ? 'checked' : ''}> <b>3D print verified</b>
+              <span class="small muted">it can be printed: a print was checked and found good${p.print_verified && p.print_verified_at ? ` · marked ${esc(fmtDate(p.print_verified_at))}${p.print_verified_by ? ` by ${esc(p.print_verified_by)}` : ''}` : ''}</span></label>
+            <div class="form-grid inv-3d-more" id="inv-3d-more" ${p.print_verified ? '' : 'hidden'}>
+              <label class="f">Material<input type="text" name="print_material" list="inv-3d-mats" value="${esc(p.print_material || '')}" placeholder="PETG, ABS, nylon…"></label>
+              <datalist id="inv-3d-mats">${[...new Set([...['PLA', 'PETG', 'ABS', 'ASA', 'Nylon (PA12)', 'Carbon-fibre nylon', 'TPU', 'Polycarbonate', 'Resin'], ...(INV?.items || []).map((x) => x.print_material).filter(Boolean)])].map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
+              <label class="f" title="The print file's code or name: how to find the file again">Print file code<input type="text" name="print_file" value="${esc(p.print_file || '')}" placeholder="e.g. 3DP-0042"></label>
+            </div></div>
         </div>
         <div class="row" style="margin-top:6px"><button type="button" class="small danger" id="inv-del">Delete the part</button><button type="submit" hidden tabindex="-1"></button></div>
       </form>
@@ -175,6 +183,7 @@ async function invOpen(key, pending = null) {
     $('#inv-save-what').textContent = any ? `Not saved yet: ${[stockOn ? 'the stock change' : '', det ? 'the details' : ''].filter(Boolean).join(' and ')}` : 'Nothing changed yet';
     $('#inv-save-what').classList.toggle('muted', !any); };
   form.addEventListener('input', () => setTimeout(bar)); form.addEventListener('change', () => setTimeout(bar));
+  $('#inv-3d').addEventListener('change', () => { $('#inv-3d-more').hidden = !$('#inv-3d').checked; if ($('#inv-3d').checked) form.querySelector('[name=print_material]').focus(); });
   const after = () => (pend.set !== null ? pend.set : p.quantity + pend.change);
   const show = () => {
     const on = pend.set !== null ? pend.set !== p.quantity : pend.change !== 0; const n = after();

@@ -1001,6 +1001,11 @@ async function waitForServer() {
       assert.ok(/^INV-\d{4,}$/.test(ip.urn) && ip.quantity === 3 && !ip.low, 'a new part gets its INV- number and its stock');
       const ipNo = String(Number(ip.urn.slice(4)));
       for (const k of [ip.urn, `inv-${ipNo}`, ipNo]) assert.equal((await call('GET', `/maint/inv/${k}`)).id, ip.id, `found by ${k}`);
+      // 3D print verified: ticked with its material and file, who and when; unticked keeps the material and file
+      { const a = await call('PATCH', `/maint/inv/${ip.id}`, { print_verified: '1', print_material: 'PETG', print_file: '3DP-0042' });
+        assert.equal(a.print_verified, 1); assert.equal(a.print_material, 'PETG'); assert.equal(a.print_file, '3DP-0042'); assert.ok(a.print_verified_at, 'when it was verified');
+        const b = await call('PATCH', `/maint/inv/${ip.id}`, { print_verified: '0' });
+        assert.equal(b.print_verified, 0); assert.equal(b.print_verified_at, null); assert.equal(b.print_material, 'PETG', 'the material stays'); }
       assert.deepEqual((await call('GET', `/maint/inv/${ip.urn}`)).moves.map((m) => [m.reason, m.change, m.qty_after]), [['added', 3, 3]], 'adding it is the first stock change');
       const used = await call('POST', `/maint/inv/${ip.id}/stock`, { change: -2, machine: 'MX1', note: 'snapped' });
       assert.ok(used.quantity === 1 && used.low && used.moves[0].reason === 'used' && used.moves[0].machine === 'MX1', 'taking out: used, and now low');

@@ -4110,3 +4110,9 @@ button.icon.nb-plus:hover { background: color-mix(in srgb, var(--accent) 26%, va
 .cx-incomplete { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); vertical-align: 1px; }
 .cx-todo { margin-top: 10px; padding: 8px 10px; border-radius: var(--radius); background: var(--warn-soft); color: var(--text); }
 .cx-todo .link { padding: 0; font-size: inherit; }
+
+/* Inventory: 3D print verified, and what it's printed in */
+.inv-3d { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 2px; }
+.inv-3d-tick { gap: 8px; align-items: baseline; flex-wrap: wrap; cursor: pointer; }
+.inv-3d-more { margin-top: 8px; }
+.inv-3dpill { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-size: 11px; padding: 1px 6px; }

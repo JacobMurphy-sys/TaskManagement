@@ -1176,6 +1176,10 @@ const invPartFields = (b, creating) => {
   if ('unit_cost' in b) f.unit_cost = invPrice(b.unit_cost, 'The unit price');
   if ('currency' in b) f.currency = invCur(b.currency);
   if ('criticality' in b) f.criticality = invCrit(b.criticality, 'Criticality');
+  // 3D print verified: a tick, with what it's printed in and the print file's code
+  if ('print_verified' in b) f.print_verified = [true, 1, '1', 'on', 'true'].includes(b.print_verified) ? 1 : 0;
+  if ('print_material' in b) f.print_material = invText(b.print_material, 80);
+  if ('print_file' in b) f.print_file = invText(b.print_file, 120);
   if (creating || 'name' in f) if (!f.name) throw new HttpError(400, 'The part needs a name');
   return f;
 };
@@ -1487,7 +1491,9 @@ router.patch('/maint/inv/:id', h((req, res) => {
   // only what actually differs: Save details pressed with nothing changed leaves the part (and its label) as it was
   for (const k of Object.keys(f)) if ((f[k] ?? null) === (p[k] ?? null)) delete f[k];
   // a price or criticality isn't on the label: changed alone, the label stays as printed (updated_at not touched)
-  const quiet = {}; for (const k of ['unit_cost', 'criticality', 'currency']) if (k in f) { quiet[k] = f[k]; delete f[k]; }
+  const quiet = {}; for (const k of ['unit_cost', 'criticality', 'currency', 'print_verified', 'print_material', 'print_file']) if (k in f) { quiet[k] = f[k]; delete f[k]; }
+  // ticked: who and when; unticked: cleared (the material and file stay, for when it's verified again)
+  if ('print_verified' in quiet) Object.assign(quiet, quiet.print_verified ? { print_verified_at: nowIso(), print_verified_by: whoIs(req) } : { print_verified_at: null, print_verified_by: null });
   if ('unit_cost' in quiet || 'currency' in quiet) quiet.price_at = nowIso();
   if (Object.keys(quiet).length) db.run(`UPDATE maint_parts SET ${Object.keys(quiet).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, [...Object.values(quiet), p.id]);
   if (Object.keys(f).length) updateRow('maint_parts', p.id, { ...f, updated_at: nowIso() });
