@@ -10,14 +10,17 @@ const CATEGORIES = ['Replacement', 'Capacity / growth', 'Safety & compliance', '
 const STATUS = { draft: 'Draft', submitted: 'Submitted', approved: 'Approved', ordered: 'Ordered', installed: 'Installed', closed: 'Closed', rejected: 'Rejected', on_hold: 'On hold' };
 const OPEN = ['draft', 'submitted', 'approved', 'ordered', 'on_hold']; // still to spend or decide
 const PRIORITY = { 1: 'Low', 2: 'Medium', 3: 'High', 4: 'Critical' };
-// what has to be filled in before an investment can be saved
+// what has to be answered before an investment is submitted (a draft is saved with a title only, and filled in bit by
+// bit); every status past draft has them all
 const REQUIRED = { title: 'Title', category: 'Category', owner: 'Requested by', amount: 'Estimated cost', planned_date: 'Planned date', justification: 'Business justification' };
+const DRAFTISH = ['draft'];
+const missingOf = (x) => Object.entries(REQUIRED).filter(([k]) => (k === 'amount' ? x[k] === null || x[k] === undefined || x[k] === '' || !Number.isFinite(Number(x[k])) : !String(x[k] ?? '').trim())).map(([, l]) => l);
 const FIELDS = ['title', 'category', 'owner', 'amount', 'currency', 'planned_date', 'justification', 'status', 'priority', 'description', 'sponsor', 'department',
   'supplier', 'quote_ref', 'annual_saving', 'payback_months', 'risk_if_not', 'approved_on', 'approved_by', 'po_number', 'actual_cost', 'project_id', 'next_action', 'notes', 'ir'];
 
 const quarter = (d) => (d ? `${String(d).slice(0, 4)} Q${Math.floor((Number(String(d).slice(5, 7)) - 1) / 3) + 1}` : '');
 // payback in months worked out from the saving, unless given
-const payback = (x) => (x.payback_months ?? (x.annual_saving > 0 ? Math.round((x.amount / x.annual_saving) * 12 * 10) / 10 : null));
+const payback = (x) => (x.payback_months ?? (x.annual_saving > 0 && x.amount != null ? Math.round((x.amount / x.annual_saving) * 12 * 10) / 10 : null));
 
 // ---- Excel: the register (every field, editable) and a summary of formulas over it
 function workbook(items, { currency = '€', stamp = '' } = {}) {
@@ -121,7 +124,7 @@ async function onePager(x, { currency = '€', stamp = '' } = {}) {
   const { doc, done } = pdfDoc(`${x.ref} ${x.title}`);
   const W = doc.page.width; const L = 36; const R = W - 36;
   const pill = Object.assign(new String(STATUS[x.status] || x.status), { col: STATUS_COL[x.status] });
-  band(doc, x.title, `${x.ref || ''} · ${x.category} · requested by ${x.owner}${x.department ? ` · ${x.department}` : ''}`, pill);
+  band(doc, x.title, `${x.ref || ''} · ${x.category || 'no category yet'} · requested by ${x.owner || '—'}${x.department ? ` · ${x.department}` : ''}`, pill);
   // the key figures, as tiles
   let y = 96;
   const tiles = [['Estimated cost', fmtMoney(x.amount, cur)], ['Planned', `${fmtDate(x.planned_date)}`], ['Annual saving', fmtMoney(x.annual_saving, cur)], ['Payback', payback(x) ? `${payback(x)} months` : '—']];
@@ -143,7 +146,7 @@ async function onePager(x, { currency = '€', stamp = '' } = {}) {
   // facts, two columns
   const facts = [['Category', x.category], ['Priority', PRIORITY[x.priority]], ['Requested by', x.owner], ['Sponsor', x.sponsor], ['Department', x.department], ['Supplier', x.supplier],
     ['Quote', x.quote_ref], ['Project', x.project_name], ['Approved', x.approved_on ? `${fmtDate(x.approved_on)}${x.approved_by ? ` by ${x.approved_by}` : ''}` : null], ['PO number', x.po_number],
-    ['Actual cost', x.actual_cost !== null && x.actual_cost !== undefined ? `${fmtMoney(x.actual_cost, cur)} (${x.actual_cost - x.amount >= 0 ? '+' : ''}${fmtMoney(x.actual_cost - x.amount, cur)} vs estimate)` : null]].filter(([, v]) => v);
+    ['Actual cost', x.actual_cost !== null && x.actual_cost !== undefined ? x.amount == null ? fmtMoney(x.actual_cost, cur) : `${fmtMoney(x.actual_cost, cur)} (${x.actual_cost - x.amount >= 0 ? '+' : ''}${fmtMoney(x.actual_cost - x.amount, cur)} vs estimate)` : null]].filter(([, v]) => v);
   const colW = (R - L - 20) / 2; const rows = Math.ceil(facts.length / 2);
   facts.forEach(([l, v], i) => { const cx = L + (i >= rows ? colW + 20 : 0); const cy = y + (i % rows) * 17;
     doc.fillColor(MUTED).font('Helvetica').fontSize(8.5).text(l, cx, cy, { width: 90, lineBreak: false }); doc.fillColor(INK).font('Helvetica-Bold').fontSize(9).text(clean(v), cx + 92, cy, { width: colW - 92, lineBreak: false, ellipsis: true });
@@ -178,7 +181,7 @@ async function overview(items, { currency = '€', stamp = '', title = 'CAPEX pl
     doc.fillColor(MUTED).font('Helvetica').fontSize(8).text(l.toUpperCase(), tx + 12, y + 9, { lineBreak: false }); doc.fillColor(INK).font('Helvetica-Bold').fontSize(16).text(fmtMoney(v, main), tx + 12, y + 22, { lineBreak: false }); });
   y += 66;
   // planned by quarter: bars of the open investments
-  const byQ = new Map(); for (const x of open) { const q = quarter(x.planned_date); byQ.set(q, (byQ.get(q) || 0) + (x.amount || 0)); }
+  const byQ = new Map(); for (const x of open) { const q = quarter(x.planned_date) || 'No date'; byQ.set(q, (byQ.get(q) || 0) + (x.amount || 0)); }
   const qs = [...byQ.keys()].sort().slice(0, 8); const maxQ = Math.max(1, ...qs.map((q) => byQ.get(q)));
   const chartW = 230; const chartH = 120;
   doc.fillColor(BRAND).font('Helvetica-Bold').fontSize(10.5).text('Open investments by planned quarter', L, y, { lineBreak: false });
@@ -190,7 +193,7 @@ async function overview(items, { currency = '€', stamp = '', title = 'CAPEX pl
     doc.fillColor(INK).font('Helvetica-Bold').fontSize(7).text(fmtMoney(v, main).replace(/(\d)(\d{3})$/, '$1k').replace(/,\d{3}k$/, 'k'), bx - 6, by0 + chartH - 30 - h, { width: bw + 12, align: 'center', lineBreak: false });
     doc.fillColor(MUTED).font('Helvetica').fontSize(7).text(q.replace(/^\d\d/, "'"), bx - 6, by0 + chartH - 14, { width: bw + 12, align: 'center', lineBreak: false }); });
   // by category: a ranked list beside it
-  const byC = new Map(); for (const x of open) byC.set(x.category, (byC.get(x.category) || 0) + (x.amount || 0));
+  const byC = new Map(); for (const x of open) { const k = x.category || 'Not set yet'; byC.set(k, (byC.get(k) || 0) + (x.amount || 0)); }
   const cx = L + chartW + 30; const catW = 230; const maxC = Math.max(1, ...byC.values());
   doc.fillColor(BRAND).font('Helvetica-Bold').fontSize(10.5).text('Open by category', cx, y, { lineBreak: false });
   [...byC].sort((a, b) => b[1] - a[1]).slice(0, 7).forEach(([c, v], i) => { const ry = by0 + i * 15;
@@ -208,7 +211,7 @@ async function overview(items, { currency = '€', stamp = '', title = 'CAPEX pl
   let x0 = L; doc.rect(L, y, R - L, 15).fill('#edebfa');
   cols.forEach(([h, w]) => { doc.fillColor(MUTED).font('Helvetica-Bold').fontSize(7.5).text(h.toUpperCase(), x0 + 4, y + 4, { width: w - 6, lineBreak: false, align: h === 'Cost' ? 'right' : 'left' }); x0 += w; });
   y += 17;
-  const list = open.slice().sort((a, b) => String(a.planned_date).localeCompare(String(b.planned_date)) || b.amount - a.amount);
+  const list = open.slice().sort((a, b) => String(a.planned_date || '9').localeCompare(String(b.planned_date || '9')) || (b.amount || 0) - (a.amount || 0));
   const room = Math.floor((doc.page.height - 44 - y) / 14); const shown = list.length > room ? list.slice(0, room - 1) : list;
   shown.forEach((x, i) => { if (i % 2) doc.rect(L, y - 2, R - L, 14).fill('#faf9fe'); x0 = L;
     const vals = [x.ref, x.title, x.category, x.owner, fmtDate(x.planned_date), STATUS[x.status], fmtMoney(x.amount, main), x.next_action || ''];
@@ -218,4 +221,4 @@ async function overview(items, { currency = '€', stamp = '', title = 'CAPEX pl
   foot(doc, stamp); doc.end(); return done;
 }
 
-module.exports = { CATEGORIES, STATUS, OPEN, PRIORITY, REQUIRED, FIELDS, workbook, onePager, overview, quarter, payback, pdf: { pdfDoc, band, clean, fmtMoney, fmtDate, BRAND, BRAND2, INK, MUTED, LINE } };
+module.exports = { CATEGORIES, STATUS, OPEN, PRIORITY, REQUIRED, DRAFTISH, missingOf, FIELDS, workbook, onePager, overview, quarter, payback, pdf: { pdfDoc, band, clean, fmtMoney, fmtDate, BRAND, BRAND2, INK, MUTED, LINE } };

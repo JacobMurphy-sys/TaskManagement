@@ -4105,3 +4105,8 @@ button.icon.nb-plus:hover { background: color-mix(in srgb, var(--accent) 26%, va
 .prs-tools { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; margin-left: auto; }
 .prs-tools #prs-find { width: 160px; flex: 0 1 160px; min-width: 110px; margin: 0; }
 .prs-tools .primary { white-space: nowrap; }
+
+/* 💶 CAPEX: an incomplete draft, and what's still to answer before it's submitted */
+.cx-incomplete { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); vertical-align: 1px; }
+.cx-todo { margin-top: 10px; padding: 8px 10px; border-radius: var(--radius); background: var(--warn-soft); color: var(--text); }
+.cx-todo .link { padding: 0; font-size: inherit; }

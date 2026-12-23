@@ -953,9 +953,10 @@ function capexFields(body, current = null) {
   if (f.currency !== undefined && f.currency !== null) f.currency = String(f.currency).trim().slice(0, 5) || null;
   if (f.ir !== undefined) { try { f.ir = f.ir === null ? null : capexIr.irJson(f.ir); } catch (err) { throw new HttpError(400, err.message); } } // 📑 the IR pack's details
   for (const k of ['title', 'category', 'owner', 'justification']) if (f[k] !== undefined && f[k] !== null) f[k] = String(f[k]).trim() || null;
-  // what has to be filled in (when creating; when changing, it can't be emptied)
-  const missing = Object.entries(capex.REQUIRED).filter(([k]) => (current ? k in f && (f[k] === null || f[k] === '') : f[k] === undefined || f[k] === null || f[k] === '')).map(([, l]) => l);
-  if (missing.length) throw new HttpError(400, `Needed: ${missing.join(', ')}`);
+  // 📝 a draft needs only its title (it's filled in bit by bit); past draft, every required answer
+  const after = { ...(current || {}), ...f }; const status = after.status || 'draft';
+  if (!String(after.title ?? '').trim()) throw new HttpError(400, 'Needed: Title');
+  if (!capex.DRAFTISH.includes(status)) { const missing = capex.missingOf(after); if (missing.length) throw new HttpError(400, `Before it's ${status === 'submitted' ? 'submitted' : (capex.STATUS[status] || status).toLowerCase()}, answer: ${missing.join(', ')}`); }
   return f;
 }
 // ✅ CAPEX approval (with accounts on): submitted, an investment goes to the requester's manager, then theirs, up to the
@@ -1000,9 +1001,9 @@ function cxApprovals(items, req) {
   return items.map((x) => {
     const all = byId.get(x.id) || []; const round = all.length ? Math.max(...all.map((s) => s.round)) : 0;
     const steps = all.filter((s) => s.round === round); const current = steps.find((s) => s.decision === 'pending') || null;
-    return { ...x, approval: { on: cxChainOn(), round, steps, earlier: all.filter((s) => s.round < round), current, my_turn: !!current && x.status === 'submitted' && cxCanAct(current, req),
+    return { ...x, missing: capex.missingOf(x), approval: { on: cxChainOn(), round, steps, earlier: all.filter((s) => s.round < round), current, my_turn: !!current && x.status === 'submitted' && cxCanAct(current, req),
       can_withdraw: x.status === 'submitted' && cxCanWithdraw(x, req),
-      chain: ['draft', 'rejected', 'on_hold'].includes(x.status) ? cxChain(x.owner) : null, top: ['draft', 'rejected', 'on_hold'].includes(x.status) && !!cxTop(x.owner) } };
+      chain: ['draft', 'rejected', 'on_hold'].includes(x.status) && x.owner ? cxChain(x.owner) : null, top: ['draft', 'rejected', 'on_hold'].includes(x.status) && !!x.owner && !!cxTop(x.owner) } };
   });
 }
 const cxTell = (to, title, body, id) => { if (!to) return; try { db.run('INSERT INTO messages (to_person, kind, title, body, from_person, topic, link) VALUES (?, ?, ?, ?, ?, ?, ?)', [to, 'message', title, body, 'SITHUB', `capex-${id}`, `#/capex/${id}`]); } catch (err) { log.warn('💶 CAPEX message', err.message); } };
@@ -1029,11 +1030,12 @@ function cxSubmit(x, req) {
 }
 const capexOneFor = (id, req) => cxApprovals([db.get(`${CAPEX_SELECT} WHERE c.id = ?`, [id])].filter(Boolean), req)[0];
 router.get('/capex', h((req, res) => res.json({ items: cxApprovals(db.all(`${CAPEX_SELECT} ORDER BY c.planned_date, c.id`), req), categories: capex.CATEGORIES, statuses: capex.STATUS, required: capex.REQUIRED,
-  categories_used: db.all('SELECT DISTINCT category FROM capex ORDER BY category').map((r) => r.category), chain_on: cxChainOn(), is_admin: req.account?.role === 'admin' })));
+  categories_used: db.all('SELECT DISTINCT category FROM capex WHERE category IS NOT NULL ORDER BY category').map((r) => r.category), chain_on: cxChainOn(), is_admin: req.account?.role === 'admin' })));
 // submit for approval (a draft, or one rejected and reworked): its chain from today's tree
 router.post('/capex/:id/submit', h((req, res) => {
   const x = db.get(`${CAPEX_SELECT} WHERE c.id = ?`, [req.params.id]); if (!x) throw notFound('Investment');
   if (!['draft', 'rejected', 'on_hold'].includes(x.status)) throw new HttpError(400, `It's ${capex.STATUS[x.status].toLowerCase()} — only a draft (or one rejected or on hold) is submitted`);
+  { const missing = capex.missingOf(x); if (missing.length) throw new HttpError(400, `Before it's submitted, answer: ${missing.join(', ')}`); }
   cxSubmit(x, req);
   res.json(capexOneFor(x.id, req));
 }));

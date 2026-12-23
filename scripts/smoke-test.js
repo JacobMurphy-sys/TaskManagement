@@ -903,13 +903,25 @@ async function waitForServer() {
       assert.equal((await call('PATCH', `/tasks/${t.id}`, { status: 'todo' })).status, 'todo', 'back off hold');
       await call('DELETE', `/tasks/${t.id}`); await call('DELETE', `/tasks/${t2.id}`);
     }
-    // ---- 💶 CAPEX: the essentials required, a ref each, the Excel register and the one-pagers
+    // ---- 💶 CAPEX: a draft with a title only, the essentials before it's submitted, a ref each, the Excel register and the one-pagers
     {
-      await assert.rejects(call('POST', '/capex', { title: 'Half' }), /Needed: Category, Requested by, Estimated cost, Planned date, Business justification/);
+      await assert.rejects(call('POST', '/capex', { category: 'Quality' }), /Needed: Title/, 'a draft needs its title');
+      const half = await call('POST', '/capex', { title: 'Half' });
+      assert.deepEqual([half.status, half.category, half.amount, half.missing], ['draft', null, null, ['Category', 'Requested by', 'Estimated cost', 'Planned date', 'Business justification']], 'a draft with a title only: saved, with what\'s still to answer');
+      assert.deepEqual((await call('PATCH', `/capex/${half.id}`, { category: 'Quality', amount: 5000 })).missing, ['Requested by', 'Planned date', 'Business justification'], 'filled in bit by bit');
+      await assert.rejects(call('POST', `/capex/${half.id}/submit`, {}), /Before it's submitted, answer: Requested by, Planned date, Business justification/, 'not submitted until every required answer is there');
+      await assert.rejects(call('PATCH', `/capex/${half.id}`, { status: 'submitted' }), /Before it's submitted, answer: Requested by/, 'nor by setting the status');
+      await assert.rejects(call('PATCH', `/capex/${half.id}`, { status: 'approved' }), /Before it's approved, answer/, 'nor any status past draft');
+      await assert.rejects(call('POST', '/capex', { title: 'Rushed', status: 'submitted' }), /Before it's submitted, answer: Category/, 'nor added and submitted at once');
+      { const r = await fetch(`${BASE}/capex/${half.id}/onepager.pdf`, { headers: { 'X-Requested-With': 'TaskManager' } }); assert.ok(r.ok, 'an incomplete draft\'s one-pager still prints'); }
+      { const r = await fetch(`${BASE}/capex/export.xlsx`, { headers: { 'X-Requested-With': 'TaskManager' } }); assert.ok(r.ok, 'and the register with it'); }
+      const done = await call('PATCH', `/capex/${half.id}`, { owner: 'Riley Owner', planned_date: '2027-05-01', justification: 'Fewer rejects', status: 'submitted' });
+      assert.deepEqual([done.status, done.missing], ['submitted', []], 'every answer there: submitted');
+      await call('DELETE', `/capex/${half.id}`);
       const c1 = await call('POST', '/capex', { title: 'New printer', category: 'Capacity / growth', owner: 'Riley Owner', amount: '£120,000', planned_date: '2027-03-01', justification: 'Peak over capacity', annual_saving: 30000, status: 'submitted' });
       const c2 = await call('POST', '/capex', { title: 'Chiller', category: 'Replacement', owner: 'Quinn Helper', amount: 20000, currency: '€', planned_date: '2026-12-10', justification: 'End of life', status: 'ordered', actual_cost: 21500 });
       assert.deepEqual([c1.ref, c1.amount, c1.status, c2.ref, c2.currency], ['CAPEX-' + String(c1.id).padStart(4, '0'), 120000, 'submitted', 'CAPEX-' + String(c2.id).padStart(4, '0'), '€']);
-      await assert.rejects(call('PATCH', `/capex/${c1.id}`, { justification: '  ' }), /Needed: Business justification/);
+      await assert.rejects(call('PATCH', `/capex/${c1.id}`, { justification: '  ' }), /answer: Business justification/, 'past draft, an answer can\'t be emptied');
       await assert.rejects(call('PATCH', `/capex/${c1.id}`, { status: 'maybe' }), /400/);
       assert.equal((await call('PATCH', `/capex/${c1.id}`, { status: 'approved', approved_on: '2026-11-02', approved_by: 'Pat Boss' })).status, 'approved');
       const list = await call('GET', '/capex'); assert.ok(list.items.length === 2 && list.required.title && list.categories.includes('Replacement'));
