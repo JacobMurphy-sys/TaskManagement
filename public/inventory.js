@@ -129,6 +129,7 @@ async function invOpen(key, pending = null) {
   openModal(`<div class="modal-head"><h2 style="margin:0"><span class="inv-urn">${esc(p.urn)}</span> ${esc(p.name)}${p.location ? `<span class="inv-loc">Kept at <b>${esc(p.location)}</b></span>` : ''}</h2>
       <div class="row" style="gap:6px"><button type="button" class="small" id="inv-weekcard" title="Change stock from its shelf card: what was taken out each day, and any put in">Adjust stock</button><button type="button" class="small" id="inv-label">Print shelf card</button><button type="button" class="small" id="inv-binlabel" title="A label for the bin: its name, where it's kept and its QR code, big (no day boxes)">Print bin label</button><button class="icon" id="inv-close" title="Close">✕</button></div></div>
     <div class="inv-item">
+      <div class="inv-col">
       <div class="inv-stock card">
         <div class="inv-big"><span id="inv-qty">${p.quantity}</span><span class="inv-to" id="inv-to" hidden></span><span class="small muted">in stock${p.min_qty !== null && p.min_qty !== undefined ? ` · reorder at ${p.min_qty}` : ''}</span>${!p.quantity ? '<span class="pill inv-empty">Empty</span>' : p.low ? '<span class="pill inv-lowpill">Low</span>' : ''}</div>
         <div class="small inv-abc-line">${invAbcBadges(p)} ${esc(invAbcWhy(p))}</div>
@@ -142,38 +143,39 @@ async function invOpen(key, pending = null) {
           <input type="text" id="inv-note" placeholder="Note (optional): ticket, delivery…">
           <label class="row inv-on" title="The day it happened: today, or earlier for a delivery or use booked in later">Date <input type="date" id="inv-on" value="${invYmd(new Date())}" max="${invYmd(new Date())}"></label></div>
       </div>
+      <div class="card inv-hist"><h3 style="margin:0 0 6px">Stock changes <span class="small muted">${p.moves.length}</span></h3>
+        ${p.moves.length ? `<table class="log small"><tbody>${p.moves.map((m) => `<tr><td class="nowrap">${m.used_on ? `${esc(fmtDate(m.used_on + 'T12:00:00'))}<div class="muted">entered ${esc(fmtDate(m.created_at))}</div>` : esc(fmtDateTime(m.created_at))}</td><td class="num"><b class="inv-chg ${m.change < 0 ? 'out' : 'in'}">${m.change > 0 ? '+' : ''}${m.change}</b></td><td class="num">${m.qty_after}</td>
+          <td>${esc(R[m.reason] || m.reason)}${m.machine ? ` · ${esc(m.machine)}` : ''}${m.note ? `<div class="muted">${esc(m.note)}</div>` : ''}</td><td class="muted">${esc(m.by_person || '')}</td></tr>`).join('')}</tbody></table>` : '<div class="small muted">None yet.</div>'}</div>
+      </div>
       <form class="card inv-edit" id="inv-edit"><h3 style="margin:0 0 6px">Details</h3>
         <div class="form-grid">
-          <label class="f full">Part name<input type="text" name="name" value="${esc(p.name)}" required></label>
+          <label class="f inv-name-f">Part name<input type="text" name="name" value="${esc(p.name)}" required></label>
           <label class="f">Category<select name="category">${opt(L.categories, p.category)}</select></label>
           <label class="f">Machine group<select name="machine_group">${opt(L.groups, p.machine_group)}</select></label>
           <label class="f">From<select name="source">${opt(L.sources, p.source)}</select></label>
-          <label class="f">Their part number<input type="text" name="supplier_ref" value="${esc(p.supplier_ref || '')}"></label>
+          <label class="f" title="The supplier's own part number">Their part no.<input type="text" name="supplier_ref" value="${esc(p.supplier_ref || '')}"></label>
           <label class="f" title="The stores system's own number for it: how the stock list import finds it again">Part code<input type="text" name="part_code" value="${esc(p.part_code || '')}"></label>
           <label class="f">Condition<input type="text" name="condition" value="${esc(p.condition || '')}" placeholder="—"></label>
           <label class="f">Kept where<input type="text" name="location" value="${esc(p.location || '')}" placeholder="Shelf, bin…"></label>
-          <label class="f">Reorder at<input type="number" name="min_qty" min="0" step="1" value="${p.min_qty ?? ''}" placeholder="—"></label>
+          <label class="f" title="Low once the stock is down to this">Reorder at<input type="number" name="min_qty" min="0" step="1" value="${p.min_qty ?? ''}" placeholder="—"></label>
           <div class="f inv-cost-f"><label for="inv-cost">Unit price</label><div class="inv-cost"><input type="text" id="inv-cost" name="unit_cost" inputmode="decimal" value="${p.unit_cost ?? ''}" placeholder="—" title="The price of one: for the ABC analysis (not on the label)">${invCurSelect(p.currency)}</div>
             ${p.cost_app !== undefined && p.cost_app !== null ? `<div class="small muted" title="At the rate in Settings › exchange rates: the ABC counts it so">about ${esc(money(p.cost_app))}</div>` : ''}</div>
           <label class="f">Criticality<select name="criticality" title="How much it matters if there's none: V vital, a machine stops without it"><option value="">—</option>${Object.entries(INV?.crit || { V: 'Vital', E: 'Essential', D: 'Desirable' }).map(([k, l]) => `<option value="${k}" ${p.criticality === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
-          <label class="f full">Notes<textarea name="notes" rows="2">${esc(p.notes || '')}</textarea></label>
+          <label class="f full">Notes<textarea name="notes" rows="2" placeholder="Anything worth knowing: fits which models, how to fit it…">${esc(p.notes || '')}</textarea></label>
           <div class="f full inv-3d"><input type="hidden" name="print_verified" value="0">
-            <label class="row inv-3d-tick"><input type="checkbox" name="print_verified" value="1" id="inv-3d" ${p.print_verified ? 'checked' : ''}> <b>3D print verified</b>
-              <span class="small muted">it can be printed: a print was checked and found good${p.print_verified && p.print_verified_at ? ` · marked ${esc(fmtDate(p.print_verified_at))}${p.print_verified_by ? ` by ${esc(p.print_verified_by)}` : ''}` : ''}</span></label>
+            <label class="row inv-3d-tick" title="It can be 3D printed: a print was checked and found good"><input type="checkbox" name="print_verified" value="1" id="inv-3d" ${p.print_verified ? 'checked' : ''}> <b>3D print verified</b>
+              ${p.print_verified && p.print_verified_at ? `<span class="small muted">marked ${esc(fmtDate(p.print_verified_at))}${p.print_verified_by ? ` by ${esc(p.print_verified_by)}` : ''}</span>` : '<span class="small muted">a print was checked and found good</span>'}</label>
             <div class="form-grid inv-3d-more" id="inv-3d-more" ${p.print_verified ? '' : 'hidden'}>
               <label class="f">Material<input type="text" name="print_material" list="inv-3d-mats" value="${esc(p.print_material || '')}" placeholder="PETG, ABS, nylon…"></label>
               <datalist id="inv-3d-mats">${[...new Set([...['PLA', 'PETG', 'ABS', 'ASA', 'Nylon (PA12)', 'Carbon-fibre nylon', 'TPU', 'Polycarbonate', 'Resin'], ...(INV?.items || []).map((x) => x.print_material).filter(Boolean)])].map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
               <label class="f" title="The print file's code or name: how to find the file again">Print file code<input type="text" name="print_file" value="${esc(p.print_file || '')}" placeholder="e.g. 3DP-0042"></label>
             </div></div>
         </div>
-        <div class="row" style="margin-top:6px"><button type="button" class="small danger" id="inv-del">Delete the part</button><button type="submit" hidden tabindex="-1"></button></div>
+        <button type="submit" hidden tabindex="-1"></button>
       </form>
-      <div class="inv-savebar"><span class="small muted" id="inv-save-what">Nothing changed yet</span><span class="spacer"></span>
+      <div class="inv-savebar"><button type="button" class="small danger" id="inv-del">Delete the part</button><span class="small muted" id="inv-save-what">Nothing changed yet</span><span class="spacer"></span>
         <button type="button" id="inv-cancel">Close</button><button type="button" class="primary" id="inv-save" disabled>Save</button></div>
-      <div class="card inv-hist"><h3 style="margin:0 0 6px">Stock changes <span class="small muted">${p.moves.length}</span></h3>
-        ${p.moves.length ? `<table class="log small"><tbody>${p.moves.map((m) => `<tr><td class="nowrap">${m.used_on ? `${esc(fmtDate(m.used_on + 'T12:00:00'))}<div class="muted">entered ${esc(fmtDate(m.created_at))}</div>` : esc(fmtDateTime(m.created_at))}</td><td class="num"><b class="inv-chg ${m.change < 0 ? 'out' : 'in'}">${m.change > 0 ? '+' : ''}${m.change}</b></td><td class="num">${m.qty_after}</td>
-          <td>${esc(R[m.reason] || m.reason)}${m.machine ? ` · ${esc(m.machine)}` : ''}${m.note ? `<div class="muted">${esc(m.note)}</div>` : ''}</td><td class="muted">${esc(m.by_person || '')}</td></tr>`).join('')}</tbody></table>` : '<div class="small muted">None yet.</div>'}</div>
-    </div>`, { wide: true });
+    </div>`, { wide: true, cls: 'inv-modal' });
   // the change being made: the buttons add up (−1, −1, +1 is −1), a count replaces it; nothing is saved or logged
   // until Save, so a slip and its correction are never in the history
   let pend = { change: 0, set: null }; let stockOn = false;

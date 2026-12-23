@@ -75,6 +75,8 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'inv-part-window', date: '2026-12-23', area: 'production', title: 'A tidier spare part window',
+    text: 'A spare part\'s window in Maintenance is laid out tighter: the stock and its changes on the left, the details three to a row on the right, and the save bar across the bottom, so it all fits without scrolling.' },
   { id: 'task-ctrl-enter', date: '2026-12-23', area: 'projects', title: 'Ctrl+Enter saves and closes a task',
     text: 'In the task window, Ctrl+Enter (or Cmd+Enter on a Mac) saves what has been typed and closes the window, including a note or subtask not yet added.' },
   { id: 'inv-3d-print', date: '2026-12-23', area: 'production', title: 'Parts marked 3D print verified',
