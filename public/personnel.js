@@ -33,7 +33,8 @@ async function renderPersonnel() {
     const sick = onBooks.filter((p) => p.sick).length;
     const counted = t ? t.counted !== false : d.none_counted !== false;
     const countBox = `<label class="prs-counted small" title="${counted ? 'Counted in the headcount above, and in what it feeds to Reporting and Capacity: untick to leave this team out' : 'Left out of the headcount and of what it feeds: tick to count it'}"><input type="checkbox" data-prs-counted="${t ? t.id : 'none'}" ${counted ? 'checked' : ''}> Counted</label>`;
-    return `<section class="prs-bin ${t ? '' : 'prs-none'} ${counted ? '' : 'prs-uncounted'}" data-prs-bin="${t ? t.id : ''}">
+    // Not in a team with no one in it: out of the way, back while someone's being dragged (to take them out of a team)
+    return `<section class="prs-bin ${t ? '' : `prs-none${ppl.length ? '' : ' prs-none-empty'}`} ${counted ? '' : 'prs-uncounted'}" data-prs-bin="${t ? t.id : ''}">
       <header class="prs-bin-h">${t ? `<span class="prs-bin-name" data-prs-team="rename" data-id="${t.id}" title="Rename">${esc(t.name)}</span>` : '<span class="prs-bin-name">Not in a team</span>'}
         <span class="prs-bin-n" title="On the books${sick ? `, ${sick} long-term sick` : ''}">${onBooks.length}${sick ? ` <span class="prs-sickn">−${sick}</span>` : ''}</span>
         ${t ? `<span class="prs-bin-tools"><button type="button" class="icon" data-prs-team="left" data-id="${t.id}" title="Move it left">‹</button><button type="button" class="icon" data-prs-team="right" data-id="${t.id}" title="Move it right">›</button><button type="button" class="icon" data-prs-team="delete" data-id="${t.id}" title="Remove the team (its people go to Not in a team)">✕</button></span>` : ''}</header>
@@ -94,8 +95,8 @@ function prsWire() {
     try { await api.post('/prod/personnel/teams', { name: e.target.value.trim() }); await renderPersonnel(); $('#prs-newteam')?.focus(); } catch (err) { toast(err.message, 'error'); }
   });
   // drag a person into another team (dropped on someone: before them)
-  m.ondragstart = (e) => { const c = e.target.closest?.('[data-prs-person]'); if (!c) return; PRS.drag = c.dataset.prsPerson; c.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', PRS.drag); } catch { /* */ } };
-  m.ondragend = () => { PRS.drag = null; $$('.prs-card.dragging, .prs-bin.over', m).forEach((x) => x.classList.remove('dragging', 'over')); };
+  m.ondragstart = (e) => { const c = e.target.closest?.('[data-prs-person]'); if (!c) return; PRS.drag = c.dataset.prsPerson; c.classList.add('dragging'); setTimeout(() => $('.prs-none-empty', m)?.classList.add('prs-drop-show'), 0); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', PRS.drag); } catch { /* */ } };
+  m.ondragend = () => { PRS.drag = null; $$('.prs-card.dragging, .prs-bin.over', m).forEach((x) => x.classList.remove('dragging', 'over')); $('.prs-none-empty', m)?.classList.remove('prs-drop-show'); };
   m.ondragover = (e) => { const b = e.target.closest?.('[data-prs-bin]'); if (!b || !PRS.drag) return; e.preventDefault(); $$('.prs-bin.over', m).forEach((x) => x !== b && x.classList.remove('over')); b.classList.add('over'); };
   m.ondrop = async (e) => {
     const b = e.target.closest?.('[data-prs-bin]'); if (!b || !PRS.drag) return; e.preventDefault();

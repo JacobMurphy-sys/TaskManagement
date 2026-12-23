@@ -4047,6 +4047,8 @@ button.icon.nb-plus:hover { background: color-mix(in srgb, var(--accent) 26%, va
 .prs-bin { flex: 0 0 250px; display: flex; flex-direction: column; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; min-height: 120px; }
 .prs-bin.over { outline: 2px dashed var(--accent); outline-offset: -2px; }
 .prs-none { background: color-mix(in srgb, var(--accent) 5%, var(--panel-2)); }
+.prs-none-empty { display: none; }
+.prs-none-empty.prs-drop-show { display: flex; }
 .prs-new { min-height: 0; background: transparent; border-style: dashed; }
 .prs-new input { width: 100%; margin: 0; }
 .prs-bin-h { display: flex; align-items: center; gap: 6px; font-weight: 600; }
