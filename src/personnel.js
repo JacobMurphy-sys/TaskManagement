@@ -136,9 +136,18 @@ function changeTeam(id, body = {}) {
 }
 function removeTeam(id) { db.run('DELETE FROM personnel_teams WHERE id = ?', [Number(id)]); } // its people: out of any team
 
-function overview(today) {
-  const list = people();
-  return { teams: teams(), people: list, departments: departments(), specialities: specialities(), headcount: headcountOn(today, list) };
+// 📊 feeding Reporting's weekly headcount (contract = permanent, temps = agency) from a day on; null: not fed
+const feed = () => { const v = parse(kv('personnel_feed_kpi')); return v && DAY.test(v.from || '') ? { from: v.from } : null; };
+function setFeed(from) {
+  const f = from === null || from === undefined || from === '' || from === false ? null : day(from, 'From');
+  if (f) db.run(`INSERT INTO settings (key, value) VALUES ('personnel_feed_kpi', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [JSON.stringify({ from: f })]);
+  else db.run("DELETE FROM settings WHERE key = 'personnel_feed_kpi'");
+  return feed();
 }
 
-module.exports = { PersonnelError, departments, setDepartments, teams, people, headcountOn, savePerson, removePerson, placePeople, addTeam, changeTeam, removeTeam, overview };
+function overview(today) {
+  const list = people();
+  return { teams: teams(), people: list, departments: departments(), specialities: specialities(), headcount: headcountOn(today, list), feed: feed() };
+}
+
+module.exports = { PersonnelError, departments, setDepartments, teams, people, headcountOn, savePerson, removePerson, placePeople, addTeam, changeTeam, removeTeam, overview, feed, setFeed };

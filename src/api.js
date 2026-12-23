@@ -5443,6 +5443,7 @@ router.get('/prod/personnel/headcount', h((req, res) => {
 router.put('/prod/personnel/person', h((req, res) => res.json(persErr(() => personnel.savePerson(req.body?.person, req.body || {})))));
 router.delete('/prod/personnel/person', h((req, res) => { personnel.removePerson(req.query.person); res.status(204).end(); }));
 router.put('/prod/personnel/place', h((req, res) => res.json(persErr(() => personnel.placePeople(req.body?.team_id ?? null, req.body?.people)))));
+router.put('/prod/personnel/feed', h((req, res) => res.json({ feed: persErr(() => personnel.setFeed(req.body?.from)) })));
 router.put('/prod/personnel/departments', h((req, res) => res.json(persErr(() => personnel.setDepartments(req.body?.departments)))));
 router.post('/prod/personnel/teams', h((req, res) => res.status(201).json(persErr(() => personnel.addTeam(req.body || {})))));
 router.patch('/prod/personnel/teams/:id', h((req, res) => res.json(persErr(() => personnel.changeTeam(req.params.id, req.body || {})))));

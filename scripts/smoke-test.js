@@ -1855,6 +1855,27 @@ async function waitForServer() {
     assert.equal((await call('GET', '/prod/personnel')).people.find((x) => x.person === 'Sam Patel').team_id, null, 'a removed team\'s people are in no team');
     await call('DELETE', '/prod/personnel/person?person=Kris%20Temp');
     assert.ok(!(await call('GET', '/prod/personnel')).people.some((x) => x.person === 'Kris Temp'), 'someone added here taken off');
+    // 📊 Personnel feeding Reporting's weekly headcount: contract = permanent, temps = agency; typed in wins
+    const prsToday = new Date().toISOString().slice(0, 10); const prsYear = Number(prsToday.slice(0, 4));
+    const prsWeek = (c) => c.weeks.find((x) => x.from_day <= prsToday && x.to_day >= prsToday) || c.weeks.find((x) => x.to_day >= prsToday);
+    let prsCalc = await call('GET', `/kpi/calc?year=${prsYear}`); const prsW0 = prsWeek(prsCalc);
+    const prsTyped = { contract: prsW0.contract, temps: prsW0.temps };
+    await call('PUT', `/kpi/manual/${prsW0.week}`, { contract: '', temps: '' });
+    assert.equal(prsWeek(await call('GET', `/kpi/calc?year=${prsYear}`)).hc_from, undefined, 'not fed until switched on');
+    await assert.rejects(call('PUT', '/prod/personnel/feed', { from: '23/12/2026' }), /a date/);
+    assert.deepEqual((await call('PUT', '/prod/personnel/feed', { from: `${prsYear}-01-01` })).feed, { from: `${prsYear}-01-01` });
+    await call('PUT', '/prod/personnel/person', { person: 'Kris Temp', added_here: true, employment: 'agency' });
+    prsCalc = await call('GET', `/kpi/calc?year=${prsYear}`); let prsW = prsWeek(prsCalc);
+    assert.deepEqual([prsW.contract, prsW.temps, prsW.hc_from.contract, prsW.hc_from.temps], [1, 1, true, true], 'this week: permanent and agency from Personnel');
+    assert.equal(prsW.hc, 2, 'and the headcount from them');
+    await call('PUT', `/kpi/manual/${prsW0.week}`, { contract: 7 });
+    prsW = prsWeek(await call('GET', `/kpi/calc?year=${prsYear}`));
+    assert.deepEqual([prsW.contract, prsW.temps, prsW.hc_from.contract], [7, 1, false], 'typed in wins; the other still from Personnel');
+    assert.ok(!(await call('GET', `/kpi/calc?year=${prsYear}`)).weeks.some((x) => x.from_day > prsToday && x.hc_from), 'weeks to come aren\'t filled');
+    await call('PUT', '/prod/personnel/feed', { from: null });
+    assert.equal(prsWeek(await call('GET', `/kpi/calc?year=${prsYear}`)).temps, null, 'switched off: typed in only');
+    await call('PUT', `/kpi/manual/${prsW0.week}`, { contract: prsTyped.contract ?? '', temps: prsTyped.temps ?? '' });
+    await call('DELETE', '/prod/personnel/person?person=Kris%20Temp');
     // meeting actions and the export's team counts handle several owners
     const om = await call('POST', '/meetings', { project_id: ownP.id, title: 'Owners', held_at: new Date().toISOString() });
     assert.equal((await call('POST', `/meetings/${om.id}/actions`, { title: 'Both of you', owner: 'Sam Patel; Alex' })).owner, 'Sam Patel, Alex');
