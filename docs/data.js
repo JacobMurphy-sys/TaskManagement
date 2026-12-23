@@ -75,6 +75,8 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'task-ctrl-enter', date: '2026-12-23', area: 'projects', title: 'Ctrl+Enter saves and closes a task',
+    text: 'In the task window, Ctrl+Enter (or Cmd+Enter on a Mac) saves what has been typed and closes the window, including a note or subtask not yet added.' },
   { id: 'inv-3d-print', date: '2026-12-23', area: 'production', title: 'Parts marked 3D print verified',
     text: 'A spare part in Maintenance can be ticked as 3D print verified, meaning a print was checked and found good. Ticking it asks what it is printed in and the print file\'s code.',
     points: ['Who marked it and when is kept', 'A 3D badge in the parts list, and the search finds parts by material or file code'] },
