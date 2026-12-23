@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-23 | Machine tickets: admin can save again (form button id clash); euro in a placeholder (c13392c) | works as is | new layout: ticket saves, the paper form item in the head menu still opens its window |
 | 2026-12-23 | Inventory: 3D print code letters per group and category, Config section; Otto is OK (92cc949) | works as is | Config window is shared; checked in the new layout |
 | 2026-12-23 | Inventory: two category letters in a 3D print code where one is unclear (see dev log) | works as is | server-side; codes checked in the new layout |
 | 2026-12-23 | Inventory: 3D print codes 3DP-MXG001 (group, category, number) (f766be4) | works as is | server-side change; code, file name and catalogue checked in the new layout |
