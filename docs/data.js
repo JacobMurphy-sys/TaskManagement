@@ -75,6 +75,8 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'text-boxes-alike', date: '2026-12-23', area: 'look', title: 'Every text box looks the same',
+    text: 'A few text boxes still had the browser\'s plain grey look, such as the name and role in Personnel\'s Add a person. They now look like every other box in SITHUB, and a box that can\'t be changed is shown dimmed.' },
   { id: 'otd-many', date: '2026-12-23', area: 'reporting', title: 'OTD: log several late work orders at once',
     text: 'On the OTD tab, several work orders late for the same reason are now logged together: pick them one after another, or paste a list copied from Excel, then say internal or external and give the reason once.',
     points: ['Each work order keeps its own cards and week, filled in from the planner and changeable', 'Work orders the planner doesn\'t know are named and left out of the list', 'All are logged together, or none if one can\'t be, with the reason why', 'A barcode scanner works too: each scanned work order (or job name) is added straight away, ready for the next scan'] },
