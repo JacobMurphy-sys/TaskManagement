@@ -120,7 +120,8 @@ function prsOpen(name) {
       <div class="prs-active prs-wide"><label class="row"><input type="checkbox" name="active" ${active ? 'checked' : ''}> <b>Active</b></label>
         <span class="small muted">${p.in_contacts ? 'As the tick in Settings › People &amp; departments. Unticked, they need the day they left, and drop off the board (Leavers shows them).' : 'Unticked, they need the day they left, and drop off the board (Leavers shows them).'}</span></div>
       <label class="f">Team<select name="team_id"><option value="">Not in a team</option>${d.teams.map((t) => `<option value="${t.id}" ${p.team_id === t.id ? 'selected' : ''}>${esc(t.name)}${t.shift ? ` · ${esc(t.shift)}` : ''}</option>`).join('')}</select></label>
-      <label class="f">Role in the team<select name="role"><option value="">Operator</option><option value="otl" ${p.role === 'otl' ? 'selected' : ''}>OTL (shift leader)</option><option value="aop" ${p.role === 'aop' ? 'selected' : ''}>A-Operator</option></select></label>
+      <label class="f">Leads the team as<select name="role"><option value="">No (an operator)</option><option value="otl" ${p.role === 'otl' ? 'selected' : ''}>OTL (shift leader)</option><option value="aop" ${p.role === 'aop' ? 'selected' : ''}>A-Operator</option></select></label>
+      <label class="f">Role<input name="detail" list="prs-roles" maxlength="80" value="${esc(p.detail || '')}" autocomplete="off" placeholder="e.g. Operator, Technician" ${p.in_contacts ? '' : 'disabled title="Only for someone in the contacts"'}><datalist id="prs-roles">${(d.roles || []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist></label>
       <label class="f">Speciality<input name="speciality" list="prs-specs" value="${esc(p.speciality || '')}" maxlength="60" placeholder="e.g. DOD, Laser, Matching, Dispatch" autocomplete="off"><datalist id="prs-specs">${d.specialities.map((x) => `<option value="${esc(x)}">`).join('')}</datalist></label>
       <label class="f">Employed as<select name="employment"><option value="">Not set</option><option value="perm" ${p.employment === 'perm' ? 'selected' : ''}>Permanent</option><option value="agency" ${p.employment === 'agency' ? 'selected' : ''}>Agency / temporary</option></select></label>
       <label class="f">Joined the company<input type="date" name="joined_on" value="${esc(p.joined_on || '')}"></label>
@@ -144,7 +145,7 @@ function prsOpen(name) {
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!f.active.checked && !f.left_on.value) { toast('Give the day they left', 'error'); f.left_on.focus(); return; }
-    const body = { person: p.person, active: f.active.checked, team_id: f.team_id.value ? Number(f.team_id.value) : null, role: f.team_id.value ? f.role.value || null : null, speciality: f.speciality.value, employment: f.employment.value || null,
+    const body = { person: p.person, ...(p.in_contacts ? { detail: f.detail.value } : {}), active: f.active.checked, team_id: f.team_id.value ? Number(f.team_id.value) : null, role: f.team_id.value ? f.role.value || null : null, speciality: f.speciality.value, employment: f.employment.value || null,
       joined_on: f.joined_on.value || null, left_on: f.left_on.value || null, sick: f.sick.checked, sick_from: f.sick.checked ? f.sick_from.value || null : null, notes: f.notes.value };
     try { await api.put('/prod/personnel/person', body); closeModal(); toast('Saved'); renderPersonnel(); } catch (err) { toast(err.message, 'error'); }
   });
@@ -165,16 +166,15 @@ function prsAdd(teamId = null) {
       <label class="f">Department<input value="${esc(dept)}" disabled title="People added here are in ${esc(dept)}"></label>
       <label class="f">Employed as<select name="employment"><option value="perm">Permanent</option><option value="agency">Agency / temporary</option><option value="">Not set</option></select></label>
       <label class="f">Team<select name="team_id"><option value="">Not in a team</option>${d.teams.map((t) => `<option value="${t.id}" ${teamId === t.id ? 'selected' : ''}>${esc(t.name)}${t.shift ? ` · ${esc(t.shift)}` : ''}</option>`).join('')}</select></label>
-      <label class="f">Role in the team<select name="role"><option value="">Operator</option><option value="otl">OTL (shift leader)</option><option value="aop">A-Operator</option></select></label>
+      <label class="f">Role<input name="job" list="prs-roles" maxlength="80" value="Operator" autocomplete="off" placeholder="e.g. Operator, OTL, A-Operator, Technician"><datalist id="prs-roles">${(d.roles || []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+        <span class="small muted">Typed as it is; OTL or A-Operator with a team: they lead it that way.</span></label>
       <label class="f">Joined the company <span class="muted small">(optional)</span><input type="date" name="joined_on"></label>
       <div class="row prs-wide prs-actions"><span class="spacer"></span><button type="button" data-action="close-modal">Cancel</button><button type="submit" class="primary">Add</button></div>
     </form>`, { wide: true });
   const f = $('#prs-add-form'); f.name.focus();
-  const roleOk = () => { f.role.disabled = !f.team_id.value; if (!f.team_id.value) f.role.value = ''; };
-  f.team_id.addEventListener('change', roleOk); roleOk();
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const body = { name: f.name.value, team_id: f.team_id.value ? Number(f.team_id.value) : null, role: f.role.value || null, employment: f.employment.value || null, joined_on: f.joined_on.value || null };
+    const body = { name: f.name.value, team_id: f.team_id.value ? Number(f.team_id.value) : null, job: f.job.value, employment: f.employment.value || null, joined_on: f.joined_on.value || null };
     try { const r = await api.post('/prod/personnel/people', body); closeModal(); toast(`${r.person} added`); renderPersonnel(); } catch (err) { toast(err.message, 'error'); }
   });
 }
