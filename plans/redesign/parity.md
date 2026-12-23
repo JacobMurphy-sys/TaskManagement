@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-23 | Inventory: two category letters in a 3D print code where one is unclear (see dev log) | works as is | server-side; codes checked in the new layout |
 | 2026-12-23 | Inventory: 3D print codes 3DP-MXG001 (group, category, number) (f766be4) | works as is | server-side change; code, file name and catalogue checked in the new layout |
 | 2026-12-23 | Inventory: 3D print codes and file names given by SITHUB; 3D prints catalogue (fce5d71, b17e7f1) | works as is | 3D prints sits with Report and + Add a part in the new head; code, file name, Copy and catalogue checked |
 | 2026-12-23 | Inventory: a part's window laid out tight (c9110de) | works as is | same window in the new layout: fits without scrolling at 1440×900, stacks on a narrow screen |
