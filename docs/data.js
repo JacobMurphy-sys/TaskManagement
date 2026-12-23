@@ -75,6 +75,8 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'no-pw-reminder', date: '2026-12-23', area: 'platform', title: 'No more server password reminders',
+    text: 'The way SITHUB is now run, the server PC\'s Windows password doesn\'t need checking from SITHUB, so the reminder and its part of Settings › Server are gone.' },
   { id: 'text-boxes-alike', date: '2026-12-23', area: 'look', title: 'Every text box looks the same',
     text: 'A few text boxes still had the browser\'s plain grey look, such as the name and role in Personnel\'s Add a person. They now look like every other box in SITHUB, and a box that can\'t be changed is shown dimmed.' },
   { id: 'otd-many', date: '2026-12-23', area: 'reporting', title: 'OTD: log several late work orders at once',
