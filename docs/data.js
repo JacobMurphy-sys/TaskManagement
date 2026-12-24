@@ -75,6 +75,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'prs-recruit', date: '2026-12-24', area: 'production', title: 'Recruitment in Personnel',
+    text: 'Personnel now has a Recruitment view: open a position to fill, add its candidates, follow them through their interviews on a board by stage, and hire them straight onto a team.',
+    points: ['+ Recruitment beside + Add a person opens a position: the role, how many, the team, why it is open and when it is wanted', 'Each candidate has their own window with contact details, a rating, notes and their interviews, each with how it went', 'Hiring puts them on the Teams board and fills the position once all its places are hired', 'A Dept code on each person, for reporting outside SITHUB'] },
   { id: 'mt-admin-save', date: '2026-12-23', area: 'production', title: 'Admins can save machine tickets again',
     text: 'Saving a machine ticket as someone who also looks after the paper ticket form reloaded the page and lost what was typed. It now saves as it should.' },
   { id: 'inv-part-window', date: '2026-12-23', area: 'production', title: 'A tidier spare part window',

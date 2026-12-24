@@ -4150,3 +4150,52 @@ dialog#modal.inv-modal .inv-edit .form-grid { grid-template-columns: repeat(3, m
 .inv-p3-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 13px; }
 .inv-p3-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inv-p3-row input { width: 52px; text-transform: uppercase; text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 4px; }
+
+/* Personnel: Teams | Recruitment, and the recruitment hub (positions beside a board of candidates by stage) */
+.prs-views { margin: 6px 0 2px; } .prs-views button { padding: 5px 14px; font-size: 13px; }
+.prs-views-n { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
+.prs-tile-rec { text-align: left; cursor: pointer; font: inherit; color: inherit; border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
+.prs-tile-rec:hover { background: var(--accent-soft); }
+.rec-tiles { align-items: stretch; }
+.rec-soon { display: flex; flex-direction: column; gap: 2px; justify-content: center; padding: 4px 8px; }
+.rec-hub { display: grid; grid-template-columns: minmax(250px, 300px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.rec-side { display: flex; flex-direction: column; gap: 8px; }
+.rec-side-h, .rec-main-h { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.rec-pos { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 9px 11px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.rec-pos:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.rec-pos.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.rec-pos.rec-filled, .rec-pos.rec-cancelled { opacity: .65; }
+.rec-pos-h { display: flex; align-items: center; gap: 6px; } .rec-pos-h .icon { padding: 0 4px; }
+.rec-n { font-size: 12px; color: var(--muted); }
+.rec-pos-f { display: flex; justify-content: space-between; font-size: 12px; }
+.rec-late { color: var(--danger); font-weight: 600; }
+.rec-fill { font-variant-numeric: tabular-nums; color: var(--muted); }
+.rec-mini { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11.5px; color: var(--muted); } .rec-mini b { color: var(--text); }
+.rec-pos > .link { align-self: flex-start; }
+.rec-board { display: grid; grid-template-columns: repeat(5, minmax(150px, 1fr)); gap: 10px; overflow-x: auto; margin-top: 6px; }
+.rec-col { background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; min-height: 160px; display: flex; flex-direction: column; gap: 6px; }
+.rec-col h3 { display: flex; justify-content: space-between; margin: 0 0 2px; font-size: 13px; }
+.rec-col.over { outline: 2px dashed var(--accent); background: var(--accent-soft); }
+.rec-col[data-rec-stage="hired"] { background: color-mix(in srgb, var(--ok, #2e9d5b) 7%, var(--panel-2)); }
+.rec-card { background: var(--panel); border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; }
+.rec-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); } .rec-card.dragging { opacity: .5; }
+.rec-card-h { display: flex; align-items: center; gap: 6px; min-width: 0; } .rec-card-h b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.rec-card-f { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.rec-chip { font-size: 11px; padding: 1px 6px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); }
+.rec-chip.ok { background: color-mix(in srgb, var(--ok, #2e9d5b) 16%, transparent); color: var(--ok, #2e9d5b); }
+.rec-stars { margin-left: auto; color: #d9a21b; font-size: 11px; letter-spacing: -1px; } .rec-stars span { color: var(--border); }
+.rec-out { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.rec-outrow { text-align: left; border: 0; background: none; padding: 4px 6px; border-radius: 6px; } .rec-outrow:hover { background: var(--panel-2); }
+.rec-cwin { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.rec-cwin.rec-cwin-new { grid-template-columns: minmax(0, 1fr); }
+.rec-ivs h3 { margin: 0 0 6px; font-size: 14px; }
+.rec-iv { border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: 7px; padding: 6px 8px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 4px; }
+.rec-iv.rec-o-pass { border-left-color: var(--ok, #2e9d5b); } .rec-iv.rec-o-maybe { border-left-color: #d9a21b; } .rec-iv.rec-o-fail { border-left-color: var(--danger); }
+.rec-iv-h { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; } .rec-iv-h select { width: auto; font-size: 12px; padding: 2px 4px; }
+.rec-iv textarea { font-size: 13px; min-height: 40px; }
+.rec-iv-add { border: 1px dashed var(--border); border-radius: 7px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.rec-iv-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; } .rec-iv-grid label:last-child { grid-column: 1 / -1; }
+.rec-hired-note { background: color-mix(in srgb, var(--ok, #2e9d5b) 10%, transparent); padding: 6px 10px; border-radius: 7px; margin: 0 0 8px; }
+.pill.rec-stage-hired { background: color-mix(in srgb, var(--ok, #2e9d5b) 16%, transparent); color: var(--ok, #2e9d5b); }
+.pill.rec-stage-rejected, .pill.rec-stage-withdrawn { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+@media (max-width: 900px) { .rec-hub, .rec-cwin { grid-template-columns: minmax(0, 1fr); } .rec-board { grid-template-columns: repeat(5, minmax(140px, 1fr)); } }

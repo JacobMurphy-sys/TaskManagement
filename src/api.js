@@ -5533,6 +5533,20 @@ router.put('/prod/personnel/departments', h((req, res) => res.json(persErr(() =>
 router.post('/prod/personnel/teams', h((req, res) => res.status(201).json(persErr(() => personnel.addTeam(req.body || {})))));
 router.patch('/prod/personnel/teams/:id', h((req, res) => res.json(persErr(() => personnel.changeTeam(req.params.id, req.body || {})))));
 router.delete('/prod/personnel/teams/:id', h((req, res) => { personnel.removeTeam(req.params.id); res.status(204).end(); }));
+// 👷 Personnel › Recruitment: positions, candidates, interviews; hiring puts a candidate on the board (src/recruit.js)
+const recruit = require('./recruit');
+const recErr = (fn) => { try { return fn(); } catch (err) { if (err instanceof recruit.RecruitError) throw new HttpError(400, err.message); throw err; } };
+router.get('/prod/personnel/recruit', h((req, res) => res.json(recruit.overview())));
+router.post('/prod/personnel/recruit/positions', h((req, res) => res.status(201).json(recErr(() => recruit.addVacancy(req.body || {}, whoIs(req))))));
+router.patch('/prod/personnel/recruit/positions/:id', h((req, res) => res.json(recErr(() => recruit.changeVacancy(req.params.id, req.body || {})))));
+router.delete('/prod/personnel/recruit/positions/:id', h((req, res) => { recruit.removeVacancy(req.params.id); res.status(204).end(); }));
+router.post('/prod/personnel/recruit/candidates', h((req, res) => res.status(201).json(recErr(() => recruit.addCandidate(req.body || {}, whoIs(req))))));
+router.patch('/prod/personnel/recruit/candidates/:id', h((req, res) => res.json(recErr(() => recruit.changeCandidate(req.params.id, req.body || {})))));
+router.delete('/prod/personnel/recruit/candidates/:id', h((req, res) => { recruit.removeCandidate(req.params.id); res.status(204).end(); }));
+router.post('/prod/personnel/recruit/candidates/:id/hire', h((req, res) => res.json(recErr(() => recruit.hire(req.params.id, req.body || {})))));
+router.post('/prod/personnel/recruit/candidates/:id/interviews', h((req, res) => res.status(201).json(recErr(() => recruit.addInterview(req.params.id, req.body || {})))));
+router.patch('/prod/personnel/recruit/interviews/:id', h((req, res) => res.json(recErr(() => recruit.changeInterview(req.params.id, req.body || {})))));
+router.delete('/prod/personnel/recruit/interviews/:id', h((req, res) => { recruit.removeInterview(req.params.id); res.status(204).end(); }));
 
 // 📊 Production's Dashboard tab: done today (and yesterday), today's output by the hour, the KPI wastage (src/proddash.js)
 const prodDash = require('./proddash');

@@ -426,7 +426,7 @@ function freshTraining() {
 // keeps the site's data to practise on: planning and its history, the reports, OTD, quality and EHS, capacity,
 // contacts and lists, settings and the Library. (Sign-ins aren't kept either: they're only checked on live.)
 const TRAINING_EMPTY = ['task_links', 'reminders', 'reschedules', 'attachments', 'project_costs', 'project_team', 'project_kpis', 'project_phases', 'tasks', 'projects',
-  'notes', 'meetings', 'idea_notes', 'ideas', 'capex', 'tickets', 'messages', 'people_focus', 'cpm_scenarios', 'task_list_items', 'task_lists', 'shares', 'sessions', 'audit_log'];
+  'notes', 'meetings', 'idea_notes', 'ideas', 'capex', 'tickets', 'messages', 'people_focus', 'cpm_scenarios', 'task_list_items', 'task_lists', 'shares', 'sessions', 'audit_log', 'personnel_interviews', 'personnel_candidates', 'personnel_vacancies'];
 function clearPersonal() {
   const c = cur();
   dropShadow(c); // the triggers go back on the real tables

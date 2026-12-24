@@ -18,7 +18,8 @@ async function renderPersonnel() {
   const q = String(store.get('prsFind', '') || '').trim().toLowerCase();
   const leavers = store.get('prsLeavers', false);
   const hc = d.headcount; const n = (v) => `<b>${v}</b>`;
-  const match = (p) => !q || `${p.person} ${p.speciality || ''} ${p.department || ''}`.toLowerCase().includes(q);
+  const match = (p) => !q || `${p.person} ${p.speciality || ''} ${p.department || ''} ${p.dept_code || ''}`.toLowerCase().includes(q);
+  const view = store.get('prsView', 'team') === 'recruit' ? 'recruit' : 'team'; const R = d.recruit || { open: 0, places: 0, candidates: 0 };
   const shown = d.people.filter((p) => (leavers || !prsLeft(p)) && match(p));
   const leftN = d.people.filter(prsLeft).length;
   const card = (p) => `<div class="prs-card ${prsLeft(p) ? 'is-left' : ''} ${p.sick ? 'is-sick' : ''}" draggable="true" data-prs-person="${esc(p.person)}" tabindex="0" title="Open ${esc(p.person)}'s details · drag to another team">
@@ -48,21 +49,26 @@ async function renderPersonnel() {
   const tile = (label, v, sub = '') => `<div class="prs-tile"><span>${label}</span>${n(v)}${sub ? `<small>${sub}</small>` : ''}</div>`;
   main().innerHTML = `
     <div class="kanban-tools"><h1 style="margin:0">Production</h1>${plHalvesHtml('personnel')}
-      <div class="prs-tools"><input type="search" id="prs-find" placeholder="Find a person…" title="Find by name, speciality or department" value="${esc(store.get('prsFind', '') || '')}" autocomplete="off" aria-label="Find a person">
-      <label class="small muted row nowrap" title="Show the people who have left (${leftN})"><input type="checkbox" data-prs-leavers ${leavers ? 'checked' : ''}> Leavers${leftN ? ` (${leftN})` : ''}</label>
+      <div class="prs-tools"><input type="search" id="prs-find" placeholder="${view === 'recruit' ? 'Find a candidate…' : 'Find a person…'}" title="${view === 'recruit' ? 'Find by name, where they came from or the position' : 'Find by name, speciality, department or dept code'}" value="${esc(store.get('prsFind', '') || '')}" autocomplete="off" aria-label="Find">
+      ${view === 'team' ? `<label class="small muted row nowrap" title="Show the people who have left (${leftN})"><input type="checkbox" data-prs-leavers ${leavers ? 'checked' : ''}> Leavers${leftN ? ` (${leftN})` : ''}</label>` : ''}
+      <button type="button" data-prs-recruit title="A position to fill: which one, for which team, how many and why; its candidates are followed in Recruitment">+ Recruitment</button>
       <button type="button" class="primary" data-prs-addto="" title="Someone new on the floor: their name, their team and role (they go into the contacts, in Production)">+ Add a person</button>
       ${ddMenu('⋯', `<button type="button" data-prs-depts>Departments shown…</button><hr><button type="button" data-prs-feed>${d.feed || d.feed_cpm ? '✓ ' : ''}Feed Reporting and Capacity…</button>`, { title: 'The departments shown, and feeding Reporting and Capacity', cls: 'prs-more' })}</div></div>
-    <div class="prs-tiles">${tile('On the books', hc.total)}${tile('Permanent', hc.perm)}${tile('Agency', hc.agency)}${tile('Long-term sick', hc.sick)}${tile('At work', hc.at_work, 'on the books, less long-term sick')}
+    <div class="seg prs-views" role="tablist" aria-label="Personnel"><button type="button" role="tab" data-prs-view="team" class="${view === 'team' ? 'on' : ''}" aria-selected="${view === 'team'}">Teams</button><button type="button" role="tab" data-prs-view="recruit" class="${view === 'recruit' ? 'on' : ''}" aria-selected="${view === 'recruit'}">Recruitment${R.open ? ` <span class="prs-views-n">${R.open}</span>` : ''}</button></div>
+    ${view === 'recruit' ? '<div id="rec-box"></div>' : `<div class="prs-tiles">${tile('On the books', hc.total)}${tile('Permanent', hc.perm)}${tile('Agency', hc.agency)}${tile('Long-term sick', hc.sick)}${tile('At work', hc.at_work, 'on the books, less long-term sick')}${R.open ? `<button type="button" class="prs-tile prs-tile-rec" data-prs-view="recruit" title="Recruitment: the positions open and their candidates"><span>Recruiting</span><b>${R.places}</b><small>place${R.places === 1 ? '' : 's'} in ${R.open} position${R.open === 1 ? '' : 's'} · ${R.candidates} candidate${R.candidates === 1 ? '' : 's'}</small></button>` : ''}
       <p class="small muted prs-src">From the contacts in ${d.departments.chosen.length ? d.departments.chosen.map(esc).join(' and ') : '<b>no department yet</b>'}${hc.no_employment ? ` · ${hc.no_employment} not marked permanent or agency (counted as permanent)` : ''}${hc.not_counted ? ` · <b>${hc.not_counted}</b> in ${[...d.teams.filter((t) => !t.counted).map((t) => esc(t.name)), ...(d.none_counted === false ? ['Not in a team'] : [])].join(', ')} not counted` : ''}${d.feed || d.feed_cpm ? ` · <button type="button" class="link" data-prs-feed>feeds ${[d.feed ? `Reporting's headcount from ${esc(fmtDate(d.feed.from))}` : '', d.feed_cpm ? `Capacity's people from ${esc(prsMonth(d.feed_cpm.from))}` : ''].filter(Boolean).join(' and ')}</button>` : ''}</p></div>
     <div class="prs-board">${bin(null)}${d.teams.map(bin).join('')}
-      <section class="prs-bin prs-new"><input type="text" id="prs-newteam" placeholder="+ New team (name, Enter)" maxlength="60" autocomplete="off" aria-label="New team"></section></div>`;
+      <section class="prs-bin prs-new"><input type="text" id="prs-newteam" placeholder="+ New team (name, Enter)" maxlength="60" autocomplete="off" aria-label="New team"></section></div>`}`;
   prsWire();
+  if (view === 'recruit' && typeof recRender === 'function') await recRender($('#rec-box'));
 }
 
 function prsWire() {
   const m = main();
   m.onclick = async (e) => {
     const hf = e.target.closest('[data-pl-half]'); if (hf) { store.set('planHalf', hf.dataset.plHalf); renderPlanning(); return; }
+    const vw = e.target.closest('[data-prs-view]'); if (vw) { store.set('prsView', vw.dataset.prsView); store.set('prsFind', ''); renderPersonnel(); return; }
+    if (e.target.closest('[data-prs-recruit]')) { if (typeof recPosition === 'function') recPosition(null); return; }
     const ad = e.target.closest('[data-prs-addto]'); if (ad) { prsAdd(ad.dataset.prsAddto ? Number(ad.dataset.prsAddto) : null); return; }
     if (e.target.closest('[data-prs-feed]')) { e.target.closest('details')?.removeAttribute('open'); prsFeed(); return; }
     if (e.target.closest('[data-prs-depts]')) { e.target.closest('details')?.removeAttribute('open'); prsDepts(); return; }
@@ -125,6 +131,7 @@ function prsOpen(name) {
       <label class="f">Leads the team as<select name="role"><option value="">No (an operator)</option><option value="otl" ${p.role === 'otl' ? 'selected' : ''}>OTL (shift leader)</option><option value="aop" ${p.role === 'aop' ? 'selected' : ''}>A-Operator</option></select></label>
       <label class="f">Role<input name="detail" list="prs-roles" maxlength="80" value="${esc(p.detail || '')}" autocomplete="off" placeholder="e.g. Operator, Technician" ${p.in_contacts ? '' : 'disabled title="Only for someone in the contacts"'}><datalist id="prs-roles">${(d.roles || []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist></label>
       <label class="f">Speciality<input name="speciality" list="prs-specs" value="${esc(p.speciality || '')}" maxlength="60" placeholder="e.g. DOD, Laser, Matching, Dispatch" autocomplete="off"><datalist id="prs-specs">${d.specialities.map((x) => `<option value="${esc(x)}">`).join('')}</datalist></label>
+      <label class="f" title="Their department's code, for reporting outside SITHUB (payroll, HR)">Dept code<input name="dept_code" list="prs-codes" maxlength="30" value="${esc(p.dept_code || '')}" autocomplete="off" placeholder="For external reporting"><datalist id="prs-codes">${(d.dept_codes || []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist></label>
       <label class="f">Employed as<select name="employment"><option value="">Not set</option><option value="perm" ${p.employment === 'perm' ? 'selected' : ''}>Permanent</option><option value="agency" ${p.employment === 'agency' ? 'selected' : ''}>Agency / temporary</option></select></label>
       <label class="f">Joined the company<input type="date" name="joined_on" value="${esc(p.joined_on || '')}"></label>
       <label class="f prs-leftf">Left the company<input type="date" name="left_on" value="${esc(p.left_on || '')}"></label>
@@ -147,7 +154,7 @@ function prsOpen(name) {
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!f.active.checked && !f.left_on.value) { toast('Give the day they left', 'error'); f.left_on.focus(); return; }
-    const body = { person: p.person, ...(p.in_contacts ? { detail: f.detail.value } : {}), active: f.active.checked, team_id: f.team_id.value ? Number(f.team_id.value) : null, role: f.team_id.value ? f.role.value || null : null, speciality: f.speciality.value, employment: f.employment.value || null,
+    const body = { person: p.person, ...(p.in_contacts ? { detail: f.detail.value } : {}), active: f.active.checked, team_id: f.team_id.value ? Number(f.team_id.value) : null, role: f.team_id.value ? f.role.value || null : null, speciality: f.speciality.value, dept_code: f.dept_code.value, employment: f.employment.value || null,
       joined_on: f.joined_on.value || null, left_on: f.left_on.value || null, sick: f.sick.checked, sick_from: f.sick.checked ? f.sick_from.value || null : null, notes: f.notes.value };
     try { await api.put('/prod/personnel/person', body); closeModal(); toast('Saved'); renderPersonnel(); } catch (err) { toast(err.message, 'error'); }
   });
@@ -171,12 +178,13 @@ function prsAdd(teamId = null) {
       <label class="f">Role<input name="job" list="prs-roles" maxlength="80" value="Operator" autocomplete="off" placeholder="e.g. Operator, OTL, A-Operator, Technician"><datalist id="prs-roles">${(d.roles || []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
         <span class="small muted">Typed as it is; OTL or A-Operator with a team: they lead it that way.</span></label>
       <label class="f">Joined the company <span class="muted small">(optional)</span><input type="date" name="joined_on"></label>
+      <label class="f" title="Their department's code, for reporting outside SITHUB (payroll, HR)">Dept code <span class="muted small">(optional)</span><input name="dept_code" list="prs-codes" maxlength="30" autocomplete="off"><datalist id="prs-codes">${(d.dept_codes || []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist></label>
       <div class="row prs-wide prs-actions"><span class="spacer"></span><button type="button" data-action="close-modal">Cancel</button><button type="submit" class="primary">Add</button></div>
     </form>`, { wide: true });
   const f = $('#prs-add-form'); f.name.focus();
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const body = { name: f.name.value, team_id: f.team_id.value ? Number(f.team_id.value) : null, job: f.job.value, employment: f.employment.value || null, joined_on: f.joined_on.value || null };
+    const body = { name: f.name.value, team_id: f.team_id.value ? Number(f.team_id.value) : null, job: f.job.value, employment: f.employment.value || null, joined_on: f.joined_on.value || null, dept_code: f.dept_code.value };
     try { const r = await api.post('/prod/personnel/people', body); closeModal(); toast(`${r.person} added`); renderPersonnel(); } catch (err) { toast(err.message, 'error'); }
   });
 }
