@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-24 | Personnel: Dept code; Recruitment view, + Recruitment, positions, candidates, interviews, hiring (d114fc3) | adapted | nl-prod.js: the tools (find, Leavers, + Recruitment, + Add a person) move to the right of the Teams/Recruitment switch, not onto the figures row (full with the Recruiting tile); whole flow checked in the new layout |
 | 2026-12-23 | Machine tickets: admin can save again (form button id clash); euro in a placeholder (c13392c) | works as is | new layout: ticket saves, the paper form item in the head menu still opens its window |
 | 2026-12-23 | Inventory: 3D print code letters per group and category, Config section; Otto is OK (92cc949) | works as is | Config window is shared; checked in the new layout |
 | 2026-12-23 | Inventory: two category letters in a 3D print code where one is unclear (see dev log) | works as is | server-side; codes checked in the new layout |

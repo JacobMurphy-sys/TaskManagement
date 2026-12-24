@@ -73,8 +73,11 @@ function nlProdDecorate() {
   // goes to the head's ⋯ (below)
   if (w.personnel && oldHead) {
     $$('details.dd', oldHead).forEach(nlPlHid);
-    const tools = $('.prs-tools', oldHead); const tiles = $('.prs-tiles', m);
-    if (tools && tiles) { $$('details.dd', tools).forEach((x) => oldHead.append(x)); const f = $('#prs-find', tools); const typing = f && document.activeElement === f; tiles.insertBefore(tools, $('.prs-src', tiles)); if (typing) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } } // (the ⋯ stays in the old row, hidden: its items are gathered from there) else { oldHead.classList.remove('nl-hid'); oldHead.classList.add('nl-prs-row'); $$(':scope > h1, :scope > .pl-halves', oldHead).forEach(nlPlHid); }
+    const tools = $('.prs-tools', oldHead); const tiles = $('.prs-tiles', m); const views = $('.prs-views', m);
+    // Teams | Recruitment: the tools at the right end of that row (the figures' row is full with Recruiting)
+    if (tools && views) { $$('details.dd', tools).forEach((x) => oldHead.append(x)); const f = $('#prs-find', tools); const typing = f && document.activeElement === f;
+      const row = document.createElement('div'); row.className = 'nl-prs-switchrow'; views.before(row); row.append(views, tools); if (typing) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }
+    else if (tools && tiles) { $$('details.dd', tools).forEach((x) => oldHead.append(x)); const f = $('#prs-find', tools); const typing = f && document.activeElement === f; tiles.insertBefore(tools, $('.prs-src', tiles)); if (typing) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } } // (the ⋯ stays in the old row, hidden: its items are gathered from there) else { oldHead.classList.remove('nl-hid'); oldHead.classList.add('nl-prs-row'); $$(':scope > h1, :scope > .pl-halves', oldHead).forEach(nlPlHid); }
   }
   // the reports' own period pickers and source switches: the toolbar's period control and the stream switch instead
   $$('[data-prod-day], #prod-from, #prod-span', m).forEach(nlPlHid); $$('.seg', m).filter((s) => s.querySelector('[data-prod-view], [data-prod-source], [data-dpl-source], [data-pll-days]')).forEach(nlPlHid);

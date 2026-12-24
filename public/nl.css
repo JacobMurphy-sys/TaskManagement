@@ -1247,3 +1247,8 @@ body.nl .nl-head-l .nl-prs-btn { margin-left: 18px; position: relative; height: 
 body.nl .nl-head-l .nl-prs-btn::before { content: ''; position: absolute; left: -16px; top: 8px; bottom: 8px; border-left: 1px solid var(--nl-line, rgba(255,255,255,.14)); }
 /* Personnel: its tools on the figures' row, top right */
 body.nl .prs-tiles > .prs-tools { margin-left: auto; align-self: flex-start; }
+
+/* Personnel: Teams | Recruitment with the tools (find, Leavers, + Recruitment, + Add a person) at the right of that row */
+body.nl .nl-prs-switchrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 10px; }
+body.nl .nl-prs-switchrow .prs-views { margin: 0; }
+body.nl .nl-prs-switchrow .prs-tools { margin-left: auto; }
