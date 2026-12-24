@@ -1137,6 +1137,54 @@ const TABLES = {
     added_here  INTEGER NOT NULL DEFAULT 0,
     role        TEXT    CHECK (role IS NULL OR role IN ('otl', 'aop')),
     sort_order  INTEGER NOT NULL DEFAULT 0,
+    dept_code   TEXT,     -- their department's code, for reporting outside SITHUB (payroll, HR)
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+
+  // 👷 Personnel › Recruitment: the positions open (a role, its team, how many, why), the candidates for them, each moved
+  // through the stages (applied, screening, interview, offer, hired; or rejected, withdrawn), and their interviews.
+  // Hired: they're added to the team as a person (personnel_candidates.person). Only for Personnel's accounts.
+  personnel_vacancies: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    title       TEXT    NOT NULL,        -- the role: Operator, OTL, Technician…
+    team_id     INTEGER REFERENCES personnel_teams(id) ON DELETE SET NULL,
+    openings    INTEGER NOT NULL DEFAULT 1 CHECK (openings BETWEEN 1 AND 99),
+    employment  TEXT    CHECK (employment IS NULL OR employment IN ('perm', 'agency')),
+    reason      TEXT    CHECK (reason IS NULL OR reason IN ('replace', 'new', 'cover')),
+    replacing   TEXT,                    -- who they replace (a name), for a replacement
+    dept_code   TEXT,
+    speciality  TEXT,
+    wanted_by   TEXT    ${dateCheck('wanted_by')},
+    status      TEXT    NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'on_hold', 'filled', 'cancelled')),
+    closed_on   TEXT    ${dateCheck('closed_on')},
+    notes       TEXT,
+    created_by  TEXT,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+  personnel_candidates: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    vacancy_id  INTEGER REFERENCES personnel_vacancies(id) ON DELETE SET NULL,
+    name        TEXT    NOT NULL,
+    contact     TEXT,                    -- phone or e-mail, as given
+    source      TEXT,                    -- agency, referral, advert, internal, walk-in…
+    stage       TEXT    NOT NULL DEFAULT 'applied' CHECK (stage IN ('applied', 'screening', 'interview', 'offer', 'hired', 'rejected', 'withdrawn')),
+    available_from TEXT ${dateCheck('available_from')},
+    rating      INTEGER CHECK (rating IS NULL OR rating BETWEEN 1 AND 5),
+    notes       TEXT,
+    closed_reason TEXT,                  -- why rejected or withdrawn
+    person      TEXT,                    -- hired: their name on the board
+    stage_at    TEXT    NOT NULL DEFAULT (${NOW}), -- when it reached its stage
+    created_by  TEXT,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+  personnel_interviews: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    candidate_id INTEGER NOT NULL REFERENCES personnel_candidates(id) ON DELETE CASCADE,
+    held_at     TEXT,                    -- YYYY-MM-DDTHH:MM, as typed (local time)
+    kind        TEXT,                    -- phone, first, second, trial shift…
+    interviewers TEXT,
+    outcome     TEXT    CHECK (outcome IS NULL OR outcome IN ('pass', 'maybe', 'fail')),
+    notes       TEXT,
     created_at  TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
 
@@ -1478,7 +1526,7 @@ function triggerSql(table) {
 }
 
 const DATA_TABLES = ['projects', 'tasks', 'notes', 'reminders', 'areas', 'ideas', 'idea_notes', 'settings',
-  'task_links', 'project_costs', 'project_team', 'project_kpis', 'lookups', 'project_phases', 'meetings', 'name_lists', 'name_list_items', 'attachments', 'kpi_manual', 'kpi_overrides', 'kpi_rows_added', 'kpi_edits', 'kpi_notes', 'plan_speeds', 'plan_machines', 'plan_pins', 'plan_oee', 'plan_otto_machines', 'plan_otto_speeds', 'plan_modifiers', 'plan_mod_shifts', 'plan_card_tags', 'plan_disp_delays', 'plan_disp_delay_jobs', 'plan_volume_rules', 'plan_volume_ext', 'cpm_customers', 'cpm_scenarios', 'people_focus', 'capex', 'maint_issues', 'tickets', 'otd_entries', 'sim_reports', 'personnel_teams', 'personnel'];
+  'task_links', 'project_costs', 'project_team', 'project_kpis', 'lookups', 'project_phases', 'meetings', 'name_lists', 'name_list_items', 'attachments', 'kpi_manual', 'kpi_overrides', 'kpi_rows_added', 'kpi_edits', 'kpi_notes', 'plan_speeds', 'plan_machines', 'plan_pins', 'plan_oee', 'plan_otto_machines', 'plan_otto_speeds', 'plan_modifiers', 'plan_mod_shifts', 'plan_card_tags', 'plan_disp_delays', 'plan_disp_delay_jobs', 'plan_volume_rules', 'plan_volume_ext', 'cpm_customers', 'cpm_scenarios', 'people_focus', 'capex', 'maint_issues', 'tickets', 'otd_entries', 'sim_reports', 'personnel_teams', 'personnel', 'personnel_vacancies', 'personnel_candidates', 'personnel_interviews'];
 
 // 🧳 Breakaway: every ticket, part and stock change has a uid, the same in every copy (given when it's made; older ones
 // get one here, without counting as a change), and a deletion is noted (a breakaway copy sends it to the server).

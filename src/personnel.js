@@ -65,7 +65,7 @@ function people() {
 }
 const shape = (r) => ({ id: r?.id ?? null, team_id: r?.team_id ?? null, speciality: r?.speciality ?? null, employment: r?.employment ?? null,
   joined_on: r?.joined_on ?? null, left_on: r?.left_on ?? null, sick: !!r?.sick, sick_from: r?.sick_from ?? null, notes: r?.notes ?? null,
-  added_here: !!r?.added_here, role: r?.role ?? null, sort_order: r?.sort_order ?? 0 });
+  added_here: !!r?.added_here, role: r?.role ?? null, sort_order: r?.sort_order ?? 0, dept_code: r?.dept_code ?? null });
 
 // Whether someone counts on a day: joined by then (or no date), not yet left
 const onBooks = (p, d) => (!p.joined_on || p.joined_on <= d) && (!p.left_on || p.left_on > d);
@@ -79,6 +79,7 @@ function headcountOn(d, list = people()) {
     by_team: by('team_id'), by_speciality: by('speciality'), not_counted: list.filter((p) => onBooks(p, d) && p.counted === false).length };
 }
 
+const deptCodes = () => db.all('SELECT DISTINCT dept_code AS c FROM personnel WHERE dept_code IS NOT NULL UNION SELECT DISTINCT dept_code FROM personnel_vacancies WHERE dept_code IS NOT NULL ORDER BY 1 COLLATE NOCASE').map((r) => r.c);
 const specialities = () => db.all('SELECT DISTINCT speciality AS s FROM personnel WHERE speciality IS NOT NULL ORDER BY speciality COLLATE NOCASE').map((r) => r.s);
 
 // One person's record changed (made when it's first given anything); fields left out stay as they are
@@ -93,6 +94,7 @@ function savePersonNow(name, body = {}) {
     f.team_id = t;
   }
   if ('speciality' in body) f.speciality = clean(body.speciality, 60);
+  if ('dept_code' in body) f.dept_code = clean(body.dept_code, 30);
   if ('employment' in body) { const e = clean(body.employment, 10); if (e && !['perm', 'agency'].includes(e)) throw new PersonnelError('Permanent or agency'); f.employment = e; }
   if ('joined_on' in body) f.joined_on = day(body.joined_on, 'Joined');
   if ('left_on' in body) f.left_on = day(body.left_on, 'Left');
@@ -213,7 +215,10 @@ function addPerson(body = {}) {
   const dept = departments().chosen.find((x) => /production/i.test(x)) || departments().all.find((x) => /^production$/i.test(x)) || 'Production';
   const team = body.team_id === null || body.team_id === undefined || body.team_id === '' ? null : Number(body.team_id);
   if (team !== null && !db.get('SELECT 1 FROM personnel_teams WHERE id = ?', [team])) throw new PersonnelError('That team isn\'t there any more');
-  return db.tx(() => {
+  return db.tx(() => addPersonNow(name, dept, team, body));
+}
+function addPersonNow(name, dept, team, body) {
+  {
     let list = db.get("SELECT id FROM name_lists WHERE name = 'People' COLLATE NOCASE");
     if (!list) list = db.get("INSERT INTO name_lists (name) VALUES ('People') RETURNING id");
     const sort = db.get('SELECT coalesce(max(sort_order), -1) + 1 AS n FROM name_list_items WHERE list_id = ?', [list.id]).n;
@@ -222,13 +227,27 @@ function addPerson(body = {}) {
     // (the department chosen if it wasn't: they'd not be on the board otherwise)
     const { chosen } = departments(); if (!chosen.some((x) => x.toLowerCase() === dept.toLowerCase())) setDepartments([...chosen, dept]);
     const lead = body.role || leadOf(job);
-    return savePersonNow(name, { team_id: team, ...(team && lead ? { role: lead } : {}), ...('employment' in body ? { employment: body.employment } : {}), ...(body.joined_on ? { joined_on: body.joined_on } : {}) });
-  });
+    return savePersonNow(name, { team_id: team, ...(team && lead ? { role: lead } : {}), ...('employment' in body ? { employment: body.employment } : {}), ...(body.joined_on ? { joined_on: body.joined_on } : {}),
+      ...(body.dept_code ? { dept_code: body.dept_code } : {}), ...(body.speciality ? { speciality: body.speciality } : {}) });
+  }
 }
 
 function overview(today) {
   const list = people();
-  return { teams: teams(), none_counted: noneCounted(), roles: roles(), people: list, departments: departments(), specialities: specialities(), headcount: headcountOn(today, list), feed: feed(), feed_cpm: feedCpm() };
+  return { teams: teams(), none_counted: noneCounted(), roles: roles(), people: list, departments: departments(), specialities: specialities(), headcount: headcountOn(today, list), feed: feed(), feed_cpm: feedCpm(), dept_codes: deptCodes(),
+    recruit: db.get("SELECT (SELECT COUNT(*) FROM personnel_vacancies WHERE status = 'open') AS open, (SELECT coalesce(SUM(openings), 0) FROM personnel_vacancies WHERE status = 'open') AS places, (SELECT COUNT(*) FROM personnel_candidates c JOIN personnel_vacancies v ON v.id = c.vacancy_id WHERE v.status = 'open' AND c.stage NOT IN ('hired', 'rejected', 'withdrawn')) AS candidates") };
 }
 
-module.exports = { PersonnelError, departments, setDepartments, teams, people, headcountOn, savePerson, removePerson, placePeople, addTeam, changeTeam, removeTeam, overview, addPerson, feed, setFeed, feedCpm, setFeedCpm };
+// (for Recruitment: a candidate hired goes on the board, in the same transaction as the candidate's change)
+function addPersonIn(body = {}) {
+  const name = String(body.name ?? '').replace(/[,;]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (!name) throw new PersonnelError('Their name');
+  const deptList = db.get("SELECT id FROM name_lists WHERE name = 'Departments' COLLATE NOCASE");
+  const there = db.get(`SELECT name, department FROM name_list_items WHERE name = ? COLLATE NOCASE ${deptList ? 'AND list_id <> ?' : ''}`, [name, ...(deptList ? [deptList.id] : [])]);
+  if (there) throw new PersonnelError(`${there.name} is in the contacts already${there.department ? ` (${there.department})` : ''}: give them another name, e.g. with their initial`);
+  const dept = departments().chosen.find((x) => /production/i.test(x)) || departments().all.find((x) => /^production$/i.test(x)) || 'Production';
+  const team = body.team_id === null || body.team_id === undefined || body.team_id === '' ? null : Number(body.team_id);
+  if (team !== null && !db.get('SELECT 1 FROM personnel_teams WHERE id = ?', [team])) throw new PersonnelError('That team isn\'t there any more');
+  return addPersonNow(name, dept, team, body);
+}
+module.exports = { addPersonIn, PersonnelError, departments, setDepartments, teams, people, headcountOn, savePerson, removePerson, placePeople, addTeam, changeTeam, removeTeam, overview, addPerson, feed, setFeed, feedCpm, setFeedCpm };

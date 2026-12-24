@@ -1952,6 +1952,49 @@ async function waitForServer() {
     assert.deepEqual([noneOut.none_counted, noneOut.headcount.total], [false, noneOut.people.filter((x) => x.team_id && x.counted && !x.left_on).length], 'Not in a team left out too');
     await call('PATCH', '/prod/personnel/teams/none', { counted: true }); await call('PATCH', `/prod/personnel/teams/${prsD.id}`, { counted: true });
     assert.equal((await call('GET', '/prod/personnel')).headcount.total, prsBefore, 'counted again');
+    // 🏷 a person's dept code (for reporting outside SITHUB), offered again for others
+    assert.equal((await call('PUT', '/prod/personnel/person', { person: 'Nia Newman', dept_code: ' PRD-210 ' })).dept_code, 'PRD-210');
+    assert.ok((await call('GET', '/prod/personnel')).dept_codes.includes('PRD-210'), 'dept codes offered');
+    // 👷 Recruitment: a position, candidates through the stages, interviews, hired onto the board, the position filled
+    await assert.rejects(call('POST', '/prod/personnel/recruit/positions', { title: ' ' }), /Which position/);
+    await assert.rejects(call('POST', '/prod/personnel/recruit/positions', { title: 'Operator', openings: 0 }), /1 to 99/);
+    const vac = await call('POST', '/prod/personnel/recruit/positions', { title: 'Operator', team_id: prsD.id, openings: 2, employment: 'perm', reason: 'replace', replacing: 'Kris Temp', dept_code: 'PRD-210', wanted_by: '2027-02-01' });
+    assert.deepEqual([vac.status, vac.openings, vac.reason], ['open', 2, 'replace']);
+    assert.deepEqual((await call('GET', '/prod/personnel')).recruit, { open: 1, places: 2, candidates: 0 }, 'the board says what\'s open');
+    await assert.rejects(call('POST', '/prod/personnel/recruit/candidates', { vacancy_id: vac.id }), /name/);
+    const can1 = await call('POST', '/prod/personnel/recruit/candidates', { name: 'Ola Okafor', vacancy_id: vac.id, source: 'Agency', contact: '0612 345 678', available_from: '2027-01-11' });
+    const can2 = await call('POST', '/prod/personnel/recruit/candidates', { name: 'Ben Brandt', vacancy_id: vac.id, source: 'Referral' });
+    assert.equal(can1.stage, 'applied');
+    await assert.rejects(call('PATCH', `/prod/personnel/recruit/candidates/${can1.id}`, { stage: 'hired' }), /Hire them with Hire/);
+    assert.equal((await call('PATCH', `/prod/personnel/recruit/candidates/${can1.id}`, { stage: 'screening', rating: 4 })).stage, 'screening');
+    await assert.rejects(call('POST', `/prod/personnel/recruit/candidates/${can1.id}/interviews`, { kind: 'First interview' }), /When/);
+    const iv = await call('POST', `/prod/personnel/recruit/candidates/${can1.id}/interviews`, { held_at: '2027-01-05T10:00', kind: 'First interview', interviewers: 'Sam Patel' });
+    let rec = await call('GET', '/prod/personnel/recruit');
+    assert.equal(rec.candidates.find((c) => c.id === can1.id).stage, 'interview', 'an interview booked: at Interview');
+    assert.equal(rec.candidates.find((c) => c.id === can1.id).next_interview.id, iv.id, 'its next interview');
+    assert.equal((await call('PATCH', `/prod/personnel/recruit/interviews/${iv.id}`, { outcome: 'pass', notes: 'Good with the DOD line' })).outcome, 'pass');
+    assert.deepEqual(rec.vacancies.find((v) => v.id === vac.id).by_stage.interview, 1);
+    // hired: onto the board in D team, with the role, dept code and start day; one place of two: still open
+    const hired = await call('POST', `/prod/personnel/recruit/candidates/${can1.id}/hire`, {});
+    assert.deepEqual([hired.person.person, hired.person.team_id, hired.person.detail, hired.person.dept_code, hired.person.joined_on, hired.person.employment, hired.filled],
+      ['Ola Okafor', prsD.id, 'Operator', 'PRD-210', '2027-01-11', 'perm', false], 'hired onto the board');
+    await assert.rejects(call('POST', `/prod/personnel/recruit/candidates/${can1.id}/hire`, {}), /hired already/);
+    await assert.rejects(call('PATCH', `/prod/personnel/recruit/candidates/${can1.id}`, { stage: 'offer' }), /on the board/);
+    await assert.rejects(call('POST', `/prod/personnel/recruit/candidates/${can2.id}/hire`, { name: 'Nia Newman' }), /in the contacts already/);
+    const hired2 = await call('POST', `/prod/personnel/recruit/candidates/${can2.id}/hire`, { joined_on: '2027-02-01' });
+    assert.equal(hired2.filled, true, 'both places hired: the position is filled');
+    rec = await call('GET', '/prod/personnel/recruit');
+    assert.equal(rec.vacancies.find((v) => v.id === vac.id).status, 'filled');
+    // rejected with a reason; a position removed keeps its candidates
+    const vac2 = await call('POST', '/prod/personnel/recruit/positions', { title: 'Technician' });
+    const can3 = await call('POST', '/prod/personnel/recruit/candidates', { name: 'Cleo Cruz', vacancy_id: vac2.id });
+    assert.equal((await call('PATCH', `/prod/personnel/recruit/candidates/${can3.id}`, { stage: 'rejected', closed_reason: 'No forklift licence' })).closed_reason, 'No forklift licence');
+    await call('DELETE', `/prod/personnel/recruit/positions/${vac2.id}`);
+    assert.equal((await call('GET', '/prod/personnel/recruit')).candidates.find((c) => c.id === can3.id).vacancy_id, null, 'its candidates stay');
+    for (const c of [can1, can2, can3]) await call('DELETE', `/prod/personnel/recruit/candidates/${c.id}`);
+    await call('DELETE', `/prod/personnel/recruit/positions/${vac.id}`);
+    assert.deepEqual((await call('GET', '/prod/personnel/recruit')).candidates.length, 0);
+    for (const n of ['Ola Okafor', 'Ben Brandt']) { await call('DELETE', `/prod/personnel/person?person=${encodeURIComponent(n)}`); const pl = (await call('GET', '/name-lists')).find((l) => l.name === 'People'); const it = pl.items.find((x) => x.name === n); if (it) await call('DELETE', `/name-lists/${pl.id}/items/${it.id}`).catch(() => {}); }
     await call('DELETE', `/prod/personnel/teams/${prsD.id}`); await call('DELETE', '/prod/personnel/person?person=Nia%20Newman'); await call('PUT', '/prod/personnel/departments', { departments: ['Maint Eng'] });
     // 📊 Personnel feeding Reporting's weekly headcount: contract = permanent, temps = agency; typed in wins
     const prsToday = new Date().toISOString().slice(0, 10); const prsYear = Number(prsToday.slice(0, 4));
