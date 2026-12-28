@@ -67,6 +67,8 @@ async function nlNotebookAfter(id, sub, got = null) {
   k.wire(head); head.hidden = false;
   // today's own heading, Export and switch are in the head now; the search box is the palette's (Ctrl K)
   $$('.nb-navtop h2, #nb-export, .nb-tabs, #nb-q', m).forEach((el) => el.classList.add('nl-hid'));
+  // the tree's own + New (a section or a notebook) stays at the top of the tree, as a plain button: + New page is the page's one primary
+  $('#nb-new', m)?.classList.remove('primary');
 
   // ---- the tree: Unsorted at the top of your first notebook, the guide after your notebooks
   const firstBook = $('.nb-books.nb-tree:not(.nb-strip) .nb-tbook', m);

@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-28 | Notebook: one New button for a section or a notebook (TCK-0006) (750af0a) | adapted | the tree's + New sits at the top of the tree beside Hide; nl-notebook.js makes it a plain button, since + New page in the head is the page's one primary. No per-notebook New section or per-empty-section Page left; section made in a chosen notebook and at the top, and a notebook, checked in the new layout |
 | 2026-12-28 | Maintenance: numbered paper sheets with QR; Paper tickets in (scan + type with photo; import file, rules, preview); ticket photos (643b044) | works as is | Print sheets and Paper tickets in sit in the new head beside + New issue; whole flow checked in the new layout |
 | 2026-12-24 | Personnel: Dept code; Recruitment view, + Recruitment, positions, candidates, interviews, hiring (d114fc3) | adapted | nl-prod.js: the tools (find, Leavers, + Recruitment, + Add a person) move to the right of the Teams/Recruitment switch, not onto the figures row (full with the Recruiting tile); whole flow checked in the new layout |
 | 2026-12-23 | Machine tickets: admin can save again (form button id clash); euro in a placeholder (c13392c) | works as is | new layout: ticket saves, the paper form item in the head menu still opens its window |
