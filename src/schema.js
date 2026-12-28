@@ -1188,6 +1188,29 @@ const TABLES = {
     created_at  TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
 
+  // 🔧 Maintenance › Machine tickets: each printed sheet of the paper ticket form has its own number and QR code
+  // (PT-00001…, given in turn as it's printed, never twice), so a sheet is brought in once and found again; and the
+  // photos of a sheet kept with its ticket (the file: DATA_DIR/maintenance/photos/<stored>). (src/maintpaper.js)
+  maint_sheets: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    code        TEXT    NOT NULL UNIQUE,
+    printed_at  TEXT    NOT NULL,
+    printed_by  TEXT,
+    entered_at  TEXT,
+    entered_by  TEXT,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+  maint_photos: `
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    issue_id    INTEGER NOT NULL REFERENCES maint_issues(id) ON DELETE CASCADE,
+    stored      TEXT    NOT NULL,
+    name        TEXT,
+    mime        TEXT,
+    size        INTEGER,
+    added_by    TEXT,
+    created_at  TEXT    NOT NULL DEFAULT (${NOW}),
+    updated_at  TEXT    NOT NULL DEFAULT (${NOW})`,
+
   // 🔧 Maintenance › Inventory: the spare parts kept for the machines. urn: its permanent number (INV-0001, from its id,
   // never typed or reused), printed on its label as a barcode; quantity: how many are on the shelf now (changed only
   // through maint_stock, so every change is kept); min_qty: reorder when it gets this low (optional).
@@ -1266,6 +1289,7 @@ const TABLES = {
     completion_date  TEXT    ${dateCheck('completion_date')},
     project_id       INTEGER REFERENCES projects(id) ON DELETE SET NULL,
     progress_notes   TEXT,
+    paper_no         TEXT,     -- the paper sheet it was written on (PT-00042: maint_sheets), when it came in from paper
     created_by       INTEGER,
     created_at       TEXT    NOT NULL DEFAULT (${NOW}),
     updated_at       TEXT    NOT NULL DEFAULT (${NOW}),
@@ -1526,7 +1550,7 @@ function triggerSql(table) {
 }
 
 const DATA_TABLES = ['projects', 'tasks', 'notes', 'reminders', 'areas', 'ideas', 'idea_notes', 'settings',
-  'task_links', 'project_costs', 'project_team', 'project_kpis', 'lookups', 'project_phases', 'meetings', 'name_lists', 'name_list_items', 'attachments', 'kpi_manual', 'kpi_overrides', 'kpi_rows_added', 'kpi_edits', 'kpi_notes', 'plan_speeds', 'plan_machines', 'plan_pins', 'plan_oee', 'plan_otto_machines', 'plan_otto_speeds', 'plan_modifiers', 'plan_mod_shifts', 'plan_card_tags', 'plan_disp_delays', 'plan_disp_delay_jobs', 'plan_volume_rules', 'plan_volume_ext', 'cpm_customers', 'cpm_scenarios', 'people_focus', 'capex', 'maint_issues', 'tickets', 'otd_entries', 'sim_reports', 'personnel_teams', 'personnel', 'personnel_vacancies', 'personnel_candidates', 'personnel_interviews'];
+  'task_links', 'project_costs', 'project_team', 'project_kpis', 'lookups', 'project_phases', 'meetings', 'name_lists', 'name_list_items', 'attachments', 'kpi_manual', 'kpi_overrides', 'kpi_rows_added', 'kpi_edits', 'kpi_notes', 'plan_speeds', 'plan_machines', 'plan_pins', 'plan_oee', 'plan_otto_machines', 'plan_otto_speeds', 'plan_modifiers', 'plan_mod_shifts', 'plan_card_tags', 'plan_disp_delays', 'plan_disp_delay_jobs', 'plan_volume_rules', 'plan_volume_ext', 'cpm_customers', 'cpm_scenarios', 'people_focus', 'capex', 'maint_issues', 'tickets', 'otd_entries', 'sim_reports', 'personnel_teams', 'personnel', 'personnel_vacancies', 'personnel_candidates', 'personnel_interviews', 'maint_sheets', 'maint_photos'];
 
 // 🧳 Breakaway: every ticket, part and stock change has a uid, the same in every copy (given when it's made; older ones
 // get one here, without counting as a change), and a deletion is noted (a breakaway copy sends it to the server).

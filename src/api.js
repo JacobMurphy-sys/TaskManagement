@@ -1661,6 +1661,23 @@ router.put('/prod/maint/form/layout', h((req, res) => {
   const meta = { ...m, layout, pages: pages.length, sides: pages.map((p) => p.sheet) };
   setSetting('maint_form', JSON.stringify(meta)); res.json(meta);
 }));
+// where each printed sheet's number and QR code go: a cell on its first page ({ ref: 'J2' }); none: the top right corner
+router.put('/prod/maint/form/stamp', h((req, res) => {
+  if (!orgCanEdit(req)) throw new HttpError(403, 'Only an admin can change the ticket form');
+  const m = maintFormMeta(); if (!m) throw new HttpError(404, 'No ticket form has been uploaded yet');
+  const raw = String(req.body?.ref ?? '').replace(/\$/g, '').trim().toUpperCase();
+  let stamp = null;
+  if (raw) {
+    const mm = raw.match(/^([A-Z]{1,3})(\d{1,5})$/); if (!mm) throw new HttpError(400, 'A cell, like J2');
+    const first = maintForm.pages(fs.readFileSync(MAINT_FORM), m.layout || null)[0];
+    const [r0, r1] = String(first?.ref || '').split(':');
+    const colN = (s) => [...s].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0); const parse = (s) => { const q = String(s || '').match(/^([A-Z]+)(\d+)$/); return q ? [colN(q[1]), Number(q[2])] : null; };
+    const a = parse(r0); const b = parse(r1); const c = [colN(mm[1]), Number(mm[2])];
+    if (a && b && (c[0] < a[0] || c[0] > b[0] || c[1] < a[1] || c[1] > b[1])) throw new HttpError(400, `${raw} isn't on the first page (${first.ref})`);
+    stamp = { ref: raw };
+  }
+  const meta = { ...m, stamp }; setSetting('maint_form', JSON.stringify(meta)); res.json(meta);
+}));
 router.post('/prod/maint/form', express.raw({ type: () => true, limit: '20mb' }), h((req, res) => {
   if (!orgCanEdit(req)) throw new HttpError(403, 'Only an admin can change the ticket form');
   if (!req.body?.length) throw new HttpError(400, 'Choose the form (an Excel workbook)');
@@ -1669,7 +1686,7 @@ router.post('/prod/maint/form', express.raw({ type: () => true, limit: '20mb' })
   let layout = maintFormMeta()?.layout || null; if (layout) { try { pages = maintForm.check(req.body, layout); } catch { layout = null; } }
   fs.mkdirSync(path.dirname(MAINT_FORM), { recursive: true }); fs.writeFileSync(MAINT_FORM, req.body);
   const name = String(req.query.name || 'Ticket form.xlsx').replace(/[\\/]/g, ' ').trim().slice(0, 120) || 'Ticket form.xlsx';
-  const meta = { name, uploaded_at: nowIso(), by: whoIs(req), pages: pages.length, sides: pages.map((p) => p.sheet), layout };
+  const meta = { name, uploaded_at: nowIso(), by: whoIs(req), pages: pages.length, sides: pages.map((p) => p.sheet), layout, stamp: maintFormMeta()?.stamp || null };
   setSetting('maint_form', JSON.stringify(meta));
   log.info('Maintenance ticket form uploaded', { by: meta.by, pages: meta.pages });
   res.json(meta);
@@ -1679,17 +1696,88 @@ router.delete('/prod/maint/form', h((req, res) => {
   try { fs.rmSync(MAINT_FORM, { force: true }); } catch { /* gone already */ }
   setSetting('maint_form', ''); res.json({ ok: true });
 }));
+// 📄 the paper tickets (src/maintpaper.js): each printed sheet's number, a sheet looked up, its photos, and the import
+const paper = require('./maintpaper');
+const paperErr = (fn) => { try { return fn(); } catch (err) { if (err instanceof paper.PaperError) throw new HttpError(400, err.message); throw err; } };
+const maintLists = () => ({
+  machines: [...new Set([...db.all('SELECT name FROM plan_machines WHERE active = 1 ORDER BY sort_order, name'), ...db.all('SELECT name FROM plan_otto_machines WHERE active = 1 ORDER BY sort_order, name'),
+    ...db.all('SELECT DISTINCT machine AS name FROM maint_issues WHERE machine IS NOT NULL ORDER BY machine')].map((r) => String(r.name || '').trim()).filter(Boolean))],
+  fault_types: [...new Set([...maint.FAULT_TYPES, ...db.all('SELECT DISTINCT fault_type FROM maint_issues WHERE fault_type IS NOT NULL ORDER BY fault_type').map((r) => r.fault_type)])],
+});
+// numbers for the sheets about to be printed ({ count }): one each, in turn
+router.post('/prod/maint/sheets', h((req, res) => res.json({ codes: paperErr(() => paper.reserve(req.body?.count, whoIs(req))) })));
+router.get('/prod/maint/sheets/:code', h((req, res) => res.json(paperErr(() => paper.lookup(req.params.code)))));
+// the sheet's number given with a ticket (paper_no): checked, the sheet marked entered
+const paperNo = (req, issueId = null) => ('paper_no' in (req.body || {}) ? { paper_no: paperErr(() => paper.linkCheck(req.body.paper_no, issueId)) } : {});
 router.post('/prod/maint', h((req, res) => {
-  const f = maintFields(req.body); f.created_by = req.account?.id ?? null;
-  const row = db.tx(() => insertRow('maint_issues', f)); // 🔢 its number given with it
+  const f = { ...maintFields(req.body), ...paperNo(req) }; f.created_by = req.account?.id ?? null;
+  const row = db.tx(() => { const r = insertRow('maint_issues', f); if (f.paper_no) paper.linked(f.paper_no, whoIs(req)); return r; }); // 🔢 its number given with it
   const x = maintOne(row.id); maintTellOwner(x, req);
   res.status(201).json(x);
 }));
 router.patch('/prod/maint/:id', h((req, res) => {
   const cur = db.get('SELECT * FROM maint_issues WHERE id = ?', [req.params.id]); if (!cur) throw notFound('Maintenance issue');
-  updateRow('maint_issues', cur.id, maintFields(req.body, cur));
+  const f = { ...maintFields(req.body, cur), ...paperNo(req, cur.id) };
+  db.tx(() => { updateRow('maint_issues', cur.id, f); if (f.paper_no) paper.linked(f.paper_no, whoIs(req)); });
   const x = maintOne(cur.id); maintTellOwner(x, req, cur);
   res.json(x);
+}));
+// 📷 a ticket's photos (of its paper sheet, or of the fault): added (the image as the body, ?name=), shown, removed
+const MAINT_PHOTOS = path.join(config.dataDir, 'maintenance', 'photos');
+const PHOTO_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'application/pdf': 'pdf' };
+router.get('/prod/maint/:id/photos', h((req, res) => res.json(db.all('SELECT id, name, mime, size, added_by, created_at FROM maint_photos WHERE issue_id = ? ORDER BY id', [req.params.id]))));
+router.post('/prod/maint/:id/photos', express.raw({ type: () => true, limit: '15mb' }), h((req, res) => {
+  const cur = db.get('SELECT id FROM maint_issues WHERE id = ?', [req.params.id]); if (!cur) throw notFound('Maintenance issue');
+  if (!req.body?.length) throw new HttpError(400, 'Choose a photo');
+  const mime = String(req.get('Content-Type') || '').split(';')[0].trim().toLowerCase(); const ext = PHOTO_TYPES[mime];
+  if (!ext) throw new HttpError(400, 'A photo (JPEG, PNG, WebP, HEIC) or a PDF scan');
+  if (db.get('SELECT COUNT(*) AS n FROM maint_photos WHERE issue_id = ?', [cur.id]).n >= 12) throw new HttpError(400, 'That\'s 12 photos on this ticket already');
+  fs.mkdirSync(MAINT_PHOTOS, { recursive: true });
+  const stored = `${cur.id}-${require('crypto').randomBytes(8).toString('hex')}.${ext}`; fs.writeFileSync(path.join(MAINT_PHOTOS, stored), req.body);
+  const name = String(req.query.name || `Photo.${ext}`).replace(/[\\/]/g, ' ').trim().slice(0, 120);
+  res.status(201).json(db.get('INSERT INTO maint_photos (issue_id, stored, name, mime, size, added_by) VALUES (?, ?, ?, ?, ?, ?) RETURNING id, name, mime, size, added_by, created_at', [cur.id, stored, name, mime, req.body.length, whoIs(req)]));
+}));
+router.get('/prod/maint/:id/photos/:pid', h((req, res) => {
+  const ph = db.get('SELECT * FROM maint_photos WHERE id = ? AND issue_id = ?', [req.params.pid, req.params.id]); if (!ph) throw notFound('Photo');
+  const file = path.join(MAINT_PHOTOS, path.basename(ph.stored)); if (!fs.existsSync(file)) throw notFound('Photo');
+  res.setHeader('Content-Type', ph.mime || 'application/octet-stream'); res.setHeader('Cache-Control', 'private, max-age=86400'); res.sendFile(file);
+}));
+router.delete('/prod/maint/:id/photos/:pid', h((req, res) => {
+  const ph = db.get('SELECT * FROM maint_photos WHERE id = ? AND issue_id = ?', [req.params.pid, req.params.id]); if (!ph) throw notFound('Photo');
+  db.run('DELETE FROM maint_photos WHERE id = ?', [ph.id]); try { fs.rmSync(path.join(MAINT_PHOTOS, path.basename(ph.stored)), { force: true }); } catch { /* gone */ }
+  res.status(204).end();
+}));
+// ⬆ the import file: the template (Excel), the rules for whoever reads the sheets, and the file itself — what it would do
+// first; ?apply=1 does it (only when every row can be read, less the rows left out: ?skip=3,7)
+router.get('/prod/maint/import/template.xlsx', h((req, res) => sendFile(res, paper.template(maintLists()), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Paper tickets import.xlsx')));
+router.get('/prod/maint/import/rules.md', h((req, res) => sendFile(res, Buffer.from(paper.rules(maintLists()), 'utf8'), 'text/markdown; charset=utf-8', 'Paper tickets - rules for reading the sheets.md')));
+router.post('/prod/maint/import', express.raw({ type: () => true, limit: '20mb' }), h((req, res) => {
+  if (!req.body?.length) throw new HttpError(400, 'Choose the import file');
+  const rows = paperErr(() => paper.readFile(req.body, String(req.query.name || '')));
+  if (!rows.length) throw new HttpError(400, 'There are no tickets in that file');
+  if (rows.length > 500) throw new HttpError(400, `That's ${rows.length} rows: 500 at a time`);
+  const skip = new Set(String(req.query.skip || '').split(',').map(Number).filter(Boolean));
+  const out = paper.preview(rows, maintLists());
+  const count = (a) => out.filter((x) => x.action === a && !skip.has(x.row)).length;
+  const summary = { rows: out, new: count('new'), update: count('update'), same: count('same'), errors: count('error'), skipped: skip.size };
+  if (String(req.query.apply || '') !== '1') return res.json(summary);
+  if (summary.errors) throw new HttpError(400, `${summary.errors} row${summary.errors === 1 ? '' : 's'} can't be brought in: put ${summary.errors === 1 ? 'it' : 'them'} right in the file, or leave ${summary.errors === 1 ? 'it' : 'them'} out (nothing was saved)`);
+  const who = whoIs(req); const made = []; const changed = [];
+  db.tx(() => { for (const x of out) {
+    if (skip.has(x.row) || !['new', 'update'].includes(x.action)) continue;
+    if (x.action === 'new') {
+      const f = { ...maintFields({ ...x.fields }), ...(x.sheet ? { paper_no: x.sheet } : {}), created_by: req.account?.id ?? null };
+      const r = insertRow('maint_issues', f); if (x.sheet) paper.linked(x.sheet, who); made.push(r.id);
+    } else {
+      const cur = db.get('SELECT * FROM maint_issues WHERE id = ?', [x.issue.id]);
+      const body = Object.fromEntries(Object.entries(x.changes).filter(([k]) => k !== 'paper_no').map(([k, v]) => [k, v[1]]));
+      const f = { ...(Object.keys(body).length ? maintFields(body, cur) : {}), ...(x.changes.paper_no ? { paper_no: x.sheet } : {}) };
+      if (Object.keys(f).length) updateRow('maint_issues', cur.id, f); if (x.sheet) paper.linked(x.sheet, who); changed.push(cur.id);
+    }
+  } });
+  for (const id of made) { const x = maintOne(id); maintTellOwner(x, req); }
+  log.info('Paper tickets imported', { by: who, new: made.length, updated: changed.length });
+  res.json({ ...summary, applied: { new: made.length, updated: changed.length, refs: [...made, ...changed].map((id) => maintOne(id).ref) } });
 }));
 // deleted by whoever raised it or an admin (the activity log keeps a record)
 router.delete('/prod/maint/:id', h((req, res) => {
@@ -1703,7 +1791,7 @@ function maintList(q) {
   const st = q.status || 'all';
   if (st === 'open') items = items.filter((x) => x.status !== 'closed'); else if (st === 'closed') items = items.filter((x) => x.status === 'closed');
   if (q.machine) items = items.filter((x) => String(x.machine || '').toLowerCase() === String(q.machine).toLowerCase());
-  if (q.q) { const t = String(q.q).toLowerCase(); items = items.filter((x) => [x.ref, x.description, x.machine, x.area, x.owner, x.impact, x.root_cause, x.next_action].some((v) => String(v || '').toLowerCase().includes(t))); }
+  if (q.q) { const t = String(q.q).toLowerCase(); items = items.filter((x) => [x.ref, x.paper_no, x.description, x.machine, x.area, x.owner, x.impact, x.root_cause, x.next_action].some((v) => String(v || '').toLowerCase().includes(t))); }
   return items;
 }
 router.get('/prod/maint/export.xlsx', h((req, res) => sendFile(res, maint.workbook(maintList(req.query), { stamp: capexStamp() }),

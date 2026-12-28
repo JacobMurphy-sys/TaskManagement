@@ -24,12 +24,12 @@ async function renderMaintenance() {
   const count = (fn) => open.filter(fn).length;
   const list = d.items.filter((x) => (f.show === 'open' ? x.status !== 'closed' : f.show === 'closed' ? x.status === 'closed' : true)
     && (!f.machine || String(x.machine || '').toLowerCase() === f.machine.toLowerCase()) && (!f.stage || (x.status !== 'closed' && x.stage === f.stage))
-    && (!f.q || [x.ref, x.description, x.machine, x.area, x.owner, x.impact, x.root_cause, x.next_action].some((v) => String(v || '').toLowerCase().includes(f.q.toLowerCase()))));
+    && (!f.q || [x.ref, x.paper_no, x.description, x.machine, x.area, x.owner, x.impact, x.root_cause, x.next_action].some((v) => String(v || '').toLowerCase().includes(f.q.toLowerCase()))));
   const late = (x) => x.status !== 'closed' && x.target_date && x.target_date < d.today;
   const nextDate = (x) => (x.next_action_date && x.status !== 'closed' && (!x.target_date || x.next_action_date < x.target_date) ? x.next_action_date : x.target_date);
   const qs = () => new URLSearchParams({ status: f.show, ...(f.machine ? { machine: f.machine } : {}), ...(f.q ? { q: f.q } : {}) }).toString();
   const row = (x) => `<tr data-mt="${x.id}" class="${late(x) ? 'mt-late' : ''}">
-      <td><span class="mt-ref">${esc(x.ref)}</span><div class="mt-mach">${esc(x.machine || '—')}</div>${x.area ? `<div class="small muted">${esc(x.area)}</div>` : ''}</td>
+      <td><span class="mt-ref">${esc(x.ref)}</span>${x.paper_no ? `<div class="small muted" title="Brought in from this paper sheet">${esc(x.paper_no)}</div>` : ''}<div class="mt-mach">${esc(x.machine || '—')}</div>${x.area ? `<div class="small muted">${esc(x.area)}</div>` : ''}</td>
       <td><b class="mt-desc">${esc(String(x.description).split('\n')[0])}</b>${x.impact ? `<div class="small muted mt-clip">${esc(x.impact)}</div>` : ''}${x.next_action && x.status !== 'closed' ? `<div class="small mt-clip">Next: ${esc(x.next_action)}</div>` : ''}</td>
       <td><span class="pill prio-${x.priority}">${esc(d.priorities[x.priority])}</span></td>
       <td>${x.owner ? `${personDot(x.owner)} ${esc(x.owner)}` : '<span class="muted">Unassigned</span>'}</td>
@@ -42,7 +42,8 @@ async function renderMaintenance() {
     <div class="kanban-tools"><h1 style="margin:0">Maintenance</h1>${mtTabsHtml('tickets')}</div>
     <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 10px"><div><h2 style="margin:0">Maintenance issues</h2>
       <div class="small muted">Machine condition, recovery, root cause and prevention in one register. Use the issue ID on the paper form.</div></div>
-      <span class="spacer"></span>${d.form ? `<button type="button" id="mt-form-print" title="The paper ticket form, ${d.form.pages === 2 ? 'its two sides' : `${d.form.pages} page${d.form.pages === 1 ? '' : 's'}`}: straight to the printer (choose print on both sides)">Print form</button>` : ''}
+      <span class="spacer"></span>${d.form ? `<button type="button" id="mt-form-print" title="Sheets of the paper ticket form to fill in, each with its own number and QR code (${d.form.pages === 2 ? 'two sides each: choose print on both sides' : `${d.form.pages} page${d.form.pages === 1 ? '' : 's'} each`})">Print sheets</button>` : ''}
+      <button type="button" id="mt-paper-in" title="Paper tickets into SITHUB: scan a sheet and type it in, with a photo of it; or bring many in from an import file">Paper tickets in</button>
       ${d.form_admin ? `<button type="button" id="mt-formadmin" data-nl-more="Paper ticket form: upload or replace" title="The paper ticket form everyone prints: upload the Excel workbook, see it, replace or remove it">${d.form ? 'Ticket form' : 'Upload ticket form'}</button>` : ''}
       <a class="button" href="api/prod/maint/export.xlsx?${qs()}" download title="These issues, every field">Excel</a><a class="button" href="api/prod/maint/list.pdf?${qs()}" target="_blank" title="These issues as a list to print">PDF</a>
       <button class="primary" id="mt-new">＋ New issue</button></div>
@@ -66,6 +67,7 @@ async function renderMaintenance() {
     const sg = e.target.closest('[data-mt-stage]'); if (sg) { store.set('mtStage', sg.dataset.mtStage); if (sg.dataset.mtStage) store.set('mtShow', 'open'); renderMaintenance(); return; }
     if (e.target.closest('#mt-new')) { maintForm(null, d); return; }
     if (e.target.closest('#mt-form-print')) { mtFormPrint(); return; }
+    if (e.target.closest('#mt-paper-in')) { mtPaperIn(); return; }
     if (e.target.closest('#mt-formadmin')) { mtFormDialog(d); return; }
     const tr = e.target.closest('tr[data-mt]'); if (tr && !e.target.closest('a')) maintForm(d.items.find((x) => String(x.id) === tr.dataset.mt), d);
   };
@@ -77,24 +79,52 @@ async function renderMaintenance() {
 // ---- the paper ticket form: uploaded by an admin as an Excel workbook, printed from its pages as drawn -----------
 // (the workbook itself is never sent out: only its pages, so it can be printed but not opened or changed)
 const MT_PAGE = { w: 730, h: 1055 }; // A4 inside 8 mm margins, in CSS pixels
-function mtFormPageHtml(pg, i, scale) {
+function mtFormPageHtml(pg, i, scale, over = '') {
   const W = pg.x[pg.x.length - 1]; const H = pg.y[pg.y.length - 1];
   const [aw, ah] = pg.landscape ? [MT_PAGE.h, MT_PAGE.w] : [MT_PAGE.w, MT_PAGE.h];
   const k = (scale || 1) * Math.min(1, aw / W, ah / H);
-  return `<div class="mtf-pg${pg.landscape ? ' land' : ''}" style="width:${Math.ceil(W * k)}px;height:${Math.ceil(H * k)}px"><div id="mtf${i}" style="transform:scale(${k});transform-origin:0 0;width:${W}px">${sheetViewHtml(pg, `mtf${i}`)}</div></div>`;
+  return `<div class="mtf-pg${pg.landscape ? ' land' : ''}" style="width:${Math.ceil(W * k)}px;height:${Math.ceil(H * k)}px"><div id="mtf${i}" style="position:relative;transform:scale(${k});transform-origin:0 0;width:${W}px">${sheetViewHtml(pg, `mtf${i}`)}${over}</div></div>`;
 }
-async function mtFormPrint() {
+// 📄 a sheet's number and its QR code, on its first page: at the admin's cell (its top left), else the top right corner
+const MT_STAMP_W = 150;
+function mtStampHtml(pg, code, stamp) {
+  const W = pg.x[pg.x.length - 1]; let x = W - MT_STAMP_W - 4; let y = 4;
+  if (stamp?.ref) {
+    const colN = (s) => [...s].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0);
+    const [c0, r0] = (() => { const m = String(pg.ref || 'A1').split(':')[0].match(/^([A-Z]+)(\d+)$/); return m ? [colN(m[1]), Number(m[2])] : [1, 1]; })();
+    const m = stamp.ref.match(/^([A-Z]+)(\d+)$/); if (m) { const c = colN(m[1]) - c0; const r = Number(m[2]) - r0; if (pg.x[c] !== undefined && pg.y[r] !== undefined) { x = pg.x[c] + 2; y = pg.y[r] + 2; } }
+  }
+  return `<div class="mtf-stamp" style="left:${x}px;top:${y}px">${typeof qrSvg === 'function' ? qrSvg(code, { mm: 15 }) : ''}<div><small>Sheet no.</small><b>${esc(code)}</b></div></div>`;
+}
+const MT_STAMP_CSS = `.mtf-stamp{position:absolute;z-index:3;display:flex;align-items:center;gap:4px;width:${MT_STAMP_W}px;background:#fff;color:#000;font-family:Arial,sans-serif}
+  .mtf-stamp svg{flex:none}.mtf-stamp div{display:flex;flex-direction:column;line-height:1.1}.mtf-stamp small{font-size:8px;text-transform:uppercase;letter-spacing:.04em}.mtf-stamp b{font-size:14px;letter-spacing:.02em}`;
+function mtFormPrint() {
+  const last = Number(store.get('mtSheetsN', 10)) || 10;
+  openModal(`<div class="modal-head"><h2 style="margin:0">Print ticket sheets</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <p class="small muted" style="margin-top:0">Each sheet gets its own number and QR code (PT-00042), given now, so it's brought into SITHUB once and always found again: scan it in Paper tickets in.</p>
+    <form id="mtp-n" class="row" style="gap:8px;align-items:end"><label class="f">How many sheets<input type="number" name="n" min="1" max="200" step="1" value="${last}" style="width:120px"></label>
+      <span class="spacer"></span><button type="button" data-action="close-modal">Cancel</button><button type="submit" class="primary">Print</button></form>`);
+  $('#mtp-n').onsubmit = async (e) => {
+    e.preventDefault(); const n = Math.round(Number(e.target.n.value));
+    if (!(n >= 1 && n <= 200)) { toast('1 to 200 sheets', 'error'); return; }
+    let codes; try { codes = (await api.post('/prod/maint/sheets', { count: n })).codes; } catch (err) { toast(err.message, 'error'); return; }
+    store.set('mtSheetsN', n); closeModal(); mtFormPrintSheets(codes);
+  };
+  $('#mtp-n [name=n]').select();
+}
+async function mtFormPrintSheets(codes) {
   let d; try { d = await api.get('/prod/maint/form/pages'); } catch (err) { toast(err.message, 'error'); return; }
   const xcss = `.xsheet{position:relative;background:#fff;color:#000;font-family:Calibri,Arial,sans-serif}.xc{position:absolute;box-sizing:border-box;display:flex;overflow:visible;padding:0 2px;line-height:1.15}
     .xc.xt{z-index:1}.xc.xw{overflow:hidden}.xc.xw>span{min-width:0;width:100%}.xi{position:absolute;z-index:2}.xc .xface{height:.9em;width:.9em;flex:none;display:block}`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.name)}</title><style>
     @page { size: A4; margin: 8mm; } @page land { size: A4 landscape; margin: 8mm; } body { margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .mtf-pg { overflow: hidden; break-after: page; } .mtf-pg:last-child { break-after: auto; } .mtf-pg.land { page: land; } ${xcss}
-  </style></head><body>${d.pages.map((pg, i) => mtFormPageHtml(pg, i)).join('')}</body></html>`;
+    .mtf-pg { overflow: hidden; break-after: page; } .mtf-pg:last-child { break-after: auto; } .mtf-pg.land { page: land; } ${xcss} ${MT_STAMP_CSS}
+  </style></head><body>${codes.map((code, s) => d.pages.map((pg, i) => mtFormPageHtml(pg, `${s}-${i}`, 1, i === 0 ? mtStampHtml(pg, code, d.stamp) : '')).join('')).join('')}</body></html>`;
   const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.append(f);
   f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
-  toast(d.pages.length === 2 ? 'Ticket form sent to print: choose print on both sides for its two sides' : `Ticket form sent to print (${d.pages.length} page${d.pages.length === 1 ? '' : 's'})`);
-  setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } finally { setTimeout(() => f.remove(), 60000); } }, 400);
+  toast(`${codes.length} sheet${codes.length === 1 ? '' : 's'} sent to print, ${codes[0]}${codes.length > 1 ? ` to ${codes[codes.length - 1]}` : ''}${d.pages.length === 2 ? ': choose print on both sides' : ''}`);
+  // (printed: the keyboard back to the page, so a sheet scanned next is read by SITHUB, not by the print frame)
+  setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } finally { window.focus(); document.body.focus?.(); setTimeout(() => f.remove(), 60000); } }, 400);
 }
 function mtFormRangeRow(x, i, sheets) {
   const many = sheets.length > 1;
@@ -106,13 +136,15 @@ function mtFormRangeRow(x, i, sheets) {
 async function mtFormDialog(d) {
   let p = null; if (d.form) { try { p = await api.get('/prod/maint/form/pages'); } catch { p = null; } }
   openModal(`<div class="modal-head"><h2 style="margin:0">Paper ticket form</h2><button class="icon" data-action="close-modal">✕</button></div>
-    <p class="small muted" style="margin-top:0">The form people print from Machine tickets (Print form). Upload it as an Excel workbook: each visible sheet is a page (its print area, if it has one, and split at its page breaks), so a front and a back sheet print as the form's two sides. Or set the pages by cells below: each range prints on a page of its own. The workbook stays on the server: people can print it but not open or change it.</p>
+    <p class="small muted" style="margin-top:0">The form people print from Machine tickets (Print sheets: each sheet with its own number and QR code). Upload it as an Excel workbook: each visible sheet is a page (its print area, if it has one, and split at its page breaks), so a front and a back sheet print as the form's two sides. Or set the pages by cells below: each range prints on a page of its own. The workbook stays on the server: people can print it but not open or change it.</p>
     ${p ? `<form class="mtf-layout" id="mtf-layout"><div class="mtf-layout-h"><b>Pages</b> <span class="small muted">${p.layout ? 'set by cells: each range prints on its own page' : 'as the workbook has them (each sheet, its print area and page breaks)'}${(p.sheets || []).length ? ` · ${p.sheets.map((s) => `${esc(s.name)} uses ${esc(s.ref || 'nothing')}`).join(' · ')}` : ''}</span></div>
         <div id="mtf-rows">${(p.layout || p.pages.map((x) => ({ sheet: x.sheet, ref: x.ref }))).map((x, i) => mtFormRangeRow(x, i, p.sheets || [])).join('')}</div>
         <div class="row" style="gap:6px;margin-top:6px"><button type="button" class="small" id="mtf-add">+ Add a page</button>${p.layout ? '<button type="button" class="small" id="mtf-auto" title="Forget the ranges: each sheet prints as the workbook has it">Use the workbook\'s pages</button>' : ''}<span class="spacer"></span>
           <button type="submit" class="small primary">Save pages</button></div></form>
       <div class="mtf-meta"><b>${esc(p.name)}</b> · ${p.pages.length} page${p.pages.length === 1 ? '' : 's'}${p.pages.length ? ` (${p.pages.map((x) => esc(new Set(p.pages.map((y) => y.sheet)).size > 1 ? `${x.sheet} ${x.ref}` : x.ref)).join(', ')})` : ''} · uploaded ${esc(fmtDateTime(p.uploaded_at))}${p.by ? ` by ${esc(p.by)}` : ''}</div>
-      <div class="mtf-prev">${p.pages.map((pg, i) => `<figure><figcaption class="small muted">${(() => { const l = p.pages.length === 2 ? (i ? 'Back' : 'Front') : `Page ${i + 1}`; return l.toLowerCase() === String(pg.sheet).toLowerCase() ? l : `${l} · ${esc(pg.sheet)}`; })()}</figcaption>${mtFormPageHtml(pg, `p${i}`, 0.42)}</figure>`).join('')}</div>`
+      <form class="mtf-stampf row" id="mtf-stamp"><label class="row small" style="gap:6px">Each sheet's number and QR code: in cell <input type="text" name="ref" value="${esc(p.stamp?.ref || '')}" placeholder="top right" style="width:90px" autocomplete="off" spellcheck="false"> of the first page</label>
+        <span class="small muted">(its top left corner; about 4 × 1.6 cm: pick a cell with room. Blank: the top right corner.)</span><span class="spacer"></span><button type="submit" class="small">Save</button></form>
+      <div class="mtf-prev">${p.pages.map((pg, i) => `<figure><figcaption class="small muted">${(() => { const l = p.pages.length === 2 ? (i ? 'Back' : 'Front') : `Page ${i + 1}`; return l.toLowerCase() === String(pg.sheet).toLowerCase() ? l : `${l} · ${esc(pg.sheet)}`; })()}</figcaption>${mtFormPageHtml(pg, `p${i}`, 0.42, i === 0 ? mtStampHtml(pg, 'PT-00000', p.stamp) : '')}</figure>`).join('')}</div><style>${MT_STAMP_CSS}</style>`
     : '<p class="muted">No form uploaded yet.</p>'}
     <div class="section row"><button type="button" class="small danger" id="mtf-del" ${p ? '' : 'hidden'}>Remove the form</button><div class="spacer"></div>
       <button type="button" data-action="close-modal">Close</button>${p ? '<button type="button" id="mtf-print">Print</button>' : ''}<button type="button" class="primary" id="mtf-up">${p ? 'Replace…' : 'Upload…'}</button></div>`, { wide: true });
@@ -126,6 +158,7 @@ async function mtFormDialog(d) {
     i.click();
   };
   if ($('#mtf-print')) $('#mtf-print').onclick = () => mtFormPrint();
+  if ($('#mtf-stamp')) $('#mtf-stamp').onsubmit = async (e) => { e.preventDefault(); try { await api.put('/prod/maint/form/stamp', { ref: e.target.ref.value }); toast(e.target.ref.value.trim() ? `Numbers go in ${e.target.ref.value.trim().toUpperCase()}` : 'Numbers go in the top right corner'); modalFormDirty = false; await again(); } catch (err) { toast(err.message, 'error'); } };
   // the pages by cells: a range per page (and its sheet, when there's more than one)
   const lf = $('#mtf-layout');
   if (lf) {
@@ -152,7 +185,7 @@ function maintForm(x, d) {
     <div class="modal-head"><div><h2 style="margin:0">${isNew ? 'Capture a machine issue' : `${esc(x.ref)} — ${esc(String(x.description).split('\n')[0].slice(0, 80))}`}</h2>
       <div class="small muted">Restore production, investigate and prevent recurrence.</div></div><button class="icon" data-action="close-modal">✕</button></div>
     <form id="mt-form" class="form-grid">
-      <div class="full mt-idbox"><span class="mt-id">${isNew ? 'Assigned on save' : esc(x.ref)}</span><span class="small muted">Permanent issue ID · use this number on the paper form</span>
+      <div class="full mt-idbox"><span class="mt-id">${isNew ? 'Assigned on save' : esc(x.ref)}</span><span class="small muted">${x.paper_no ? `From paper sheet <b>${esc(x.paper_no)}</b>` : 'Permanent issue ID'}</span>
         ${isNew ? '' : `<span class="spacer"></span><span class="pill" style="color:${MT_STAGE_COL[x.stage]}">${esc(d.stages[x.stage])}</span>`}</div>
       ${area('description', 'Issue description <span class="req">*</span>', '', 3)}
       <label class="f">Machine<input type="text" name="machine" list="mt-machines" value="${v('machine')}" placeholder="Pick or type"><datalist id="mt-machines">${d.machines.map((m) => `<option value="${esc(m)}">`).join('')}</datalist></label>
@@ -182,6 +215,7 @@ function maintForm(x, d) {
       ${date('next_action_date', 'Next action date')}${date('completion_date', 'Completion date')}
       <label class="f full">Linked improvement project<select name="project_id"><option value="">No link</option>${state.projects.map((p) => `<option value="${p.id}" ${p.id === x.project_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
       ${area('progress_notes', 'Progress notes')}
+      ${isNew ? '' : '<div class="full cx-sec">Photos <span class="small muted">of the paper sheet, or of the fault</span></div><div class="full mt-photos" id="mt-photos"><span class="small muted">…</span></div>'}
       <div class="full row mt-foot">${isNew ? '' : '<button type="button" class="danger" id="mt-del">Delete…</button>'}<span class="spacer"></span><button type="button" data-action="close-modal">Cancel</button><button class="primary" type="submit">Save issue</button></div>
     </form>`, { wide: true });
   const people = { reported_by: x.reported_by || (isNew && typeof ACCT !== 'undefined' ? ACCT.account?.person || '' : ''), owner: x.owner || '' };
@@ -200,6 +234,7 @@ function maintForm(x, d) {
   };
   const del = $('#mt-del'); if (del) del.onclick = async () => { if (!confirm(`Delete ${x.ref}? Closing it keeps its history; deleting removes it (the activity log keeps a record).`)) return; try { await api.del(`/prod/maint/${x.id}`); modalFormDirty = false; closeModal(); renderMaintenance(); } catch (err) { toast(err.message, 'error'); } };
   if (isNew) $('#mt-form [name=description]').focus();
+  if (!isNew) mtPhotos($('#mt-photos'), x.id);
 }
 
 // ---- 📊 Ticket reports: the trend, Paretos and each machine's record, over a period (src/maintreport.js) -------------
