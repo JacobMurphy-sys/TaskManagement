@@ -75,6 +75,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'nb-one-new', date: '2026-12-28', area: 'knowledge', title: 'One New button in the Notebook',
+    text: 'The notebooks panel has one New button at the top, for a new section or a new notebook, instead of an add button under every notebook and section. A new section goes in the notebook you pick, where you pick.',
+    points: ['Place a section at the end, at the top or after any section; it can still be dragged afterwards', 'Each section keeps its own + for a new page'] },
   { id: 'paper-tickets-in', date: '2026-12-28', area: 'production', title: 'Paper tickets into SITHUB',
     text: 'Each printed machine ticket sheet now has its own number and QR code, and a new Paper tickets in window brings the filled-in sheets into SITHUB: scanned and typed in beside a photo of the sheet, or many at once from an import file.',
     points: ['Print sheets asks how many, and numbers each one', 'Scanning a sheet opens it; a sheet already in updates its ticket', 'The photo of the sheet is kept with the ticket', 'An Excel template and rules for reading the sheets, so a person or an AI can fill in an import file', 'The import shows new tickets, updates and what to check before anything is saved'] },
