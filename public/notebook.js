@@ -84,7 +84,7 @@ async function renderNotebook(id, sub) {
         <span class="nb-count">${mine.length}</span>
         ${ro ? '' : `<button type="button" class="icon nb-plus" data-newpage="${x.id}" title="A new page in ${esc(x.name)}">＋</button>`}
         ${b.shared_with_me ? '' : `<button type="button" class="icon nb-more" data-sec-edit="${x.id}" title="Rename, colour, move, share or delete this section">⋯</button>`}</div>
-      ${open ? `<div class="nb-pagelist" data-sec-list="${x.id}">${shown.map((n) => pageRow(n, false, kids.has(n.id) ? { kids: kids.get(n.id), open: pageOpen(n.id) } : null, kids.size > 0)).join('') || `<div class="nb-tempty small muted">${mine.length ? `No page matches the filter. <button type="button" class="link small" data-nb-clearf>Show all ${mine.length}</button>` : ro ? 'No pages.' : `No pages yet. <button type="button" class="nb-soft small" data-newpage="${x.id}">＋ Page</button>`}</div>`}</div>` : ''}</div>`;
+      ${open ? `<div class="nb-pagelist" data-sec-list="${x.id}">${shown.map((n) => pageRow(n, false, kids.has(n.id) ? { kids: kids.get(n.id), open: pageOpen(n.id) } : null, kids.size > 0)).join('') || `<div class="nb-tempty small muted">${mine.length ? `No page matches the filter. <button type="button" class="link small" data-nb-clearf>Show all ${mine.length}</button>` : 'No pages.'}</div>`}</div>` : ''}</div>`;
   };
   const bookTree = (b) => {
     const open = isOpen(`b${b.id}`, b.id === book.id); const inn = !!b.shared_with_me;
@@ -93,15 +93,13 @@ async function renderNotebook(id, sub) {
         ${chev(`b${b.id}`, open)}<span class="nb-book-ic"></span><span class="nb-book-n">${esc(b.name)}${inn ? `<span class="nb-from">${b.single ? '' : `${esc(b.from)} · `}${b.role === 'read' ? 'read only' : 'can edit'}</span>` : ''}</span>
         ${nbSharedOut(b) ? '<span class="nb-shared" title="Shared with others (the notebook or a section of it)">Shared</span>' : ''}<span class="nb-count">${count(b)}</span>
         ${inn ? '' : `<button type="button" class="icon nb-more" data-book-edit="${b.id}" title="Rename, colour, share or delete this notebook">⋯</button>`}</div>
-      ${open ? `<div class="nb-tsecs">${b.sections.map((x) => secTree(b, x)).join('')}
-        ${inn ? '' : `<button type="button" class="nb-tadd nb-soft small" data-addsec="${b.id}" title="A new section in ${esc(b.name)}">＋ New section</button>`}</div>` : ''}</div>`;
+      ${open ? `<div class="nb-tsecs">${b.sections.map((x) => secTree(b, x)).join('')}</div>` : ''}</div>`;
   };
   const viewTabs = `<div class="seg nb-tabs" role="tablist">${[['pages', 'Notebooks'], ['team', 'Team'], ['projects', 'Projects']].map(([k, l]) => `<button type="button" role="tab" data-nb-tab="${k}" class="${tab === k ? 'on' : ''}" title="${{ pages: 'Your notebooks, sections and pages', team: 'Pages by the person they\'re about, across your notebooks', projects: 'Pages by project, across your notebooks' }[k]}">${l}</button>`).join('')}</div>`;
   const tree = tab === 'pages'
     ? (q ? `<div class="nb-booklabel small muted">Found in all your notebooks</div><div class="nb-found">${list.notes.filter(match).map((n) => pageRow(n, true)).join('') || '<div class="empty small">No page matches.</div>'}</div>`
       : `${filterBar}<div class="nb-books nb-tree">${books.filter((b) => !b.shared_with_me).map(bookTree).join('')}</div>
-        ${books.some((b) => b.shared_with_me) ? `<div class="nb-booklabel small muted">Shared with you</div><div class="nb-books nb-tree">${books.filter((b) => b.shared_with_me).map(bookTree).join('')}</div>` : ''}
-        <button type="button" class="small nb-soft nb-addbook" id="nb-addbook" title="A new notebook">＋<span class="nb-addbook-l"> Notebook</span></button>`)
+        ${books.some((b) => b.shared_with_me) ? `<div class="nb-booklabel small muted">Shared with you</div><div class="nb-books nb-tree">${books.filter((b) => b.shared_with_me).map(bookTree).join('')}</div>` : ''}`)
     : `${tab === 'team' ? `<div class="row nb-findp"><input type="search" list="nb-people" id="nb-person" placeholder="Someone's overview…" title="Open the overview of anyone: type or pick a name, then Enter"><datalist id="nb-people">${(NB_PEOPLE || []).map((x) => `<option value="${esc(x.name || x)}">`).join('')}</datalist></div>` : ''}
       <div class="nb-list">${nbFolders(list.notes.filter(match), tab, note, (n) => pageRow(n, true), !!q, { team, who: person?.person || who }) || '<div class="empty small">No pages yet.</div>'}</div>`;
   // folded away: a strip of the notebooks' icons
@@ -109,7 +107,7 @@ async function renderNotebook(id, sub) {
   const shut = !!store.get('nbNavShut', false); // the notebooks panel folded to a strip of their icons (remembered)
   main().innerHTML = `<div class="nb nb-one nb-treed ${shut ? 'nav-shut' : ''}">
     <aside class="nb-nav card">
-      <div class="row nb-navtop" style="gap:6px;align-items:center"><h2 style="margin:0">Notebook</h2><span class="spacer"></span><button type="button" class="small" id="nb-export" title="Download pages as a PDF or a Word document">Export</button>
+      <div class="row nb-navtop" style="gap:6px;align-items:center"><h2 style="margin:0">Notebook</h2><span class="spacer"></span><button type="button" class="small primary" id="nb-new" title="A new notebook, or a new section in one of your notebooks">＋ New</button><button type="button" class="small" id="nb-export" title="Download pages as a PDF or a Word document">Export</button>
         <button type="button" class="small nb-navtoggle ${shut ? 'primary' : ''}" id="nb-navtoggle" title="${shut ? `Show the notebooks panel${f.prio || f.q ? ' (a filter is on)' : ''}` : 'Hide the notebooks panel, for more room for the page'}" aria-expanded="${!shut}">${shut ? '<span class="nb-nt-ic">»</span>' : '<span class="nb-nt-ic">«</span> Hide'}</button></div>
       ${shut ? strip : `<div class="row nb-navf"><input type="search" id="nb-q" placeholder="Search notebooks…" title="Searches every notebook and section" value="${esc(f.q)}">
         <select id="nb-prio" title="Priority"><option value="">Any priority</option>${[4, 3, 2, 1].map((p) => `<option value="${p}" ${String(p) === f.prio ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select></div>
@@ -146,22 +144,45 @@ async function renderNotebook(id, sub) {
     el.ondblclick = (e) => { if (!e.target.closest('button') && !secOf.get(Number(el.dataset.sec)).book.shared_with_me) nbSectionDialog(secOf.get(Number(el.dataset.sec)), books, list.notes); };
   });
   $$('[data-sec-edit]').forEach((el) => { el.onclick = (e) => { e.stopPropagation(); nbSectionDialog(secOf.get(Number(el.dataset.secEdit)), books, list.notes); }; });
-  if ($('#nb-addbook')) $('#nb-addbook').onclick = () => nbNameDialog('New notebook', 'Its name', '', async (name) => { const r = await api.post('/notebook/books', { name }); store.set('nbBook', r.id); redraw(); });
-  $$('[data-addsec]').forEach((el) => { el.onclick = () => { const b = books.find((x) => x.id === Number(el.dataset.addsec));
-    nbNameDialog(`New section in ${b.name}`, 'Its name', '', async (name) => { const r = await api.post('/notebook/sections', { book_id: b.id, name }); store.set('nbBook', b.id); store.set('nbSecOf', { ...store.get('nbSecOf', {}), [b.id]: r.id }); redraw(); }); }; });
+  if ($('#nb-new')) $('#nb-new').onclick = () => nbAddDialog(books, book, redraw);
   nbDrag({ notes: list.notes, sec, books, ordered, reload: () => renderNotebook(id, sub) });
   if (note) nbWire(note);
   if (person) nbPersonWire(person);
 }
 
-// a name asked for (a new notebook or section)
-function nbNameDialog(title, label, value, done) {
-  openModal(`<div class="modal-head"><h2 style="margin:0">${esc(title)}</h2><button class="icon" data-action="close-modal">✕</button></div>
-    <form id="nb-nf"><label class="f">${esc(label)}<input type="text" name="name" value="${esc(value)}" maxlength="80" required autocomplete="off"></label>
-      <div class="row" style="justify-content:flex-end;margin-top:10px"><button type="submit" class="primary">Save</button></div></form>`);
-  const form = $('#nb-nf'); form.name.focus(); form.name.select();
-  form.onsubmit = async (e) => { e.preventDefault(); try { await done(form.name.value.trim()); closeModal(); } catch (err) { toast(err.message, 'error'); } };
+// + New, at the top of the notebooks panel: a notebook, or a section in one of your notebooks, put where you choose
+// (at the end, at the top or after a section; sections can still be dragged about afterwards)
+function nbAddDialog(books, cur, redraw) {
+  const own = books.filter((b) => !b.shared_with_me);
+  let kind = store.get('nbAddKind', 'section'); if (!own.length) kind = 'book';
+  openModal(`<div class="modal-head"><h2 style="margin:0">New</h2><button class="icon" data-action="close-modal">✕</button></div>
+    <form id="nb-af">
+      <span class="seg" role="group" aria-label="What to make"><button type="button" data-nba-kind="section">Section</button><button type="button" data-nba-kind="book">Notebook</button></span>
+      <label class="f" style="margin-top:10px"><span id="nba-namel">Name</span><input type="text" name="name" maxlength="80" required autocomplete="off"></label>
+      <div id="nba-sec">
+        <label class="f">In the notebook<select name="book">${own.map((b) => `<option value="${b.id}" ${cur && b.id === cur.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+        <label class="f">Where<select name="place"></select></label>
+      </div>
+      <div class="row" style="justify-content:flex-end;margin-top:10px"><button type="submit" class="primary">Make it</button></div></form>`);
+  const form = $('#nb-af');
+  const places = () => { const b = own.find((x) => x.id === Number(form.book.value)); if (!b) return;
+    form.place.innerHTML = `<option value="end">At the end</option>${b.sections.length ? '<option value="top">At the top</option>' : ''}${b.sections.slice(0, -1).map((x) => `<option value="${x.id}">After ${esc(x.name)}</option>`).join('')}`; };
+  const draw = () => { $$('[data-nba-kind]').forEach((x) => x.classList.toggle('on', x.dataset.nbaKind === kind)); $('#nba-sec').hidden = kind !== 'section';
+    form.name.placeholder = kind === 'section' ? 'e.g. Meetings' : 'e.g. Work'; };
+  $$('[data-nba-kind]').forEach((x) => { x.onclick = () => { if (x.dataset.nbaKind === 'section' && !own.length) return; kind = x.dataset.nbaKind; store.set('nbAddKind', kind); draw(); form.name.focus(); }; });
+  form.book.onchange = places; places(); draw(); form.name.focus();
+  form.onsubmit = async (e) => { e.preventDefault(); const name = form.name.value.trim(); if (!name) return;
+    try {
+      if (kind === 'book') { const r = await api.post('/notebook/books', { name }); store.set('nbBook', r.id); closeModal(); redraw(); return; }
+      const b = own.find((x) => x.id === Number(form.book.value)); const r = await api.post('/notebook/sections', { book_id: b.id, name });
+      const list = b.sections; const p = form.place.value; // (made at the end: moved if it goes elsewhere)
+      if (p !== 'end' && list.length) { const k = p === 'top' ? 0 : list.findIndex((x) => x.id === Number(p)) + 1;
+        if (k < list.length) await api.patch(`/notebook/sections/${r.id}`, { sort: k > 0 ? (list[k - 1].sort + list[k].sort) / 2 : list[0].sort - 1 }); }
+      store.set('nbBook', b.id); store.set('nbSecOf', { ...store.get('nbSecOf', {}), [b.id]: r.id }); store.set('nbTree', { ...store.get('nbTree', {}), [`b${b.id}`]: true });
+      closeModal(); redraw();
+    } catch (err) { toast(err.message, 'error'); } };
 }
+
 const nbSwatches = (cur) => `<div class="nb-swatches">${NB_SWATCH.map((c) => `<button type="button" class="nb-sw ${c === cur ? 'on' : ''}" data-sw="${c}" style="--sw:${c}" title="This colour"></button>`).join('')}</div>`;
 const nbSwatchWire = () => { let v = $('.nb-sw.on')?.dataset.sw || null; $$('[data-sw]').forEach((b) => { b.onclick = () => { $$('[data-sw]').forEach((x) => x.classList.toggle('on', x === b)); v = b.dataset.sw; }; }); return () => v; };
 // 🤝 shared out: the notebook, or a section of it
