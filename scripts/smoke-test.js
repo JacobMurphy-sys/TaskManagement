@@ -964,6 +964,67 @@ async function waitForServer() {
       }
       const L = await call('GET', '/prod/maint');
       assert.ok(L.items.length === 2 && L.machines.includes('MX1') && L.stages.verify && L.priorities[4] === 'Critical', 'the register, machines and choices');
+      { // 📄 paper tickets: numbered sheets, a sheet entered once, photos, and the import file (preview, then done)
+        const raw = async (method, url, body, type = 'application/octet-stream') => { const r = await fetch(BASE + url, { method, headers: { 'Content-Type': type, 'X-Requested-With': 'TaskManager' }, body });
+          const d = r.status === 204 ? null : (r.headers.get('content-type') || '').includes('json') ? await r.json() : Buffer.from(await r.arrayBuffer()); if (!r.ok) throw new Error(`${method} ${url} -> ${r.status} ${JSON.stringify(d)}`); return d; };
+        await assert.rejects(call('POST', '/prod/maint/sheets', { count: 0 }), /1 to 200/);
+        const { codes } = await call('POST', '/prod/maint/sheets', { count: 3 });
+        assert.equal(codes.length, 3); assert.match(codes[0], /^PT-\d{5}$/);
+        assert.equal(Number(codes[1].slice(3)), Number(codes[0].slice(3)) + 1, 'in turn');
+        const more = (await call('POST', '/prod/maint/sheets', { count: 1 })).codes[0]; assert.equal(Number(more.slice(3)), Number(codes[2].slice(3)) + 1, 'never given twice');
+        assert.equal((await call('GET', `/prod/maint/sheets/${codes[0].toLowerCase().replace('-', '')}`)).code, codes[0], 'looked up however it\'s typed');
+        await assert.rejects(call('GET', '/prod/maint/sheets/PT-99999'), /wasn't printed from SITHUB/);
+        // entered from the office, with its sheet: once only
+        const pt = await call('POST', '/prod/maint', { description: 'Paper: feeder jam', machine: 'MX1', paper_no: codes[0] });
+        assert.equal(pt.paper_no, codes[0]);
+        assert.deepEqual((await call('GET', `/prod/maint/sheets/${codes[0]}`)).issue.ref, pt.ref, 'the sheet knows its ticket');
+        await assert.rejects(call('POST', '/prod/maint', { description: 'Again', paper_no: codes[0] }), /entered already, as MNT-/);
+        await assert.rejects(call('POST', '/prod/maint', { description: 'Made up', paper_no: 'PT-99999' }), /wasn't printed/);
+        assert.equal((await call('PATCH', `/prod/maint/${pt.id}`, { paper_no: codes[0], immediate_action: 'Belt adjusted' })).immediate_action, 'Belt adjusted', 'its own sheet again: fine');
+        // a photo of the sheet
+        const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+        await assert.rejects(raw('POST', `/prod/maint/${pt.id}/photos?name=x.txt`, Buffer.from('hello'), 'text/plain'), /A photo/);
+        const ph = await raw('POST', `/prod/maint/${pt.id}/photos?name=Sheet front.png`, png, 'image/png');
+        assert.equal(ph.name, 'Sheet front.png');
+        assert.equal((await call('GET', `/prod/maint/${pt.id}/photos`)).length, 1);
+        assert.ok((await raw('GET', `/prod/maint/${pt.id}/photos/${ph.id}`)).equals(png), 'the photo back as it was');
+        await call('DELETE', `/prod/maint/${pt.id}/photos/${ph.id}`); assert.equal((await call('GET', `/prod/maint/${pt.id}/photos`)).length, 0);
+        // the template and the rules
+        const tpl = await raw('GET', '/prod/maint/import/template.xlsx'); assert.equal(tpl.slice(0, 2).toString(), 'PK', 'the template is a workbook');
+        const rules = (await raw('GET', '/prod/maint/import/rules.md')).toString();
+        assert.ok(/Never guess/i.test(rules) && rules.includes('MX1') && rules.includes('Sheet number'), 'the rules, with the live lists');
+        // the import: a CSV — a new ticket on a sheet, an update to the one entered (only what's written and differs), errors
+        const csv = ['Sheet number;Issue description;Machine;Fault type;Reported date;Priority;Status;Root cause;Confidence;Unclear fields',
+          `${codes[1]};"Laser alarm; reset twice";mx1;electrical;28/12/2026;High;Open;;medium;Reported by`,
+          `${codes[0]};;MX1;;;;;Guide worn;high;`,
+          `${codes[2]};;MX9;Gremlins;2026-13-40;Urgent;Open;;low;`,
+          'PT-99999;Ghost;MX1;;;;;;;'].join('\r\n');
+        let pv = await raw('POST', '/prod/maint/import?name=t.csv', Buffer.from(csv));
+        const at = (n) => pv.rows.find((x) => x.row === n);
+        assert.deepEqual([at(2).action, at(3).action, at(4).action, at(5).action], ['new', 'update', 'error', 'error']);
+        assert.deepEqual([at(2).fields.machine, at(2).fields.fault_type, at(2).fields.reported_date, at(2).fields.priority], ['MX1', 'Electrical', '2026-12-28', 3], 'matched to the lists; a day-first date; the priority');
+        assert.ok(at(2).warnings.some((w) => /medium confidence/.test(w)) && at(2).warnings.some((w) => /Unclear on the sheet: Reported by/.test(w)), 'what to check');
+        assert.deepEqual(Object.keys(at(3).changes), ['root_cause'], 'an update: only what\'s written and differs (a blank changes nothing)');
+        assert.ok(at(4).errors.some((e) => /isn't a date/.test(e)) && at(4).errors.some((e) => /Priority/.test(e)) && at(4).errors.some((e) => /Issue description/.test(e)), 'errors said');
+        assert.ok(at(4).warnings.some((w) => /MX9/.test(w)) && at(4).warnings.some((w) => /Gremlins/.test(w)), 'an unknown machine and fault type: kept, with a warning');
+        assert.ok(at(5).errors.some((e) => /wasn't printed/.test(e)));
+        assert.deepEqual([pv.new, pv.update, pv.errors], [1, 1, 2]);
+        await assert.rejects(raw('POST', '/prod/maint/import?apply=1&name=t.csv', Buffer.from(csv)), /2 rows can't be brought in/);
+        pv = await raw('POST', '/prod/maint/import?apply=1&skip=4,5&name=t.csv', Buffer.from(csv));
+        assert.deepEqual([pv.applied.new, pv.applied.updated], [1, 1], 'done, less the rows left out');
+        const L2 = await call('GET', '/prod/maint'); const nt = L2.items.find((x) => x.paper_no === codes[1]);
+        assert.ok(nt && nt.description === 'Laser alarm; reset twice' && nt.priority === 3, 'the new ticket, on its sheet');
+        assert.equal(L2.items.find((x) => x.id === pt.id).root_cause, 'Guide worn', 'the update');
+        assert.equal(L2.items.find((x) => x.id === pt.id).immediate_action, 'Belt adjusted', 'left as it was');
+        pv = await raw('POST', '/prod/maint/import?name=t.csv', Buffer.from(csv)); assert.equal(pv.rows.find((x) => x.row === 2).action, 'same', 'brought in again: nothing to do');
+        // JSON, and a ticket by its ID
+        pv = await raw('POST', '/prod/maint/import?name=t.json', Buffer.from(JSON.stringify([{ 'Ticket ID': pt.ref, 'Completion date': '2026-12-29', Status: 'Closed' }])));
+        assert.equal(pv.rows[0].action, 'update'); assert.deepEqual(Object.keys(pv.rows[0].changes).sort(), ['completion_date', 'status']);
+        // the template filled in and read back
+        const R0 = require('../src/xlsxread').readBook(tpl); assert.ok(R0.sheets.some((s) => s.name === 'Lists'), 'the lists in the template');
+        await assert.rejects(raw('POST', '/prod/maint/import?name=t.csv', Buffer.from('a,b\n1,2')), /Can't find the columns/);
+        for (const x of [pt, nt]) await call('DELETE', `/prod/maint/${x.id}`);
+      }
       { // 📊 Ticket reports: downtime read as hours, the period's figures, the trend, Paretos, repeats, a machine's history, Excel
         const R = require('../src/maintreport');
         assert.deepEqual(['4 h', '45 min', '1h30', 'a shift', '2 days', 'none', 'most of the morning'].map(R.downtimeHours), [4, 0.8, 1.5, 8, 48, 0, null], 'downtime as hours, or not read');

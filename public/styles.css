@@ -4199,3 +4199,38 @@ dialog#modal.inv-modal .inv-edit .form-grid { grid-template-columns: repeat(3, m
 .pill.rec-stage-hired { background: color-mix(in srgb, var(--ok, #2e9d5b) 16%, transparent); color: var(--ok, #2e9d5b); }
 .pill.rec-stage-rejected, .pill.rec-stage-withdrawn { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
 @media (max-width: 900px) { .rec-hub, .rec-cwin { grid-template-columns: minmax(0, 1fr); } .rec-board { grid-template-columns: repeat(5, minmax(140px, 1fr)); } }
+
+/* Maintenance › Paper tickets in: scan a sheet, type it in beside its photo; or an import file, what it would do first */
+dialog#modal.wide.mp-modal { width: min(1240px, calc(100vw - 32px)); }
+.mp-modal .modal-head { gap: 14px; } .mp-tabs button { padding: 4px 12px; font-size: 13px; }
+.mp-scanrow { display: flex; gap: 10px; align-items: center; } .mp-scanrow #mp-scan { flex: 0 1 460px; font-size: 15px; padding: 8px 10px; }
+.mp-state { margin: 8px 0; padding: 7px 10px; border-radius: 8px; background: var(--panel-2); }
+.mp-state.mp-new { background: color-mix(in srgb, var(--accent) 9%, transparent); color: var(--text); }
+.mp-state.mp-upd { background: color-mix(in srgb, var(--warn, #b86e00) 12%, transparent); color: var(--text); }
+.mp-work { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.mp-form { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 8px 10px; }
+.mp-form textarea { min-height: 44px; }
+.mp-foot { position: sticky; bottom: 0; background: var(--card, var(--panel)); padding: 8px 0 2px; gap: 8px; }
+.mp-side { position: sticky; top: 0; display: flex; flex-direction: column; gap: 8px; }
+.mp-photo-h { display: flex; align-items: center; justify-content: space-between; }
+.mp-drop { min-height: 260px; max-height: 60vh; border: 2px dashed var(--border); border-radius: 10px; display: flex; align-items: center; justify-content: center; padding: 10px; text-align: center; overflow: auto; }
+.mp-drop.has { display: block; border-style: solid; padding: 0; background: #fff; } .mp-drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.mp-big { max-width: 100%; display: block; cursor: zoom-in; }
+.mp-thumbs { display: flex; gap: 6px; flex-wrap: wrap; }
+.mp-thumb { position: relative; width: 64px; height: 64px; padding: 0; border: 2px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--panel-2); }
+.mp-thumb.on { border-color: var(--accent); } .mp-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mp-x { position: absolute; top: 1px; right: 1px; background: rgba(0, 0, 0, .6); color: #fff; border-radius: 50%; width: 16px; height: 16px; font-size: 10px; line-height: 16px; text-align: center; }
+.mp-imp-steps { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
+.mp-step { display: flex; gap: 10px; align-items: flex-start; } .mp-step p { margin: 4px 0 8px; max-width: 900px; }
+.mp-imp-sum { margin: 6px 0 8px; }
+.mp-imp-tbl { max-height: 52vh; } .mp-imp-tbl td { vertical-align: top; }
+.mp-out td:not(:first-child) { opacity: .45; }
+.mp-p-new, .mp-a-new { color: var(--ok); } .mp-p-update, .mp-a-update { color: var(--accent); } .mp-p-error, .mp-a-error, .mp-err { color: var(--danger); } .mp-p-same { color: var(--muted); }
+.mp-warn { color: var(--warn, #b86e00); }
+.mp-kv { display: inline-block; margin-right: 10px; }
+.mp-imp-done { padding: 12px; border-radius: 8px; background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.mt-photos { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.mt-photo { position: relative; } .mt-photo img, .mt-pdf { width: 84px; height: 84px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; background: var(--panel-2); }
+.mt-photo .icon { position: absolute; top: 2px; right: 2px; background: rgba(0, 0, 0, .55); color: #fff; padding: 0 4px; }
+.mtf-stampf { gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; } .mtf-stampf input { margin: 0; }
+@media (max-width: 900px) { .mp-work { grid-template-columns: minmax(0, 1fr); } .mp-form { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }

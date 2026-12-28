@@ -75,6 +75,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'paper-tickets-in', date: '2026-12-28', area: 'production', title: 'Paper tickets into SITHUB',
+    text: 'Each printed machine ticket sheet now has its own number and QR code, and a new Paper tickets in window brings the filled-in sheets into SITHUB: scanned and typed in beside a photo of the sheet, or many at once from an import file.',
+    points: ['Print sheets asks how many, and numbers each one', 'Scanning a sheet opens it; a sheet already in updates its ticket', 'The photo of the sheet is kept with the ticket', 'An Excel template and rules for reading the sheets, so a person or an AI can fill in an import file', 'The import shows new tickets, updates and what to check before anything is saved'] },
   { id: 'prs-recruit', date: '2026-12-24', area: 'production', title: 'Recruitment in Personnel',
     text: 'Personnel now has a Recruitment view: open a position to fill, add its candidates, follow them through their interviews on a board by stage, and hire them straight onto a team.',
     points: ['+ Recruitment beside + Add a person opens a position: the role, how many, the team, why it is open and when it is wanted', 'Each candidate has their own window with contact details, a rating, notes and their interviews, each with how it went', 'Hiring puts them on the Teams board and fills the position once all its places are hired', 'A Dept code on each person, for reporting outside SITHUB'] },

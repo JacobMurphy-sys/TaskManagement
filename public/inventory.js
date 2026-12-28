@@ -801,12 +801,19 @@ async function invReportDialog(mode = 'range', o = {}) {
       // a search box (pages put the cursor in one): a scan there is a scan, its code taken back out of the box. Other
       // boxes keep what's scanned into them (Change stock's scan box and Planning's search handle their own)
       if (inBox) {
-        if (!inBox.matches('input[type=search]') || inBox.id === 'inv-wk-scan' || inBox.id === 'inv-bk-scan' || inBox.closest('#pf-bar')) return;
-        if (!/^INV-?\d+$/i.test(v) && !(v.length >= 6 && (typeof modOk !== 'function' || modOk('planning')))) return;
+        if (!inBox.matches('input[type=search]') || inBox.id === 'inv-wk-scan' || inBox.id === 'inv-bk-scan' || inBox.id === 'mp-scan' || inBox.closest('#pf-bar')) return;
+        if (!/^(INV|PT)-?\d+$/i.test(v) && !(v.length >= 6 && (typeof modOk !== 'function' || modOk('planning')))) return;
         const val = inBox.value; if (val.toUpperCase().endsWith(v.toUpperCase())) { inBox.value = val.slice(0, val.length - v.length); inBox.dispatchEvent(new Event('input', { bubbles: true })); }
         e.stopImmediatePropagation();
       }
       const may = (m) => typeof modOk !== 'function' || modOk(m);
+      // 📄 a paper ticket sheet's QR code (PT-00042): Paper tickets in, with that sheet (its scan box, when it's open)
+      if (/^PT-?\d+$/i.test(v)) {
+        if (!may('maint') || typeof mtPaperIn !== 'function') return;
+        e.preventDefault(); const box = document.getElementById('mp-scan');
+        if (box) { box.value = v; box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return; }
+        mtPaperIn(v.toUpperCase()); return;
+      }
       if (/^INV-?\d+$/i.test(v)) {
         if (!may('maint')) return;
         // shelf cards being entered: the scan goes to their scan box, so the card on screen is saved, not lost
