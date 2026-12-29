@@ -6,8 +6,8 @@
 //                categories, policy deployment, one at a time) | Sidebar pages (grouped as the sidebar, with ↑ ↓)
 //   Accounts     the accounts as a table; the one picked opens beside it (role, modules with presets, extra rights,
 //                password, deactivate, remove); "+ Add account" opens the add form there
-//   System       the shared server (log, restart), the server PC's password, Breakaway (or this copy's details),
-//                backups, the activity log, Stop server
+//   System       the shared server (log, restart), backups, the data folder, the activity log, Breakaway (or this
+//                copy's details), Stop server
 // The team pack is in the ⋯ menu. The account menu loses what moved here (dark mode, desktop alerts, change
 // password, activity log, backups, stop server: nl.css); the trial's own switch stays there too. The same endpoints and rules as the old page: nothing new is saved.
 
@@ -362,8 +362,17 @@ function nlSetBreakaway(hold) {
   nlSetBreakaway.parts = [...card.childNodes];
   return `<section class="card nl-scard nl-set-ba"><div class="nl-scard-h"><h2>${title}</h2></div><div id="nl-set-ba"></div></section>`;
 }
+// the data folder (accounts.js dataFolderCardHtml): the same, moved into a System card; it draws itself into #df-box
+function nlSetDataFolder(hold) {
+  const card = [...(hold?.querySelectorAll('.card') || [])].find((c) => /^Server: Data folder/.test(c.querySelector(':scope > h2')?.textContent || ''));
+  if (!card) return '';
+  card.querySelector(':scope > h2').remove();
+  nlSetDataFolder.parts = [...card.childNodes];
+  return '<section class="card nl-scard nl-set-df"><div class="nl-scard-h"><h2>Data folder</h2></div><div id="nl-set-df"></div></section>';
+}
 function nlSetSystem(pane, server, hold) {
   const ba = nlSetBreakaway(hold);
+  const df = nlSetDataFolder(hold);
   const backups = !!$('#top-menu a[data-nav="backups"]') && !$('#top-menu a[data-nav="backups"]').hidden;
   const stop = !!$('#top-menu .stop-server');
   pane.innerHTML = `<div class="nl-srv"><div class="nl-set-col">
@@ -371,6 +380,7 @@ function nlSetSystem(pane, server, hold) {
       <div class="nl-set-btns"><button type="button" class="nl-btn" data-srv="log">Server log</button><button type="button" class="nl-btn" data-srv="restart">Restart and update</button></div>
       <p class="small muted">A restart installs any update first. Everyone's pages reconnect after a few seconds.</p></section>` : ''}
     ${backups ? '<section class="card nl-scard" id="nl-set-bk"><div class="nl-scard-h"><h2>Backups</h2></div><p class="muted small">Looking…</p></section>' : ''}
+    ${df}
     <section class="card nl-scard"><div class="nl-scard-h"><h2>Activity log</h2></div>
       <div class="nl-set-row"><span class="small muted">Every change made, when and by whom (the latest 500).</span><a class="nl-btn" href="#/log">Open the log</a></div></section>
     </div><div class="nl-set-col">
@@ -380,6 +390,7 @@ function nlSetSystem(pane, server, hold) {
       <button type="button" class="nl-btn nl-warn" data-action="stop-server">Stop server</button></div></section>` : ''}
     </div></div>`;
   if (ba) $('#nl-set-ba', pane)?.append(...nlSetBreakaway.parts);
+  if (df) $('#nl-set-df', pane)?.append(...nlSetDataFolder.parts);
   if (backups) nlSetBackups();
 }
 async function nlSetBackups() {

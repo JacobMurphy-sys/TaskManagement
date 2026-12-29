@@ -58,6 +58,9 @@ function nlPageRowUp(tools, head, primary) {
 function nlPageAfter(view) {
   if (!(typeof nlOn === 'function' && nlOn()) || NL_PAGE_OWN.has(view)) return;
   const m = main();
+  // Backups' line on the data folder names where it moves in the old Settings; here it's System › Data folder (nl-settings.js)
+  if (view === 'backups') $$('span', m).filter((s) => / Settings › Accounts & server › $/.test(s.querySelector('i')?.previousSibling?.textContent || '') && s.querySelector('i').textContent === 'Server: Data folder')
+    .forEach((s) => { const i = s.querySelector('i'); i.previousSibling.textContent = i.previousSibling.textContent.replace('Accounts & server › ', 'System › '); i.textContent = 'Data folder'; });
   // pages that draw themselves again (a filter, a tab) bring their row back: lifted again as it appears
   if (!nlPageObs) {
     // (straight away, in the observer's own turn: before the screen is drawn, so the row never shows in its old place)
