@@ -420,7 +420,7 @@ const dfSize = (n) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >
 async function dataFolderDraw(d) {
   const box = $('#df-box'); if (!box) return;
   if (!d) { try { d = await api.get('/server/data-folder'); } catch (err) { box.innerHTML = `<p class="small muted">${esc(err.message)}</p>`; return; } }
-  const how = d.set_as ? (/^[a-z]:|^[\\/]/i.test(d.set_as) ? 'set in the app\'s .env' : `set in the app's .env as <code>${esc(d.set_as)}</code>: inside the app folder, so it moves with it`) : 'the standard place for this PC';
+  const how = d.locked ? 'set where SITHUB is started' : d.set_as ? (/^[a-z]:|^[\\/]/i.test(d.set_as) ? 'set in the app\'s .env' : `set in the app's .env as <code>${esc(d.set_as)}</code>: inside the app folder, so it moves with it`) : 'the standard place for this PC';
   const apart = (k, label, p) => `<li>${label}: <code>${esc(p)}</code>${d.set_apart?.[k] ? ' (set on its own: it stays where it is if the data folder changes)' : ''}</li>`;
   const restartNote = d.runner ? '' : '<p class="small">To do it: close SITHUB (its window) and start it again.</p>';
   const p = d.pending;
