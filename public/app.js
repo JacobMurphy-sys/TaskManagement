@@ -2159,6 +2159,7 @@ async function renderMySettings() {
         <button data-action="change-password">🔑 Change password</button>
         <p class="small muted">${acctRight('accounts') || acctRight('server') ? 'The rest of the setup' : 'The setup'} — areas, project lists, the charter template, Planning's setup, KPI sources — is changed by an admin.</p></div>
       ${serverCardHtml()}
+      ${dataFolderCardHtml()}
       ${breakawayCardHtml()}
       ${await acctSettingsHtml()}
       ${transferCardHtml()}
@@ -2208,6 +2209,7 @@ async function renderSettings() {
       </div>
       ${await acctSettingsHtml()}
       ${serverCardHtml()}
+      ${dataFolderCardHtml()}
       ${breakawayCardHtml()}
       ${transferCardHtml()}
       <div class="card">
@@ -2295,7 +2297,7 @@ async function renderBackups() {
       <p><b>Your data folder:</b> <code>${esc(info.data_dir)}</code><br>
         <span class="small muted">Database: <code>${esc(info.db_file)}</code> (open this in DBeaver) ·
         Backups: <code>${esc(info.backup_dir)}</code> · Logs: <code>${esc(info.log_dir)}</code><br>
-        This is outside the app folder, so updating the app never touches it.</span></p>
+        Updating the app never touches it. It can be moved in Settings › Accounts & server › <i>Server: Data folder</i>.</span></p>
       <p>Backups run automatically (at start-up and on the interval set in <code>.env</code>). Each backup is a
         complete copy of the <b>database file</b> (<code>.db</code> — opens in DBeaver) plus a <b>JSON export</b> of every table.</p>
       <p class="small">${(() => { const k = info.backup || {}; const gb = (n) => `${(n / 1024 ** 3).toFixed(n < 10 * 1024 ** 3 ? 1 : 0)} GB`;

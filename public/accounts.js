@@ -410,6 +410,51 @@ document.addEventListener('click', (e) => {
   if (b.dataset.srv === 'log') serverLog(); else if (b.dataset.srv === 'restart') serverRestart();
 });
 
+// ---- the data folder (Server right; with accounts off, on the server itself): where it is, and changing it. The change
+// is done the next time SITHUB starts, before the database is opened (src/datafolder.js)
+function dataFolderCardHtml() {
+  if (!acctRight('server')) return '';
+  return `<div class="card"><h2>Server: Data folder</h2><div id="df-box"><p class="small muted">Loading…</p></div></div>`;
+}
+const dfSize = (n) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+async function dataFolderDraw(d) {
+  const box = $('#df-box'); if (!box) return;
+  if (!d) { try { d = await api.get('/server/data-folder'); } catch (err) { box.innerHTML = `<p class="small muted">${esc(err.message)}</p>`; return; } }
+  const how = d.set_as ? (/^[a-z]:|^[\\/]/i.test(d.set_as) ? 'set in the app\'s .env' : `set in the app's .env as <code>${esc(d.set_as)}</code>: inside the app folder, so it moves with it`) : 'the standard place for this PC';
+  const apart = (k, label, p) => `<li>${label}: <code>${esc(p)}</code>${d.set_apart?.[k] ? ' (set on its own: it stays where it is if the data folder changes)' : ''}</li>`;
+  const restartNote = d.runner ? '' : '<p class="small">To do it: close SITHUB (its window) and start it again.</p>';
+  const p = d.pending;
+  box.innerHTML = `${d.last ? `<p class="small ${d.last.ok ? '' : 'bad'}"><b>${d.last.ok ? 'Changed at this start.' : 'Not changed.'}</b> ${esc(d.last.text)}</p>` : ''}
+    <p><code>${esc(d.data_dir)}</code> <span class="small muted">(${how}; ${dfSize(d.size)})</span></p>
+    <ul class="df-paths small">${apart('db', 'Database', d.db_file)}${apart('backups', 'Backups', d.backup_dir)}${apart('logs', 'Logs', d.log_dir)}</ul>
+    ${d.locked ? `<p class="small muted">${esc(d.locked)}.</p>`
+    : p ? `<div class="notice" style="margin-top:10px"><b>At the next start:</b> ${p.mode === 'copy' ? `the data (${dfSize(d.size)}) is copied to <code>${esc(p.to)}</code>, and SITHUB uses it from there. The old folder is left as it is.` : `SITHUB uses the data already in <code>${esc(p.to)}</code>; the data here is left as it is.`}
+        <span class="small muted">Asked for${p.by ? ` by ${esc(p.by)}` : ''} ${esc(fmtDateTime(p.at))}.</span>
+        ${restartNote}<div class="row" style="gap:8px;margin-top:6px">${d.runner ? '<button class="primary" id="df-restart">Restart now</button>' : ''}<button id="df-cancel">Call it off</button></div></div>`
+    : `<form id="df-form" style="margin-top:10px"><label class="f">Change it to
+        <input type="text" name="folder" required autocomplete="off" placeholder="${d.sep === '/' ? 'data, or /srv/sithub-data' : 'data, or D:\\SITHUB data'}"></label>
+        <p class="small muted" style="margin:2px 0 6px">A folder of its own: an empty or new one (the data is copied there), or one that holds SITHUB's data already (it's used as it is). <b>data</b> means a folder in the app folder, so the data travels with the app, as a portable copy's does. Avoid folders OneDrive syncs for the database.</p>
+        <div id="df-check" class="small"></div>
+        <div class="row" style="gap:8px"><button type="submit" id="df-go" disabled>Change at the next start</button></div></form>`}`;
+  if ($('#df-cancel')) $('#df-cancel').onclick = async () => { try { dataFolderDraw(await api.del('/server/data-folder')); toast('Called off'); } catch (err) { toast(err.message, 'error'); } };
+  if ($('#df-restart')) $('#df-restart').onclick = () => serverRestart();
+  const f = $('#df-form'); if (!f) return;
+  let t = null; let ok = false;
+  const look = async () => {
+    const v = f.elements.folder.value.trim(); ok = false; $('#df-go').disabled = true; if (!v) { $('#df-check').innerHTML = ''; return; }
+    let c; try { c = await api.post('/server/data-folder', { folder: v, check: true }); } catch (err) { $('#df-check').innerHTML = `<p class="bad">${esc(err.message)}</p>`; return; }
+    if (f.elements.folder.value.trim() !== v) return; // typed on since
+    if (c.problem) { $('#df-check').innerHTML = `<p class="bad">${esc(c.problem)}${c.to ? ` <span class="muted">(<code>${esc(c.to)}</code>)</span>` : ''}</p>`; return; }
+    ok = true; $('#df-go').disabled = false;
+    $('#df-check').innerHTML = `<p><code>${esc(c.to)}</code>${c.in_app ? ' <span class="muted">(in the app folder)</span>' : ''}: ${c.has_data ? 'it holds SITHUB data already: SITHUB will <b>use that data, as it was left there</b> (what\'s changed here since isn\'t in it), and the data here stays here, unused.' : `SITHUB will <b>copy its data there</b> (${dfSize(d.size)}) and use it from there.`}${c.onedrive ? ' <span class="bad">It looks like a OneDrive folder: syncing can damage a database in use.</span>' : ''}</p>`;
+  };
+  f.elements.folder.oninput = () => { clearTimeout(t); t = setTimeout(look, 350); };
+  f.onsubmit = async (e) => { e.preventDefault(); if (!ok) return;
+    try { dataFolderDraw(await api.post('/server/data-folder', { folder: f.elements.folder.value.trim() })); toast('Done at the next start'); } catch (err) { toast(err.message, 'error'); } };
+}
+new MutationObserver(() => { const box = document.getElementById('df-box'); if (box && !box.dataset.loaded) { box.dataset.loaded = '1'; dataFolderDraw(); } })
+  .observe(document.documentElement, { childList: true, subtree: true });
+
 // ---- Breakaway: chosen modules copied into a folder that runs on its own (src/breakaway.js) -----------------------
 // On the server: tick the modules, type the folder, Make; and a Maintenance copy's changes brought back (src/wayback.js).
 // On a copy that was broken away: what it is, where it came from, its numbers, and Export changes (for everyone on it).

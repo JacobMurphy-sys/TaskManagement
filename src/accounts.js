@@ -461,6 +461,32 @@ router.post('/server/restart', h((req, res) => {
   setTimeout(() => process.exit(75), 300).unref();
 }));
 
+// ---- 📁 the data folder: where it is, and a change of it, done at the next start (src/datafolder.js) ------------------
+function dataFolderInfo() {
+  const config = require('./config'); const df = require('./datafolder');
+  return { data_dir: config.dataDir, set_as: config.dataDirSet, db_file: config.dbFile, backup_dir: config.backup.dir, log_dir: config.logDir,
+    app_dir: config.ROOT, set_apart: config.setApart, locked: config.dataDirLocked, pending: df.pending(config.ROOT), last: config.dataMove,
+    size: df.sizeOf(config.dataDir), runner: process.env.CIM_SERVER === '1', sep: require('path').sep };
+}
+router.get('/server/data-folder', h((req, res) => { needServer(req); res.json(dataFolderInfo()); }));
+// { folder, check: true } says what it would do; without check it's asked for, to be done at the next start
+router.post('/server/data-folder', h((req, res) => {
+  needServer(req);
+  const config = require('./config'); const df = require('./datafolder');
+  if (config.dataDirLocked) throw bad(config.dataDirLocked);
+  const b = req.body || {};
+  if (b.check) return res.json(df.check({ root: config.ROOT, current: config.dataDir, value: b.folder }));
+  let p; try { p = df.request({ root: config.ROOT, current: config.dataDir, value: b.folder, by: req.account?.username || null }); } catch (err) { throw bad(err.message, err.status || 400); }
+  log.info(`Data folder change asked for by ${req.account?.username || req.ip}: ${p.mode === 'copy' ? 'copy the data to' : 'use the data in'} ${p.to}, at the next start`);
+  res.json(dataFolderInfo());
+}));
+router.delete('/server/data-folder', h((req, res) => {
+  needServer(req);
+  const config = require('./config');
+  if (require('./datafolder').cancel(config.ROOT)) log.info(`Data folder change called off by ${req.account?.username || req.ip}`);
+  res.json(dataFolderInfo());
+}));
+
 // ---- 🧳 Breakaway: chosen modules copied into a folder that runs on its own (src/breakaway.js) -----------------------
 router.get('/server/breakaway', h((req, res) => {
   needServer(req);

@@ -5203,6 +5203,41 @@ async function waitForServer() {
       xferFile = Buffer.from(JSON.stringify({ ...d, source: 'another-copy' })); // (from here on: as if from someone's own PC)
     }
 
+    // 📁 the data folder (Settings, Server: Data folder): shown; this run's is set where SITHUB is started, so it can't be
+    // changed from Settings. The change itself (src/datafolder.js) on folders of its own: checked, asked for, done at a start
+    {
+      const d = await call('GET', '/server/data-folder');
+      assert.ok(d.data_dir && d.db_file.startsWith(d.data_dir) && /where SITHUB is started/.test(d.locked), 'shown, and locked here');
+      await assert.rejects(call('POST', '/server/data-folder', { folder: 'elsewhere' }), /400/, 'not changed from Settings when set outside .env');
+      const df = require('../src/datafolder');
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sithub-df-')); const envFile = path.join(root, '.env');
+      const cur = path.join(root, 'data'); fs.mkdirSync(path.join(cur, 'backups'), { recursive: true });
+      fs.writeFileSync(path.join(cur, 'taskmgr.db'), 'db'); fs.writeFileSync(path.join(cur, 'backups', 'b1.db'), 'b'); fs.writeFileSync(envFile, '# kept\r\nDATA_DIR=data\r\nPORT=3010\r\n');
+      assert.equal(df.check({ root, current: cur, value: 'data' }).problem, 'That is the data folder already');
+      assert.match(df.check({ root, current: cur, value: 'data/inner' }).problem, /inside the data folder/);
+      assert.match(df.check({ root, current: cur, value: 'src' }).problem, /app's own folders/);
+      assert.match(df.check({ root, current: cur, value: '.' }).problem, /inside that folder/);
+      assert.match(df.check({ root, current: path.join(os.tmpdir(), 'elsewhere-data'), value: '.' }).problem, /Not the app folder/);
+      fs.mkdirSync(path.join(root, 'busy')); fs.writeFileSync(path.join(root, 'busy', 'x.txt'), 'x');
+      assert.match(df.check({ root, current: cur, value: 'busy' }).problem, /isn't empty/);
+      const to = path.join(root, 'moved'); const c = df.check({ root, current: cur, value: to });
+      assert.ok(!c.problem && !c.has_data && !fs.existsSync(to), 'an empty place: copied to; the check leaves nothing behind');
+      assert.equal(df.request({ root, current: cur, value: to, by: 'smoke' }).mode, 'copy');
+      const r = df.applyPending({ root, envFile, current: cur });
+      assert.ok(r.ok && r.value === to, r.text);
+      assert.equal(fs.readFileSync(path.join(to, 'backups', 'b1.db'), 'utf8'), 'b', 'everything in the folder copied');
+      assert.ok(fs.existsSync(path.join(cur, 'taskmgr.db')), 'the old folder left as it was');
+      assert.equal(fs.readFileSync(envFile, 'utf8'), `# kept\r\nDATA_DIR=${to}\r\nPORT=3010\r\n`, '.env: only DATA_DIR changed');
+      assert.equal(df.pending(root), null, 'done once');
+      assert.equal(df.request({ root, current: to, value: 'data' }).mode, 'use', 'back to a folder with data in: used as it is');
+      assert.ok(df.applyPending({ root, envFile, current: to }).ok && /DATA_DIR=data\r\n/.test(fs.readFileSync(envFile, 'utf8')));
+      df.request({ root, current: cur, value: 'other' }); // asked for, then the data folder moved some other way: not done
+      const late = df.applyPending({ root, envFile, current: to });
+      assert.ok(!late.ok && !late.value && /changed since/.test(late.text) && !fs.existsSync(path.join(root, 'other')));
+      df.request({ root, current: cur, value: 'other' }); assert.ok(df.cancel(root) && !df.pending(root), 'called off');
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+
     // 👤 accounts: off until the first is made; then every request signs in, and 📥 My work gathers
     // what each person is named on (last: from here on, unsigned requests are refused)
     {

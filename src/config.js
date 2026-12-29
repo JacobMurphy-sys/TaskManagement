@@ -5,6 +5,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 
+const envFromFile = new Set(); // the settings that came from .env (not from the environment SITHUB was started in)
 function loadEnvFile(file) {
   if (!fs.existsSync(file)) return;
   for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
@@ -12,10 +13,11 @@ function loadEnvFile(file) {
     if (!m) continue;
     let value = m[2];
     if (/^(['"]).*\1$/.test(value)) value = value.slice(1, -1);
-    if (process.env[m[1]] === undefined) process.env[m[1]] = value;
+    if (process.env[m[1]] === undefined) { process.env[m[1]] = value; envFromFile.add(m[1]); }
   }
 }
-loadEnvFile(path.join(ROOT, '.env'));
+const envFile = path.join(ROOT, '.env');
+loadEnvFile(envFile);
 
 const env = process.env;
 const resolve = (p) => path.resolve(ROOT, p);
@@ -52,9 +54,21 @@ function defaultDir() {
 // folder, database and port, set with PLANNER_DATA_DIR / PLANNER_PORT / PLANNER_HOST.
 const mode = String(env.APP || '').toLowerCase() === 'planner' ? 'planner' : 'full';
 const plannerDir = path.join(base, env.LOCALAPPDATA ? 'CIPlanner' : '.ciplanner');
-const dataDir = mode === 'planner'
+// 📁 the data folder can be changed in Settings (Server: Data folder, src/datafolder.js) unless it's set where Settings
+// can't change it: by the environment SITHUB was started in (not its .env), or Planning on its own
+const dataDirLocked = mode === 'planner' ? 'Planning on its own keeps its data where PLANNER_DATA_DIR says'
+  : env.DATA_DIR !== undefined && !envFromFile.has('DATA_DIR') ? 'DATA_DIR is set where SITHUB is started (not in its .env), so it can only be changed there' : null;
+let dataDir = mode === 'planner'
   ? (env.PLANNER_DATA_DIR || env.DATA_DIR ? resolve(env.PLANNER_DATA_DIR || env.DATA_DIR) : plannerDir)
   : (env.DATA_DIR ? resolve(env.DATA_DIR) : defaultDir());
+// a change asked for in Settings is done now, before anything opens the database
+let dataMove = null;
+if (!dataDirLocked && require('worker_threads').isMainThread && require.main && /server\.js$/.test(require.main.filename)) { // (SITHUB starting, not one of its threads or a script)
+  // not while another SITHUB has the database open (a second start, which then stops): it waits for a real restart
+  const curDb = env.DB_FILE ? resolve(env.DB_FILE) : path.join(dataDir, 'taskmgr.db');
+  if (!require('./instancelock').holder(curDb)) dataMove = require('./datafolder').applyPending({ root: ROOT, envFile, current: dataDir });
+  if (dataMove?.value) { env.DATA_DIR = dataMove.value; envFromFile.add('DATA_DIR'); dataDir = resolve(dataMove.value); }
+}
 const inData = (setting, name) => (setting ? resolve(setting) : path.join(dataDir, name));
 
 module.exports = {
@@ -67,6 +81,12 @@ module.exports = {
   get shared() { return !['127.0.0.1', 'localhost', '::1'].includes(this.host); },
   dataDir,
   dataDirNote,
+  dataDirLocked,
+  dataMove, // the change of data folder done (or not) at this start: { ok, text, at }
+  envFile,
+  // what's set on its own in .env or the environment (then it doesn't follow the data folder)
+  setApart: { db: !!(mode === 'planner' ? env.PLANNER_DB_FILE : env.DB_FILE), backups: !!env.BACKUP_DIR, logs: !!env.LOG_DIR },
+  dataDirSet: mode === 'planner' ? null : env.DATA_DIR ?? null, // DATA_DIR as written (e.g. "data"), or none: the default
   dbFile: inData(mode === 'planner' ? env.PLANNER_DB_FILE : env.DB_FILE, mode === 'planner' ? 'planner.db' : 'taskmgr.db'),
   // Where older versions kept their data (inside the app folder); migrated on start-up.
   // Only when the location isn't set explicitly (so e.g. the test run never touches real data).

@@ -1,5 +1,7 @@
 node_modules/
 .env
+# a change of data folder asked for in Settings, done at the next start (src/datafolder.js)
+.data-folder-change.json
 data/
 logs/
 backups/

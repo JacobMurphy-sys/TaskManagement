@@ -4232,3 +4232,7 @@ dialog#modal.wide.mp-modal { width: min(1240px, calc(100vw - 32px)); }
 .mt-photo .icon { position: absolute; top: 2px; right: 2px; background: rgba(0, 0, 0, .55); color: #fff; padding: 0 4px; }
 .mtf-stampf { gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; } .mtf-stampf input { margin: 0; }
 @media (max-width: 900px) { .mp-work { grid-template-columns: minmax(0, 1fr); } .mp-form { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
+/* Settings, Server: Data folder */
+.df-paths { list-style: none; margin: 4px 0 0; padding: 0; color: var(--muted); }
+.df-paths li { padding: 1px 0; }
+#df-box code { word-break: break-all; }
