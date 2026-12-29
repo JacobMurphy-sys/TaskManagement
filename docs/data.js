@@ -75,6 +75,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'data-folder', date: '2026-12-29', area: 'platform', title: 'Change the data folder from Settings',
+    text: 'An admin can see where SITHUB keeps its data and move it to another folder from Settings, without editing files. The move is done the next time SITHUB starts, so nothing is lost on the way.',
+    points: ['An empty folder gets a copy of all the data; a folder that already holds SITHUB data is used as it is', 'A folder inside the app folder keeps the data with the app, as a portable copy does', 'The old folder is left untouched until it is deleted by hand'] },
   { id: 'nb-one-new', date: '2026-12-28', area: 'knowledge', title: 'One New button in the Notebook',
     text: 'The notebooks panel has one New button at the top, for a new section or a new notebook, instead of an add button under every notebook and section. A new section goes in the notebook you pick, where you pick.',
     points: ['Place a section at the end, at the top or after any section; it can still be dragged afterwards', 'Each section keeps its own + for a new page'] },

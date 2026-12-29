@@ -827,6 +827,7 @@ On the server PC, the **SITHUB** shortcut starts the server the same way (throug
     - **Backups:** make a backup and **restore one from any PC**, not only on the server.
     - **Forecast upload link:** on the Forecast tab (with the Forecast module), switch the public upload link on or off, make a new one and remove a forecast sent in.
     - **Server:** a Server card in Settings with the **Server log** (today's, newest first, with a warnings-and-errors filter) and **Restart (and update)**. Under `server-run.bat` the restart checks for an update, installs it and starts again, and your page reloads when it's back.
+    - **Data folder:** a *Server: Data folder* card in Settings › Accounts & server (the Server right; with accounts off, only on the PC SITHUB runs on) shows where the data is (the folder, and the database, backups and logs in it) and **changes it**. Type a folder and it says what will happen before anything does: an **empty or new folder** gets a copy of all the data; a folder that **already holds SITHUB's data** is used as it is (as it was left there). The change is done the **next time SITHUB starts**, before the database is opened, so nothing typed in between is lost: on the server, **Restart now**; on a PC or a portable copy, close SITHUB and start it again. The old folder is left as it was, to delete by hand once the new one is checked. A folder typed without a drive (e.g. `data`) is **inside the app folder**, so the data travels with the app: that's how a portable copy keeps it. It's written as `DATA_DIR` in the app's `.env`; when `DATA_DIR` is set where SITHUB is started instead, or `DB_FILE`, `BACKUP_DIR` or `LOG_DIR` are set on their own, the card says so (those stay where they are).
   - **What it's for:** your own account can fix and change things from your PC instead of remoting into the host. Rights apply when that person next opens or refreshes the page.
   - **Still only on the server itself:** stopping the server for good, and resetting a forgotten host password (`scripts/reset-password.js`).
 - **Setup is for admins** (or accounts with that right):
@@ -980,7 +981,7 @@ In DBeaver: *Database → New Database Connection → SQLite*, and pick `%LOCALA
 | Setting | Default | Meaning |
 |---|---|---|
 | `PORT` / `HOST` | `3000` / `127.0.0.1` | Where the app listens. Keeping `127.0.0.1` means only your own PC can reach it. |
-| `DATA_DIR` | `%LOCALAPPDATA%\CIManager` | Folder for the database, backups and logs. Avoid OneDrive-synced folders for the live database. |
+| `DATA_DIR` | `%LOCALAPPDATA%\CIManager` | Folder for the database, backups and logs; a relative one (e.g. `data`) is in the app folder. Changed from Settings › Accounts & server › *Server: Data folder* (at the next start, the data copied over). Avoid OneDrive-synced folders for the live database. |
 | `DB_FILE` | `DATA_DIR\taskmgr.db` | The database file |
 | `BACKUP_DIR` | `DATA_DIR\backups` | Where backups go (a OneDrive or network folder is a good choice) |
 | `BACKUP_INTERVAL_HOURS` | `24` | Hours between automatic backups (`0` turns them off) |

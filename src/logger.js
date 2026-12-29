@@ -29,3 +29,4 @@ module.exports = {
 
 // Result of moving the data folder to its new name (see config.js), logged once.
 if (config.dataDirNote) write(/^Moved/.test(config.dataDirNote) ? 'INFO' : 'WARN', config.dataDirNote);
+if (config.dataMove) write(config.dataMove.ok ? 'INFO' : 'WARN', config.dataMove.text);
