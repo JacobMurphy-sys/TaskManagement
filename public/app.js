@@ -153,10 +153,11 @@ function compactHints() {
 }
 document.addEventListener('click', (e) => { for (const d of $$('details.hint[open]')) if (!d.contains(e.target)) d.open = false; }, true);
 // Settings, one group at a time: tabs over its cards, grouped by what they're about
+// (a card whose contents the new layout moved elsewhere has no heading left: it's in no group of its own)
 function settingsTabs() {
   const GROUPS = [['general', 'General', /^(areas|general)\b/i], ['accounts', 'Accounts & server', /account|server|sign|update/i], ['lists', 'Lists & team pack', /team pack|categor|policy/i], ['charter', 'Charter template', /charter/i]];
   const cards = $$('#main .card').filter((c) => c.querySelector(':scope > h2') && !c.parentElement.closest('.card'));
-  const groupOf = (c) => { const t = c.querySelector(':scope > h2')?.textContent || ''; // (a card whose contents the new layout moved elsewhere has no heading left) return (GROUPS.find(([, , re]) => re.test(t)) || ['other', 'Other'])[0]; };
+  const groupOf = (c) => { const t = c.querySelector(':scope > h2')?.textContent || ''; return (GROUPS.find(([, , re]) => re.test(t)) || ['other', 'Other'])[0]; };
   const used = GROUPS.filter(([k]) => cards.some((c) => groupOf(c) === k)).concat(cards.some((c) => groupOf(c) === 'other') ? [['other', 'Other']] : []);
   // a tab in the address (#/settings/accounts, e.g. from a ✉ message) wins over the last one used
   const asked = location.hash.split('/')[2];
