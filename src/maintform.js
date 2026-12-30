@@ -15,12 +15,15 @@ const { sheetView } = require('./kpi');
 
 const MAX_PAGES = 12;
 
+// ☐ a form's tick boxes are Excel checkboxes, each linked to a cell that holds TRUE or FALSE: printed, that cell is the box
+// to tick (an empty square), not the word (a box already ticked in the form prints filled in)
+const tickBox = (text) => (text === 'FALSE' ? '\u25A1' : text === 'TRUE' ? '\u25A0' : text);
 // a view cut to rows r0..r1 and columns c0..c1 (1-based, inclusive), its positions starting at 0
 function crop(v, r0, r1, c0, c1) {
   const X = v.x; const Y = v.y; const x0 = X[c0 - 1]; const y0 = Y[r0 - 1];
   const x = X.slice(c0 - 1, c1 + 1).map((n) => n - x0); const y = Y.slice(r0 - 1, r1 + 1).map((n) => n - y0);
   const cells = v.cells.filter(([row, col]) => row >= r0 && row <= r1 && col >= c0 && col <= c1)
-    .map(([row, col, text, s, rs, cs, rot]) => [row - r0 + 1, col - c0 + 1, text, s, Math.min(rs, r1 - row + 1), Math.min(cs, c1 - col + 1), rot]);
+    .map(([row, col, text, s, rs, cs, rot]) => [row - r0 + 1, col - c0 + 1, tickBox(text), s, Math.min(rs, r1 - row + 1), Math.min(cs, c1 - col + 1), rot]);
   const W = x[x.length - 1]; const H = y[y.length - 1];
   const images = v.images.filter((im) => im.y >= y0 - 1 && im.y < Y[r1] && im.x < X[c1])
     .map((im) => ({ ...im, x: im.x - x0, y: im.y - y0 })).filter((im) => im.x + im.w > 0 && im.y + im.h > 0 && im.x < W && im.y < H);
