@@ -4240,3 +4240,16 @@ dialog#modal.wide.mp-modal { width: min(1240px, calc(100vw - 32px)); }
 /* Machine tickets: the list expanded, every row down the page (the heading row stays on top as it scrolls) */
 .kdb-scroll.mt-full { max-height: none; overflow: visible; }
 .kdb-scroll.mt-full thead { top: 0; }
+
+/* Paper tickets in: the front, the back folded; checks beside the boxes; maybe already in; photos of several sheets */
+.mp-sec { font-weight: 700; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-top: 2px; }
+.mp-back { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+.mp-back > summary { cursor: pointer; padding: 2px 0; } .mp-back[open] > summary { margin-bottom: 6px; }
+.mp-form-in { margin: 0; }
+.mp-hint { display: block; min-height: 0; font-size: 12px; margin-top: 2px; color: var(--muted); }
+.mp-hint:empty { display: none; } .mp-hint.ok { color: var(--ok); } .mp-hint.warn { color: var(--warn, #b86e00); } .mp-hint.bad { color: var(--danger); }
+.mp-similar { padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--warn, #b86e00) 12%, transparent); font-size: 13px; }
+.mp-sim { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-top: 4px; }
+.mp-pre { margin: 6px 0 10px; border: 1px solid var(--border); border-radius: 10px; padding: 8px; }
+.mp-pre-h { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+.mp-pre-img { max-width: 100%; max-height: 52vh; display: block; margin: 0 auto; background: #fff; }

@@ -143,6 +143,22 @@ function dateOf(v) {
 const PRIO = { low: 1, medium: 2, high: 3, critical: 4, 1: 1, 2: 2, 3: 3, 4: 4 };
 const STAT = { open: 'open', 'in progress': 'in_progress', in_progress: 'in_progress', 'on hold': 'on_hold', on_hold: 'on_hold', closed: 'closed', done: 'closed' };
 const LABEL = Object.fromEntries(COLS.map(([k, h]) => [k, h]));
+const { downtimeHours } = require('./maintreport');
+
+// 🎯 a value matched to a list as SITHUB writes it: the same but for case, spaces, dashes and dots ("mx 1", "MX-1" are
+// MX1) is that one; otherwise, the closest one (a letter or two different, or one starting the other) is suggested
+const squash = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function lev(a, b) { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
+function canon(list, v) {
+  const s = String(v ?? '').trim(); if (!s) return { value: s, known: false };
+  const exact = list.find((x) => x === s); if (exact) return { value: exact, known: true };
+  const q = squash(s); const same = list.find((x) => squash(x) === q);
+  if (same) return { value: same, known: true, corrected: same !== s };
+  let best = null; let bd = 99;
+  for (const x of list) { const k = squash(x); if (!k || !q) continue; const dd = k.startsWith(q) || q.startsWith(k) ? Math.abs(k.length - q.length) * 0.5 : lev(q, k); if (dd < bd) { bd = dd; best = x; } }
+  return { value: s, known: false, suggest: best && bd <= Math.max(1, Math.min(2, Math.floor(q.length / 3))) ? best : null };
+}
 
 // what an import would do: each row a new ticket, an update to one (only what's written and differs; a blank never
 // clears anything), or one it leaves out, with what to check. lists: { machines, fault_types }.
@@ -152,11 +168,16 @@ function preview(rows, lists) {
   return rows.map(({ row, values: v }) => {
     const errors = []; const warnings = []; const f = {};
     for (const k of FIELD_KEYS) if (v[k] !== undefined) f[k] = typeof v[k] === 'number' ? v[k] : String(v[k]).replace(/\r\n/g, '\n').trim();
-    for (const k of ['reported_date', 'restored_date', 'next_action_date', 'completion_date']) if (k in f) { const d = dateOf(f[k]); if (d === undefined) { errors.push(`${LABEL[k]}: “${f[k]}” isn't a date (YYYY-MM-DD)`); delete f[k]; } else { f[k] = d; if (d > today) warnings.push(`${LABEL[k]} is in the future (${d})`); } }
+    for (const k of ['reported_date', 'restored_date', 'next_action_date', 'completion_date']) if (k in f) { const d = dateOf(f[k]); if (d === undefined) { errors.push(`${LABEL[k]}: “${f[k]}” isn't a date (YYYY-MM-DD)`); delete f[k]; } else f[k] = d; }
     if ('priority' in f) { const p = PRIO[norm(f.priority)]; if (!p) { errors.push(`Priority: “${f.priority}”: Low, Medium, High or Critical`); delete f.priority; } else f.priority = p; }
     if ('status' in f) { const s = STAT[norm(f.status)] || STAT[String(f.status).toLowerCase()]; if (!s) { errors.push(`Status: “${f.status}”: Open, In progress, On hold or Closed`); delete f.status; } else f.status = s; }
-    if (f.machine) { const m = known(lists.machines, f.machine); if (m) f.machine = m; else warnings.push(`Machine “${f.machine}” isn't one SITHUB knows: kept as written`); }
-    if (f.fault_type) { const m = known(lists.fault_types, f.fault_type); if (m) f.fault_type = m; else warnings.push(`Fault type “${f.fault_type}” isn't in the list: kept as written`); }
+    for (const [k, list, what] of [['machine', lists.machines, 'Machine'], ['fault_type', lists.fault_types, 'Fault type']]) {
+      if (!f[k]) continue; const c = canon(list, f[k]);
+      if (c.known) { if (c.corrected) warnings.push(`${what} “${f[k]}” read as ${c.value}`); f[k] = c.value; }
+      else warnings.push(`${what} “${f[k]}” isn't one SITHUB knows${c.suggest ? `: did the sheet mean ${c.suggest}?` : ''} (kept as written)`);
+    }
+    for (const k of ['reported_by', 'owner']) if (f[k] && lists.people) { const m = lists.people.find((n) => n.toLowerCase() === String(f[k]).toLowerCase()); if (m) f[k] = m; }
+    if (f.downtime && downtimeHours(f.downtime) === null) warnings.push(`Downtime “${f.downtime}” can't be read as hours (4 h, 45 min, 1h30, a shift): Ticket reports leave it out`);
     const conf = norm(v.confidence); if (conf === 'low') warnings.push('Read with low confidence: check it against the sheet'); else if (conf === 'medium') warnings.push('Read with medium confidence');
     if (v.unclear) warnings.push(`Unclear on the sheet: ${String(v.unclear).slice(0, 200)}`);
     // which ticket: by its sheet, or its ID
@@ -178,6 +199,13 @@ function preview(rows, lists) {
       else issue = t;
     }
     if (!issue && !String(f.description || '').trim()) errors.push('A new ticket needs its Issue description');
+    if (!issue && !String(f.machine || '').trim()) errors.push('A new ticket needs its Machine');
+    // the ticket's dates, as SITHUB checks them: reported not in the future; restored and completed not before it
+    const rep = f.reported_date || issue?.reported_date || today;
+    for (const [k, l] of [['restored_date', 'Production restored'], ['completion_date', 'Completion date']]) if (f[k] && f[k] < rep) errors.push(`${l}: ${f[k]} is before it was reported (${rep})`);
+    if (f.reported_date && f.reported_date > today) { errors.push(`Reported date: ${f.reported_date} is in the future`); }
+    // open tickets like it: on that machine, reported around then
+    if (!issue && f.machine && lists.similar) for (const s of lists.similar(f.machine, f.reported_date || today)) warnings.push(`Maybe the same as ${s.ref}${s.paper_no ? ` (${s.paper_no})` : ''}, open on ${f.machine} since ${s.reported_date}: “${s.description.slice(0, 60)}”`);
     let changes = null;
     if (issue) {
       changes = {};
@@ -199,6 +227,8 @@ function template(lists) {
   t.dv.push({ ref: `${L(col('priority'))}2:${L(col('priority'))}201`, list: ['Low', 'Medium', 'High', 'Critical'] });
   t.dv.push({ ref: `${L(col('status'))}2:${L(col('status'))}201`, list: ['Open', 'In progress', 'On hold', 'Closed'] });
   t.dv.push({ ref: `${L(col('confidence'))}2:${L(col('confidence'))}201`, list: ['high', 'medium', 'low'] });
+  // (Excel's drop-down lists take up to 255 characters, commas none: longer lists are in the Lists sheet only)
+  for (const [k, list] of [['machine', lists.machines], ['fault_type', lists.fault_types]]) if (list.length && list.join(',').length < 250 && !list.some((x) => x.includes(','))) t.dv.push({ ref: `${L(col(k))}2:${L(col(k))}201`, list, error: 'Pick one from the list (the Lists sheet has them all): or write what the sheet says, after clicking Cancel' });
   t.freeze = { row: 2, col: 2 };
   const l = sheet('Lists');
   [['Machines', lists.machines], ['Fault types', lists.fault_types], ['Priority', ['Low', 'Medium', 'High', 'Critical']], ['Status', ['Open', 'In progress', 'On hold', 'Closed']]].forEach(([h, vals], i) => {
@@ -233,6 +263,9 @@ row per sheet into an import file that ${site} can bring in. A person checks wha
    is Closed).
 8. "Confidence": high (every field read for sure), medium (most), low (much of it uncertain).
 9. Several lines of writing in one box: keep them, in one cell, separated by line breaks.
+10. Every new ticket needs its Issue description and its Machine. Downtime as written, ideally as hours or minutes
+    (4 h, 45 min, 1h30, a shift). A date the sheet gives as finished or restored can't be before the reported date:
+    if it reads that way, leave it blank and mark it unclear.
 
 ## The file
 Either the Excel template (Maintenance › Machine tickets › Paper tickets in › Import file › Template), a CSV (UTF-8,
@@ -253,4 +286,4 @@ PT-00042,"Feeder jams every 200 cards; belt worn",${lists.machines[0] || 'MX 3'}
 `;
 }
 
-module.exports = { PaperError, reserve, lookup, linkCheck, linked, normCode, readFile, preview, template, rules, COLS, LABEL };
+module.exports = { canon, PaperError, reserve, lookup, linkCheck, linked, normCode, readFile, preview, template, rules, COLS, LABEL };

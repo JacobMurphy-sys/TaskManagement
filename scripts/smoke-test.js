@@ -938,7 +938,18 @@ async function waitForServer() {
     { // ---- 🔧 Production › Maintenance: machine issues, from capture to verified and closed
       await assert.rejects(call('POST', '/prod/maint', { machine: 'MX1' }), /Needed: Issue description/);
       const today = new Date().toISOString().slice(0, 10);
+      await assert.rejects(call('POST', '/prod/maint', { description: 'No machine' }), /Needed: Machine/);
       const m1 = await call('POST', '/prod/maint', { description: 'Overtipping on the feeder', machine: 'MX1', area: 'Feeder', owner: 'Riley Owner', priority: 3 });
+      { const tmr = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+        await assert.rejects(call('POST', '/prod/maint', { description: 'Later', machine: 'MX1', reported_date: tmr }), /in the future/);
+        await assert.rejects(call('POST', '/prod/maint', { description: 'Back to front', machine: 'MX1', reported_date: '2026-01-10', restored_date: '2026-01-09' }), /Production restored: 2026-01-09 is before it was reported/);
+        await assert.rejects(call('PATCH', `/prod/maint/${m1.id}`, { machine: '' }), /Needed: Machine/);
+        const cz = await call('POST', '/prod/maint', { description: 'Case check', machine: 'mx 1', fault_type: 'electrical', reported_date: '2026-01-02' });
+        assert.deepEqual([cz.machine, cz.fault_type], ['MX1', 'Electrical'], 'a machine and fault type as SITHUB writes them');
+        const sim = await call('GET', `/prod/maint/similar?machine=mx1&day=2026-01-05`);
+        assert.ok(sim.some((x) => x.id === cz.id), 'an open ticket on that machine around then: maybe the same');
+        assert.ok(!(await call('GET', `/prod/maint/similar?machine=MX1&day=2026-03-01`)).some((x) => x.id === cz.id), 'not weeks later');
+        await call('DELETE', `/prod/maint/${cz.id}`); }
       assert.deepEqual([/^MNT-\d{4}$/.test(m1.ref), m1.reported_date, m1.status, m1.stage, m1.age_days], [true, today, 'open', 'restore', 0], 'a permanent ID; reported today; restoring production first');
       await assert.rejects(call('PATCH', `/prod/maint/${m1.id}`, { description: ' ' }), /Needed: Issue description/);
       await assert.rejects(call('PATCH', `/prod/maint/${m1.id}`, { progress: 140 }), /0–100/);
@@ -978,8 +989,8 @@ async function waitForServer() {
         const pt = await call('POST', '/prod/maint', { description: 'Paper: feeder jam', machine: 'MX1', paper_no: codes[0] });
         assert.equal(pt.paper_no, codes[0]);
         assert.deepEqual((await call('GET', `/prod/maint/sheets/${codes[0]}`)).issue.ref, pt.ref, 'the sheet knows its ticket');
-        await assert.rejects(call('POST', '/prod/maint', { description: 'Again', paper_no: codes[0] }), /entered already, as MNT-/);
-        await assert.rejects(call('POST', '/prod/maint', { description: 'Made up', paper_no: 'PT-99999' }), /wasn't printed/);
+        await assert.rejects(call('POST', '/prod/maint', { description: 'Again', machine: 'MX1', paper_no: codes[0] }), /entered already, as MNT-/);
+        await assert.rejects(call('POST', '/prod/maint', { description: 'Made up', machine: 'MX1', paper_no: 'PT-99999' }), /wasn't printed/);
         assert.equal((await call('PATCH', `/prod/maint/${pt.id}`, { paper_no: codes[0], immediate_action: 'Belt adjusted' })).immediate_action, 'Belt adjusted', 'its own sheet again: fine');
         // a photo of the sheet
         const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
@@ -1006,7 +1017,8 @@ async function waitForServer() {
         assert.ok(at(2).warnings.some((w) => /medium confidence/.test(w)) && at(2).warnings.some((w) => /Unclear on the sheet: Reported by/.test(w)), 'what to check');
         assert.deepEqual(Object.keys(at(3).changes), ['root_cause'], 'an update: only what\'s written and differs (a blank changes nothing)');
         assert.ok(at(4).errors.some((e) => /isn't a date/.test(e)) && at(4).errors.some((e) => /Priority/.test(e)) && at(4).errors.some((e) => /Issue description/.test(e)), 'errors said');
-        assert.ok(at(4).warnings.some((w) => /MX9/.test(w)) && at(4).warnings.some((w) => /Gremlins/.test(w)), 'an unknown machine and fault type: kept, with a warning');
+        assert.ok(at(4).warnings.some((w) => /MX9.*did the sheet mean MX1/.test(w)) && at(4).warnings.some((w) => /Gremlins/.test(w)), 'an unknown machine (with the one it may mean) and fault type: kept, with a warning');
+        assert.ok(at(2).warnings.some((w) => /Machine “mx1” read as MX1/.test(w)), 'a machine matched to SITHUB\'s spelling, said');
         assert.ok(at(5).errors.some((e) => /wasn't printed/.test(e)));
         assert.deepEqual([pv.new, pv.update, pv.errors], [1, 1, 2]);
         await assert.rejects(raw('POST', '/prod/maint/import?apply=1&name=t.csv', Buffer.from(csv)), /2 rows can't be brought in/);
@@ -1017,8 +1029,16 @@ async function waitForServer() {
         assert.equal(L2.items.find((x) => x.id === pt.id).root_cause, 'Guide worn', 'the update');
         assert.equal(L2.items.find((x) => x.id === pt.id).immediate_action, 'Belt adjusted', 'left as it was');
         pv = await raw('POST', '/prod/maint/import?name=t.csv', Buffer.from(csv)); assert.equal(pv.rows.find((x) => x.row === 2).action, 'same', 'brought in again: nothing to do');
+        { const pv2 = await raw('POST', '/prod/maint/import?name=t.json', Buffer.from(JSON.stringify([
+            { 'Issue description': 'Gearbox noise', Machine: 'MX1', 'Downtime impact': 'most of the morning', 'Reported date': '2026-12-20' },
+            { 'Issue description': 'No machine on it' },
+            { 'Issue description': 'Odd dates', Machine: 'MX1', 'Reported date': '2026-12-20', 'Completion date': '2026-12-19' }])));
+          assert.ok(pv2.rows[0].warnings.some((w) => /can't be read as hours/.test(w)), 'downtime that can\'t be counted: said');
+          assert.ok(pv2.rows[0].warnings.some((w) => /Maybe the same as MNT-/.test(w)), 'an open ticket like it: said');
+          assert.ok(pv2.rows[1].errors.some((e) => /needs its Machine/.test(e)), 'a new ticket needs its machine');
+          assert.ok(pv2.rows[2].errors.some((e) => /before it was reported/.test(e)), 'dates out of order: can\'t come in'); }
         // JSON, and a ticket by its ID
-        pv = await raw('POST', '/prod/maint/import?name=t.json', Buffer.from(JSON.stringify([{ 'Ticket ID': pt.ref, 'Completion date': '2026-12-29', Status: 'Closed' }])));
+        pv = await raw('POST', '/prod/maint/import?name=t.json', Buffer.from(JSON.stringify([{ 'Ticket ID': pt.ref, 'Completion date': new Date().toISOString().slice(0, 10), Status: 'Closed' }])));
         assert.equal(pv.rows[0].action, 'update'); assert.deepEqual(Object.keys(pv.rows[0].changes).sort(), ['completion_date', 'status']);
         // the template filled in and read back
         const R0 = require('../src/xlsxread').readBook(tpl); assert.ok(R0.sheets.some((s) => s.name === 'Lists'), 'the lists in the template');
@@ -1383,7 +1403,7 @@ async function waitForServer() {
         const lists0 = (await cc('GET', '/maint/inv')).lists;
         await cc('PUT', '/maint/inv/lists', { groups: [...lists0.groups, 'Laptop group'] });
         for (let i = 2; i <= 10; i++) await cc('POST', '/prod/maint', { description: `Breakaway: laptop ticket ${i}`, machine: 'MX9' });
-        await assert.rejects(cc('POST', '/prod/maint', { description: 'one too many' }), /used all its ticket numbers/);
+        await assert.rejects(cc('POST', '/prod/maint', { description: 'one too many', machine: 'MX9' }), /used all its ticket numbers/);
         const cst = await cc('GET', '/breakaway/copy');
         assert.ok(cst.blocks.maint_issues.left === 0 && cst.blocks.maint_parts.used === 1 && cst.copy.name === 'SITHUB Maintenance', 'where its numbers stand');
         await call('PATCH', `/prod/maint/${keepIssue.id}`, { owner: 'Server Owner', priority: 4 });
@@ -1420,7 +1440,7 @@ async function waitForServer() {
         assert.equal((await call('GET', `/maint/inv/${keepPart.id}`)).quantity, 2);
         await assert.rejects(send({ ...file, server_id: 'another-server' }, false), /another SITHUB/);
         await assert.rejects(send({ kind: 'something else' }, false), /isn't a Maintenance changes file/);
-        const srvLater = await call('POST', '/prod/maint', { description: 'Breakaway: made on the server after the import' });
+        const srvLater = await call('POST', '/prod/maint', { description: 'Breakaway: made on the server after the import', machine: 'MX9' });
         assert.ok(srvLater.id > mntTo, 'still never from the block');
         assert.equal((await call('GET', '/server/breakaway')).copies.find((x) => x.name === 'SITHUB Maintenance').imports, 1, 'the copy, its import counted');
         const ed = await (await fetch(`http://127.0.0.1:${COPY_PORT}/edition.js`)).text();
