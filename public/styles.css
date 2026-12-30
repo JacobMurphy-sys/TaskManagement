@@ -4236,3 +4236,7 @@ dialog#modal.wide.mp-modal { width: min(1240px, calc(100vw - 32px)); }
 .df-paths { list-style: none; margin: 4px 0 0; padding: 0; color: var(--muted); }
 .df-paths li { padding: 1px 0; }
 #df-box code { word-break: break-all; }
+
+/* Machine tickets: the list expanded, every row down the page (the heading row stays on top as it scrolls) */
+.kdb-scroll.mt-full { max-height: none; overflow: visible; }
+.kdb-scroll.mt-full thead { top: 0; }
