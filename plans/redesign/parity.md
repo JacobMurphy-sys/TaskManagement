@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-30 | Machine tickets: Expand / Fit to the window for the list (acb0d7d) | works as is | the button sits beside the count in the new layout too; checked expanded, remembered, and back |
 | 2026-12-29 | Data folder card: "set where SITHUB is started" when locked (687b6e3) | works as is | the new layout moves the page's own card into System › Data folder, so the wording comes with it. Also: a stray committed `node_modules` link (from 000ac63) removed; dev's .gitignore now leaves such a link out. |
 | 2026-12-29 | Settings: see and change the data folder (Server: Data folder) (673e964) | adapted | nl-settings.js moves the page's card (not a copy; it still draws itself into #df-box) into System as **Data folder**, under Backups; paths wrap, also narrow. nl-pages.js: the Backups page's line says Settings › System › Data folder here. Checked with DATA_DIR set (locked): folder, paths, the locked line; no change posted |
 | 2026-12-28 | Notebook: one New button for a section or a notebook (TCK-0006) (750af0a) | adapted | the tree's + New sits at the top of the tree beside Hide; nl-notebook.js makes it a plain button, since + New page in the head is the page's one primary. No per-notebook New section or per-empty-section Page left; section made in a chosen notebook and at the top, and a notebook, checked in the new layout |
