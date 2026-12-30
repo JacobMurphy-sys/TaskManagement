@@ -58,14 +58,16 @@ async function renderMaintenance() {
       <div class="seg">${[['open', 'Open'], ['closed', 'Closed'], ['all', 'All']].map(([k, l]) => `<button type="button" data-mt-show="${k}" class="${f.show === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <span class="spacer"></span><input type="search" id="mt-q" placeholder="Search issues…" value="${esc(f.q)}" style="max-width:240px">
       <select id="mt-machine" style="width:auto"><option value="">All machines</option>${[...new Set([...d.machines, ...d.items.map((x) => x.machine).filter(Boolean)])].map((m) => `<option ${m.toLowerCase() === f.machine.toLowerCase() ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>
-      <span class="small muted">${list.length} shown</span></div>
-    ${list.length ? `<div class="kdb-scroll"><table class="log mt-table"><thead><tr><th>Issue ID · machine · module</th><th>Issue · impact</th><th>Priority</th><th>Owner</th><th>Target / next date</th><th>Progress</th><th>Stage</th></tr></thead>
+      <span class="small muted">${list.length} shown</span>
+      ${list.length > 8 ? `<button type="button" class="small" id="mt-full" aria-pressed="${store.get('mtFull', false)}" title="${store.get('mtFull', false) ? 'Keep the list to the window\'s height, scrolling inside it' : 'Every row down the page, not scrolling inside a box the window\'s height'}">${store.get('mtFull', false) ? 'Fit to the window' : `Expand: all ${list.length}`}</button>` : ''}</div>
+    ${list.length ? `<div class="kdb-scroll ${store.get('mtFull', false) ? 'mt-full' : ''}"><table class="log mt-table"><thead><tr><th>Issue ID · machine · module</th><th>Issue · impact</th><th>Priority</th><th>Owner</th><th>Target / next date</th><th>Progress</th><th>Stage</th></tr></thead>
       <tbody>${list.map(row).join('')}</tbody></table></div>` : `<div class="empty">${d.items.length ? 'No issues match.' : 'No maintenance issues yet. ＋ New issue to record the first one.'}</div>`}`;
   const set = (k, v) => { store.set(k, v); renderMaintenance(); };
   main().onclick = (e) => {
     const sh = e.target.closest('[data-mt-show]'); if (sh) { set('mtShow', sh.dataset.mtShow); return; }
     const sg = e.target.closest('[data-mt-stage]'); if (sg) { store.set('mtStage', sg.dataset.mtStage); if (sg.dataset.mtStage) store.set('mtShow', 'open'); renderMaintenance(); return; }
     if (e.target.closest('#mt-new')) { maintForm(null, d); return; }
+    if (e.target.closest('#mt-full')) { set('mtFull', !store.get('mtFull', false)); return; }
     if (e.target.closest('#mt-form-print')) { mtFormPrint(); return; }
     if (e.target.closest('#mt-paper-in')) { mtPaperIn(); return; }
     if (e.target.closest('#mt-formadmin')) { mtFormDialog(d); return; }

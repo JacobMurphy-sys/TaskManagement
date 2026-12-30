@@ -75,6 +75,8 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'mt-expand', date: '2026-12-30', area: 'production', title: 'Expand the machine tickets list',
+    text: 'The machine tickets list can be expanded to show every row down the page, instead of scrolling inside a box the height of the window.' },
   { id: 'data-folder', date: '2026-12-29', area: 'platform', title: 'Change the data folder from Settings',
     text: 'An admin can see where SITHUB keeps its data and move it to another folder from Settings, without editing files. The move is done the next time SITHUB starts, so nothing is lost on the way.',
     points: ['An empty folder gets a copy of all the data; a folder that already holds SITHUB data is used as it is', 'A folder inside the app folder keeps the data with the app, as a portable copy does', 'The old folder is left untouched until it is deleted by hand'] },
