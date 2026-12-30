@@ -75,6 +75,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'maint-sync', date: '2026-12-30', area: 'production', title: 'Maintenance on timers, and a sync between SITHUBs',
+    text: 'A breakaway Maintenance copy can now save its changes into a folder on a timer, and the server can bring them in by itself, telling the admins what it did. Any two SITHUBs can also swap their machine tickets and inventory with a sync file, either way.',
+    points: ['Export on a timer on the copy, Bring in by itself on the server: a folder and how often', 'Written only when something changed, never half-written', 'Sync with another SITHUB: a preview first, the more recently changed side wins', 'A part\'s 3D print details now go back from a copy too'] },
   { id: 'form-tickboxes', date: '2026-12-30', area: 'production', title: 'Tick boxes print as boxes',
     text: 'On the printed machine ticket, the tick boxes made with Excel checkboxes now print as empty squares to tick, instead of the word FALSE.',
     points: ['Pictures such as a logo now show in workbooks saved by programs other than Excel'] },

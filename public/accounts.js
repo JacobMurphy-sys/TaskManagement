@@ -530,7 +530,11 @@ function breakawayBackDraw(d) {
       <td class="small">${c.last_import_at ? `${baDay(c.last_import_at)}${c.last_import_by ? ` by ${esc(c.last_import_by)}` : ''}<div class="muted">${c.imports} time${c.imports === 1 ? '' : 's'}</div>` : '<span class="muted">Not yet</span>'}</td></tr>`).join('')}</tbody></table>` : '<p class="small muted">No Maintenance copy has been made yet.</p>'}
     <p class="small muted">On the copy: Settings › <b>Export changes</b> saves a file (e.g. on a shared drive). Pick it here: you see what it would change before anything is written. Where a ticket or part was changed on both sides, the copy's change wins and it's listed for you to look at. Stock changes are added, so what was taken on either side counts. The same file brought in twice changes nothing.</p>
     <div class="row" style="gap:8px;flex-wrap:wrap"><input type="file" id="ba-file" accept=".json,application/json" ${cs.length ? '' : 'disabled'}><span class="small muted" id="ba-file-note"></span></div>
-    <div id="ba-preview"></div>`;
+    <div id="ba-preview"></div>
+    ${cs.length ? '<div id="ba-auto" class="ba-auto"></div>' : ''}
+    <div id="ba-sync" class="ba-auto"></div>`;
+  if (cs.length) baAutoDraw($('#ba-auto'), 'import');
+  baSyncDraw($('#ba-sync'));
 }
 function baList(rows, f) { return rows.length ? `<ul class="ba-list">${rows.slice(0, 200).map(f).join('')}${rows.length > 200 ? `<li class="muted">and ${rows.length - 200} more</li>` : ''}</ul>` : ''; }
 function baPreviewHtml(r, applied) {
@@ -590,6 +594,56 @@ async function breakawayCopyDraw() {
     catch (err) { toast(err.message, 'error'); }
   });
   $('#ba-download').addEventListener('click', () => setTimeout(() => breakawayCopyDraw(), 1500));
+  box.insertAdjacentHTML('beforeend', '<div id="ba-auto" class="ba-auto"></div>'); baAutoDraw($('#ba-auto'), 'export');
+}
+// 🔁 on a timer (src/maintsync.js). export: on a copy, its changes saved into a folder every so often (written only when
+// something changed). import: on the server, a folder looked in every so often, each new or changed changes file brought
+// in by itself, and the admins told what it did by message.
+async function baAutoDraw(box, kind) {
+  if (!box) return; const url = kind === 'export' ? '/breakaway/auto' : '/server/breakaway/auto';
+  let d; try { d = await api.get(url); } catch (err) { box.innerHTML = `<p class="small muted">${esc(err.message)}</p>`; return; }
+  const last = d.last; const lastLine = !last ? 'Not run yet.' : kind === 'export'
+    ? (last.ok ? `${baDay(last.at)}: ${esc(last.what)}${last.file && !last.nothing ? ` (<code>${esc(last.file)}</code>)` : ''}` : `<span class="ba-err-t">${baDay(last.at)}: ${esc(last.error)}</span>`)
+    : `${baDay(last.at)}: ${(last.files || []).length ? last.files.map((x) => (x.ok ? `${esc(x.copy || x.file)}: ${x.nothing ? 'nothing new' : esc(x.what || 'brought in')}` : `<span class="ba-err-t">${esc(x.file || 'the folder')}: ${esc(x.error)}</span>`)).join('<br>') : 'nothing new in the folder'}`;
+  box.innerHTML = `<h3 class="ba-h">${kind === 'export' ? 'Export on a timer' : 'Bring in by itself'} <span class="muted small">— ${kind === 'export' ? 'into a folder the server looks in' : 'from a folder the copies save into'}</span></h3>
+    <p class="small muted">${kind === 'export'
+    ? 'Every so often, this copy\'s changes are saved into the folder, always under the same name (written only when something changed, and never left half-written). Set the server\'s <b>Bring in by itself</b> to the same folder and they go across without anyone doing anything.'
+    : 'Every so often, the folder is looked in and each copy\'s changes file that\'s new or changed is brought in, as a picked file is (the copy\'s change wins where both changed something). The admins get a message saying what it did, or what went wrong. Other files there are left alone.'}</p>
+    <form class="ba-auto-f row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <label class="row small" style="gap:6px;margin:0 0 8px"><input type="checkbox" name="on" ${d.on ? 'checked' : ''}> On</label>
+      <label class="f" style="flex:1 1 260px;margin:0">Folder<input type="text" name="folder" value="${esc(d.folder || '')}" placeholder="e.g. S:\\Maintenance\\SITHUB or \\\\server\\share\\Maintenance" spellcheck="false"></label>
+      <label class="f" style="margin:0">Every<select name="every">${d.choices.map((c) => `<option value="${c.minutes}" ${c.minutes === d.every ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>
+      <button type="submit" class="primary">Save</button><button type="button" data-ba-run>${kind === 'export' ? 'Export now' : 'Look now'}</button></form>
+    <p class="small muted">Last: ${lastLine}${d.on && d.next_at ? ` · next about ${baDay(d.next_at)}` : ''}</p>`;
+  const form = $('.ba-auto-f', box);
+  form.addEventListener('submit', async (e) => { e.preventDefault(); const el = form.elements;
+    try { await api.put(url, { on: el.on.checked, folder: el.folder.value, every: Number(el.every.value) }); toast(el.on.checked ? `On: every ${el.every.selectedOptions[0].textContent}` : 'Off'); baAutoDraw(box, kind); } catch (err) { toast(err.message, 'error'); } });
+  $('[data-ba-run]', box).addEventListener('click', async (e) => { e.target.disabled = true;
+    try { const r = await api.post(`${url}/run`, {}); toast(kind === 'export' ? (r.last?.ok ? (r.last.nothing ? 'Nothing changed since the last time' : 'Exported') : r.last?.error || 'Not exported') : 'Looked in the folder'); baAutoDraw(box, kind); if (kind === 'import') try { breakawayBackDraw(await api.get('/server/breakaway')); } catch { /* */ } } catch (err) { toast(err.message, 'error'); e.target.disabled = false; } });
+}
+// 🔁 by hand, between any two SITHUBs (the server and a test install, either way): every ticket, part and stock change
+async function baSyncDraw(box) {
+  if (!box) return;
+  box.innerHTML = `<h3 class="ba-h">Sync with another SITHUB <span class="muted small">— Maintenance, either way</span></h3>
+    <p class="small muted">Every machine ticket, part and stock change as one file, to bring into another SITHUB (e.g. the server and a test install). There, each one is found by its own ID: what changed more recently on that side wins, one that's new there takes its next number, and a stock change is added once. You see what it would do first. Deleted ones aren't carried.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><a class="button" href="api/server/maint-sync/export" download>Export the sync file</a>
+      <label class="button">Bring in a sync file…<input type="file" id="ba-sync-file" accept=".json,application/json" hidden></label></div>
+    <div id="ba-sync-res"></div>`;
+  $('#ba-sync-file').onchange = async (e) => { const file = e.target.files[0]; e.target.value = ''; if (file) baSyncRun(file, false); };
+}
+async function baSyncRun(file, apply) {
+  const res = $('#ba-sync-res'); res.innerHTML = '<p class="small muted">Reading the file…</p>';
+  let r; try { const x = await fetch(`api/server/maint-sync/import${apply ? '?apply=1' : ''}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } }); r = await x.json(); if (!x.ok) throw new Error(r.error || 'Not read'); }
+  catch (err) { res.innerHTML = `<div class="ba-job ba-err">${esc(err.message)}</div>`; return; }
+  const c = r.counts; const it = (x) => `<li><b>${esc(x.num || '')}</b> ${esc(x.title || '')}${x.fields ? ` <span class="muted small">(${esc(x.fields.join(', '))})</span>` : ''}${x.was ? ` <span class="muted small">(was ${esc(x.was)} there)</span>` : ''}</li>`;
+  const list = (rows) => (rows.length ? `<ul class="ba-list">${rows.slice(0, 100).map(it).join('')}${rows.length > 100 ? `<li class="muted">and ${rows.length - 100} more</li>` : ''}</ul>` : '');
+  res.innerHTML = `<div class="ba-result ${apply ? 'ba-done' : ''}"><p><b>${esc(file.name)}</b>${r.from ? ` from <b>${esc(r.from.name || '')}</b>, exported ${baDay(r.from.at)}` : ''}: ${apply ? 'brought in' : r.nothing ? 'nothing to bring in' : 'what it would do'}</p>
+    <div class="ba-tiles">${[['New', c.new], ['Updated', c.updated], ['Kept as here', c.kept], ['Unchanged', c.unchanged], ['Stock changes', c.stock], ['Sheet numbers', c.sheets]].map(([l, n]) => `<div class="ba-tile"><b>${n}</b><span>${l}</span></div>`).join('')}</div>
+    ${r.new.length ? `<h4>New here</h4>${list(r.new)}` : ''}${r.updated.length ? `<h4>Updated (changed more recently there)</h4>${list(r.updated)}` : ''}${r.kept.length ? `<h4>Kept as they are here (changed more recently here)</h4>${list(r.kept)}` : ''}
+    ${r.lists.length ? `<p class="small">Added to the pick lists: ${r.lists.map(esc).join(', ')}</p>` : ''}
+    ${!apply && !r.nothing ? '<div class="row" style="gap:8px"><button type="button" class="primary" id="ba-sync-go">Bring it in</button><button type="button" id="ba-sync-no">Cancel</button></div>' : ''}</div>`;
+  $('#ba-sync-go')?.addEventListener('click', (e) => { e.target.disabled = true; baSyncRun(file, true).then(() => toast('Brought in')); });
+  $('#ba-sync-no')?.addEventListener('click', () => { res.innerHTML = ''; });
 }
 new MutationObserver(() => {
   const box = document.getElementById('ba-box'); if (box && !box.dataset.loaded) { box.dataset.loaded = '1'; breakawayDraw(); }
