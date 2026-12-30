@@ -16,14 +16,15 @@ const KIND = 'sithub-maintenance-changes';
 // the fields of a ticket and a part that travel (a part's stock is worked out from its changes; a ticket's improvement
 // project is the server's own)
 const FIELDS = {
-  maint_parts: ['name', 'category', 'machine_group', 'source', 'supplier_ref', 'min_qty', 'location', 'notes', 'label_printed_at', 'unit_cost', 'criticality', 'price_at', 'part_code', 'condition', 'currency'],
+  maint_parts: ['name', 'category', 'machine_group', 'source', 'supplier_ref', 'min_qty', 'location', 'notes', 'label_printed_at', 'unit_cost', 'criticality', 'price_at', 'part_code', 'condition', 'currency',
+    'print_verified', 'print_material', 'print_file', 'print_verified_at', 'print_verified_by'],
   maint_issues: ['description', 'machine', 'area', 'fault_type', 'reported_date', 'reported_by', 'priority', 'owner', 'target_date', 'status', 'stage_override', 'progress', 'downtime',
     'impact', 'immediate_action', 'restored_date', 'root_cause', 'corrective', 'prevention', 'verification', 'next_action', 'next_action_date', 'completion_date', 'progress_notes'],
 };
 const NUM = { maint_issues: ['ref', 'MNT-'], maint_parts: ['urn', 'INV-'] };
 const KIND_OF = { maint_issues: 'Ticket', maint_parts: 'Part' };
 // a part's price and criticality aren't on its label: changed alone, the label stays as printed
-const QUIET = ['unit_cost', 'criticality', 'currency', 'price_at', 'label_printed_at'];
+const QUIET = ['unit_cost', 'criticality', 'currency', 'price_at', 'label_printed_at', 'print_verified', 'print_material', 'print_file', 'print_verified_at', 'print_verified_by'];
 const LABEL = { reported_by: 'Reported by', fault_type: 'Fault type', reported_date: 'Reported', target_date: 'Target date', stage_override: 'Stage', immediate_action: 'Immediate action',
   restored_date: 'Production restored', root_cause: 'Root cause', next_action: 'Next action', next_action_date: 'Next action date', completion_date: 'Completion date', progress_notes: 'Progress notes',
   machine_group: 'Machine group', supplier_ref: 'Their part number', min_qty: 'Reorder at', label_printed_at: 'Label printed', unit_cost: 'Price', price_at: 'Price set', part_code: 'Part code', source: 'From' };

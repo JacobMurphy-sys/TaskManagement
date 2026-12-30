@@ -266,6 +266,9 @@ if (process.env.CIM_SERVER === '1') {
   }, 20 * 60 * 1000).unref();
 }
 
+// 🔁 Maintenance's files on timers: a copy saves its changes, the server brings them in (src/maintsync.js)
+try { require('./maintsync').start(); } catch (err) { log.warn('Maintenance timers not started', { error: err.message }); }
+
 process.on('unhandledRejection', (err) => log.error('Unhandled error', err && (err.stack || err.message)));
 // Never stop without a word: an error nobody caught is written to the log. One from the computer or network (a file
 // share gone, a connection dropped: a system error) is survivable, so the app carries on; anything else stops it,

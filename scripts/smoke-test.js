@@ -1440,9 +1440,68 @@ async function waitForServer() {
         assert.equal((await call('GET', `/maint/inv/${keepPart.id}`)).quantity, 2);
         await assert.rejects(send({ ...file, server_id: 'another-server' }, false), /another SITHUB/);
         await assert.rejects(send({ kind: 'something else' }, false), /isn't a Maintenance changes file/);
+        // 🔁 on timers: the copy saves its changes into a folder; the server brings each new or changed file in by itself
+        const autoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sithub-auto-'));
+        try {
+          await assert.rejects(cc('PUT', '/breakaway/auto', { on: true, folder: path.join(autoDir, 'nope'), every: 60 }), /can't be found/);
+          const ae = await cc('PUT', '/breakaway/auto', { on: true, folder: autoDir, every: 30 });
+          assert.deepEqual([ae.on, ae.every, ae.folder], [true, 30, autoDir], 'the copy\'s timer: on, every 30 minutes, into the folder');
+          // a change on the copy, a part's 3D print details among them (they go back too)
+          await cc('PATCH', `/prod/maint/${lapNew.id}`, { root_cause: 'Guard bracket cracked' });
+          await cc('PATCH', `/maint/inv/${lapPart.id}`, { print_verified: '1', print_material: 'PETG' });
+          let r1 = await cc('POST', '/breakaway/auto/run');
+          assert.ok(r1.last.ok && fs.existsSync(r1.last.file) && !r1.last.nothing, `saved on the timer: ${r1.last.what}`);
+          const fname = path.basename(r1.last.file);
+          r1 = await cc('POST', '/breakaway/auto/run'); assert.ok(r1.last.nothing, 'nothing changed since: not written again');
+          assert.deepEqual(fs.readdirSync(autoDir), [fname], 'one file, the same name each time (no half-written ones left)');
+          fs.writeFileSync(path.join(autoDir, 'notes.json'), JSON.stringify({ hello: 'not ours' })); // (left alone)
+          await assert.rejects(call('PUT', '/server/breakaway/auto', { on: true, folder: 'relative/path' }), /whole path/);
+          const ai = await call('PUT', '/server/breakaway/auto', { on: true, folder: autoDir, every: 60 });
+          assert.ok(ai.on && ai.choices.length > 3, 'the server\'s timer');
+          let r2 = await call('POST', '/server/breakaway/auto/run');
+          assert.equal(r2.last.files.length, 1); assert.ok(r2.last.files[0].ok && !r2.last.files[0].nothing, `brought in by itself: ${r2.last.what}`);
+          assert.equal((await call('GET', '/prod/maint')).items.find((x) => x.ref === lapNew.ref).root_cause, 'Guard bracket cracked', 'the copy\'s change, on the server');
+          assert.equal((await call('GET', `/maint/inv/${lapPart.urn}`)).print_material, 'PETG', 'a part\'s 3D print details travel too');
+          r2 = await call('POST', '/server/breakaway/auto/run'); assert.equal(r2.last.files.length, 0, 'the same file again: left alone');
+          await cc('PATCH', `/prod/maint/${lapNew.id}`, { corrective: 'New bracket fitted' }); await cc('POST', '/breakaway/auto/run');
+          r2 = await call('POST', '/server/breakaway/auto/run'); assert.ok(r2.last.files[0]?.ok, 'the file changed: brought in again');
+          assert.equal((await call('GET', '/prod/maint')).items.find((x) => x.ref === lapNew.ref).corrective, 'New bracket fitted');
+          // a file from another server in the folder: said, and not tried again until it changes
+          fs.writeFileSync(path.join(autoDir, 'other.json'), JSON.stringify({ ...file, server_id: 'another-server' }));
+          r2 = await call('POST', '/server/breakaway/auto/run'); assert.ok(r2.last.files.some((x) => x.file === 'other.json' && !x.ok && /another SITHUB/.test(x.error)), 'a file it can\'t bring in: said');
+          r2 = await call('POST', '/server/breakaway/auto/run'); assert.equal(r2.last.files.length, 0, 'and not again until it changes');
+          await call('PUT', '/server/breakaway/auto', { on: false, folder: '' }); await cc('PUT', '/breakaway/auto', { on: false, folder: '' });
+        } finally { fs.rmSync(autoDir, { recursive: true, force: true }); }
+        // 🔁 by hand, between any two SITHUBs: a sync file of every ticket, part and stock change
+        { const sendSync = async (base, f, apply) => { const r = await fetch(`${base}/server/maint-sync/import${apply ? '?apply=1' : ''}`, { method: 'POST', body: JSON.stringify(f), headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'TaskManager' } });
+            const data = await r.json(); if (!r.ok) throw new Error(data.error); return data; };
+          const mine = await call('GET', '/server/maint-sync/export');
+          assert.ok(mine.kind === 'sithub-maintenance-sync' && mine.tables.maint_issues.length > 10 && mine.stock.length > 0, 'the server\'s sync file: every ticket, part and stock change');
+          await assert.rejects(sendSync(BASE, mine, false), /exported from this SITHUB/);
+          await assert.rejects(sendSync(CB, mine, false), /breakaway copy/);
+          await new Promise((r) => setTimeout(r, 1100));
+          await cc('PATCH', `/prod/maint/${lapNew.id}`, { verification: 'Ran a shift with no stops' });
+          await cc('POST', `/maint/inv/${lapPart.id}/stock`, { change: -2, machine: 'MX9' });
+          const theirs = await cc('GET', '/server/maint-sync/export');
+          let sv = await sendSync(BASE, theirs, false);
+          assert.ok(sv.updated.some((x) => x.num === lapNew.ref && x.fields.includes('verification')) && sv.counts.stock === 1 && sv.counts.new === 0, `the preview: ${sv.what}`);
+          assert.equal((await call('GET', `/maint/inv/${lapPart.urn}`)).quantity, 5, 'the preview writes nothing');
+          sv = await sendSync(BASE, theirs, true); assert.ok(sv.applied, 'brought in');
+          assert.equal((await call('GET', '/prod/maint')).items.find((x) => x.ref === lapNew.ref).verification, 'Ran a shift with no stops');
+          assert.equal((await call('GET', `/maint/inv/${lapPart.urn}`)).quantity, 3, 'the other side\'s stock change: added once, the stock follows');
+          assert.ok((await sendSync(BASE, theirs, true)).nothing, 'the same file again: nothing');
+          // changed more recently here: kept
+          await new Promise((r) => setTimeout(r, 1100));
+          await call('PATCH', `/prod/maint/${(await call('GET', '/prod/maint')).items.find((x) => x.ref === lapNew.ref).id}`, { verification: 'Checked again on the server' });
+          sv = await sendSync(BASE, { ...theirs, tables: { ...theirs.tables, maint_issues: theirs.tables.maint_issues.map((x) => (x.num === lapNew.ref ? { ...x, data: { ...x.data, verification: 'Older text' } } : x)) } }, true);
+          assert.ok(sv.kept.some((x) => x.num === lapNew.ref), 'changed more recently here: kept as it is here');
+          // one that's new to this SITHUB: it takes the next number here
+          const fresh = { ...theirs, tables: { maint_parts: [], maint_issues: [{ uid: 'sync-test-0001-abcd', num: 'MNT-0003', data: { description: 'Made on the test install', machine: 'MX1', reported_date: '2026-12-01', status: 'open', priority: 2 }, created_at: '2026-12-01T09:00:00Z', updated_at: '2026-12-01T09:00:00Z' }] }, stock: [] };
+          sv = await sendSync(BASE, fresh, true); assert.ok(sv.new.length === 1 && sv.renumbered[0]?.was === 'MNT-0003' && sv.new[0].num !== 'MNT-0003', `new here, renumbered: ${sv.new[0]?.num}`);
+          await assert.rejects(sendSync(BASE, { kind: 'nope' }, false), /isn't a Maintenance sync file/); }
         const srvLater = await call('POST', '/prod/maint', { description: 'Breakaway: made on the server after the import', machine: 'MX9' });
         assert.ok(srvLater.id > mntTo, 'still never from the block');
-        assert.equal((await call('GET', '/server/breakaway')).copies.find((x) => x.name === 'SITHUB Maintenance').imports, 1, 'the copy, its import counted');
+        assert.equal((await call('GET', '/server/breakaway')).copies.find((x) => x.name === 'SITHUB Maintenance').imports, 3, 'the copy, its imports counted (by hand, then twice on the timer)');
         const ed = await (await fetch(`http://127.0.0.1:${COPY_PORT}/edition.js`)).text();
         assert.ok(ed.includes('"name":"SITHUB Maintenance"') && ed.includes('"tag":"Portable"'), 'it names itself');
         await fetch(`${CB}/shutdown`, { method: 'POST', headers: { 'X-Requested-With': 'TaskManager' } });

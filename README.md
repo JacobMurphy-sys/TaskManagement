@@ -927,8 +927,31 @@ folder and `.env` kept.
   only ever added, each once, and the stock follows: what was taken on either side counts. Deleted on the copy: deleted
   on the server too (listed if the server had changed it). What the copy added to the pick lists is added; the machine
   list is Planning's and isn't changed by an import. The same file brought in twice changes nothing.
+- **On timers, with nobody doing anything:** on the copy, *Export on a timer* (under Export changes): **On**, a folder
+  (e.g. a shared drive) and how often (every 15 minutes to once a day). The copy's changes are saved there under the same
+  name each time (*SITHUB Maintenance changes - its name.json*), only when something changed since the last time, and
+  written whole before they appear (the server never reads a half-written file). On the server, *Bring in by itself*
+  (under Bring in a copy's changes, once a copy has been made): **On**, the same folder and how often. Each copy's file
+  there that's new or changed since it was last brought in is brought in as a picked file would be (no preview: the
+  copy's change wins where both changed something), and the admins get a message saying what it did; a file it can't
+  bring in is said once, then tried again when it changes. Other files in the folder are left alone. **Export now** and
+  **Look now** do it at once; each says when it last ran and what happened.
+- The copy's file carries a part's 3D print details too.
 - Breaking away again while an older copy is still in use is allowed (it's asked once): the old copy keeps its block
   and its changes can still be brought in later.
+
+#### Sync with another SITHUB (Maintenance, either way)
+
+For moving Maintenance between two SITHUBs that weren't broken away from each other, e.g. the server and a test install
+of a new version: Settings › Accounts & server › *Server: Breakaway* › **Sync with another SITHUB** (the Server right,
+with Maintenance). **Export the sync file** saves every machine ticket, part and stock change, the paper sheets' numbers
+and the pick lists; **Bring in a sync file…** on the other SITHUB shows what it would do first, then **Bring it in**:
+- each ticket and part is found by its own ID (the same on both when one SITHUB's data was copied from the other's).
+  Changed on both: the one changed more recently wins, and the other is listed as *kept as it is here*;
+- one that's new there is added with the next number there (its old number listed beside it);
+- a stock change is added once, and the stock follows; the paper sheets' numbers and the pick lists are added to;
+- deletions aren't carried, and a file brought in twice changes nothing. A file can't be brought back into the SITHUB
+  it came from, and a breakaway copy sends its changes with Export changes instead.
 
 ## 2a. The planner on its own (on a server)
 

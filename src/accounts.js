@@ -566,6 +566,31 @@ router.post('/breakaway/export', h((req, res) => {
   res.json({ file: to, ...summary });
 }));
 
+// 🔁 on timers (src/maintsync.js). On a copy: its changes saved into a folder every so often. On the server: a folder
+// looked in every so often, each new or changed changes file brought in by itself. Run now does it at once.
+router.get('/breakaway/auto', h((req, res) => { needCopyMaint(req); res.json(require('./maintsync').status('maint_auto_export')); }));
+router.put('/breakaway/auto', h((req, res) => { needCopyMaint(req); try { res.json(require('./maintsync').setCfg('maint_auto_export', req.body || {})); } catch (err) { throw bad(err.message, err.status || 400); } }));
+router.post('/breakaway/auto/run', h((req, res) => { needCopyMaint(req); const r = require('./maintsync').autoExport({ force: true }); res.json({ last: r, ...require('./maintsync').status('maint_auto_export') }); }));
+router.get('/server/breakaway/auto', h((req, res) => { needServer(req); res.json(require('./maintsync').status('maint_auto_import')); }));
+router.put('/server/breakaway/auto', h((req, res) => {
+  needServer(req); if (COPY_KEYS) throw bad('This is a copy: its changes are brought in on the server');
+  try { res.json(require('./maintsync').setCfg('maint_auto_import', req.body || {})); } catch (err) { throw bad(err.message, err.status || 400); }
+}));
+router.post('/server/breakaway/auto/run', h((req, res) => { needServer(req); if (COPY_KEYS) throw bad('This is a copy'); const r = require('./maintsync').autoImport({ force: true }); res.json({ last: r, ...require('./maintsync').status('maint_auto_import') }); }));
+// 🔁 by hand, between any two SITHUBs (the server and a test install): every ticket, part and stock change as a file;
+// brought in on the other with a preview first (?apply=1 does it)
+router.get('/server/maint-sync/export', h((req, res) => {
+  needServer(req); if (!canUse(req, 'maint')) throw bad('Your account doesn\'t include Maintenance', 403);
+  const { file, name } = require('./maintsync').exportSync(req.account?.person || req.account?.username || null);
+  res.set('Content-Disposition', `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`);
+  res.type('application/json').send(JSON.stringify(file));
+}));
+router.post('/server/maint-sync/import', express.raw({ type: () => true, limit: '80mb' }), h((req, res) => {
+  needServer(req); if (!canUse(req, 'maint')) throw bad('Your account doesn\'t include Maintenance', 403);
+  let file; try { file = JSON.parse(req.body.toString('utf8').replace(/^\uFEFF/, '')); } catch { throw bad('That file can\'t be read: pick the .json file Sync with another SITHUB made'); }
+  try { res.json(require('./maintsync').importSync(file, { apply: req.query.apply === '1', by: req.account?.person || req.account?.username || null })); } catch (err) { throw bad(err.message, err.status || 400); }
+}));
+
 // the people (names) of the active accounts with a right: admins and the host have them all; none with accounts off
 const peopleWithRight = (right) => {
   if (!enabled()) return [];
