@@ -75,6 +75,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'form-tickboxes', date: '2026-12-30', area: 'production', title: 'Tick boxes print as boxes',
+    text: 'On the printed machine ticket, the tick boxes made with Excel checkboxes now print as empty squares to tick, instead of the word FALSE.',
+    points: ['Pictures such as a logo now show in workbooks saved by programs other than Excel'] },
   { id: 'paper-tickets-smoother', date: '2026-12-30', area: 'production', title: 'Paper tickets in, smoother and more consistent',
     text: 'Bringing paper machine tickets in is quicker and keeps the register tidier: photos of a pile of sheets are worked through one after another, and each box is checked as it is typed.',
     points: ['Photos of several sheets at once, each shown in turn with its photo kept', 'The back of the sheet folded away until it is needed', 'Machines and fault types saved as SITHUB writes them, with a suggestion when one is not known', 'Downtime shown as the hours Ticket reports count', 'A warning when the fault may already be in, and one click to update that ticket instead', 'Every new ticket needs its machine, and dates must be in order', 'An import row that cannot come in can be typed in instead'] },
@@ -656,6 +659,7 @@ window.TIMELINE = {
 
   // 🎬 The blooper reel: the hidden easter egg (click the logo five times, type "oops", or find the 🐞)
   BLOOPERS: [
+  { date: '2026-12-30', title: 'Tick here: FALSE', text: 'The printed machine tickets showed the word FALSE wherever a tick box should be: Excel keeps a checkbox\'s answer in the cell underneath it, and that is what got printed. Nobody noticed until the real form was looked at closely.', lesson: 'Print the real form, not a stand-in, before calling it done.' },
   { date: '2026-12-23', title: 'Two things called the same', text: 'The ticket form and the button for the paper form had the same name on the page. For anyone allowed both, Save talked to the button, the page simply reloaded and the ticket went nowhere. Found while filming the guide videos.', lesson: 'One name per thing on a page.' },
   { date: '2026-12-22', title: 'The bearing that lost its tail', text: 'The new bin labels packed the part\'s name so tightly that every g, p and y had the bottom of its tail trimmed off. A Roller Bearing came out as a Roller Bearin-something.', lesson: 'Big type still needs room below the line.' },
   { date: '2026-12-21', title: 'The form that said nothing', text: 'The new All day option came with a Last day box, hidden while All day is off. The hidden box kept the date limit from the entry before, so the browser quietly refused to send the next ordinary meeting: no message, no error, the Create button simply did nothing.', lesson: 'A field you hide is still checked. Switch it off, not just out of sight.' },

@@ -267,11 +267,21 @@ function readBook(buf) {
     return sheet;
   };
 
+  // A drawing written by another program (openpyxl, LibreOffice…) may give the drawing elements another prefix, or none
+  // (a default namespace) where Excel writes xdr: — read as Excel writes it, so its pictures aren't missed.
+  const XDR = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
+  const xdrPrefixed = (x) => {
+    if (!x || /<xdr:wsDr\b/.test(x)) return x;
+    const pre = x.match(new RegExp(`xmlns:([A-Za-z][\\w.-]*)="${XDR}"`))?.[1];
+    if (pre) return x.replace(new RegExp(`<(/?)${pre}:`, 'g'), '<$1xdr:');
+    if (!x.includes(`xmlns="${XDR}"`)) return x;
+    return x.replace(/<(\/?)([A-Za-z][\w.-]*)(?=[\s/>])/g, (m, sl, name) => `<${sl}xdr:${name}`);
+  };
   // Pictures and charts on a sheet, anchored to cells.
   book.drawing = (sheet) => {
     const id = attr(sheet.xml.match(/<drawing\b[^>]*>/)?.[0], 'r:id');
     const part = id && sheet.rels[id]?.target;
-    const xml = part && z.text(part);
+    const xml = xdrPrefixed(part && z.text(part));
     if (!xml) return { part: null, anchors: [] };
     const drels = Object.fromEntries(items(z.text(relsPathOf(part)) || '', 'Relationship').map((r) => [attr(r, 'Id'), resolvePart(part, attr(r, 'Target'))]));
     const pos = (x) => (x ? { col: Number(section(x, 'xdr:col')), colOff: Number(section(x, 'xdr:colOff')), row: Number(section(x, 'xdr:row')), rowOff: Number(section(x, 'xdr:rowOff')) } : null);

@@ -85,7 +85,7 @@ function mtFormPageHtml(pg, i, scale, over = '') {
   const W = pg.x[pg.x.length - 1]; const H = pg.y[pg.y.length - 1];
   const [aw, ah] = pg.landscape ? [MT_PAGE.h, MT_PAGE.w] : [MT_PAGE.w, MT_PAGE.h];
   const k = (scale || 1) * Math.min(1, aw / W, ah / H);
-  return `<div class="mtf-pg${pg.landscape ? ' land' : ''}" style="width:${Math.ceil(W * k)}px;height:${Math.ceil(H * k)}px"><div id="mtf${i}" style="position:relative;transform:scale(${k});transform-origin:0 0;width:${W}px">${sheetViewHtml(pg, `mtf${i}`)}${over}</div></div>`;
+  return `<div class="mtf-pg${pg.landscape ? ' land' : ''}" style="width:${Math.ceil(W * k)}px;height:${Math.ceil(H * k)}px"><div id="mtf${i}" style="position:relative;transform:scale(${k});transform-origin:0 0;width:${W}px">${sheetViewHtml(pg, `mtf${i}`).replace(/\u25A1/g, '<span class="mtf-box"></span>').replace(/\u25A0/g, '<span class="mtf-box on"></span>')}${over}</div></div>`;
 }
 // 📄 a sheet's number and its QR code, on its first page: at the admin's cell (its top left), else the top right corner
 const MT_STAMP_W = 150;
@@ -99,7 +99,8 @@ function mtStampHtml(pg, code, stamp) {
   return `<div class="mtf-stamp" style="left:${x}px;top:${y}px">${typeof qrSvg === 'function' ? qrSvg(code, { mm: 15 }) : ''}<div><small>Sheet no.</small><b>${esc(code)}</b></div></div>`;
 }
 const MT_STAMP_CSS = `.mtf-stamp{position:absolute;z-index:3;display:flex;align-items:center;gap:4px;width:${MT_STAMP_W}px;background:#fff;color:#000;font-family:Arial,sans-serif}
-  .mtf-stamp svg{flex:none}.mtf-stamp div{display:flex;flex-direction:column;line-height:1.1}.mtf-stamp small{font-size:8px;text-transform:uppercase;letter-spacing:.04em}.mtf-stamp b{font-size:14px;letter-spacing:.02em}`;
+  .mtf-stamp svg{flex:none}.mtf-stamp div{display:flex;flex-direction:column;line-height:1.1}.mtf-stamp small{font-size:8px;text-transform:uppercase;letter-spacing:.04em}.mtf-stamp b{font-size:14px;letter-spacing:.02em}
+  .mtf-box{display:inline-block;width:15px;height:15px;border:1.6px solid #000;border-radius:2px;background:#fff;vertical-align:middle;box-sizing:border-box}.mtf-box.on{background:#000}`;
 function mtFormPrint() {
   const last = Number(store.get('mtSheetsN', 10)) || 10;
   openModal(`<div class="modal-head"><h2 style="margin:0">Print ticket sheets</h2><button class="icon" data-action="close-modal">✕</button></div>
