@@ -5697,6 +5697,9 @@ const SETTING_DEFAULTS = {
   // 📑 💶 CAPEX's IR pack: where the corporate templates are saved, and the business unit and site they're filled in with
   // 📣 SIM: the amber band of each topic, a share of its target (blank: 0.1, 10%)
   sim_band_quality: '', sim_band_scrap: '', sim_band_otd: '',
+  // 🖥 the layout: choose (each person, starting on the current one), choose_new (each person, starting on the new one),
+  // current or new (everyone, no choice)
+  ui_layout: 'choose',
   capex_ir_model: '', capex_ir_deck: '', capex_ir_bu: '', capex_ir_site: '', capex_ir_name: 'InvestCo {project} {ref}',
   plan_src: '', planner_url: '', plan_db: '', plan_db_table: 'Cards', plan_rate: '', plan_lines: '1', plan_buffer: '0', plan_changeover: '0', plan_learned_times: '0', plan_oee_default: '', plan_otto_src: '', plan_disp_src: '', plan_max_age: '30', plan_miti_days: '5', plan_mod_off: '', plan_shift_night: '21:45', plan_shift_morning: '05:45', plan_shift_afternoon: '13:45', plan_dl_base: '100', plan_dl_per_day: '20', plan_dl_max: '100', plan_dl_lead: '10', plan_day_start: '06:00', plan_day_end: '22:00', plan_days: '1,2,3,4,5',
 };

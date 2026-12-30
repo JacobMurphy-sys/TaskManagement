@@ -1,5 +1,5 @@
 'use strict';
-// ✨ The new layout (trial). Switched on per person (⋯ menu › New layout), kept with the account like the
+// ✨ The new layout. Chosen per person (Settings › Appearance › Layout, within the site's rule), kept with the account like the
 // theme (or in this browser without accounts). With it off, nothing here draws or listens: the site is
 // as it was. With it on, <body> has the class "nl", the top bar gives way to a sidebar on the left,
 // Ctrl K opens a palette for searching and jumping, and a "?" in the corner shows the guide for the page.
@@ -7,6 +7,29 @@
 
 const nlPrefs = () => (ACCT.account ? ACCT.account.ui || {} : store.get('nlUi', {}));
 const nlOn = () => document.body.classList.contains('nl');
+// 🖥 which layout: the site's rule (Settings › Appearance › For everyone, an admin's), then the person's own choice
+const NL_POLICY = { choose: 'Each chooses (starts on Current)', choose_new: 'Each chooses (starts on New)', current: 'Everyone on Current', new: 'Everyone on New' };
+const nlPolicy = () => { const v = (typeof state !== 'undefined' && state.settings?.ui_layout) || store.get('nlPolicy', 'choose'); return NL_POLICY[v] ? v : 'choose'; };
+const nlChoosable = () => !['current', 'new'].includes(nlPolicy());
+const nlWanted = () => { const pol = nlPolicy(); if (pol === 'new') return true; if (pol === 'current') return false; const own = nlPrefs().trial; return typeof own === 'boolean' ? own : pol === 'choose_new'; };
+const nlIsAdmin = () => typeof acctAdmin !== 'function' || acctAdmin(); // the setup right (Settings is theirs), or no accounts
+// the Layout row, in Settings › Appearance (either layout): Current / New for this person, and the rule for everyone (admins)
+function nlLayoutHtml() {
+  const on = nlOn(); const pol = nlPolicy();
+  return `<div class="nl-layout" id="nl-layout"><span class="nl-layout-l">Layout</span>
+    ${nlChoosable() ? `<div class="seg nl-layout-seg" role="radiogroup" aria-label="Layout"><button type="button" role="radio" data-nl-layout="0" class="${on ? '' : 'on'}" aria-checked="${!on}">Current</button><button type="button" role="radio" data-nl-layout="1" class="${on ? 'on' : ''}" aria-checked="${on}">New</button></div>
+      <p class="small muted">Just for you, kept with your account. The new one has a sidebar, Ctrl K to search or jump to anything, and a guide on every page. Change back any time.</p>`
+    : `<p class="small">${pol === 'new' ? 'Everyone is on the <b>new</b> layout' : 'Everyone is on the <b>current</b> layout'} <span class="muted">(set for everyone by an admin)</span>.</p>`}
+    ${nlIsAdmin() ? `<label class="f nl-layout-pol">For everyone <span class="small muted">(admins)</span><select id="nl-layout-policy">${Object.entries(NL_POLICY).map(([k, l]) => `<option value="${k}" ${k === pol ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : ''}</div>`;
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-nl-layout]'); if (!b || !nlChoosable()) return; const on = b.dataset.nlLayout === '1'; if (on !== nlOn()) nlSet(on); });
+document.addEventListener('change', async (e) => {
+  if (e.target.id !== 'nl-layout-policy') return;
+  try {
+    const s = await api.patch('/settings', { ui_layout: e.target.value }); if (typeof state !== 'undefined') state.settings = s; store.set('nlPolicy', s.ui_layout);
+    toast(NL_POLICY[s.ui_layout]); nlApply(nlWanted()); route();
+  } catch (err) { toast(err.message, 'error'); }
+});
 async function nlSave(patch) {
   const ui = { ...nlPrefs(), ...patch };
   store.set('nlLast', ui); // drawn this way straight away next time, before the account is known
@@ -243,7 +266,7 @@ function nlActions() {
   out.push({ label: 'Report a bug or ask for something', run: run('ticket') });
   out.push({ label: "What's new", run: run('whats-new') });
   out.push({ label: 'Dark mode on or off', run: run('toggle-theme') });
-  out.push({ label: 'Back to the current layout', sub: 'switches the trial off', run: () => nlSet(false) });
+  if (nlChoosable()) out.push({ label: 'Back to the current layout', sub: 'Settings › Appearance › Layout', run: () => nlSet(false) });
   return out;
 }
 let nlPal = null; let nlPalSeq = 0; let nlPalItems = []; let nlPalAt = 0; let nlPalTimer = null; let nlPalFrom = null;
@@ -434,7 +457,7 @@ function nlApply(on) {
 }
 async function nlSet(on) { nlApply(on); await nlSave({ trial: !!on }); route(); }
 
-actions['toggle-nl'] = () => nlSet(!nlOn());
+actions['toggle-nl'] = () => { if (nlChoosable()) nlSet(!nlOn()); };
 
 // keys: Ctrl K anywhere, / outside a box (instead of the old search box), Esc closes the guide
 window.addEventListener('keydown', (e) => {
@@ -468,8 +491,17 @@ window.addEventListener('hashchange', () => { if (nlOn()) { nlGuideClose(); setT
 setInterval(() => { if (nlOn()) nlSync(); }, 30000);
 
 // As last used in this browser straight away; then the account's own once it's known (app.js init).
-nlApply(!!store.get('nlLast', {}).trial);
+nlApply((() => { const pol = store.get('nlPolicy', 'choose'); if (pol === 'new') return true; if (pol === 'current') return false; const own = store.get('nlLast', {}).trial; return typeof own === 'boolean' ? own : pol === 'choose_new'; })());
 async function nlStart() {
   nlScopeGone();
-  nlApply(!!nlPrefs().trial);
+  if (typeof state !== 'undefined' && !state.settings?.ui_layout) { try { state.settings = { ...(state.settings || {}), ...(await api.get('/settings')) }; } catch { /* the last one known */ } }
+  if (state?.settings?.ui_layout) store.set('nlPolicy', state.settings.ui_layout);
+  nlApply(nlWanted());
 }
+
+// the current layout's Settings page: the Layout row in its Appearance card (the new layout's Settings draws its own)
+new MutationObserver(() => {
+  if (nlOn()) return; const sel = document.getElementById('theme-choice'); if (!sel || document.getElementById('nl-layout')) return;
+  const card = sel.closest('.card'); if (!card) return;
+  (sel.closest('label') || sel).insertAdjacentHTML('afterend', nlLayoutHtml());
+}).observe(document.documentElement, { childList: true, subtree: true });

@@ -6,6 +6,7 @@ changed so it fits), or **open** (needs a design decision in the redesign conver
 
 | Date | Dev change | Status | In the new layout |
 |---|---|---|---|
+| 2026-12-30 | (redesign only) The layout choice moves to Settings › Appearance (Current / New), with an admin rule for everyone (setting ui_layout) | redesign only | the ⋯ menu switch is gone; goes live with the redesign so users can choose for the first weeks |
 | 2026-12-30 | Maintenance: timed export on a copy, server brings changes in by itself; sync file between any two SITHUBs (ed4b9ce, 4c14a9e, a43d6a8) | works as is | in the new layout Breakaway is under Settings › System; synced server→redesign and redesign→server in the browser, both pass; the settings-tab guard stops an error the new layout's moved Breakaway card caused |
 | 2026-12-30 | Ticket form: Excel checkboxes print as boxes; pictures from workbooks saved by other programs (06e6ce9 and later) | works as is | printing and the form preview are shared |
 | 2026-12-30 | Paper tickets in streamlined: photos of several sheets, back folded, checks as typed, maybe already in; machine needed, dates in order, names as SITHUB writes them (eb6e31b) | works as is | whole flow checked in the new layout (23 checks) |

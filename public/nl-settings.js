@@ -102,8 +102,7 @@ function nlSetPrefs(pane, hold) {
   if (theme) {
     const c = nlSetCard('nl-set-look', 'Appearance'); c.append(theme); theme.classList.add('nl-hid');
     c.insertAdjacentHTML('beforeend', `${nlSetThemeSeg()}
-      <div class="nl-set-row"><span>New layout (trial) <span class="small muted">also in the account menu</span></span>
-        <button type="button" class="theme-switch nl-set-switch" role="switch" aria-checked="true" data-action="toggle-nl" aria-label="New layout (trial)" title="Switch it off to go back to the usual layout"><span class="track"><span class="knob"></span></span></button></div>`);
+      ${nlLayoutHtml()}`);
     cols[0].append(c);
   }
   // Your account, and desktop alerts

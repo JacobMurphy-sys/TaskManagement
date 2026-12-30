@@ -4257,3 +4257,10 @@ dialog#modal.wide.mp-modal { width: min(1240px, calc(100vw - 32px)); }
 /* Settings › Server: Breakaway — on a timer, and the sync file */
 .ba-auto { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 6px; }
 .ba-err-t { color: var(--danger); }
+
+/* Settings › Appearance: Layout (Current / New), and the rule for everyone */
+.nl-layout { margin: 12px 0 4px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.nl-layout-l { font-size: 12px; color: var(--muted); }
+.nl-layout-seg button { padding: 5px 16px; font-size: 13px; }
+.nl-layout p { margin: 0; max-width: 560px; }
+.nl-layout-pol { margin-top: 4px; } .nl-layout-pol select { max-width: 360px; }

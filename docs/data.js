@@ -75,6 +75,9 @@ window.TIMELINE = {
   ],
 
   PINS: [
+  { id: 'layout-choice', date: '2026-12-30', area: 'look', title: 'Choose the layout in Settings',
+    text: 'The switch between the current and the new layout has moved to Settings, under Appearance, so everyone can choose for themselves while both are on offer. An admin can let people choose, start newcomers on the new one, or put everyone on one layout.',
+    points: ['Layout: Current or New, kept with your account', 'For everyone (admins): each chooses, starting on Current or on New; or everyone on one of them', 'The switch is gone from the menu'] },
   { id: 'maint-sync', date: '2026-12-30', area: 'production', title: 'Maintenance on timers, and a sync between SITHUBs',
     text: 'A breakaway Maintenance copy can now save its changes into a folder on a timer, and the server can bring them in by itself, telling the admins what it did. Any two SITHUBs can also swap their machine tickets and inventory with a sync file, either way.',
     points: ['Export on a timer on the copy, Bring in by itself on the server: a folder and how often', 'Written only when something changed, never half-written', 'Sync with another SITHUB: a preview first, the more recently changed side wins', 'A part\'s 3D print details now go back from a copy too'] },
