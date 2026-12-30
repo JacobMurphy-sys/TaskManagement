@@ -52,7 +52,15 @@ function fieldsOf(body, current = null) {
   if (f.project_id !== undefined) f.project_id = f.project_id ? Number(f.project_id) : null;
   if (!current && !f.reported_date) f.reported_date = today();
   const missing = Object.entries(REQUIRED).filter(([k]) => (current ? k in f && !has(f[k]) : !has(f[k]))).map(([, l]) => l);
+  // a machine ticket is on a machine (or whatever it's on: a building, a utility, typed): needed on a new one, and kept
+  if (!current ? !has(f.machine) : 'machine' in f && !has(f.machine) && has(current.machine)) missing.push('Machine');
   if (missing.length) throw new FieldError(`Needed: ${missing.join(', ')}`);
+  // dates that go together: reported not in the future; restored and completed not before it was reported
+  const rep = f.reported_date ?? current?.reported_date;
+  if ('reported_date' in f && f.reported_date && f.reported_date > today()) throw new FieldError(`Reported date: ${f.reported_date} is in the future`);
+  for (const [k, l] of [['restored_date', 'Production restored'], ['completion_date', 'Completion date']]) {
+    const v = k in f ? f[k] : null; if (rep && v && v < rep) throw new FieldError(`${l}: ${v} is before it was reported (${rep})`);
+  }
   // closed: completed that day unless a date's given; reopened: no longer completed
   const status = f.status ?? current?.status ?? 'open';
   if (status === 'closed' && !has(f.completion_date ?? current?.completion_date)) f.completion_date = today();

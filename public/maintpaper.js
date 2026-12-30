@@ -24,67 +24,175 @@ async function mtPaperIn(code = null, tab = 'type') {
 }
 
 // ---- type in a sheet --------------------------------------------------------------------------------------------
+// 🎯 a value matched to a list as SITHUB writes it (as the server does: src/maintpaper.js canon)
+const mpSquash = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function mpLev(a, b) { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
+function mpCanon(list, v) {
+  const s = String(v ?? '').trim(); if (!s) return null;
+  const q = mpSquash(s); const same = list.find((x) => mpSquash(x) === q); if (same) return { value: same, known: true, corrected: same !== s };
+  let best = null; let bd = 99;
+  for (const x of list) { const k = mpSquash(x); if (!k || !q) continue; const dd = k.startsWith(q) || q.startsWith(k) ? Math.abs(k.length - q.length) * 0.5 : mpLev(q, k); if (dd < bd) { bd = dd; best = x; } }
+  return { value: s, known: false, suggest: best && bd <= Math.max(1, Math.min(2, Math.floor(q.length / 3))) ? best : null };
+}
+// downtime as hours, as Ticket reports read it (src/maintreport.js downtimeHours)
+function mpHours(text) {
+  const r1 = (n) => Math.round(n * 10) / 10; const s = String(text ?? '').trim().toLowerCase().replace(',', '.'); if (!s) return null;
+  if (/^(none|no|nil|0|-|no downtime)$/.test(s)) return 0;
+  let m = s.match(/^(\d+(?:\.\d+)?)\s*h(?:ours?|rs?)?\s*(\d+)\s*(?:m(?:in(?:ute)?s?)?)?$/); if (m) return r1(+m[1] + +m[2] / 60);
+  m = s.match(/^(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours)$/); if (m) return r1(+m[1]);
+  m = s.match(/^(\d+(?:\.\d+)?)\s*(m|min|mins|minute|minutes)$/); if (m) return r1(+m[1] / 60);
+  m = s.match(/^(\d+(?:\.\d+)?)\s*(d|day|days)$/); if (m) return r1(+m[1] * 24);
+  m = s.match(/^(?:(\d+(?:\.\d+)?)|an?|one)\s*shifts?$/); if (m) return r1((m[1] ? +m[1] : 1) * 8);
+  if (/^half an? shift$/.test(s)) return 4; if (/^half an? hour$/.test(s)) return 0.5;
+  return undefined;
+}
+const MP_BACK = ['root_cause', 'corrective', 'prevention', 'verification', 'owner', 'status', 'completion_date', 'progress_notes'];
 function mpType(code = null) {
-  const d = MP.lists; MP.sheet = null; MP.issue = null; MP.files = [];
+  const d = MP.lists; MP.sheet = null; MP.issue = null; MP.files = []; MP.queue = MP.queue || [];
+  const hint = (k) => `<small class="mp-hint" data-hint="${k}"></small>`;
   $('#mp-body').innerHTML = `
     <div class="mp-scanrow"><input type="search" id="mp-scan" placeholder="Scan the sheet's QR code, or type its number (PT-00042)" autocomplete="off" spellcheck="false">
       <button type="button" class="link small" id="mp-nonum" title="An old sheet, printed before the numbers: it's typed in without one">No number on it</button>
+      <label class="button small" title="Photos of several sheets, taken in one go: each is shown in turn to scan or type its number, then typed in with its photo kept">Photos of several sheets…<input type="file" id="mp-many" accept="image/*,application/pdf" multiple hidden></label>
       <span class="spacer"></span><span class="small muted" id="mp-count"></span></div>
-    <div id="mp-state" class="mp-state small muted">Scan a sheet to start: its number is beside the QR code, top right.</div>
+    <div id="mp-state" class="mp-state small muted">Scan a sheet to start: its number is beside the QR code, top right. Or choose the photos of several sheets, and go through them one by one.</div>
+    <div id="mp-pre" class="mp-pre" hidden></div>
     <div class="mp-work" id="mp-work" hidden>
-      <form id="mp-form" class="form-grid mp-form" autocomplete="off">
-        ${mpText('machine', 'Machine', d.machines, 'Pick or type')}${mpText('area', 'Area / module', d.areas)}${mpText('fault_type', 'Fault type', d.fault_types, 'Pick or type')}
-        ${mpDate('reported_date', 'Reported date')}${mpText('reported_by', 'Reported by', null)}
+      <form id="mp-form" class="form-grid mp-form" autocomplete="off" novalidate>
+        <div class="full mp-sec">Front of the sheet</div>
+        ${mpField('machine', 'Machine <span class="req">*</span>', `<input type="text" name="machine" list="mp-machine-l" placeholder="Pick or type" autocomplete="off"><datalist id="mp-machine-l">${d.machines.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>${hint('machine')}`)}
+        ${mpText('area', 'Area / module', d.areas)}
+        ${mpField('fault_type', 'Fault type', `<input type="text" name="fault_type" list="mp-fault-l" placeholder="Pick or type" autocomplete="off"><datalist id="mp-fault-l">${d.fault_types.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>${hint('fault_type')}`)}
+        ${mpField('reported_date', 'Reported date', `<input type="date" name="reported_date" max="${d.today}">${hint('reported_date')}`)}
+        ${mpField('reported_by', 'Reported by', '<input type="text" name="reported_by" list="mp-people" autocomplete="off"><datalist id="mp-people"></datalist>')}
         ${mpField('priority', 'Priority', `<select name="priority"><option value="">—</option>${Object.entries(d.priorities).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>`)}
         ${mpArea('description', 'Issue description <span class="req">*</span>', 3)}
-        ${mpText('downtime', 'Downtime impact', null, 'e.g. 4 h, 45 min, a shift')}${mpDate('restored_date', 'Production restored')}
+        <div class="full mp-similar" id="mp-similar" hidden></div>
+        ${mpField('downtime', 'Downtime impact', `<input type="text" name="downtime" placeholder="e.g. 4 h, 45 min, 1h30, a shift" autocomplete="off">${hint('downtime')}`)}
+        ${mpField('restored_date', 'Production restored', `<input type="date" name="restored_date" max="${d.today}">${hint('restored_date')}`)}
+        <span></span>
         ${mpArea('impact', 'Production / quality / customer impact')}${mpArea('immediate_action', 'Immediate / short-term action')}
-        ${mpArea('root_cause', 'Root cause')}${mpArea('corrective', 'Corrective measures / permanent solution')}${mpArea('prevention', 'Prevention of recurrence')}${mpArea('verification', 'Effectiveness verification / evidence')}
-        ${mpText('owner', 'Issue owner', null)}
-        ${mpField('status', 'Status', `<select name="status"><option value="">—</option>${Object.entries(d.statuses).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>`)}
-        ${mpDate('completion_date', 'Completion date')}
-        ${mpArea('progress_notes', 'Anything else on the sheet', 2)}
+        <details class="full mp-back" id="mp-back"><summary><b>Back of the sheet</b> <span class="small muted">root cause, the fix, its check and sign-off: when it's filled in</span></summary>
+          <div class="form-grid mp-form mp-form-in">
+            ${mpArea('root_cause', 'Root cause')}${mpArea('corrective', 'Corrective measures / permanent solution')}${mpArea('prevention', 'Prevention of recurrence')}${mpArea('verification', 'Effectiveness verification / evidence')}
+            ${mpField('owner', 'Issue owner', '<input type="text" name="owner" list="mp-people" autocomplete="off">')}
+            ${mpField('status', 'Status', `<select name="status"><option value="">—</option>${Object.entries(d.statuses).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>`)}
+            ${mpField('completion_date', 'Completion date', `<input type="date" name="completion_date" max="${d.today}">${hint('completion_date')}`)}
+            ${mpArea('progress_notes', 'Anything else on the sheet', 2)}</div></details>
         <div class="full row mp-foot"><span class="small muted">Ctrl+Enter saves and goes to the next sheet</span><span class="spacer"></span><button type="button" id="mp-clear">Start again</button><button type="submit" class="primary" id="mp-save">Save</button></div>
       </form>
       <aside class="mp-side"><div class="mp-photo-h"><b>Photo of the sheet</b><label class="button small mp-add">+ Photo<input type="file" id="mp-file" accept="image/*,application/pdf" capture="environment" multiple hidden></label></div>
         <div class="mp-drop" id="mp-drop"><span class="small muted">Drop a photo or scan of the sheet here, or + Photo: it's kept with the ticket, and shown large here to type from.</span></div>
         <div class="mp-thumbs" id="mp-thumbs"></div></aside>
     </div>`;
-  const scan = $('#mp-scan'); scan.focus();
+  const scan = $('#mp-scan');
   const go = async (v) => {
     v = String(v || '').trim(); if (!v) return;
     let s; try { s = await api.get(`/prod/maint/sheets/${encodeURIComponent(v)}`); } catch (err) { toast(err.message, 'error'); scan.select(); return; }
     MP.sheet = s.code; MP.issue = s.issue ? (await api.get('/prod/maint')).items.find((x) => x.id === s.issue.id) || null : null;
     mpOpenWork();
   };
+  MP.go = go;
   scan.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); go(scan.value); } };
   $('#mp-nonum').onclick = () => { MP.sheet = null; MP.issue = null; mpOpenWork(); };
   const form = $('#mp-form');
   form.onsubmit = (e) => { e.preventDefault(); mpSave(); };
-  form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); mpSave(); } });
   $('#mp-clear').onclick = () => mpType();
   const add = (list) => { for (const f of list) if (/^image\/|application\/pdf/.test(f.type)) MP.files.push({ file: f, url: URL.createObjectURL(f) }); mpThumbs(); };
   $('#mp-file').onchange = (e) => { add([...e.target.files]); e.target.value = ''; };
+  // 📷 photos of several sheets: each in turn, to scan (or read its QR code from the photo, where the browser can) and type in
+  $('#mp-many').onchange = (e) => { for (const f of e.target.files) if (/^image\/|application\/pdf/.test(f.type)) MP.queue.push({ file: f, url: URL.createObjectURL(f) }); e.target.value = ''; if (!MP.cur) mpNextPhoto(); else mpQueueNote(); };
   const drop = $('#mp-drop');
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); }; drop.ondragleave = () => drop.classList.remove('over');
   drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); add([...e.dataTransfer.files]); };
   // a photo pasted (a screenshot, or copied from the phone's photos)
   form.closest('.mp-work').addEventListener('paste', (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); add(fs); } });
+  // ✔ what's typed, checked as it's typed: the machine and fault type as SITHUB writes them, downtime as hours, the dates
+  form.addEventListener('input', (e) => mpCheck(e.target.name)); form.addEventListener('change', (e) => { mpCheck(e.target.name, true); if (e.target.name === 'machine' || e.target.name === 'reported_date') mpSimilar(); });
+  if (!MP.people) api.get('/prod/maint/people').then((ps) => { MP.people = ps; mpPeople(); }).catch(() => {}); else mpPeople();
   mpCount();
-  if (code) { scan.value = code; go(code); }
+  if (code) { scan.value = code; go(code); } else if (MP.queue.length && !MP.cur) mpNextPhoto(); else scan.focus();
 }
 function mpCount() { const c = $('#mp-count'); if (c) c.textContent = MP.count ? `${MP.count} sheet${MP.count === 1 ? '' : 's'} saved` : ''; }
+function mpPeople() { const dl = $('#mp-people'); if (dl && MP.people) dl.innerHTML = MP.people.map((x) => `<option value="${esc(x)}">`).join(''); }
+// the next photo of several: shown large to read its number from; its QR code read from it where the browser can
+function mpNextPhoto() {
+  const pre = $('#mp-pre'); if (!pre) return;
+  MP.cur = MP.queue.shift() || null;
+  if (!MP.cur) { pre.hidden = true; pre.innerHTML = ''; $('#mp-scan')?.focus(); return; }
+  pre.hidden = false;
+  pre.innerHTML = `<div class="mp-pre-h"><b>Photo ${esc(MP.cur.file.name || '')}</b><span class="small muted" id="mp-qnote"></span><span class="spacer"></span><button type="button" class="small" id="mp-skip" title="Leave this photo for now: it goes to the end">Later</button><button type="button" class="small" id="mp-drop1" title="Not a sheet: take it out">Not a sheet</button></div>
+    ${MP.cur.file.type === 'application/pdf' ? `<a href="${esc(MP.cur.url)}" target="_blank" rel="noopener">Open the PDF to read its number</a>` : `<img src="${esc(MP.cur.url)}" alt="The sheet" class="mp-pre-img">`}`;
+  mpQueueNote();
+  $('#mp-skip').onclick = () => { MP.queue.push(MP.cur); MP.cur = null; mpNextPhoto(); };
+  $('#mp-drop1').onclick = () => { URL.revokeObjectURL(MP.cur.url); MP.cur = null; mpNextPhoto(); };
+  const st = $('#mp-state'); st.className = 'mp-state small'; st.innerHTML = 'Scan or type the number on this sheet (top right, beside its QR code), or <b>No number on it</b>.';
+  const scan = $('#mp-scan'); scan.value = ''; scan.focus();
+  // (Chrome on a Mac, Android and ChromeOS can read a QR code from a picture; elsewhere the number is scanned or typed)
+  if ('BarcodeDetector' in window && MP.cur.file.type !== 'application/pdf') {
+    const cur = MP.cur;
+    (async () => { try { const det = new window.BarcodeDetector({ formats: ['qr_code'] }); const bmp = await createImageBitmap(cur.file); const found = await det.detect(bmp);
+      const code = found.map((x) => x.rawValue).find((v) => /^PT-?\d+$/i.test(String(v).trim()));
+      if (code && MP.cur === cur && !scan.value) { scan.value = code; toast(`Read from the photo: ${code}`); MP.go(code); } } catch { /* scanned or typed instead */ } })();
+  }
+}
+function mpQueueNote() { const n = $('#mp-qnote'); if (n) n.textContent = MP.queue.length ? ` · ${MP.queue.length} more to go` : ' · the last one'; }
 function mpOpenWork() {
-  const form = $('#mp-form'); form.reset(); $('#mp-work').hidden = false; MP.files = []; mpThumbs();
+  const form = $('#mp-form'); form.reset(); $('#mp-work').hidden = false; MP.files = [];
+  // the photo being worked through goes with this sheet
+  if (MP.cur) { MP.files.push(MP.cur); MP.cur = null; const pre = $('#mp-pre'); pre.hidden = true; pre.innerHTML = ''; }
+  mpThumbs(); mpStateLine();
+  const x = MP.issue;
+  if (x) for (const el of form.elements) if (el.name && x[el.name] !== undefined && x[el.name] !== null) el.value = x[el.name];
+  if (!x) form.reported_date.value = MP.lists.today;
+  $('#mp-back').open = !!x && MP_BACK.some((k) => x[k] !== null && x[k] !== undefined && String(x[k]) !== '' && !(k === 'status' && x[k] === 'open'));
+  if (x) api.get(`/prod/maint/${x.id}/photos`).then((ps) => { MP.saved = ps; mpThumbs(); }).catch(() => {}); else MP.saved = [];
+  $$('.mp-hint').forEach((h) => { h.textContent = ''; h.className = 'mp-hint'; }); $('#mp-similar').hidden = true;
+  ['machine', 'fault_type', 'downtime'].forEach((k) => mpCheck(k, true));
+  form.machine.focus();
+}
+function mpStateLine() {
   const st = $('#mp-state'); const x = MP.issue;
   st.className = `mp-state ${x ? 'mp-upd' : 'mp-new'}`;
   st.innerHTML = MP.sheet ? (x ? `<b>${esc(MP.sheet)}</b> is in already, as <b>${esc(x.ref)}</b>: what's typed here updates it (its boxes as they are now). <button type="button" class="link" data-mp-open="${x.id}">Open ${esc(x.ref)}</button>` : `<b>${esc(MP.sheet)}</b>: a new ticket. Type what's on the sheet.`)
-    : 'No sheet number: a new ticket.';
-  if (x) for (const el of form.elements) if (el.name && x[el.name] !== undefined && x[el.name] !== null) el.value = x[el.name];
-  if (!x) form.reported_date.value = MP.lists.today;
+    : x ? `No sheet number: what's typed here updates <b>${esc(x.ref)}</b>.` : 'No sheet number: a new ticket.';
   $('[data-mp-open]', st)?.addEventListener('click', (e) => { const id = Number(e.target.dataset.mpOpen); closeModal(); maintOpenId = id; location.hash = '#/maintenance/tickets'; renderMaintenance(); });
-  if (x) api.get(`/prod/maint/${x.id}/photos`).then((ps) => { MP.saved = ps; mpThumbs(); }).catch(() => {}); else MP.saved = [];
-  form.machine.focus();
+}
+// one box checked: what it says beside it (ok, read as, did you mean, can't be read, out of order)
+function mpCheck(name, done = false) {
+  const form = $('#mp-form'); if (!form) return; const d = MP.lists;
+  const say = (k, text, cls = '', html = '') => { const h = $(`.mp-hint[data-hint="${k}"]`); if (h) { h.className = `mp-hint ${cls}`; h.innerHTML = html || esc(text); } };
+  if (name === 'machine' || name === 'fault_type') {
+    const list = name === 'machine' ? d.machines : d.fault_types; const v = form[name].value; const c = mpCanon(list, v);
+    if (!c) say(name, '');
+    else if (c.known) { if (c.corrected && done) { form[name].value = c.value; } say(name, c.corrected ? `As SITHUB writes it: ${c.value}` : '', 'ok'); }
+    else if (c.suggest) say(name, '', 'warn', `Not one SITHUB knows: <button type="button" class="link" data-mp-use="${name}" data-v="${esc(c.suggest)}">${esc(c.suggest)}?</button>`);
+    else say(name, name === 'machine' ? 'Not one SITHUB knows: kept as typed (a building, a utility…)' : 'Not in the list: kept as typed', 'warn');
+    $$(`[data-mp-use="${name}"]`).forEach((b) => { b.onclick = () => { form[name].value = b.dataset.v; mpCheck(name, true); if (name === 'machine') mpSimilar(); }; });
+  }
+  if (name === 'downtime') { const v = form.downtime.value; const h = mpHours(v);
+    say('downtime', !v.trim() ? '' : h === undefined ? 'Can\'t be read as hours: Ticket reports leave it out (4 h, 45 min, 1h30, a shift)' : `= ${h} h in Ticket reports`, h === undefined && v.trim() ? 'warn' : 'ok'); }
+  if (['reported_date', 'restored_date', 'completion_date'].includes(name)) {
+    const rep = form.reported_date.value;
+    say('reported_date', rep && rep > d.today ? 'In the future' : '', 'bad');
+    for (const k of ['restored_date', 'completion_date']) { const v = form[k].value; say(k, rep && v && v < rep ? `Before it was reported (${fmtDate(rep)})` : '', 'bad'); }
+  }
+}
+// open tickets that may be this one: on the same machine, around the same day; "It's that one" updates it instead
+async function mpSimilar() {
+  const box = $('#mp-similar'); const form = $('#mp-form'); if (!box || MP.issue) { if (box) box.hidden = true; return; }
+  const m = form.machine.value.trim(); if (!m) { box.hidden = true; return; }
+  let list = []; try { list = await api.get(`/prod/maint/similar?machine=${encodeURIComponent(m)}&day=${encodeURIComponent(form.reported_date.value || '')}`); } catch { list = []; }
+  if (MP.issue || !list.length) { box.hidden = true; return; }
+  box.hidden = false;
+  box.innerHTML = `<b>Maybe already in:</b> open on ${esc(list[0] ? m : '')} around then${list.map((s) => `<div class="mp-sim"><span><b>${esc(s.ref)}</b>${s.paper_no ? ` (${esc(s.paper_no)})` : ''} · ${esc(fmtDate(s.reported_date))} · ${esc(s.description)}</span>${s.paper_no && MP.sheet ? '' : `<button type="button" class="small" data-mp-same="${s.id}" title="This sheet is that ticket: what's typed updates it${MP.sheet ? `, and it gets this sheet's number` : ''}">It's that one</button>`}</div>`).join('')}`;
+  $$('[data-mp-same]', box).forEach((b) => { b.onclick = async () => {
+    const all = (await api.get('/prod/maint')).items; const x = all.find((y) => y.id === Number(b.dataset.mpSame)); if (!x) return;
+    MP.issue = x; mpStateLine(); box.hidden = true;
+    for (const el of form.elements) if (el.name && !String(el.value).trim() && x[el.name] !== null && x[el.name] !== undefined) el.value = x[el.name]; // (what's typed stays; the rest from the ticket)
+    toast(`Updating ${x.ref}`); form.description.focus();
+  }; });
 }
 function mpThumbs() {
   const box = $('#mp-thumbs'); if (!box) return;
@@ -98,9 +206,15 @@ function mpThumbs() {
   show(all.length - 1);
 }
 async function mpSave() {
-  const form = $('#mp-form'); const body = {};
+  const form = $('#mp-form'); const body = {}; const d = MP.lists;
   for (const el of form.elements) if (el.name) { const v = el.value.trim(); if (v !== '' || (MP.issue && String(MP.issue[el.name] ?? '') !== '')) body[el.name] = v; }
-  if (!MP.issue && !body.description) { toast('The issue description: what went wrong', 'error'); form.description.focus(); return; }
+  const stop = (msg, el) => { toast(msg, 'error'); if (el) { if (el.closest('details')) el.closest('details').open = true; el.focus(); } };
+  if (!MP.issue && !body.description) return stop('The issue description: what went wrong', form.description);
+  if (!MP.issue && !body.machine) return stop('The machine it happened on (or what it\'s on: a building, a utility)', form.machine);
+  for (const k of ['machine', 'fault_type']) if (body[k]) { const c = mpCanon(k === 'machine' ? d.machines : d.fault_types, body[k]); if (c?.known) body[k] = c.value; }
+  const rep = body.reported_date || MP.issue?.reported_date;
+  if (rep && rep > d.today) return stop('The reported date is in the future', form.reported_date);
+  for (const k of ['restored_date', 'completion_date']) if (body[k] && rep && body[k] < rep) return stop(`${k === 'restored_date' ? 'Production restored' : 'The completion date'} is before it was reported`, form[k]);
   if (MP.sheet) body.paper_no = MP.sheet;
   if (!body.status) delete body.status; if (!body.priority) delete body.priority;
   $('#mp-save').disabled = true;
@@ -114,7 +228,8 @@ async function mpSave() {
     MP.count++; toast(`${MP.issue ? 'Updated' : 'Saved as'} ${r.ref}${MP.sheet ? ` (${MP.sheet})` : ''}${MP.files.length ? ` with ${MP.files.length - bad} photo${MP.files.length - bad === 1 ? '' : 's'}` : ''}${bad ? `: ${bad} photo${bad === 1 ? '' : 's'} not kept` : ''}`, bad ? 'error' : undefined);
     MP.files.forEach((f) => URL.revokeObjectURL(f.url)); MP.files = [];
     if (typeof renderMaintenance === 'function' && location.hash.startsWith('#/maintenance/tickets')) renderMaintenance().catch(() => {});
-    const n = MP.count; mpType(); MP.count = n; mpCount(); $('#mp-state').innerHTML = `Saved <b>${esc(r.ref)}</b>. Scan the next sheet.`;
+    const n = MP.count; const more = MP.queue.length; mpType(); MP.count = n; mpCount();
+    if (!more) $('#mp-state').innerHTML = `Saved <b>${esc(r.ref)}</b>. Scan the next sheet.`;
   } catch (err) { toast(err.message, 'error'); } finally { const b = $('#mp-save'); if (b) b.disabled = false; }
 }
 
@@ -148,9 +263,11 @@ async function mpImportRun(file, skip = null) {
         ${r.rows.map((x) => `<tr class="mp-r-${x.action} ${out.has(x.row) ? 'mp-out' : ''}"><td><input type="checkbox" data-mp-row="${x.row}" ${out.has(x.row) ? '' : 'checked'} ${x.action === 'error' || x.action === 'same' ? 'disabled' : ''} aria-label="Bring row ${x.row} in"></td>
           <td>${x.row}</td><td class="nowrap">${esc(x.sheet || '—')}</td><td class="nowrap"><span class="pill mp-p-${x.action}">${L[x.action]}</span>${x.issue ? `<div class="small">${esc(x.issue.ref)}</div>` : ''}</td>
           <td><b>${esc(x.label || '')}</b><div class="small">${what(x)}</div></td>
-          <td class="small">${x.errors.map((m) => `<div class="mp-err">${esc(m)}</div>`).join('')}${x.warnings.map((m) => `<div class="mp-warn">${esc(m)}</div>`).join('')}</td></tr>`).join('')}</tbody></table></div>
+          <td class="small">${x.errors.map((m) => `<div class="mp-err">${esc(m)}</div>`).join('')}${x.warnings.map((m) => `<div class="mp-warn">${esc(m)}</div>`).join('')}
+            ${x.errors.length || x.warnings.length ? `<button type="button" class="link small" data-mp-typein="${x.row}" title="Type this sheet in instead, from what the file says: its boxes filled in to put right, beside the photo">Type it in instead</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
       <div class="row" style="margin-top:8px"><button type="button" id="mp-imp-again">Choose another file</button><span class="spacer"></span><button type="button" class="primary" id="mp-imp-go" ${n('new') + n('update') ? '' : 'disabled'}>Bring in ${n('new') + n('update')} ticket${n('new') + n('update') === 1 ? '' : 's'}</button></div>`;
     $$('[data-mp-row]').forEach((c) => { c.onchange = () => { const k = Number(c.dataset.mpRow); if (c.checked) out.delete(k); else out.add(k); draw(); }; });
+    $$('[data-mp-typein]').forEach((bt) => { bt.onclick = () => { const x = r.rows.find((y) => y.row === Number(bt.dataset.mpTypein)); out.add(x.row); mpTypeIn(x); }; });
     $('#mp-imp-again').onclick = () => mpImport();
     $('#mp-imp-go').onclick = async () => {
       const sk = new Set([...out, ...r.rows.filter((x) => x.action === 'same').map((x) => x.row)]);
@@ -175,3 +292,24 @@ async function mtPhotos(box, id) {
   };
   $$('[data-mt-ph-del]', box).forEach((b) => { b.onclick = async () => { if (!confirm('Remove this photo?')) return; try { await api.del(`/prod/maint/${id}/photos/${b.dataset.mtPhDel}`); mtPhotos(box, id); } catch (err) { toast(err.message, 'error'); } }; });
 }
+
+// a row of the import typed in instead: the Type in a sheet tab, its sheet (if it has one) and its boxes from the file
+async function mpTypeIn(x) {
+  $$('[data-mp-tab]').forEach((b) => b.classList.toggle('on', b.dataset.mpTab === 'type'));
+  mpType();
+  if (x.sheet) { try { const s = await api.get(`/prod/maint/sheets/${encodeURIComponent(x.sheet)}`); MP.sheet = s.code; MP.issue = s.issue ? (await api.get('/prod/maint')).items.find((y) => y.id === s.issue.id) || null : null; } catch { MP.sheet = null; } }
+  else if (x.issue) MP.issue = (await api.get('/prod/maint')).items.find((y) => y.id === x.issue.id) || null;
+  mpOpenWork();
+  const form = $('#mp-form');
+  for (const [k, v] of Object.entries(x.fields || {})) if (form[k] && v !== null && v !== undefined && v !== '') form[k].value = v;
+  if (Object.keys(x.fields || {}).some((k) => MP_BACK.includes(k))) $('#mp-back').open = true;
+  ['machine', 'fault_type', 'downtime', 'reported_date'].forEach((k) => mpCheck(k)); mpSimilar();
+  toast(`Row ${x.row}: put it right and save (it's left out of the import)`);
+}
+
+// Ctrl+Enter anywhere while a sheet is being typed in (even with the cursor nowhere in particular): saved, and the next one
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
+  const w = document.getElementById('mp-work'); if (!w || w.hidden || !document.getElementById('modal')?.open) return;
+  e.preventDefault(); e.stopPropagation(); mpSave();
+}, true);

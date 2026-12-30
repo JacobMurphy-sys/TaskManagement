@@ -1704,20 +1704,39 @@ const maintLists = () => ({
     ...db.all('SELECT DISTINCT machine AS name FROM maint_issues WHERE machine IS NOT NULL ORDER BY machine')].map((r) => String(r.name || '').trim()).filter(Boolean))],
   fault_types: [...new Set([...maint.FAULT_TYPES, ...db.all('SELECT DISTINCT fault_type FROM maint_issues WHERE fault_type IS NOT NULL ORDER BY fault_type').map((r) => r.fault_type)])],
 });
+// 🎯 a ticket's machine, fault type and people as SITHUB writes them ("mx 1" is MX1, "j smith" is J. Smith when that's
+// a contact), so the register and Ticket reports count them together
+const maintPeople = () => [...new Set(db.all("SELECT DISTINCT name FROM name_list_items WHERE active = 1 AND list_id NOT IN (SELECT id FROM name_lists WHERE name = 'Departments' COLLATE NOCASE)").map((r) => r.name))];
+function maintCanon(f) {
+  const L = maintLists(); const ppl = maintPeople();
+  if (f.machine) f.machine = paper.canon(L.machines, f.machine).value;
+  if (f.fault_type) f.fault_type = paper.canon(L.fault_types, f.fault_type).value;
+  for (const k of ['reported_by', 'owner']) if (f[k]) { const m = ppl.find((n) => n.toLowerCase() === String(f[k]).trim().toLowerCase()); if (m) f[k] = m; }
+  return f;
+}
+// open tickets that may be the same one: on that machine, reported in the 14 days around that day (?machine=&day=&not=)
+function maintSimilar(machine, day, not = null) {
+  if (!machine) return [];
+  const d = day || new Date().toISOString().slice(0, 10); const shift = (n) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  return db.all("SELECT id, ref, paper_no, description, reported_date, status FROM maint_issues WHERE lower(machine) = lower(?) AND status <> 'closed' AND reported_date BETWEEN ? AND ? AND id IS NOT ? ORDER BY reported_date DESC, id DESC LIMIT 5",
+    [machine, shift(-14), shift(14), not]).map((x) => ({ ...x, description: String(x.description).split('\n')[0].slice(0, 120) }));
+}
+router.get('/prod/maint/similar', h((req, res) => res.json(maintSimilar(paper.canon(maintLists().machines, String(req.query.machine || '')).value, String(req.query.day || '').slice(0, 10) || null, req.query.not ? Number(req.query.not) : null))));
+router.get('/prod/maint/people', h((req, res) => res.json(maintPeople().sort((a, b) => a.localeCompare(b)))));
 // numbers for the sheets about to be printed ({ count }): one each, in turn
 router.post('/prod/maint/sheets', h((req, res) => res.json({ codes: paperErr(() => paper.reserve(req.body?.count, whoIs(req))) })));
 router.get('/prod/maint/sheets/:code', h((req, res) => res.json(paperErr(() => paper.lookup(req.params.code)))));
 // the sheet's number given with a ticket (paper_no): checked, the sheet marked entered
 const paperNo = (req, issueId = null) => ('paper_no' in (req.body || {}) ? { paper_no: paperErr(() => paper.linkCheck(req.body.paper_no, issueId)) } : {});
 router.post('/prod/maint', h((req, res) => {
-  const f = { ...maintFields(req.body), ...paperNo(req) }; f.created_by = req.account?.id ?? null;
+  const f = { ...maintCanon(maintFields(req.body)), ...paperNo(req) }; f.created_by = req.account?.id ?? null;
   const row = db.tx(() => { const r = insertRow('maint_issues', f); if (f.paper_no) paper.linked(f.paper_no, whoIs(req)); return r; }); // 🔢 its number given with it
   const x = maintOne(row.id); maintTellOwner(x, req);
   res.status(201).json(x);
 }));
 router.patch('/prod/maint/:id', h((req, res) => {
   const cur = db.get('SELECT * FROM maint_issues WHERE id = ?', [req.params.id]); if (!cur) throw notFound('Maintenance issue');
-  const f = { ...maintFields(req.body, cur), ...paperNo(req, cur.id) };
+  const f = { ...maintCanon(maintFields(req.body, cur)), ...paperNo(req, cur.id) };
   db.tx(() => { updateRow('maint_issues', cur.id, f); if (f.paper_no) paper.linked(f.paper_no, whoIs(req)); });
   const x = maintOne(cur.id); maintTellOwner(x, req, cur);
   res.json(x);
@@ -1757,7 +1776,7 @@ router.post('/prod/maint/import', express.raw({ type: () => true, limit: '20mb' 
   if (!rows.length) throw new HttpError(400, 'There are no tickets in that file');
   if (rows.length > 500) throw new HttpError(400, `That's ${rows.length} rows: 500 at a time`);
   const skip = new Set(String(req.query.skip || '').split(',').map(Number).filter(Boolean));
-  const out = paper.preview(rows, maintLists());
+  const out = paper.preview(rows, { ...maintLists(), people: maintPeople(), similar: maintSimilar });
   const count = (a) => out.filter((x) => x.action === a && !skip.has(x.row)).length;
   const summary = { rows: out, new: count('new'), update: count('update'), same: count('same'), errors: count('error'), skipped: skip.size };
   if (String(req.query.apply || '') !== '1') return res.json(summary);
@@ -1766,12 +1785,12 @@ router.post('/prod/maint/import', express.raw({ type: () => true, limit: '20mb' 
   db.tx(() => { for (const x of out) {
     if (skip.has(x.row) || !['new', 'update'].includes(x.action)) continue;
     if (x.action === 'new') {
-      const f = { ...maintFields({ ...x.fields }), ...(x.sheet ? { paper_no: x.sheet } : {}), created_by: req.account?.id ?? null };
+      const f = { ...maintCanon(maintFields({ ...x.fields })), ...(x.sheet ? { paper_no: x.sheet } : {}), created_by: req.account?.id ?? null };
       const r = insertRow('maint_issues', f); if (x.sheet) paper.linked(x.sheet, who); made.push(r.id);
     } else {
       const cur = db.get('SELECT * FROM maint_issues WHERE id = ?', [x.issue.id]);
       const body = Object.fromEntries(Object.entries(x.changes).filter(([k]) => k !== 'paper_no').map(([k, v]) => [k, v[1]]));
-      const f = { ...(Object.keys(body).length ? maintFields(body, cur) : {}), ...(x.changes.paper_no ? { paper_no: x.sheet } : {}) };
+      const f = { ...(Object.keys(body).length ? maintCanon(maintFields(body, cur)) : {}), ...(x.changes.paper_no ? { paper_no: x.sheet } : {}) };
       if (Object.keys(f).length) updateRow('maint_issues', cur.id, f); if (x.sheet) paper.linked(x.sheet, who); changed.push(cur.id);
     }
   } });

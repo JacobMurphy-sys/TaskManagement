@@ -190,7 +190,7 @@ function maintForm(x, d) {
       <div class="full mt-idbox"><span class="mt-id">${isNew ? 'Assigned on save' : esc(x.ref)}</span><span class="small muted">${x.paper_no ? `From paper sheet <b>${esc(x.paper_no)}</b>` : 'Permanent issue ID'}</span>
         ${isNew ? '' : `<span class="spacer"></span><span class="pill" style="color:${MT_STAGE_COL[x.stage]}">${esc(d.stages[x.stage])}</span>`}</div>
       ${area('description', 'Issue description <span class="req">*</span>', '', 3)}
-      <label class="f">Machine<input type="text" name="machine" list="mt-machines" value="${v('machine')}" placeholder="Pick or type"><datalist id="mt-machines">${d.machines.map((m) => `<option value="${esc(m)}">`).join('')}</datalist></label>
+      <label class="f"><span class="f-l">Machine <span class="req">*</span></span><input type="text" name="machine" list="mt-machines" value="${v('machine')}" placeholder="Pick or type"><datalist id="mt-machines">${d.machines.map((m) => `<option value="${esc(m)}">`).join('')}</datalist></label>
       <label class="f">Area / module<input type="text" name="area" list="mt-areas" value="${v('area')}"><datalist id="mt-areas">${d.areas.map((m) => `<option value="${esc(m)}">`).join('')}</datalist></label>
       <label class="f" title="What kind of fault it was: for the Pareto in Ticket reports">Fault type<input type="text" name="fault_type" list="mt-faults" value="${v('fault_type')}" placeholder="Pick or type"><datalist id="mt-faults">${(d.fault_types || []).map((m) => `<option value="${esc(m)}">`).join('')}</datalist></label>
       ${date('reported_date', 'Reported date <span class="req">*</span>')}
@@ -229,6 +229,7 @@ function maintForm(x, d) {
     e.preventDefault();
     const body = { ...Object.fromEntries(new FormData(e.target)), ...people };
     if (!String(body.description || '').trim()) { toast('Describe the issue first', 'error'); $('#mt-form [name=description]').focus(); return; }
+    if (!String(body.machine || '').trim() && (isNew || String(x.machine || '').trim())) { toast('The machine it happened on (or what it\'s on: a building, a utility)', 'error'); $('#mt-form [name=machine]').focus(); return; }
     try {
       const r = isNew ? await api.post('/prod/maint', body) : await api.patch(`/prod/maint/${x.id}`, body);
       modalFormDirty = false; closeModal(); toast(isNew ? `Saved as ${r.ref}: write it on the paper form` : 'Saved'); renderMaintenance();
