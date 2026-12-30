@@ -662,6 +662,7 @@ window.TIMELINE = {
 
   // 🎬 The blooper reel: the hidden easter egg (click the logo five times, type "oops", or find the 🐞)
   BLOOPERS: [
+  { date: '2026-12-30', title: 'A comment that ate its line', text: 'A short note added to the end of a line of code turned the rest of that line into a note too, and the whole page stopped loading. The server\'s own tests passed, because they never open a page; the browser check caught it within minutes.', lesson: 'Check every page script loads, not just the server.' },
   { date: '2026-12-30', title: 'Tick here: FALSE', text: 'The printed machine tickets showed the word FALSE wherever a tick box should be: Excel keeps a checkbox\'s answer in the cell underneath it, and that is what got printed. Nobody noticed until the real form was looked at closely.', lesson: 'Print the real form, not a stand-in, before calling it done.' },
   { date: '2026-12-23', title: 'Two things called the same', text: 'The ticket form and the button for the paper form had the same name on the page. For anyone allowed both, Save talked to the button, the page simply reloaded and the ticket went nowhere. Found while filming the guide videos.', lesson: 'One name per thing on a page.' },
   { date: '2026-12-22', title: 'The bearing that lost its tail', text: 'The new bin labels packed the part\'s name so tightly that every g, p and y had the bottom of its tail trimmed off. A Roller Bearing came out as a Roller Bearin-something.', lesson: 'Big type still needs room below the line.' },
