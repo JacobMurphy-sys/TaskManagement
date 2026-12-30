@@ -76,7 +76,8 @@ window.TIMELINE = {
 
   PINS: [
   { id: 'form-tickboxes', date: '2026-12-30', area: 'production', title: 'Tick boxes print as boxes',
-    text: 'On the printed machine ticket, the tick boxes made with Excel checkboxes now print as empty squares to tick, instead of the word FALSE.' },
+    text: 'On the printed machine ticket, the tick boxes made with Excel checkboxes now print as empty squares to tick, instead of the word FALSE.',
+    points: ['Pictures such as a logo now show in workbooks saved by programs other than Excel'] },
   { id: 'paper-tickets-smoother', date: '2026-12-30', area: 'production', title: 'Paper tickets in, smoother and more consistent',
     text: 'Bringing paper machine tickets in is quicker and keeps the register tidier: photos of a pile of sheets are worked through one after another, and each box is checked as it is typed.',
     points: ['Photos of several sheets at once, each shown in turn with its photo kept', 'The back of the sheet folded away until it is needed', 'Machines and fault types saved as SITHUB writes them, with a suggestion when one is not known', 'Downtime shown as the hours Ticket reports count', 'A warning when the fault may already be in, and one click to update that ticket instead', 'Every new ticket needs its machine, and dates must be in order', 'An import row that cannot come in can be typed in instead'] },
